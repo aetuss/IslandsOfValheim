@@ -329,7 +329,7 @@ namespace IslandsOfValheim
         }
 
         // A ship's size in her own space (her meshes measured there).
-        static Bounds ShipBounds(Ship ship)
+        internal static Bounds ShipBounds(Ship ship)
         {
             Bounds b = new Bounds(Vector3.zero, new Vector3(2f, 1f, 6f));
             bool any = false;

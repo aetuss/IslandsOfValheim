@@ -38,6 +38,7 @@ namespace IslandsOfValheim
         internal static int NextPose;
         internal static string NextSitAnimation = "";
         internal static int NextGhost = GhostSoft;
+        internal static Color? NextTint; // (a local shade's own colour, and its glow's: Rán's daughters are sea-green)
 
         const string KeySet = "IoVSpirit.set", KeyPose = "IoVSpirit.pose", KeySitAnim = "IoVSpirit.sitanim", KeyGhost = "IoVSpirit.ghost";
 
@@ -75,6 +76,7 @@ namespace IslandsOfValheim
         Animator animator;
         Light glow;
         int pose, ghost;
+        Color? tint;
         string sitAnim = "";
         Look look; // a local one's (no ZDO)
         internal float walking; // how fast it walks now (m/s; 0: stands), for its legs
@@ -95,7 +97,8 @@ namespace IslandsOfValheim
                 pose = NextPose;
                 sitAnim = NextSitAnimation ?? "";
                 ghost = NextGhost;
-                NextLook = null; NextPose = Stand; NextSitAnimation = ""; NextGhost = GhostSoft;
+                tint = NextTint;
+                NextLook = null; NextPose = Stand; NextSitAnimation = ""; NextGhost = GhostSoft; NextTint = null;
                 Dress(look);
                 if (ghost != Solid) AddGlow();
                 return;
@@ -110,6 +113,7 @@ namespace IslandsOfValheim
                 Dress(NextLook ?? new Look { Hair = "Hair3", Beard = "Beard5" });
                 NextLook = null; NextPose = Stand; NextSitAnimation = ""; NextGhost = GhostSoft;
             }
+            NextTint = null;
             pose = zdo.GetInt(KeyPose, Stand);
             sitAnim = zdo.GetString(KeySitAnim, "");
             ghost = zdo.GetInt(KeyGhost, GhostSoft);
@@ -139,7 +143,7 @@ namespace IslandsOfValheim
             light.transform.localPosition = new Vector3(0f, 1.2f, 0f);
             glow = light.AddComponent<Light>();
             glow.type = LightType.Point;
-            glow.color = new Color(0.65f, 0.85f, 1f);
+            glow.color = tint.HasValue ? new Color(tint.Value.r, tint.Value.g, tint.Value.b) : new Color(0.65f, 0.85f, 1f);
             glow.range = 3.5f;
             glow.intensity = 0.9f;
             glow.shadows = LightShadows.None;
@@ -516,7 +520,7 @@ namespace IslandsOfValheim
                 if (mats.Length > parts) System.Array.Resize(ref mats, parts);
                 for (int i = 0; i < mats.Length; i++)
                 {
-                    Material ghostly = GhostMaterial(mats[i], ghost, BodyTexture(mats[i]));
+                    Material ghostly = GhostMaterial(mats[i], ghost, BodyTexture(mats[i]), tint);
                     if (ghostly != mats[i] && ghostly != null) made.Add(ghostly);
                     mats[i] = ghostly;
                 }
@@ -563,14 +567,14 @@ namespace IslandsOfValheim
 
         static string Name(Shader s) { return s != null ? s.name : "none"; }
 
-        static Material GhostMaterial(Material source, int style, Texture body)
+        static Material GhostMaterial(Material source, int style, Texture body, Color? tint = null)
         {
             if (source == null) return source;
             Look4Shaders();
             if (sprite == null) return source;
             Material m = new Material(sprite);
-            if (style == GhostShade) // no clothes' pattern at all: a pale see-through shape
-                m.color = new Color(0.62f, 0.8f, 1f, 0.32f);
+            if (style == GhostShade) // no clothes' pattern at all: a pale see-through shape (pale blue, or its own colour)
+                m.color = tint ?? new Color(0.62f, 0.8f, 1f, 0.32f);
             else // its clothes and face, washed pale blue, see-through
             {
                 Texture texture = body != null ? body : source.HasProperty("_MainTex") ? source.mainTexture : null;

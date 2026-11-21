@@ -175,6 +175,12 @@ namespace IslandsOfValheim
                 if (ValhallaPeople.Current != null) ValhallaPeople.Current.HafdisAway(true, 5f); // (her words read first)
                 return true;
             }
+            if (who == SaevarHarbour || who == SaevarVillage)
+            {
+                // Rán's price: the Heart again if it's lost, and where to go now (before any word of the weather)
+                string price = RanPrice.SaevarTalk(player, false);
+                if (price != null) { Say(price); return true; }
+            }
             if (who == BrimSoul || who == BrimElder || who == SaevarHarbour || who == SaevarVillage)
             {
                 string aside = Aside(player);
@@ -226,8 +232,7 @@ namespace IslandsOfValheim
                 Plugin.Debug("Valhalla: welcomed; the einherjar wait at the ring");
                 return true;
             }
-            player.AddKnownText("$iov_lore_scattered", "$iov_lore_scattered_text"); // (a page lost is found again)
-            // to the ring; once you've won there, to his captains at the table (T2); all of them freed, out to Rán's
+            player.AddKnownText("$iov_lore_scattered", "$iov_lore_scattered_text"); // (a page lost is found again)            // to the ring; once you've won there, to his captains at the table (T2); all of them freed, out to Rán's
             // net (T3: a page and a chart)
             Say(!Story.Key(ValhallaDuel.WonKey) ? "$iov_valsaevar_ring" : TaleCaptains.AllFreed ? RanNet.SaevarLine(player) : "$iov_valsaevar_won");
             return true;

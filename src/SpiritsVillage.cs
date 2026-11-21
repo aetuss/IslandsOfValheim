@@ -1723,6 +1723,7 @@ namespace IslandsOfValheim
                     // 1.3 m down: that was its oars, hanging below the hull, and the hull rode in the air)
                     float mesh = LocalBounds(boat).min.y, hull = SolidBounds(boat).min.y;
                     boat.transform.localPosition += Vector3.up * (-0.9f - hull);
+                    boat.AddComponent<BrimShip>(); // (Rán's price: held at its pier once Kólga has called)
                     Plugin.Debug("Brim village: the ship's lowest mesh at " + mesh.ToString("F2") + ", its hull at " + hull.ToString("F2") + "; the hull put at -0.90");
                 }
                 // The folk at home (T5 done): one fishing off the pier's end, on the side away from the ship (to

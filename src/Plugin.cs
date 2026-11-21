@@ -17,7 +17,7 @@ namespace IslandsOfValheim
     {
         public const string Guid = "IslandsOfValheim";
         public const string ModName = "IslandsOfValheim";
-        public const string Version = "2.1.9";
+        public const string Version = "2.1.10";
 
         internal static ConfigEntry<string> GroundStyle;
         internal static ConfigEntry<int> SeaTraderIslets;
@@ -57,6 +57,7 @@ namespace IslandsOfValheim
             gameObject.AddComponent<RestlessSea>();
             gameObject.AddComponent<ValhallaCall>(); // Odin's call after the tale (the Valhalla tale)
             gameObject.AddComponent<ValhallaGifts>(); // the champion's oath, the drowned's debt (the Valhalla tale's rewards)
+            gameObject.AddComponent<RanPrice>(); // the tale's third part, Rán's price: Kólga's call at sea
             PrefabManager.OnVanillaPrefabsAvailable += OnVanillaPrefabs;
             ZoneManager.OnVanillaLocationsAvailable += OnVanillaLocations;
 

@@ -75,6 +75,10 @@ namespace IslandsOfValheim
                     TaleCaptains.Dev(what, who, args.Context);
                 }, true);
 
+            new Terminal.ConsoleCommand("iov_p3",
+                "[call|reset|state] - IslandsOfValheim (development): Rán's price: Kólga calls the next moment you're under way on the open sea (call), undo it all (reset), or what's set (state)",
+                args => RanPrice.Dev(args.Length > 1 ? args[1].ToLowerInvariant() : "", args.Context), true);
+
             new Terminal.ConsoleCommand("iov_t3",
                 "[start|reset|done|map|boat] - IslandsOfValheim (development): Rán's net: bring Hafgufa now (start, at the graveyard), undo it all (reset), tear the net (done), get Sævar's chart (map), or a longship in front of you (boat)",
                 args => RanNet.Dev(args.Length > 1 ? args[1].ToLowerInvariant() : "", args.Context), true);

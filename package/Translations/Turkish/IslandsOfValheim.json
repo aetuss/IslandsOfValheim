@@ -580,5 +580,11 @@
   "iov_ringmaster_busy": "Halka şu an başkasının. Sıranı bekle, yolgezer.",
   "iov_ran_tell": "Boğulanlar özgür. Sævar bunu duymak isteyecek; Valhalla'ya dön.",
   "iov_story_lost_wait": "Deniz onu senden mi aldı? Belki geri verir. Yarın yine gel.",
-  "iov_story_lost_give": "Dün gece dalgalar bunu kıyıma getirdi. Bu sefer sıkı tut."
+  "iov_story_lost_give": "Dün gece dalgalar bunu kıyıma getirdi. Bu sefer sıkı tut.",
+  "iov_p3_kolga1": "Demek onu taşıyan el sensin.",
+  "iov_p3_kolga2": "Annem ölülerinden vazgeçti fakat ışığından vazgeçmeyecek.",
+  "iov_p3_kolga3": "O zamana kadar hiçbir Brim gemisi kıyısından ayrılamayacak.",
+  "iov_p3_saevar": "Rán'ın kızı... Bir ışıktan söz etti. Valhalla'ya git, yolgezer. Orada eski pazarlıkları bilen biri var.",
+  "iov_p3_page": "Rán'ın Bedeli",
+  "iov_p3_page_text": "Denizdeyken geminin yanında, dalgaların arasından Rán'ın kızı belirdi. Rán ölülerinden vazgeçti ama ışığından vazgeçmeyecek. Işığını geri alana kadar Brim gemisi denize açılamayacak. Brim köyündeki Sævar daha fazlasını biliyor olabilir."
 }
