@@ -25,16 +25,28 @@ namespace IslandsOfValheim
         // the other.)
         const float Speaks = 9f;
 
+        // (run on the plugin, not on Odin: leaving Valhalla while he spoke stopped it, and the blessing was had
+        // with no word or page of it, the Fable review of 2026-11-22 found; Remind gives the page to those it missed)
+        static bool giving;
+
         internal static void Give(Player player, ValhallaSpeaker odin)
         {
             player.SetSeenTutorial(Key);
             odin.Say("$iov_odin_bless", Speaks);
-            odin.StartCoroutine(Blessed(player, Speaks));
+            giving = true;
+            Plugin.Instance.StartCoroutine(Blessed(player, Speaks));
+        }
+
+        // Blessed, and not just now being blessed: the page in the compendium (given again if it's missing).
+        internal static void Remind(Player player)
+        {
+            if (!giving && Has(player)) player.AddKnownText("$iov_blessing_page", "$iov_blessing_page_text");
         }
 
         static System.Collections.IEnumerator Blessed(Player player, float after)
         {
             yield return new WaitForSeconds(after);
+            giving = false;
             if (player == null) yield break;
             player.Message(MessageHud.MessageType.Center, "$iov_blessing_given");
             player.AddKnownText("$iov_blessing_page", "$iov_blessing_page_text");

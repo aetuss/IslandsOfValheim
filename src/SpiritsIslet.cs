@@ -592,11 +592,17 @@ namespace IslandsOfValheim
             return Localization.instance.Localize(text);
         }
 
+        // (the stage this client last paid for, and when: the world's key reaches a client a moment later, and in
+        // that moment a second press took the same cost again; the Fable review of 2026-11-22)
+        static int paidStage = -1;
+        static float paidAt = -100f;
+
         public bool Interact(Humanoid user, bool hold, bool alt)
         {
             if (hold || !RanNet.Done) return false;
             int stage = SpiritsIslet.Stage;
             if (stage >= 2) return false;
+            if (stage == paidStage && Time.time - paidAt < 10f) return true;
             Inventory inventory = user.GetInventory();
             foreach (string[] need in SpiritsIslet.Cost(stage))
             {
@@ -612,6 +618,8 @@ namespace IslandsOfValheim
                 string name = SpiritsIslet.ItemName(need[0]);
                 if (name != null) inventory.RemoveItem(name, int.Parse(need[1]), -1, true);
             }
+            paidStage = stage;
+            paidAt = Time.time;
             Story.Set(stage == 0 ? SpiritsIslet.Stage1Key : SpiritsIslet.Stage2Key);
             user.Message(MessageHud.MessageType.Center, stage == 0 ? "$iov_t4_stage1" : "$iov_t4_stage2");
             return true;

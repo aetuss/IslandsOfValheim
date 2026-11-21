@@ -984,6 +984,7 @@ namespace IslandsOfValheim
         float outsideSince = -1f;
         float lastHealth = -1f, nextCheer;
         readonly List<Character> fighters = new List<Character>();
+        readonly HashSet<int> gaveIn = new HashSet<int>(); // (this bout's fighters seen yielded, by instance id)
 
         void Awake() { Current = this; }
         void OnDestroy() { Stop(); if (Current == this) Current = null; }
@@ -1062,6 +1063,7 @@ namespace IslandsOfValheim
                 if (c != null && c.GetComponent<ZNetView>() != null && c.GetComponent<ZNetView>().IsOwner() && ZNetScene.instance != null)
                     ZNetScene.instance.Destroy(c.gameObject);
             fighters.Clear();
+            gaveIn.Clear();
             pending.Clear();
             if (round > 0 && ValhallaPeople.Current != null) ValhallaPeople.Current.RingCleared(false);
             // (her bout not won: back at the rock's edge, to be asked again; those who watched go)
@@ -1161,14 +1163,16 @@ namespace IslandsOfValheim
             }
             // the crowd round the ring knocks weapon on shield when the einherjar take a blow
             float health = 0f;
-            bool standing = false;
+            bool standing = false, vanished = false;
             bool remind = Time.time >= nextRemind;
             if (remind) nextRemind = Time.time + 0.5f;
             foreach (Character c in fighters)
             {
-                if (c == null) continue;
+                // (gone: one that yielded and has left in the light, or one gone without yielding)
+                if (c == null) { if (ReferenceEquals(c, null) || !gaveIn.Contains(c.GetInstanceID())) vanished = true; continue; }
                 health += c.GetHealth();
                 EinherjarFighter f = c.GetComponent<EinherjarFighter>();
+                if (f != null && f.yielded) gaveIn.Add(c.GetInstanceID());
                 if (f != null && !f.yielded)
                 {
                     standing = true;
@@ -1192,9 +1196,20 @@ namespace IslandsOfValheim
             }
             lastHealth = health;
             if (standing) return;
+            // one gone without yielding (up to 2.1.3 that won the bout; the Fable review of 2026-11-22): the same
+            // bout again, in a moment
+            if (vanished)
+            {
+                fighters.Clear();
+                gaveIn.Clear();
+                boutAt = Time.time + 3f;
+                Plugin.Log.LogWarning("Duel: a fighter was gone before it yielded; bout " + round + " begins again");
+                return;
+            }
             // every one of them yielded: the next bout (a breath first, some health back), or the end
             Character her = fighters.Count > 0 ? fighters[0] : null;
             fighters.Clear();
+            gaveIn.Clear();
             if (hafdisBout) { HafdisWon(her); return; }
             if (round >= 3) { Win(); return; }
             player.Heal(player.GetMaxHealth() * 0.35f, true);

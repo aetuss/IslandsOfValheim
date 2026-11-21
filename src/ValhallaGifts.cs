@@ -18,7 +18,9 @@ namespace IslandsOfValheim
     {
         internal const string OathDay = "IoV_OathDay", DebtDay = "IoV_DebtDay";
         internal const string OathEffect = "IoV_SE_Oath", DebtEffect = "IoV_SE_Debt";
-        internal const string MendRpc = "IoV_DrownedMend";
+        internal const string MendRpc = "IoV_DrownedMend", AskRpc = "IoV_DrownedAsk", YesRpc = "IoV_DrownedYes";
+        const string ClaimKey = "IoV_DebtClaim"; // (on the ship: when her owner last said yes, ZNet time ticks)
+        const float ClaimHolds = 20f;
         const float Pressed = 0.25f, OathStays = 60f, FoeNear = 20f;
 
         internal static int oathHash, debtHash;
@@ -60,6 +62,7 @@ namespace IslandsOfValheim
             bool oath = Story.Key(ValhallaDuel.WonKey), debt = RanNet.Done;
             Told(player, OathTold, oath, "$iov_oath_given", "$iov_oath_page", 9f, ref oathSeen);
             Told(player, DebtTold, debt, "$iov_drowned_given", "$iov_debt_page", 16f, ref debtSeen); // (after Rán's last words)
+            OdinBlessing.Remind(player);
             Oath(player);
             Debt(player);
         }
@@ -210,10 +213,14 @@ namespace IslandsOfValheim
         // ---- the drowned's debt ----
 
         bool mending;
+        float askedAt = -10f;
 
+        // One gift answers for a ship: whoever's aboard asks her owner, and only the first asker in a while is told
+        // yes (AskRpc), so one passenger's day is spent, not everyone's (up to 2.1.3 every passenger's went at once
+        // for a single mend, the Fable review of 2026-11-22 found).
         void Debt(Player player)
         {
-            if (!RanNet.Done || mending || UsedToday(player, DebtDay)) return;
+            if (!RanNet.Done || mending || UsedToday(player, DebtDay) || Time.time - askedAt < 3f) return;
             Ship ship = Ship.GetLocalShip();
             if (ship == null) return;
             WearNTear hull = ship.GetComponent<WearNTear>();
@@ -221,6 +228,17 @@ namespace IslandsOfValheim
             if (hull == null || nview == null || !nview.IsValid()) return;
             float health = nview.GetZDO().GetFloat(ZDOVars.s_health, hull.m_health);
             if (health <= 0f || health > hull.m_health * Pressed) return;
+            askedAt = Time.time;
+            nview.InvokeRPC(AskRpc);
+        }
+
+        // Her owner said yes to this client: if it's still so (aboard her, the gift unspent), the drowned come.
+        internal void Granted(Ship ship)
+        {
+            Player player = Player.m_localPlayer;
+            if (player == null || player.IsDead() || mending || UsedToday(player, DebtDay) || ship == null || Ship.GetLocalShip() != ship) return;
+            ZNetView nview = ship.GetComponent<ZNetView>();
+            if (nview == null || !nview.IsValid()) return;
             Use(player, DebtDay);
             StartCoroutine(Mend(player, ship, nview));
         }
@@ -351,6 +369,17 @@ namespace IslandsOfValheim
                     nview.GetZDO().Set(ZDOVars.s_health, want);
                     nview.InvokeRPC(ZNetView.Everybody, "RPC_HealthChanged", want);
                 });
+                // a passenger asks for the drowned: the first in a while is told yes (her owner keeps when)
+                nview.Register(AskRpc, (long sender) =>
+                {
+                    if (!nview.IsValid() || !nview.IsOwner() || ZNet.instance == null) return;
+                    long now = ZNet.instance.GetTime().Ticks;
+                    long last = nview.GetZDO().GetLong(ClaimKey, 0L);
+                    if (last > 0L && now - last < System.TimeSpan.FromSeconds(ClaimHolds).Ticks) return;
+                    nview.GetZDO().Set(ClaimKey, now);
+                    nview.InvokeRPC(sender, YesRpc);
+                });
+                nview.Register(YesRpc, (long sender) => { if (Instance != null) Instance.Granted(__instance); });
             }
         }
     }
