@@ -21,6 +21,8 @@ namespace IslandsOfValheim
         internal const int Valkyrie = 13;
         // the dwarf smiths at their forge (ValhallaSmiths; Eitri's dwarf-work: DwarfWork)
         internal const int Eitri = 14, Brokkr = 15;
+        // Hermóðr, Odin's messenger (Rán's price: RanPrice.HermodTalk), with his store
+        internal const int Hermod = 16;
         static readonly string[] EitriTalk = { "$iov_eitri_talk1", "$iov_eitri_talk2", "$iov_eitri_talk3" };
         static readonly string[] BrokkrTalk = { "$iov_brokkr_talk1", "$iov_brokkr_talk2", "$iov_brokkr_talk3" };
         static readonly string[] ValkyrieTalk = { "$iov_valkyrie_talk1", "$iov_valkyrie_talk2", "$iov_valkyrie_talk3" };
@@ -76,6 +78,7 @@ namespace IslandsOfValheim
                 if (who == Valkyrie) return "$iov_valkyrie";
                 if (who == Eitri) return "$iov_eitri";
                 if (who == Brokkr) return "$iov_brokkr";
+                if (who == Hermod) return IslandsOfValheim.Hermod.NameToken;
                 if (who == SaevarHarbour || who == SaevarVillage) return SeaTrader.NameToken;
                 return who == Bragi ? "$iov_bragi" : who == Saevar ? SeaTrader.NameToken : who == Odin ? "$iov_odin" : who == RingMaster ? "$iov_ringmaster" : "$iov_guard";
             }
@@ -91,9 +94,10 @@ namespace IslandsOfValheim
             if (who == Odin && !TaleDone) return Localization.instance.Localize(Name);
             // Bragi, once you've been welcomed: your saga too; Andhrímnir: a plate (the alt use key, as the game's
             // item stands use it)
-            if ((who == Bragi && Welcomed) || who == Cook || who == Eitri)
+            if ((who == Bragi && Welcomed) || who == Cook || who == Eitri || who == Hermod)
                 return Localization.instance.Localize(Name + "\n[<color=yellow><b>$KEY_Use</b></color>] $raven_interact\n[<color=yellow><b>" +
-                    (ZInput.IsGamepadActive() ? "$KEY_AltKeys" : "$KEY_AltPlace") + " + $KEY_Use</b></color>] " + (who == Cook ? "$iov_cook_ask" : who == Eitri ? "$iov_smith_ask" : "$iov_saga_ask"));
+                    (ZInput.IsGamepadActive() ? "$KEY_AltKeys" : "$KEY_AltPlace") + " + $KEY_Use</b></color>] " +
+                    (who == Cook ? "$iov_cook_ask" : who == Eitri ? "$iov_smith_ask" : who == Hermod ? "$iov_hermod_ask" : "$iov_saga_ask"));
             if (who == RingMaster)
                 return Localization.instance.Localize(Name + (ValhallaDuel.Active ? "" : "\n[<color=yellow><b>$KEY_Use</b></color>] $iov_duel_challenge"));
             return Localization.instance.Localize(Name + "\n[<color=yellow><b>$KEY_Use</b></color>] $raven_interact");
@@ -123,6 +127,7 @@ namespace IslandsOfValheim
                 return true;
             }
             if (who == Brokkr) { Say(BrokkrTalk[Random.Range(0, BrokkrTalk.Length)]); return true; }
+            if (who == Hermod) { RanPrice.HermodTalk(player, this, alt); return true; }
             if (who == Valkyrie)
             {
                 // (and once Hafdís is at peace, a word of her: she was one of them)

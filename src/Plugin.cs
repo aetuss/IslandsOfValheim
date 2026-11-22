@@ -17,7 +17,7 @@ namespace IslandsOfValheim
     {
         public const string Guid = "IslandsOfValheim";
         public const string ModName = "IslandsOfValheim";
-        public const string Version = "2.1.14";
+        public const string Version = "2.1.15";
 
         internal static ConfigEntry<string> GroundStyle;
         internal static ConfigEntry<int> SeaTraderIslets;
@@ -78,6 +78,7 @@ namespace IslandsOfValheim
             PrefabManager.OnVanillaPrefabsAvailable -= OnVanillaPrefabs;
             SeaChart.Register(); // before the chests, whose loot includes it
             SeafarerGear.Register();
+            Hermod.Register(); // Hermóðr's goods (Rán's price), sold in Valhalla
             Story.Register(); // before the trader, who sells some of its goods
             SeaTrader.Register(); // after the goods he sells
             IsletPrefabs.Register();

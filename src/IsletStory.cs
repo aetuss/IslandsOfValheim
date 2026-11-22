@@ -143,6 +143,19 @@ namespace IslandsOfValheim
             EndStory(IsletTier.All[1].MinDistance + 400f, IsletTier.All[1].MaxDistance);
         }
 
+        // Where an echo of the past plays (Rán's price: EchoSpot): on the ground at `at`, facing out to sea along
+        // `deg` (the islet's own angles: Polar).
+        static void EchoAt(int which, Vector2 at, float deg)
+        {
+            GameObject spot = new GameObject("IoV_Echo" + which);
+            spot.transform.SetParent(parent, false);
+            spot.transform.localPosition = new Vector3(at.x, Height(at.x, at.y), at.y);
+            Vector2 out_ = Polar(deg, 1f);
+            spot.transform.localRotation = Quaternion.LookRotation(new Vector3(out_.x, 0f, out_.y));
+            spot.AddComponent<EchoSpot>().which = which;
+            Plugin.Debug(locationName + ": echo " + which + " at " + at.ToString("F1") + ", ground " + Height(at.x, at.y).ToString("F1"));
+        }
+
         // A row of the tale's stones along the plateau's edge towards the cliff, each facing the middle.
         static void StoryStones(string prefix, int count)
         {
@@ -224,6 +237,11 @@ namespace IslandsOfValheim
             }
             DvergrWatch();
             RidgeGuard();
+            // Rán's price: the echo of Ormr come ashore after his piece, on the beach away from the cliff, the
+            // wreck and the dock (where the land meets the sea there, a step up from it)
+            float echo = cliffDeg + 145f, beach = PlateauAt(echo);
+            while (beach < PlateauAt(echo) + 60f && Height(Polar(echo, beach).x, Polar(echo, beach).y) > -0.3f) beach += 0.5f;
+            EchoAt(2, Polar(echo, beach - 1.5f), echo);
             PlaceWreck(cliffDeg + 60f);
             PlaceDock(cliffDeg + 229f);
             PlaceHints();
@@ -253,6 +271,7 @@ namespace IslandsOfValheim
                 PlaceNetworked(Story.AshPiece, new Vector3(b.center.x, b.max.y + 0.08f, b.center.z), 30f);
             }
             else PlaceNetworked(Story.AshPiece, new Vector3(at.x, Height(at.x, at.y) + 0.3f, at.y), 30f);
+            EchoAt(1, at, deg); // Rán's price: the echo of the day the light came to her, here by the chest
             Prop(new[] { "grausten_pile" }, Polar(deg + 12f, PlateauAt(deg + 12f) - 1.2f), 40f, 0.2f);
             PlaceWreck(cliffDeg + 194f);
             PlaceDock(cliffDeg + 229f);

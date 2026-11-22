@@ -229,8 +229,233 @@ namespace IslandsOfValheim
         // once you're 3 m from where it opened, at once on a ship under way (2.1.10).
         static void Page(Player player)
         {
-            player.AddKnownText("$iov_p3_page", "$iov_p3_page_text");
-            if (TextViewer.instance != null) TextViewer.instance.ShowText(TextViewer.Style.Rune, "$iov_p3_page", "$iov_p3_page_text", false);
+            WritePage(player);
+            if (TextViewer.instance != null) TextViewer.instance.ShowText(TextViewer.Style.Rune, "$iov_p3_page", PageText(player), false);
+        }
+
+        // One page for the whole of it, growing as it goes (each step's paragraph after the last), written anew
+        // each time (the game itself only adds a page that isn't there yet: BragiSaga does the same).
+        static readonly System.Reflection.FieldInfo knownTexts = HarmonyLib.AccessTools.Field(typeof(Player), "m_knownTexts");
+
+        static string PageText(Player player)
+        {
+            string text = "$iov_p3_page_text";
+            if (Seen(player, MetBase)) text += "\n\n$iov_p3_page_hermod";
+            if (Seen(player, Echo1Base)) text += "\n\n$iov_p3_page_echo1";
+            if (Seen(player, Echo2Base)) text += "\n\n$iov_p3_page_echo2";
+            return text;
+        }
+
+        internal static void WritePage(Player player)
+        {
+            string text = PageText(player);
+            Dictionary<string, string> known = knownTexts != null ? knownTexts.GetValue(player) as Dictionary<string, string> : null;
+            if (known != null && known.ContainsKey("$iov_p3_page")) known["$iov_p3_page"] = text;
+            else player.AddKnownText("$iov_p3_page", text);
+        }
+
+        // ---- step 2: Hermóðr, and the echoes ----
+
+        // Each player's own, in this world: met him; seen each echo; heard what they mean.
+        const string MetBase = "iovp3met", Echo1Base = "iovp3echo1", Echo2Base = "iovp3echo2", ToldBase = "iovp3told";
+        internal const string ToldKey = "iovp3hermodtold"; // (the world's: someone has been sent out to Kólga)
+
+        static bool Seen(Player player, string key) { return player != null && player.HaveSeenTutorial(key + World); }
+        static void See(Player player, string key) { if (player != null) player.SetSeenTutorial(key + World); }
+
+        static readonly string[] HermodMeets = { "$iov_p3_hermod1", "$iov_p3_hermod2", "$iov_p3_hermod3", "$iov_p3_hermod4" };
+        static readonly string[] HermodTells = { "$iov_p3_hermod_after1", "$iov_p3_hermod_after2", "$iov_p3_hermod_after3" };
+        static readonly string[] HermodIdle = { "$iov_p3_hermod_idle1", "$iov_p3_hermod_idle2", "$iov_p3_hermod_idle3", "$iov_p3_hermod_idle4" };
+        static int idleTurn;
+        static bool hermodSpeaking;
+        const float HermodLine = 6.5f;
+
+        // Talking to him: the first time, who he is and where to go; then, till the echoes are seen, where next;
+        // once they are, what they mean (and Kólga waits at sea); after that his own words of the road, now and
+        // then where to go. The alt use key: his store.
+        internal static void HermodTalk(Player player, ValhallaSpeaker him, bool alt)
+        {
+            if (player == null || him == null) return;
+            if (alt)
+            {
+                Trader store = him.GetComponentInChildren<Trader>(true);
+                if (store != null && StoreGui.instance != null) StoreGui.instance.Show(store);
+                return;
+            }
+            if (hermodSpeaking) return;
+            if (!Seen(player, MetBase)) { Plugin.Instance.StartCoroutine(HermodSays(player, him, HermodMeets, MetBase)); return; }
+            if (!Seen(player, Echo1Base)) { him.Say("$iov_p3_hermod4"); return; }
+            if (!Seen(player, Echo2Base)) { him.Say("$iov_p3_hermod_next"); return; }
+            if (!Seen(player, ToldBase)) { Plugin.Instance.StartCoroutine(HermodSays(player, him, HermodTells, ToldBase)); return; }
+            him.Say(idleTurn % 3 == 2 ? "$iov_p3_hermod_after3" : HermodIdle[idleTurn % HermodIdle.Length]);
+            idleTurn++;
+        }
+
+        // His words one after the other, each read before the next; what they told you is kept once all are said
+        // (left, it's told again next time), with the page.
+        static IEnumerator HermodSays(Player player, ValhallaSpeaker him, string[] lines, string done)
+        {
+            hermodSpeaking = true;
+            try
+            {
+                foreach (string line in lines)
+                {
+                    if (him == null || player == null) yield break;
+                    him.Say(line, HermodLine + 0.5f);
+                    yield return new WaitForSeconds(HermodLine);
+                }
+                See(player, done);
+                if (done == ToldBase) Story.Set(ToldKey);
+                if (done == MetBase) Page(player);
+                Plugin.Log.LogInfo("Rán's price: Hermóðr has told " + (done == MetBase ? "who he is" : "what the echoes mean (Kólga waits at sea)"));
+            }
+            finally { hermodSpeaking = false; }
+        }
+
+        // ---- the echoes ----
+
+        // Whether this echo can show itself to this player now: Hermóðr met, this one not yet seen, and the first
+        // before the second.
+        internal static bool EchoDue(Player player, int which)
+        {
+            if (player == null || !Called || Chosen || !Seen(player, MetBase)) return false;
+            if (which == 1) return !Seen(player, Echo1Base);
+            return Seen(player, Echo1Base) && !Seen(player, Echo2Base);
+        }
+
+        internal static bool echoing;
+        const float EchoLine = 5.8f, EchoFade = 2.5f;
+        static readonly string[] HafdisEcho = { "$iov_p3_echo1_1", "$iov_p3_echo1_2", "$iov_p3_echo1_3", "$iov_p3_echo1_4" };
+        static readonly string[] OrmrEcho = { "$iov_p3_echo2_1", "$iov_p3_echo2_2", "$iov_p3_echo2_3" };
+
+        // Ghosts of the past where it happened, pale and slow to come and go; on this client only.
+        static SpiritHuman Ghost(SpiritHuman.Look look, Vector3 at, Vector3 facing, int pose = SpiritHuman.Stand, string sit = "")
+        {
+            facing.y = 0f;
+            SpiritHuman g = SpiritHuman.MakeLocal(look, pose, sit, SpiritHuman.GhostSoft, null, at, Quaternion.LookRotation(facing.sqrMagnitude > 0.01f ? facing.normalized : Vector3.forward));
+            if (g != null) g.Fade(0f);
+            return g;
+        }
+
+        static Vector3 OnGround(Vector3 p) { return BossKit.Ground(p + Vector3.up * 3f) ?? p; }
+
+        static void Keep(List<SpiritHuman> ghosts, float fade)
+        {
+            Camera cam = Utils.GetMainCamera();
+            foreach (SpiritHuman g in ghosts)
+            {
+                if (g == null) continue;
+                g.Fade(fade);
+                g.Detail(cam != null ? Vector3.Distance(cam.transform.position, g.transform.position) : 10f);
+            }
+        }
+
+        static void Say(SpiritHuman who, string line, float seconds)
+        {
+            if (who != null && Chat.instance != null) Chat.instance.SetNpcText(who.gameObject, Vector3.up * 2.2f, 40f, seconds, "", line, false);
+        }
+
+        // Echo 1, Hafdís's shore: by the chest the waves brought, her crew lying dead about her; Odin's light
+        // comes down before her, and we hear only her answers. Spot: its forward is out to sea.
+        internal static IEnumerator HafdisShore(Player player, Transform spot)
+        {
+            echoing = true;
+            List<SpiritHuman> ghosts = new List<SpiritHuman>();
+            try
+            {
+                Plugin.Log.LogInfo("Rán's price: the echo on Hafdís's shore");
+                Vector3 sea = spot.forward;
+                SpiritHuman.Look look = new SpiritHuman.Look
+                {
+                    Model = 1, Hair = "Hair20", HairColor = ValhallaDuel.HafdisHair,
+                    Chest = "ArmorCarapaceChest", Legs = "ArmorCarapaceLegs", Shoulder = "CapeFeather",
+                };
+                SpiritHuman hafdis = Ghost(look, OnGround(spot.TransformPoint(new Vector3(0.8f, 0f, -1.4f))), sea);
+                ghosts.Add(hafdis);
+                Vector3[] fallen = { new Vector3(-2.6f, 0f, -3.6f), new Vector3(1.9f, 0f, -4.4f), new Vector3(3.6f, 0f, -2.2f) };
+                for (int i = 0; i < fallen.Length; i++)
+                    ghosts.Add(Ghost(ValhallaPeople.BrimFolk(i * 2), OnGround(spot.TransformPoint(fallen[i])), Quaternion.Euler(0f, 70f + i * 110f, 0f) * sea, SpiritHuman.Sit, "attach_bed"));
+                Vector3 lightAt = OnGround(spot.TransformPoint(new Vector3(0.8f, 0f, 1.6f)));
+                // they come out of the air slowly
+                for (float t = 0f; t < 2.5f; t += Time.deltaTime) { Keep(ghosts, t / 2.5f); yield return null; }
+                // the light comes down before her; she looks into it, and answers it
+                LightBeam.Over(lightAt, HafdisEcho.Length * EchoLine + 1f, 1.6f, 2f, 2.5f, true);
+                for (int i = 0; i < HafdisEcho.Length; i++)
+                {
+                    Say(hafdis, HafdisEcho[i], EchoLine + 0.4f);
+                    for (float t = 0f; t < EchoLine; t += Time.deltaTime) { Keep(ghosts, 1f); yield return null; }
+                }
+                // and they go again, as slowly
+                for (float t = 0f; t < EchoFade; t += Time.deltaTime) { Keep(ghosts, 1f - t / EchoFade); yield return null; }
+                if (player != null && player == Player.m_localPlayer)
+                {
+                    See(player, Echo1Base);
+                    Page(player);
+                }
+            }
+            finally
+            {
+                foreach (SpiritHuman g in ghosts) if (g != null) Destroy(g.gameObject);
+                echoing = false;
+            }
+        }
+
+        // Echo 2, the dwarves' shore: Ormr comes up out of the sea onto the beach, looking for what he lost; he
+        // learns where it went, turns to the north, and is gone. Spot: on the beach, its forward out to sea.
+        internal static IEnumerator DvergrShore(Player player, Transform spot)
+        {
+            echoing = true;
+            List<SpiritHuman> ghosts = new List<SpiritHuman>();
+            try
+            {
+                Plugin.Log.LogInfo("Rán's price: the echo on the dwarves' shore");
+                float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : spot.position.y;
+                Vector3 from = spot.TransformPoint(new Vector3(0f, 0f, 6f)), to = OnGround(spot.TransformPoint(new Vector3(0f, 0f, -1.2f)));
+                from.y = water - 1.6f;
+                SpiritHuman ormr = Ghost(ValhallaPeople.CaptainLook(TaleCaptains.Ormr), from, -spot.forward);
+                ghosts.Add(ormr);
+                const float Wade = 5f;
+                bool splashed = false;
+                // up out of the sea and onto the shore, his steps splashing, coming into sight as he comes
+                for (float t = 0f; t < Wade; t += Time.deltaTime)
+                {
+                    float k = t / Wade;
+                    Vector3 p = Vector3.Lerp(from, to, k);
+                    p.y = Mathf.Max(Mathf.Lerp(from.y, to.y, Mathf.SmoothStep(0f, 1f, k * 1.3f)), from.y);
+                    if (ormr != null)
+                    {
+                        ormr.transform.position = p;
+                        ormr.walking = 1.3f;
+                    }
+                    if (!splashed && k > 0.25f) { splashed = true; LocalFx("fx_land_water", new Vector3(p.x, water, p.z)); }
+                    Keep(ghosts, Mathf.Clamp01(t / 2.5f));
+                    yield return null;
+                }
+                if (ormr != null) ormr.walking = 0f;
+                for (int i = 0; i < OrmrEcho.Length; i++)
+                {
+                    Say(ormr, OrmrEcho[i], EchoLine + 0.4f);
+                    for (float t = 0f; t < EchoLine; t += Time.deltaTime)
+                    {
+                        // (the last: "the north is calling me": he turns to it)
+                        if (i == OrmrEcho.Length - 1 && ormr != null)
+                            ormr.transform.rotation = Quaternion.Slerp(ormr.transform.rotation, Quaternion.LookRotation(Vector3.forward), Time.deltaTime * 1.5f);
+                        Keep(ghosts, 1f);
+                        yield return null;
+                    }
+                }
+                for (float t = 0f; t < EchoFade; t += Time.deltaTime) { Keep(ghosts, 1f - t / EchoFade); yield return null; }
+                if (player != null && player == Player.m_localPlayer)
+                {
+                    See(player, Echo2Base);
+                    Page(player);
+                }
+            }
+            finally
+            {
+                foreach (SpiritHuman g in ghosts) if (g != null) Destroy(g.gameObject);
+                echoing = false;
+            }
         }
 
         void FixedUpdate()
@@ -259,7 +484,7 @@ namespace IslandsOfValheim
                 Plugin.Log.LogInfo("Rán's price: Sævar gives the Heart of the Sea again");
                 return "$iov_p3_heart"; // (2.1.10 used the tale's fragment line, "to my shore": the user found it off here)
             }
-            player.AddKnownText("$iov_p3_page", "$iov_p3_page_text"); // (a page lost is found again)
+            WritePage(player); // (a page lost is found again)
             return "$iov_p3_saevar";
         }
 
@@ -281,17 +506,33 @@ namespace IslandsOfValheim
                     devNow = false;
                     foreach (string key in new List<string>(zones.GetGlobalKeys()))
                         if (key.StartsWith(DayKey)) zones.RemoveGlobalKey(key);
-                    foreach (string key in new[] { CalledKey, GaveKey, KeptKey }) zones.RemoveGlobalKey(key);
-                    if (player != null) RemoveSeen(player, CallSeenKey);
+                    foreach (string key in new[] { CalledKey, GaveKey, KeptKey, ToldKey }) zones.RemoveGlobalKey(key);
+                    if (player != null) foreach (string k in new[] { CallSeenBase, MetBase, Echo1Base, Echo2Base, ToldBase }) RemoveSeen(player, k + World);
                     context.AddString("Rán's price undone: no call yet, the Brim ship free, nothing chosen.");
                     return;
                 case "state":
                     break;
+                case "hermod":
+                    // as if Hermóðr were still to be met (the echoes unseen, nothing told)
+                    if (player != null) foreach (string k in new[] { MetBase, Echo1Base, Echo2Base, ToldBase }) RemoveSeen(player, k + World);
+                    zones.RemoveGlobalKey(ToldKey);
+                    context.AddString("Hermóðr is still to be met (he's there once Kólga has called: " + Called + ").");
+                    return;
+                case "echo1":
+                case "echo2":
+                    // that echo due now at its place (Hermóðr met; for the second, the first seen)
+                    if (player == null) return;
+                    if (!Called) Story.Set(CalledKey);
+                    See(player, MetBase);
+                    if (what == "echo2") See(player, Echo1Base); else RemoveSeen(player, Echo1Base + World);
+                    RemoveSeen(player, Echo2Base + World);
+                    context.AddString("Echo " + what.Substring(4) + " plays when you come near its place carrying the Heart (iov_goto " + (what == "echo1" ? "story6" : "story5") + ").");
+                    return;
                 case "looks":
                     if (player != null && Instance != null) Instance.StartCoroutine(Instance.Looks(player, context));
                     return;
                 default:
-                    context.AddString("iov_p3 call | reset | state | looks");
+                    context.AddString("iov_p3 call | reset | state | hermod | echo1 | echo2 | looks");
                     return;
             }
             context.AddString("Rán's price: folk home " + Story.Key(ValhallaPeople.DoneKey) + ", called " + Called + " (you: " + (player != null && player.HaveSeenTutorial(CallSeenKey)) +
@@ -357,6 +598,33 @@ namespace IslandsOfValheim
         {
             HashSet<string> seen = HarmonyLib.Traverse.Create(player).Field("m_shownTutorials").GetValue<HashSet<string>>();
             if (seen != null) seen.Remove(key);
+        }
+    }
+
+    // Where an echo of the past shows itself (Rán's price, step 2): on Hafdís's shore by the chest (1), on the
+    // dwarves' shore where Ormr's piece washed up (2). Part of those islets as built (IsletStory), on each client:
+    // when you come near carrying the Heart, once Hermóðr has told you of it, it plays for you.
+    class EchoSpot : MonoBehaviour
+    {
+        public int which; // (public: kept in the location's copies)
+        float next, hintedAt = -100f;
+        const float Near = 16f;
+
+        void Update()
+        {
+            if (Time.time < next) return;
+            next = Time.time + 0.5f;
+            Player player = Player.m_localPlayer;
+            if (player == null || player.IsDead() || RanPrice.echoing || Plugin.Instance == null) return;
+            if (Vector3.Distance(player.transform.position, transform.position) > Near || !RanPrice.EchoDue(player, which)) return;
+            if (!Story.Has(player, Story.BrimHeart))
+            {
+                // (without the Heart: a word that something's here, now and then)
+                if (Time.time - hintedAt > 60f) { hintedAt = Time.time; player.Message(MessageHud.MessageType.Center, "$iov_p3_echo_heart"); }
+                return;
+            }
+            RanPrice.echoing = true; // (taken at once: the scene starts it again, and clears it as it ends)
+            Plugin.Instance.StartCoroutine(which == 1 ? RanPrice.HafdisShore(player, transform) : RanPrice.DvergrShore(player, transform));
         }
     }
 

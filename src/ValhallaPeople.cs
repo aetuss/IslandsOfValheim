@@ -250,6 +250,13 @@ namespace IslandsOfValheim
             {
                 Speaks(Tale(Seat(Odin(), hallThrone, 0f)), ValhallaSpeaker.Odin, 1.7f);
                 Speaks(Tale(Stand(Bragi(), new Vector3(-2f, 0f, HallEnd - 6.2f), Vector3.back, 3f)), ValhallaSpeaker.Bragi, 2.2f);
+                // Rán's price: once Kólga has called, Hermóðr, Odin's messenger, by Bragi's side (his store with him)
+                if (RanPrice.Called)
+                {
+                    SpiritHuman hermod = Stand(HermodLook(), new Vector3(-3.4f, 0f, HallEnd - 7.3f), new Vector3(0.35f, 0f, -1f), 3f);
+                    Speaks(Tale(hermod), ValhallaSpeaker.Hermod, 2.2f);
+                    if (hermod != null) Hermod.Store(hermod.transform);
+                }
             }
             else
             {
@@ -387,6 +394,13 @@ namespace IslandsOfValheim
         static SpiritHuman.Look Cook()
         {
             return new SpiritHuman.Look { Hair = "Hair5", Beard = "Beard7", HairColor = new Vector3(0.55f, 0.3f, 0.16f), SkinColor = Vector3.one * 0.95f, Chest = "ArmorRagsChest", Legs = "ArmorRagsLegs" };
+        }
+
+        // Hermóðr: a rider dressed for the road, no helmet, a feathered cape (the messenger), dark-blond, a short
+        // beard.
+        static SpiritHuman.Look HermodLook()
+        {
+            return new SpiritHuman.Look { Hair = "Hair7", Beard = "Beard3", HairColor = new Vector3(0.62f, 0.48f, 0.3f), Chest = "ArmorTunic5", Legs = "ArmorTrollLeatherLegs", Shoulder = "CapeFeather" };
         }
 
         static SpiritHuman.Look Bragi()
@@ -827,7 +841,7 @@ namespace IslandsOfValheim
             }
         }
 
-        static SpiritHuman.Look CaptainLook(string id)
+        internal static SpiritHuman.Look CaptainLook(string id)
         {
             switch (id)
             {

@@ -210,13 +210,20 @@ namespace IslandsOfValheim
 
         static readonly System.Reflection.FieldInfo storeTrader = AccessTools.Field(typeof(StoreGui), "m_trader");
 
-        // He doesn't buy anything.
+        // Hermóðr's store (Rán's price): no words of its own when you buy (he has none for it), nothing more.
+        [HarmonyPatch(typeof(Trader), "OnBought")]
+        static class HermodBoughtPatch
+        {
+            static bool Prefix(Trader __instance) { return !Hermod.IsHis(__instance); }
+        }
+
+        // He doesn't buy anything (nor does Hermóðr).
         [HarmonyPatch(typeof(StoreGui), "Show")]
         static class ShowPatch
         {
             static void Postfix(StoreGui __instance, Trader trader)
             {
-                if (__instance.m_sellButton != null) __instance.m_sellButton.gameObject.SetActive(!IsOurs(trader));
+                if (__instance.m_sellButton != null) __instance.m_sellButton.gameObject.SetActive(!IsOurs(trader) && !Hermod.IsHis(trader));
             }
         }
 
@@ -225,7 +232,8 @@ namespace IslandsOfValheim
         {
             static bool Prefix(StoreGui __instance, ref ItemDrop.ItemData __result)
             {
-                if (!IsOurs(storeTrader.GetValue(__instance) as Trader)) return true;
+                Trader trader = storeTrader.GetValue(__instance) as Trader;
+                if (!IsOurs(trader) && !Hermod.IsHis(trader)) return true;
                 __result = null;
                 return false;
             }
