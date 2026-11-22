@@ -272,10 +272,14 @@ namespace IslandsOfValheim
         [HarmonyPatch(typeof(Character), "Damage")]
         static class GoingPatch
         {
-            static bool Prefix(Character __instance)
+            static bool Prefix(Character __instance, HitData hit)
             {
                 KolgaFight k = __instance != null ? __instance.GetComponent<KolgaFight>() : null;
-                return k == null || !k.Going;
+                if (k != null && k.Going) return false;
+                // (nor does she hurt anyone once she has drawn back)
+                Character from = hit != null ? hit.GetAttacker() : null;
+                KolgaFight attacker = from != null ? from.GetComponent<KolgaFight>() : null;
+                return attacker == null || !attacker.Going;
             }
         }
 
@@ -507,6 +511,10 @@ namespace IslandsOfValheim
             if (nview == null || !nview.IsValid() || !nview.IsOwner() || sinking) return;
             sinking = true;
             nview.GetZDO().Set(GoingKey, true);
+            // the fight is over at once: no more of her mind (2.1.29 kept it while her last words were read, and she
+            // went on attacking the user); a blow of hers already on its way is stopped (GoingPatch)
+            BaseAI ai = GetComponent<BaseAI>();
+            if (ai != null) ai.enabled = false;
             Plugin.Log.LogInfo("Rán's price: Kólga draws back");
             StartCoroutine(Sinking());
         }
@@ -514,8 +522,6 @@ namespace IslandsOfValheim
         IEnumerator Sinking()
         {
             yield return new WaitForSeconds(9f); // (her last words read first, the fight stilled)
-            BaseAI ai = GetComponent<BaseAI>();
-            if (ai != null) ai.enabled = false;
             Rigidbody rb = GetComponent<Rigidbody>();
             if (rb != null) rb.isKinematic = true;
             float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : transform.position.y;
