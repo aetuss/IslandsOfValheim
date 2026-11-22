@@ -66,27 +66,34 @@ namespace IslandsOfValheim
         internal static IEnumerator Circle(Vector3 centre, float seconds, int count, float radius = 1.8f, float low = 2.4f, float high = 5.2f)
         {
             List<GameObject> birds = new List<GameObject>();
-            float[] phase = new float[count], speed = new float[count], height = new float[count], reach = new float[count];
+            float[] phase = new float[count], speed = new float[count], height = new float[count], reach = new float[count], born = new float[count];
             for (int i = 0; i < count; i++)
             {
                 phase[i] = i * Mathf.PI * 2f / count;
                 speed[i] = (i % 2 == 0 ? 1f : -1f) * Random.Range(1.1f, 1.6f);
                 height[i] = Mathf.Lerp(low, high, count > 1 ? i / (float)(count - 1) : 0.5f);
                 reach[i] = radius * Random.Range(0.8f, 1.25f);
-                // they come down out of the sky into their rounds
-                birds.Add(Make(centre + new Vector3(Mathf.Cos(phase[i]) * reach[i], height[i] + 12f, Mathf.Sin(phase[i]) * reach[i])));
+                born[i] = 0.2f + i * 0.4f;
+                birds.Add(null);
             }
-            Sound("sfx_raven_flap", centre + Vector3.up * high);
-            Sound("sfx_raven_kaw", centre + Vector3.up * high);
             float nextCall = Random.Range(3f, 5f);
             for (float t = 0f; t < seconds; t += Time.deltaTime)
             {
-                float come = Mathf.SmoothStep(0f, 1f, t / 2.5f);
                 for (int i = 0; i < birds.Count; i++)
                 {
-                    if (birds[i] == null) continue;
                     float a = phase[i] + speed[i] * t;
-                    Vector3 p = centre + new Vector3(Mathf.Cos(a) * reach[i], height[i] + 12f * (1f - come) + 0.3f * Mathf.Sin(t * 2f + i), Mathf.Sin(a) * reach[i]);
+                    Vector3 p = centre + new Vector3(Mathf.Cos(a) * reach[i], height[i] + 0.3f * Mathf.Sin(t * 2f + i), Mathf.Sin(a) * reach[i]);
+                    // they come one by one out of a burst of black smoke and feathers, in their places on the round
+                    // (the user asked for a coming as there is a going; 2.1.22's flew down from high out of sight)
+                    if (birds[i] == null && t >= born[i])
+                    {
+                        Sound("fx_raven_despawn", p);
+                        Sound("vfx_raven_feathers", p);
+                        Sound("sfx_raven_flap", p);
+                        if (i == 0) Sound("sfx_raven_kaw", p);
+                        birds[i] = Make(p);
+                    }
+                    if (birds[i] == null) continue;
                     Vector3 step = p - birds[i].transform.position;
                     birds[i].transform.position = p;
                     if (step.sqrMagnitude > 0.0001f) birds[i].transform.rotation = Quaternion.LookRotation(step.normalized);
