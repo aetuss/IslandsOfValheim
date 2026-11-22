@@ -323,7 +323,13 @@ namespace IslandsOfValheim
         float nextWave, nextRing;
         int seenWave = -1;
         long seenHold = -1;
-        bool introduced, saidGoing, sinking;
+        bool introduced, saidGoing, sinking, playingOurs;
+
+        protected override void OnDestroy()
+        {
+            base.OnDestroy();
+            if (playingOurs) RanMusic.Want(null);
+        }
         int saidStage;
 
         protected override void Awake()
@@ -366,6 +372,10 @@ namespace IslandsOfValheim
                     RanVoice.Say(me, "$iov_p3_kolga_f5", 6f);
                 }
             }
+            // her music, near her, till she goes (RanMusic, as Hafgufa's): only ever undoing our own
+            bool music = near && !Going;
+            if (music) { RanMusic.Want(stage >= 1 ? RanMusic.KolgaFierce : RanMusic.KolgaCold); playingOurs = true; }
+            else if (playingOurs) { RanMusic.Want(null); playingOurs = false; }
             if (nview == null || !nview.IsValid()) return;
             ZDO zdo = nview.GetZDO();
             // the cold wave, where it broke

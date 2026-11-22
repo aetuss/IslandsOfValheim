@@ -12,6 +12,10 @@ namespace IslandsOfValheim
     {
         internal static readonly string[] Beast = { "boss_queen", "boss_bonemass", "boss_eikthyr" };
         internal static readonly string[] Storm = { "boss_fader", "boss_moder", "boss_goblinking" };
+        // Kólga's (Rán's price, the user's wish): the cold of the mountain's dragon at first, the frost king's when
+        // she has taken your measure; none of Hafgufa's
+        internal static readonly string[] KolgaCold = { "boss_moder", "boss_frozenking", "boss_eikthyr" };
+        internal static readonly string[] KolgaFierce = { "boss_frozenking", "boss_goblinking", "boss_moder" };
 
         static string[] wanted;
         static string playing;
