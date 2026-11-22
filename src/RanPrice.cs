@@ -211,7 +211,7 @@ namespace IslandsOfValheim
         }
 
         // A game effect (its look and sound) shown here only, gone again in a while.
-        static void LocalFx(string name, Vector3 at)
+        internal static void LocalFx(string name, Vector3 at)
         {
             // (a player's own water steps and fall aren't in the game's list of networked things, so 2.1.12 found
             // none of them there and played nothing: looked for among all the game's loaded things too)
@@ -424,6 +424,9 @@ namespace IslandsOfValheim
                 ghosts.AddRange(crew);
                 // the light comes down before her; she looks into it, and answers it
                 LightBeam.Over(lightAt, HafdisEcho.Length * EchoLine + 1f, 1.6f, 2f, 3f, true);
+                // and in it the Allfather's ravens, circling, scattering as it goes (the user's, 2.1.21: so it's
+                // plain whose light it is; the stone on this shore says it was Odin's light)
+                if (Plugin.Instance != null) Plugin.Instance.StartCoroutine(OdinRavens.Circle(lightAt, HafdisEcho.Length * EchoLine + 0.5f, 4));
                 for (int i = 0; i < HafdisEcho.Length; i++)
                 {
                     Say(hafdis, HafdisEcho[i], EchoLine + 0.4f);
