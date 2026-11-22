@@ -90,13 +90,16 @@ namespace IslandsOfValheim
         // ---- the call ----
 
         // sea-green, see-through (2.1.10's 0.5/0.95/0.88 at 0.42 came out a bright, near-solid cyan: the user's photos)
-        static readonly Color KolgaColour = new Color(0.55f, 0.88f, 0.84f, 0.3f);
-        const float Rise = 1.8f, Hold = 6f, LineTime = 5.5f;
+        // (2.1.12, a pale shape only, read as a man to the user: now her face, hair and dress show, washed in the
+        // sea's colour; KolgaColour's alpha is how see-through she is)
+        static readonly Color KolgaColour = new Color(0.5f, 0.86f, 0.82f, 0.5f);
+        const float Rise = 2.6f, Hold = 6f, LineTime = 5.5f;
         // her going (2.1.11's burst of splashes and straight sinking looked poor, the user said, and had no sound
         // of its own): she turns to the open sea and walks off over the water, her steps splashing, wading lower
         // and paler with each, then goes under with a plunge (the game's own player-sized water sounds and
-        // splashes: a swimmer's steps, a fall into the sea)
-        const float Turn = 0.5f, Walk = 3f, Plunge = 0.8f, Leave = Turn + Walk + Plunge + 0.3f, Pace = 1.4f;
+        // splashes: a swimmer's steps, a fall into the sea). The water doesn't hide what's under it (she's drawn
+        // after it), so she fades as she goes down: slowly (2.1.12's 0.8 s seemed to the user to wink out).
+        const float Turn = 0.6f, Walk = 4f, Plunge = 2.6f, Leave = Turn + Walk + Plunge + 0.3f, Pace = 1.3f;
         const float FoamEvery = 1.4f, FoamPoints = 10;
         static readonly string[] KolgaCall = { "$iov_p3_kolga1", "$iov_p3_kolga2", "$iov_p3_kolga3" };
 
@@ -122,8 +125,9 @@ namespace IslandsOfValheim
             Vector3 at = ship.transform.TransformPoint(local);
             at.y = water - 2f;
             SpiritHuman.NextTint = KolgaColour;
-            SpiritHuman her = SpiritHuman.MakeLocal(Kolga(), SpiritHuman.Stand, "", SpiritHuman.GhostShade, null, at, Quaternion.identity);
+            SpiritHuman her = SpiritHuman.MakeLocal(Kolga(), SpiritHuman.Stand, "", SpiritHuman.GhostSoft, null, at, Quaternion.identity);
             SpiritHuman.NextTint = null; // (taken by her as she's made; never left for the next one)
+            if (her != null) her.Fade(0f); // (and up out of the sea she comes into sight slowly: 2.1.12's popped in)
             BossKit.Effect("vfx_WaterImpact_Karve", new Vector3(at.x, water, at.z));
             // the sea round the ship holds it (its owner's client does: FixedUpdate)
             heldShip = ship;
@@ -142,14 +146,14 @@ namespace IslandsOfValheim
                 float under = leaving ? Mathf.Clamp01((l - Turn - Walk) / Plunge) : 0f;
                 Vector3 now = at + away * (walked * Pace);
                 // up from under the waves to stand on them; going, lower with each step, then under
-                float y = water - 2f + 2.05f * Mathf.Clamp01(t / Rise) - (leaving ? w * 1.0f + under * 1.4f : 0f);
+                float y = water - 2f + 2.05f * Mathf.SmoothStep(0f, 1f, t / Rise) - (leaving ? w * 0.8f + under * 1.6f : 0f);
                 if (her != null)
                 {
                     if (!leaving) { toYou = player != null ? player.transform.position - at : Vector3.forward; toYou.y = 0f; }
                     Vector3 face = leaving ? Vector3.Slerp(toYou.sqrMagnitude > 0.01f ? toYou.normalized : away, away, Mathf.Clamp01(l / Turn)) : toYou;
                     her.transform.SetPositionAndRotation(new Vector3(now.x, y, now.z), Quaternion.LookRotation(face.sqrMagnitude > 0.01f ? face : Vector3.forward));
-                    her.walking = leaving && l > Turn && l < Turn + Walk + Plunge * 0.5f ? Pace : 0f;
-                    her.Fade(leaving ? (1f - 0.45f * w) * (1f - under) : 1f);
+                    her.walking = leaving && l > Turn && l < Turn + Walk + Plunge * 0.6f ? Pace : 0f;
+                    her.Fade(leaving ? (1f - 0.3f * w) * (1f - Mathf.SmoothStep(0f, 1f, under)) : Mathf.SmoothStep(0f, 1f, (t - 0.4f) / (Rise - 0.4f)));
                     Camera cam = Utils.GetMainCamera();
                     her.Detail(cam != null ? Vector3.Distance(cam.transform.position, her.transform.position) : 10f);
                 }
@@ -181,7 +185,7 @@ namespace IslandsOfValheim
                     away = away.sqrMagnitude > 0.01f ? away.normalized : Vector3.forward;
                 }
                 // her steps on the water, and then the plunge
-                if (leaving && l > Turn && l < Turn + Walk && l - Turn >= steps * 0.5f)
+                if (leaving && l > Turn && l < Turn + Walk + Plunge * 0.6f && l - Turn >= steps * 0.5f)
                 {
                     steps++;
                     LocalFx("fx_footstep_water", new Vector3(now.x, water, now.z));
@@ -207,8 +211,11 @@ namespace IslandsOfValheim
         // A game effect (its look and sound) shown here only, gone again in a while.
         static void LocalFx(string name, Vector3 at)
         {
+            // (a player's own water steps and fall aren't in the game's list of networked things, so 2.1.12 found
+            // none of them there and played nothing: looked for among all the game's loaded things too)
             GameObject prefab = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab(name) : null;
-            if (prefab == null) { Plugin.Debug("Rán's price: no " + name); return; }
+            if (prefab == null) prefab = Jotunn.Managers.PrefabManager.Instance.GetPrefab(name);
+            if (prefab == null) { Plugin.Log.LogWarning("Rán's price: no " + name); return; }
             GameObject go;
             ZNetView.m_forceDisableInit = true;
             try { go = Instantiate(prefab, at, Quaternion.identity); }
@@ -278,12 +285,70 @@ namespace IslandsOfValheim
                     return;
                 case "state":
                     break;
+                case "looks":
+                    if (player != null && Instance != null) Instance.StartCoroutine(Instance.Looks(player, context));
+                    return;
                 default:
-                    context.AddString("iov_p3 call | reset | state");
+                    context.AddString("iov_p3 call | reset | state | looks");
                     return;
             }
             context.AddString("Rán's price: folk home " + Story.Key(ValhallaPeople.DoneKey) + ", called " + Called + " (you: " + (player != null && player.HaveSeenTutorial(CallSeenKey)) +
                 "), ship held " + ShipHeld + ", gave " + Story.Key(GaveKey) + ", kept " + Story.Key(KeptKey) + ", day now " + (EnvMan.instance != null ? EnvMan.instance.GetDay() : -1));
+        }
+
+        // (development) Kólga with the game's longest hairs, side by side in front of you, numbered, for two
+        // minutes: to choose her hair. Every hair's size goes to the log.
+        IEnumerator Looks(Player player, Terminal context)
+        {
+            List<KeyValuePair<string, float>> hairs = new List<KeyValuePair<string, float>>();
+            if (ObjectDB.instance != null)
+                foreach (GameObject item in ObjectDB.instance.m_items)
+                {
+                    if (item == null || !item.name.StartsWith("Hair") || item.name == "HairNone") continue;
+                    float longest = 0f;
+                    foreach (SkinnedMeshRenderer s in item.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                        if (s.sharedMesh != null) longest = Mathf.Max(longest, s.sharedMesh.bounds.size.y);
+                    foreach (MeshFilter f in item.GetComponentsInChildren<MeshFilter>(true))
+                        if (f.sharedMesh != null) longest = Mathf.Max(longest, f.sharedMesh.bounds.size.y);
+                    hairs.Add(new KeyValuePair<string, float>(item.name, longest));
+                }
+            hairs.Sort((a, b) => b.Value.CompareTo(a.Value));
+            foreach (KeyValuePair<string, float> h in hairs) Plugin.Log.LogInfo("Kólga's hair: " + h.Key + " is " + h.Value.ToString("F2") + " m tall");
+            List<string> pick = new List<string>();
+            foreach (KeyValuePair<string, float> h in hairs) if (pick.Count < 6 && !h.Key.Contains("_")) pick.Add(h.Key);
+            if (!pick.Contains("Hair20")) pick.Add("Hair20");
+            Vector3 ahead = player.transform.forward;
+            ahead.y = 0f;
+            ahead = ahead.sqrMagnitude > 0.01f ? ahead.normalized : Vector3.forward;
+            Vector3 side = Vector3.Cross(Vector3.up, ahead);
+            List<SpiritHuman> shown = new List<SpiritHuman>();
+            for (int i = 0; i < pick.Count; i++)
+            {
+                Vector3 p = player.transform.position + ahead * 6f + side * ((i - (pick.Count - 1) * 0.5f) * 2.2f);
+                p = BossKit.Ground(p + Vector3.up * 3f) ?? p;
+                SpiritHuman.Look look = Kolga();
+                look.Hair = pick[i];
+                SpiritHuman.NextTint = KolgaColour;
+                SpiritHuman her = SpiritHuman.MakeLocal(look, SpiritHuman.Stand, "", SpiritHuman.GhostSoft, null, p, Quaternion.LookRotation(-ahead));
+                SpiritHuman.NextTint = null;
+                if (her != null) shown.Add(her);
+            }
+            context.AddString("Kólga's hairs, left to right: " + string.Join(", ", pick.ToArray()) + " (two minutes)");
+            float nextLabel = 2f;
+            for (float t = 0f; t < 120f; t += Time.deltaTime)
+            {
+                Camera cam = Utils.GetMainCamera();
+                bool label = t >= nextLabel;
+                if (label) nextLabel = t + 9f;
+                for (int i = 0; i < shown.Count; i++)
+                {
+                    if (shown[i] == null) continue;
+                    shown[i].Detail(cam != null ? Vector3.Distance(cam.transform.position, shown[i].transform.position) : 10f);
+                    if (label && Chat.instance != null) Chat.instance.SetNpcText(shown[i].gameObject, Vector3.up * 2.3f, 30f, 10f, "", (i + 1).ToString(), false);
+                }
+                yield return null;
+            }
+            foreach (SpiritHuman her in shown) if (her != null) Destroy(her.gameObject);
         }
 
         static void RemoveSeen(Player player, string key)

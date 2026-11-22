@@ -604,11 +604,11 @@ namespace IslandsOfValheim
             Material m = new Material(sprite);
             if (style == GhostShade) // no clothes' pattern at all: a pale see-through shape (pale blue, or its own colour)
                 m.color = tint ?? new Color(0.62f, 0.8f, 1f, 0.32f);
-            else // its clothes and face, washed pale blue, see-through
+            else // its clothes and face, washed pale blue (or its own colour, more strongly), see-through
             {
                 Texture texture = body != null ? body : source.HasProperty("_MainTex") ? source.mainTexture : null;
-                m.mainTexture = Washed(texture != null ? texture : Texture2D.whiteTexture);
-                m.color = new Color(1f, 1f, 1f, 0.42f);
+                m.mainTexture = Paint(texture != null ? texture : Texture2D.whiteTexture, true, tint);
+                m.color = new Color(1f, 1f, 1f, tint.HasValue ? tint.Value.a : 0.42f);
             }
             m.renderQueue = style == GhostShade ? 3000 : GhostQueue;
             return m;
@@ -665,10 +665,8 @@ namespace IslandsOfValheim
             Texture legs = ArmorTexture(zdo != null ? zdo.GetInt(ZDOVars.s_legItem, 0) : Hash(look.Legs), "_LegsTex");
             Texture chest = ArmorTexture(zdo != null ? zdo.GetInt(ZDOVars.s_chestItem, 0) : Hash(look.Chest), "_ChestTex");
             if (legs == null && chest == null) return skin;
-            return Paint(skin, false, legs, chest);
+            return Paint(skin, false, null, legs, chest);
         }
-
-        static Texture Washed(Texture texture) { return Paint(texture, true); }
 
         static Texture ArmorTexture(int hash, string property)
         {
@@ -681,9 +679,12 @@ namespace IslandsOfValheim
 
         // Paints the layers over the base into a new picture (kept, so each picture is painted once). Washed:
         // pale blue laid over its colours alone, so what was see-through in it (hair's edges) stays so.
-        static Texture Paint(Texture under, bool wash, params Texture[] over)
+        static Texture Paint(Texture under, bool wash, Color? washWith, params Texture[] over)
         {
-            string key = under.GetInstanceID() + (wash ? "w" : "");
+            // (a wash of its own colour: laid on more strongly, so the colour is the ghost's, its face and clothes
+            // still to be made out under it)
+            Color tone = washWith.HasValue ? new Color(washWith.Value.r, washWith.Value.g, washWith.Value.b, 0.7f) : Wash;
+            string key = under.GetInstanceID() + (wash ? "w" + (washWith.HasValue ? ColorUtility.ToHtmlStringRGB(tone) : "") : "");
             foreach (Texture layer in over) key += "/" + (layer != null ? layer.GetInstanceID() : 0);
             Texture made;
             if (painted.TryGetValue(key, out made) && made != null) return made;
@@ -713,7 +714,7 @@ namespace IslandsOfValheim
                 // The particle shader leaves the picture's see-through alone and doubles what it's given.
                 if (washer == null) washer = new Material(blend);
                 washer.mainTexture = Texture2D.whiteTexture;
-                washer.SetColor("_TintColor", new Color(Wash.r * 0.5f, Wash.g * 0.5f, Wash.b * 0.5f, Wash.a * 0.5f));
+                washer.SetColor("_TintColor", new Color(tone.r * 0.5f, tone.g * 0.5f, tone.b * 0.5f, tone.a * 0.5f));
                 Quad(washer);
             }
             GL.PopMatrix();
