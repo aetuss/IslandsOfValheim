@@ -306,7 +306,7 @@ namespace IslandsOfValheim
         // never showed at all, and as the echoes went their clothes and hair faded from a body that didn't. The
         // Fable read of 2026-11-22 found it.)
         float FullAlpha { get { return tint.HasValue ? tint.Value.a : ghost == GhostShade ? 0.32f : 0.42f; } }
-        const float HairAlpha = 0.92f;
+        const float HairAlpha = 0.62f;
 
         bool fades; // (one of the scenes' ghosts, that come and go by Fade: Valhalla's crowd never does)
 
@@ -588,7 +588,11 @@ namespace IslandsOfValheim
                             // Valhalla has it: 2.1.19's washed gold still read as a bare scalp; the user wants her
                             // hair as it is there)
                             if (mats[i] != null && mats[i].HasProperty("_MainTex") && mats[i].mainTexture != null) ghostly.mainTexture = mats[i].mainTexture;
-                            ghostly.color = new Color(look.HairColor.x * 0.88f, look.HairColor.y * 0.85f, look.HairColor.z * 0.8f, HairAlpha);
+                            // (2.1.20's near-solid gold stood out too much from the pale ghost, the user said: a little
+                            // of the ghost's pale blue in it, and more see-through)
+                            Color own = new Color(look.HairColor.x * 0.88f, look.HairColor.y * 0.85f, look.HairColor.z * 0.8f);
+                            Color hair = Color.Lerp(own, new Color(Wash.r, Wash.g, Wash.b), 0.35f);
+                            ghostly.color = new Color(hair.r, hair.g, hair.b, HairAlpha);
                             Plugin.Log.LogInfo("Ghost hair: " + r.name + " in its own colour");
                         }
                         fullAlpha[ghostly] = ghostly.color.a;
