@@ -89,8 +89,10 @@ namespace IslandsOfValheim
 
         // ---- the call ----
 
-        static readonly Color KolgaColour = new Color(0.5f, 0.95f, 0.88f, 0.42f); // sea-green, see-through
-        const float Rise = 1.8f, Hold = 6f, Sink = 1.4f, LineTime = 5.5f;
+        // sea-green, see-through (2.1.10's 0.5/0.95/0.88 at 0.42 came out a bright, near-solid cyan: the user's photos)
+        static readonly Color KolgaColour = new Color(0.55f, 0.88f, 0.84f, 0.3f);
+        const float Rise = 1.8f, Hold = 6f, Leave = 2.4f, LineTime = 5.5f;
+        const float FoamEvery = 1.4f, FoamPoints = 10;
         static readonly string[] KolgaCall = { "$iov_p3_kolga1", "$iov_p3_kolga2", "$iov_p3_kolga3" };
 
         Ship heldShip;
@@ -98,8 +100,9 @@ namespace IslandsOfValheim
 
         internal static SpiritHuman.Look Kolga()
         {
-            // a woman in a long robe, her hair loose: drawn as a shape of sea-water only
-            return new SpiritHuman.Look { Model = 1, Hair = "Hair20", Chest = "ArmorMageChest", Legs = "ArmorMageLegs" };
+            // a woman in a long plain dress, her hair loose: drawn as a shape of sea-water only (2.1.10's mage robe,
+            // with its fur collar, made her a bulky bell)
+            return new SpiritHuman.Look { Model = 1, Hair = "Hair20", Chest = "ArmorDress1" };
         }
 
         IEnumerator Call(Player player, Ship ship)
@@ -120,30 +123,39 @@ namespace IslandsOfValheim
             // the sea round the ship holds it (its owner's client does: FixedUpdate)
             heldShip = ship;
             holdUntil = Time.time + Rise + Hold;
-            float ring = Mathf.Max(b.extents.z, b.extents.x) + 3f, nextFoam = 0f, foamAngle = 0f;
-            int said = 0;
+            float ring = Mathf.Max(b.extents.z, b.extents.x) + 3f, nextFoam = 0.4f;
+            int said = 0, wave = 0;
             float total = Rise + KolgaCall.Length * LineTime;
-            for (float t = 0f; t < total + Sink; t += Time.deltaTime)
+            Vector3 away = Vector3.forward; // (which way she goes: from the ship out to sea, past her)
+            for (float t = 0f; t < total + Leave; t += Time.deltaTime)
             {
-                if (ship != null) { at = ship.transform.TransformPoint(local); }
-                // up from under the waves to stand on them; at the end, down again
-                float y = water - 2f + 2.05f * Mathf.Clamp01(t / Rise) - (t > total ? (t - total) / Sink * 2.3f : 0f);
+                if (ship != null && t <= total) at = ship.transform.TransformPoint(local);
+                bool leaving = t > total;
+                float u = leaving ? Mathf.Clamp01((t - total) / (Leave - 0.4f)) : 0f;
+                // up from under the waves to stand on them; at the end, down again, fading as she goes
+                float y = water - 2f + 2.05f * Mathf.Clamp01(t / Rise) - u * 2.3f;
                 if (her != null)
                 {
-                    Vector3 face = player != null ? player.transform.position - at : Vector3.forward;
+                    Vector3 face = leaving ? away : player != null ? player.transform.position - at : Vector3.forward;
                     face.y = 0f;
                     her.transform.SetPositionAndRotation(new Vector3(at.x, y, at.z), Quaternion.LookRotation(face.sqrMagnitude > 0.01f ? face : Vector3.forward));
+                    her.Fade(1f - Mathf.SmoothStep(0f, 1f, u));
                     Camera cam = Utils.GetMainCamera();
                     her.Detail(cam != null ? Vector3.Distance(cam.transform.position, her.transform.position) : 10f);
                 }
-                // the foam ring: the sea breaking round her, one place after another
-                if (ship != null && Time.time < holdUntil && t >= nextFoam)
+                // the sea holding the ship: the waves break all round it at once, again and again (2.1.10's broke
+                // one place after another, out of step), and once more, wider, as it lets go
+                if (ship != null && t >= nextFoam && t < Rise + Hold + 0.5f)
                 {
-                    nextFoam = t + 0.35f;
-                    foamAngle += 37f;
+                    bool last = t + FoamEvery >= Rise + Hold + 0.5f;
+                    nextFoam = t + FoamEvery;
                     Vector3 c = ship.transform.TransformPoint(b.center);
-                    float a = foamAngle * Mathf.Deg2Rad;
-                    BossKit.Effect("vfx_WaterImpact_Karve", new Vector3(c.x + Mathf.Sin(a) * ring, water, c.z + Mathf.Cos(a) * ring));
+                    float r = last ? ring + 2.5f : ring, turn = t * 20f;
+                    for (int i = 0; i < FoamPoints; i++)
+                    {
+                        float a = (turn + i * 360f / FoamPoints) * Mathf.Deg2Rad;
+                        BossKit.Effect("vfx_WaterImpact_Karve", new Vector3(c.x + Mathf.Sin(a) * r, water, c.z + Mathf.Cos(a) * r));
+                    }
                 }
                 // her words, one after another, once she's up
                 if (t >= Rise + said * LineTime && said < KolgaCall.Length)
@@ -151,7 +163,25 @@ namespace IslandsOfValheim
                     RanVoice.Say(player, KolgaCall[said], LineTime - 0.3f);
                     said++;
                 }
-                if (t > total && t - Time.deltaTime <= total) BossKit.Effect("vfx_WaterImpact_Karve", new Vector3(at.x, water, at.z));
+                // going: she turns from you to the open sea, the water bursts round her, she sinks fading, and a
+                // wave runs on from where she was, out to sea
+                if (leaving && t - Time.deltaTime <= total)
+                {
+                    away = ship != null ? at - ship.transform.TransformPoint(b.center) : Vector3.forward;
+                    away.y = 0f;
+                    away = away.sqrMagnitude > 0.01f ? away.normalized : Vector3.forward;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float a = i * Mathf.PI / 4f;
+                        BossKit.Effect("vfx_WaterImpact_Karve", new Vector3(at.x + Mathf.Sin(a) * 1.6f, water, at.z + Mathf.Cos(a) * 1.6f));
+                    }
+                }
+                if (leaving && wave < 4 && t - total >= 0.6f + wave * 0.35f)
+                {
+                    wave++;
+                    Vector3 w = at + away * (wave * 2.5f);
+                    BossKit.Effect("vfx_WaterImpact_Karve", new Vector3(w.x, water, w.z));
+                }
                 yield return null;
             }
             if (her != null) Destroy(her.gameObject);
@@ -159,9 +189,17 @@ namespace IslandsOfValheim
             if (player != null && player == Player.m_localPlayer)
             {
                 player.SetSeenTutorial(CallSeenKey);
-                Story.Tell(player, "$iov_p3_page", "$iov_p3_page_text");
+                Page(player);
             }
             calling = false;
+        }
+
+        // The page, in the compendium, and shown till it's closed (E or Esc): the game's own showing closes it
+        // once you're 3 m from where it opened, at once on a ship under way (2.1.10).
+        static void Page(Player player)
+        {
+            player.AddKnownText("$iov_p3_page", "$iov_p3_page_text");
+            if (TextViewer.instance != null) TextViewer.instance.ShowText(TextViewer.Style.Rune, "$iov_p3_page", "$iov_p3_page_text", false);
         }
 
         void FixedUpdate()
@@ -188,7 +226,7 @@ namespace IslandsOfValheim
             {
                 Story.Give(player, Story.BrimHeart);
                 Plugin.Log.LogInfo("Rán's price: Sævar gives the Heart of the Sea again");
-                return "$iov_story_lost_give";
+                return "$iov_p3_heart"; // (2.1.10 used the tale's fragment line, "to my shore": the user found it off here)
             }
             player.AddKnownText("$iov_p3_page", "$iov_p3_page_text"); // (a page lost is found again)
             return "$iov_p3_saevar";

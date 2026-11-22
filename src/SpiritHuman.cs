@@ -145,7 +145,8 @@ namespace IslandsOfValheim
             glow.type = LightType.Point;
             glow.color = tint.HasValue ? new Color(tint.Value.r, tint.Value.g, tint.Value.b) : new Color(0.65f, 0.85f, 1f);
             glow.range = 3.5f;
-            glow.intensity = 0.9f;
+            glow.intensity = tint.HasValue ? 0.5f : 0.9f;
+            glowFull = glow.intensity;
             glow.shadows = LightShadows.None;
         }
 
@@ -284,6 +285,27 @@ namespace IslandsOfValheim
 
         // A ghost's own materials (made for it alone) go with it.
         readonly List<Material> made = new List<Material>();
+
+        // How much of a ghost is still there (1: all; 0: faded away): its see-through colours and its glow. For
+        // those that fade away as they go (Kólga into the sea; the echoes of the past).
+        float fade = 1f, glowFull;
+        readonly Dictionary<Material, float> fullAlpha = new Dictionary<Material, float>();
+
+        internal void Fade(float k)
+        {
+            k = Mathf.Clamp01(k);
+            if (Mathf.Approximately(k, fade)) return;
+            fade = k;
+            foreach (Material m in made)
+            {
+                float full;
+                if (m == null || !fullAlpha.TryGetValue(m, out full)) continue;
+                Color c = m.color;
+                c.a = full * k;
+                m.color = c;
+            }
+            if (glow != null) glow.intensity = glowFull * k;
+        }
 
         void OnDestroy()
         {
@@ -521,13 +543,20 @@ namespace IslandsOfValheim
                 for (int i = 0; i < mats.Length; i++)
                 {
                     Material ghostly = GhostMaterial(mats[i], ghost, BodyTexture(mats[i]), tint);
-                    if (ghostly != mats[i] && ghostly != null) made.Add(ghostly);
+                    if (ghostly != mats[i] && ghostly != null)
+                    {
+                        made.Add(ghostly);
+                        if (tint.HasValue) ghostly.renderQueue = GhostQueue; // (after its depth twin)
+                        fullAlpha[ghostly] = ghostly.color.a;
+                        if (fade < 1f) { Color c = ghostly.color; c.a *= fade; ghostly.color = c; }
+                    }
                     mats[i] = ghostly;
                 }
                 r.materials = mats;
                 r.shadowCastingMode = ShadowCastingMode.Off;
                 r.receiveShadows = false;
-                Renderer depth = DepthTwin(r, mesh, parts, ghost);
+                // (a coloured shade too: Kólga's robe, arms and body showed through each other, 2.1.10)
+                Renderer depth = DepthTwin(r, mesh, parts, tint.HasValue ? GhostSoft : ghost);
                 if (depth != null)
                 {
                     ghosted.Add(depth);
