@@ -77,7 +77,7 @@ namespace IslandsOfValheim
             if (!pinned && Minimap.instance != null)
             {
                 pinned = true;
-                AddPin(at, Localization.instance.Localize("$iov_p3_pool"));
+                AddPin(at, Localization.instance.Localize("$iov_p3_pool"), Whirlpool.Icon());
             }
             bool near = Utils.DistanceXZ(player.transform.position, at) < 600f;
             if (near && pool == null) pool = Whirlpool.Make(at);
@@ -89,7 +89,8 @@ namespace IslandsOfValheim
         // reference.
         static readonly System.Reflection.MethodInfo addPin = HarmonyLib.AccessTools.Method(typeof(Minimap), "AddPin");
 
-        static void AddPin(Vector3 at, string label)
+        // (an icon of its own, when given: the game draws a pin's m_icon when it first shows it)
+        static void AddPin(Vector3 at, string label, Sprite icon = null)
         {
             if (addPin == null || Minimap.instance == null) return;
             System.Reflection.ParameterInfo[] ps = addPin.GetParameters();
@@ -100,7 +101,11 @@ namespace IslandsOfValheim
             if (ps.Length > 2) args[2] = label;
             if (ps.Length > 3) args[3] = false; // (not saved)
             if (ps.Length > 4) args[4] = false; // (not checked off)
-            try { addPin.Invoke(Minimap.instance, args); }
+            try
+            {
+                Minimap.PinData pin = addPin.Invoke(Minimap.instance, args) as Minimap.PinData;
+                if (pin != null && icon != null) pin.m_icon = icon; // (before the map first draws it)
+            }
             catch (System.Exception e) { Plugin.Log.LogWarning("Rán's price: the whirlpool's pin: " + (e.InnerException ?? e).Message); }
         }
 

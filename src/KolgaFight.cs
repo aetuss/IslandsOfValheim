@@ -545,22 +545,27 @@ namespace IslandsOfValheim
         }
     }
 
-    // The whirlpool where Kólga went down (each client's own, near it): a slow spiral of foam about a dark heart on
-    // the water, the sea breaking now and then round its rim.
+    // The whirlpool where Kólga went down (each client's own, near it): foam winding in about a dark heart on the
+    // water, slow at its rim and quick near the middle as a real one turns, the sea about it churned darker, breaking
+    // now and then round its rim; a ship that comes close is drawn round and in, gently (2.1.31, the user asked for
+    // it better).
     class Whirlpool : MonoBehaviour
     {
         const float Radius = 10f;
-        Transform foam, heart;
+        const float PullReach = 28f;
+        Transform churn, heart, foam, inner;
         float nextSplash;
-        static Texture2D spiral, core;
+        static Texture2D churnTex, spiral, innerTex, core;
 
         internal static Whirlpool Make(Vector3 at)
         {
             GameObject go = new GameObject("IoV_Whirlpool");
             go.transform.position = at;
             Whirlpool w = go.AddComponent<Whirlpool>();
-            w.heart = Disc(go.transform, "IoV_WhirlpoolHeart", Core(), Radius * 0.55f, 0.06f, 3101);
+            w.churn = Disc(go.transform, "IoV_WhirlpoolChurn", Churn(), Radius * 1.45f, 0.03f, 3100);
+            w.heart = Disc(go.transform, "IoV_WhirlpoolHeart", Core(), Radius * 0.6f, 0.06f, 3101);
             w.foam = Disc(go.transform, "IoV_WhirlpoolFoam", Spiral(), Radius, 0.12f, 3102);
+            w.inner = Disc(go.transform, "IoV_WhirlpoolInner", Inner(), Radius * 0.5f, 0.16f, 3103);
             return w;
         }
 
@@ -588,55 +593,128 @@ namespace IslandsOfValheim
             return quad.transform;
         }
 
-        // Foam in five arms winding in to the middle, fading at the rim.
+        delegate Color Pixel(float u, float v, float r, float a);
+
+        static Texture2D Bake(int size, Pixel pixel)
+        {
+            Texture2D t = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            Color[] px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
+                    float r = Mathf.Sqrt(u * u + v * v);
+                    px[y * size + x] = r > 1f ? new Color(1f, 1f, 1f, 0f) : pixel(u, v, r, Mathf.Atan2(v, u));
+                }
+            t.SetPixels(px);
+            t.Apply(true, false);
+            t.wrapMode = TextureWrapMode.Clamp;
+            return t;
+        }
+
+        // (soft breaks in the foam, so it isn't drawn with a ruler)
+        static float Noise(float u, float v, float scale, float seed)
+        {
+            return Mathf.PerlinNoise(u * scale + seed, v * scale + seed * 1.7f);
+        }
+
+        static float Arm(float a, float r, float wind, int arms, float shift)
+        {
+            return Mathf.Repeat((a + Mathf.Log(Mathf.Max(r, 0.001f)) * wind) * arms / (Mathf.PI * 2f) + shift, 1f);
+        }
+
+        static readonly Color FoamWhite = new Color(0.9f, 0.97f, 1f), FoamGreen = new Color(0.55f, 0.78f, 0.78f);
+
+        // Foam in five broad arms winding in to the middle, broken here and there, with fine streaks between them,
+        // fading at the rim.
         static Texture2D Spiral()
         {
             if (spiral != null) return spiral;
-            const int size = 256;
-            spiral = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            Color[] px = new Color[size * size];
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                {
-                    float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
-                    float r = Mathf.Sqrt(u * u + v * v);
-                    if (r > 1f || r < 0.02f) { px[y * size + x] = new Color(1f, 1f, 1f, 0f); continue; }
-                    float a = Mathf.Atan2(v, u);
-                    float arm = Mathf.Repeat((a + Mathf.Log(r) * 3.2f) * 5f / (Mathf.PI * 2f), 1f);
-                    float line = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(arm - 0.5f) * 2.6f), 2f);
-                    float edge = Mathf.SmoothStep(1f, 0.75f, r) * Mathf.SmoothStep(0.05f, 0.25f, r);
-                    px[y * size + x] = new Color(0.88f, 0.96f, 1f, line * edge * 0.7f);
-                }
-            spiral.SetPixels(px);
-            spiral.Apply(true, false);
-            spiral.wrapMode = TextureWrapMode.Clamp;
+            spiral = Bake(512, (u, v, r, a) =>
+            {
+                if (r < 0.02f) return new Color(1f, 1f, 1f, 0f);
+                float n = Noise(u, v, 4f, 3.1f), fine = Noise(u, v, 11f, 7.3f);
+                float arm = Arm(a, r, 3.2f, 5, (n - 0.5f) * 0.18f);
+                float line = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(arm - 0.5f) * (2.2f + n * 1.6f)), 2f);
+                float streak = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(Arm(a, r, 3.4f, 13, 0.3f) - 0.5f) * 5f), 3f) * fine;
+                float edge = Mathf.SmoothStep(1f, 0.72f, r) * Mathf.SmoothStep(0.05f, 0.25f, r);
+                float alpha = Mathf.Clamp01(line * (0.45f + 0.7f * n) + streak * 0.35f) * edge * 0.75f;
+                return new Color(Mathf.Lerp(FoamGreen.r, FoamWhite.r, line), Mathf.Lerp(FoamGreen.g, FoamWhite.g, line), Mathf.Lerp(FoamGreen.b, FoamWhite.b, line), alpha);
+            });
             return spiral;
         }
 
-        // The deep at its heart: dark sea-blue, darkest in the middle, soft at its edge.
+        // Near the middle the water runs quick and tight: three thin, bright arms, wound hard.
+        static Texture2D Inner()
+        {
+            if (innerTex != null) return innerTex;
+            innerTex = Bake(256, (u, v, r, a) =>
+            {
+                float n = Noise(u, v, 6f, 5.9f);
+                float line = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(Arm(a, r, 4.6f, 3, 0.1f) - 0.5f) * (3.2f + n * 2f)), 2f);
+                float edge = Mathf.SmoothStep(1f, 0.6f, r) * Mathf.SmoothStep(0.06f, 0.3f, r);
+                return new Color(FoamWhite.r, FoamWhite.g, FoamWhite.b, line * (0.5f + 0.5f * n) * edge * 0.7f);
+            });
+            return innerTex;
+        }
+
+        // The deep at its heart: dark sea-blue, darkest in the middle, soft at its edge, a little lighter at its lip.
         static Texture2D Core()
         {
             if (core != null) return core;
-            const int size = 128;
-            core = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            Color[] px = new Color[size * size];
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                {
-                    float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
-                    float r = Mathf.Sqrt(u * u + v * v);
-                    px[y * size + x] = new Color(0.02f, 0.08f, 0.14f, Mathf.SmoothStep(1f, 0f, r) * 0.8f);
-                }
-            core.SetPixels(px);
-            core.Apply(true, false);
-            core.wrapMode = TextureWrapMode.Clamp;
+            core = Bake(128, (u, v, r, a) =>
+            {
+                float deep = Mathf.SmoothStep(1f, 0f, r) * 0.85f;
+                float lip = Mathf.Clamp01(1f - Mathf.Abs(r - 0.78f) * 9f) * 0.25f;
+                Color c = Color.Lerp(new Color(0.02f, 0.07f, 0.12f), new Color(0.2f, 0.42f, 0.44f), lip / 0.25f * 0.6f);
+                return new Color(c.r, c.g, c.b, Mathf.Max(deep, lip));
+            });
             return core;
+        }
+
+        // Its mark on the map (the user asked for one of its own): three pale arms winding in to a dark eye, edged
+        // dark like the game's own marks so it reads on sea and land alike.
+        static Sprite icon;
+
+        internal static Sprite Icon()
+        {
+            if (icon != null) return icon;
+            Texture2D t = Bake(64, (u, v, r, a) =>
+            {
+                float edge = Mathf.SmoothStep(1f, 0.9f, r);
+                float arm = Mathf.Abs(Arm(a, r, 2.2f, 3, 0f) - 0.5f);
+                float pale = Mathf.Clamp01((0.2f - arm) * 12f) * Mathf.SmoothStep(0.12f, 0.22f, r);
+                float rim = Mathf.Clamp01((0.32f - arm) * 10f) * Mathf.SmoothStep(0.08f, 0.16f, r);
+                float eye = Mathf.Clamp01((0.16f - r) * 14f);
+                float alpha = Mathf.Max(Mathf.Max(pale, rim), eye) * edge;
+                Color c = Color.Lerp(new Color(0.1f, 0.12f, 0.14f), new Color(0.85f, 0.95f, 0.95f), pale);
+                return new Color(c.r, c.g, c.b, alpha);
+            });
+            t.filterMode = FilterMode.Bilinear;
+            icon = Sprite.Create(t, new Rect(0f, 0f, t.width, t.height), new Vector2(0.5f, 0.5f), 64f);
+            icon.name = "IoV_WhirlpoolIcon";
+            return icon;
+        }
+
+        // The sea about it, churned: a darker, greener ring, ragged at its outer edge.
+        static Texture2D Churn()
+        {
+            if (churnTex != null) return churnTex;
+            churnTex = Bake(256, (u, v, r, a) =>
+            {
+                float n = Noise(u, v, 5f, 1.3f);
+                float ring = Mathf.SmoothStep(0.3f, 0.6f, r) * Mathf.SmoothStep(1f, 0.7f - n * 0.15f, r);
+                return new Color(0.06f, 0.22f, 0.24f, ring * (0.18f + 0.14f * n));
+            });
+            return churnTex;
         }
 
         void Update()
         {
-            if (foam != null) foam.Rotate(Vector3.forward, 40f * Time.deltaTime, Space.Self);
-            if (heart != null) heart.Rotate(Vector3.forward, 15f * Time.deltaTime, Space.Self);
+            if (churn != null) churn.Rotate(Vector3.forward, 8f * Time.deltaTime, Space.Self);
+            if (foam != null) foam.Rotate(Vector3.forward, 24f * Time.deltaTime, Space.Self);
+            if (inner != null) inner.Rotate(Vector3.forward, 70f * Time.deltaTime, Space.Self);
+            if (heart != null) heart.Rotate(Vector3.forward, 30f * Time.deltaTime, Space.Self);
             // on the sea itself, rising and falling with its swell there (2.1.26 sat at the calm sea's level, and
             // looked to the user to float above the waves)
             float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : transform.position.y;
@@ -649,6 +727,27 @@ namespace IslandsOfValheim
             nextSplash = Time.time + Random.Range(4f, 6.5f);
             float a = Random.Range(0f, Mathf.PI * 2f);
             BossKit.Effect("vfx_WaterImpact_Raft", transform.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * Radius * Random.Range(0.85f, 1f));
+        }
+
+        // The ship this client steers, near it, is drawn round it and in: gently, more so the nearer, and never
+        // so hard the oars can't take it away.
+        void FixedUpdate()
+        {
+            Ship ship = Ship.GetLocalShip();
+            if (ship == null) return;
+            Vector3 off = ship.transform.position - transform.position;
+            off.y = 0f;
+            float d = off.magnitude;
+            if (d > PullReach || d < 0.5f) return;
+            ZNetView view = ship.GetComponent<ZNetView>();
+            Rigidbody body = ship.GetComponent<Rigidbody>();
+            if (view == null || !view.IsValid() || !view.IsOwner() || body == null) return;
+            float k = 1f - d / PullReach;
+            Vector3 inward = -off / d;
+            Vector3 round = Vector3.Cross(Vector3.up, inward); // (anticlockwise from above: the way the foam turns)
+            body.velocity += (inward * 0.5f + round * 0.8f) * k * Time.fixedDeltaTime;
+            Vector3 spin = body.angularVelocity; // (the bow turned the same way: anticlockwise is -y)
+            if (spin.y > -0.25f) body.angularVelocity = new Vector3(spin.x, spin.y - 0.15f * k * Time.fixedDeltaTime, spin.z);
         }
     }
 }
