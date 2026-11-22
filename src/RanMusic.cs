@@ -26,6 +26,27 @@ namespace IslandsOfValheim
             wanted = list;
             playing = list != null ? First(list) : null;
             Plugin.Debug("T3: music " + (playing ?? "the game's own"));
+            // Kólga's pieces come and go softly (the game fades each piece in and the one before out by the new
+            // one's own time, short for a boss's: the user asked for it soft); every other piece as the game has it
+            Soften(list == KolgaCold || list == KolgaFierce ? playing : null);
+        }
+
+        const float SoftFade = 4f;
+        static MusicMan.NamedMusic softened;
+        static float softenedFrom;
+
+        static void Soften(string name)
+        {
+            if (softened != null) { softened.m_fadeInTime = softenedFrom; softened = null; }
+            if (name == null || MusicMan.instance == null || MusicMan.instance.m_music == null) return;
+            foreach (MusicMan.NamedMusic m in MusicMan.instance.m_music)
+                if (m != null && m.m_name == name)
+                {
+                    softened = m;
+                    softenedFrom = m.m_fadeInTime;
+                    m.m_fadeInTime = Mathf.Max(m.m_fadeInTime, SoftFade);
+                    return;
+                }
         }
 
         static string First(string[] list)
