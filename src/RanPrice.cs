@@ -660,7 +660,7 @@ namespace IslandsOfValheim
                     Kolga.ClearPool();
                     if (player != null) RemoveSeen(player, KolgaBase + World);
                     Kolga.devNow = true;
-                    if (player != null && Ship.GetLocalShip() != null) { Kolga.devNow = false; Kolga.Come(player, Ship.GetLocalShip()); context.AddString("Kólga comes, ahead of your ship."); }
+                    if (player != null && Ship.GetLocalShip() != null && Plugin.Instance != null) { Kolga.devNow = false; Plugin.Instance.StartCoroutine(Kolga.Coming(player, Ship.GetLocalShip())); context.AddString("Kólga comes, ahead of your ship."); }
                     else context.AddString("Kólga comes the next moment you're under way on the open sea.");
                     return;
                 case "pool":

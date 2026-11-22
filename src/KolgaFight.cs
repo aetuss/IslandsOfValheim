@@ -52,6 +52,9 @@ namespace IslandsOfValheim
                     if (n.Contains("breath") || n.Contains("spit") || n.Contains("projectile")) { left.Add(item.name); continue; }
                     kept.Add(item);
                 }
+                // (and her bite reaching further: from her own reach she never once got to the user on the ship,
+                // 2.1.26, as Hafgufa's at first)
+                for (int i = 0; i < kept.Count; i++) kept[i] = Further(kept[i]);
                 humanoid.m_defaultItems = kept.ToArray();
                 Plugin.Debug("Kólga's attacks: " + string.Join(", ", kept.ConvertAll(i => i.name).ToArray()) + "; left out: " + string.Join(", ", left.ToArray()));
             }
@@ -103,6 +106,40 @@ namespace IslandsOfValheim
             }
             coldEffect = cold;
             Plugin.Debug("Kólga made from BonemawSerpent");
+        }
+
+        // A bite of hers, cloned, reaching further (her roar, a long reach of its own, now and then only).
+        const float Reach = 1.8f;
+
+        static GameObject Further(GameObject item)
+        {
+            ItemDrop drop = item != null ? item.GetComponent<ItemDrop>() : null;
+            if (drop == null) return item;
+            string name = "IoV_Kolga_" + item.name;
+            GameObject clone = PrefabManager.Instance.GetPrefab(name);
+            if (clone != null) return clone;
+            clone = PrefabManager.Instance.CreateClonedPrefab(name, item);
+            ItemDrop.ItemData.SharedData shared = clone.GetComponent<ItemDrop>().m_itemData.m_shared;
+            string before = shared.m_aiAttackRange.ToString("F1") + "/" + (shared.m_attack != null ? shared.m_attack.m_attackRange.ToString("F1") : "-");
+            if (shared.m_aiAttackRange > 10f)
+            {
+                shared.m_aiAttackInterval = Mathf.Max(shared.m_aiAttackInterval, 35f);
+                shared.m_aiPrioritized = false;
+            }
+            else
+            {
+                shared.m_aiAttackRange *= Reach;
+                shared.m_aiAttackRangeMin *= Reach;
+                if (shared.m_attack != null)
+                {
+                    shared.m_attack.m_attackRange *= Reach;
+                    shared.m_attack.m_attackHeight *= 1.4f;
+                    shared.m_attack.m_attackRayWidth *= Reach;
+                }
+            }
+            ItemManager.Instance.AddItem(new CustomItem(clone, false));
+            Plugin.Debug("Kólga's " + item.name + ": reach " + before + " -> " + shared.m_aiAttackRange.ToString("F1") + "/" + (shared.m_attack != null ? shared.m_attack.m_attackRange.ToString("F1") : "-"));
+            return clone;
         }
 
         static SE_Stats coldEffect;
@@ -163,23 +200,39 @@ namespace IslandsOfValheim
             if (KolgaFight.Near(player.transform.position, 400f) != null) return;
             devNow = false;
             nextCome = Time.time + 90f;
-            Come(player, ship);
+            if (Plugin.Instance != null) Plugin.Instance.StartCoroutine(Coming(player, ship));
         }
 
-        internal static bool devNow; // iov_p3 kolga: the next moment on the open sea, sent or not
-
-        // Ahead of the ship, out of the deep.
-        internal static void Come(Player player, Ship ship)
+        // The sea churning ahead of the ship a while first, then she comes up out of the deep there (2.1.26 had her
+        // just there, the user said, near and at once).
+        internal static IEnumerator Coming(Player player, Ship ship)
         {
-            GameObject prefab = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab(Prefab) : null;
-            if (prefab == null || ZoneSystem.instance == null) return;
+            if (ZoneSystem.instance == null) yield break;
             float water = ZoneSystem.instance.m_waterLevel;
             Transform from = ship != null ? ship.transform : player.transform;
             Vector3 ahead = from.forward;
             ahead.y = 0f;
             ahead = ahead.sqrMagnitude > 0.01f ? ahead.normalized : Vector3.forward;
-            Vector3 at = from.position + ahead * 40f;
-            at.y = water - 4f;
+            Vector3 at = from.position + ahead * 60f;
+            for (int i = 0; i < 5; i++)
+            {
+                Vector3 p = at + new Vector3(Random.Range(-5f, 5f), 0f, Random.Range(-5f, 5f));
+                BossKit.Effect(i % 2 == 0 ? "vfx_WaterImpact_Karve" : "vfx_WaterImpact_VikingShip", new Vector3(p.x, water, p.z));
+                yield return new WaitForSeconds(0.6f);
+            }
+            if (player == null) yield break;
+            Come(player, at, ahead);
+        }
+
+        internal static bool devNow; // iov_p3 kolga: the next moment on the open sea, sent or not
+
+        // Out of the deep at a place (ahead of the ship), coming up to it.
+        static void Come(Player player, Vector3 at, Vector3 ahead)
+        {
+            GameObject prefab = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab(Prefab) : null;
+            if (prefab == null || ZoneSystem.instance == null) return;
+            float water = ZoneSystem.instance.m_waterLevel;
+            at.y = water - 10f;
             for (int i = 0; i < 3; i++) BossKit.Effect("vfx_WaterImpact_VikingShip", new Vector3(at.x, water, at.z) + ahead * (i * 5f - 5f));
             GameObject go = Object.Instantiate(prefab, at, Quaternion.LookRotation(-ahead));
             Character c = go.GetComponent<Character>();
@@ -343,17 +396,18 @@ namespace IslandsOfValheim
         IEnumerator Ring(Vector3 around)
         {
             float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : around.y;
-            for (float t = 0f; t < HoldFor; t += 1.4f)
+            // (lighter than the call's, the user asked: three times, eight places)
+            for (float t = 0f; t < HoldFor; t += 2.2f)
             {
                 Ship ship = NearestShip(around, 30f);
                 Vector3 c = ship != null ? ship.transform.position : around;
                 float r = 12f, turn = t * 20f;
-                for (int i = 0; i < 10; i++)
+                for (int i = 0; i < 8; i++)
                 {
-                    float a = (turn + i * 36f) * Mathf.Deg2Rad;
+                    float a = (turn + i * 45f) * Mathf.Deg2Rad;
                     BossKit.Effect("vfx_WaterImpact_Karve", new Vector3(c.x + Mathf.Sin(a) * r, water, c.z + Mathf.Cos(a) * r));
                 }
-                yield return new WaitForSeconds(1.4f);
+                yield return new WaitForSeconds(2.2f);
             }
         }
 
@@ -535,7 +589,7 @@ namespace IslandsOfValheim
                     float arm = Mathf.Repeat((a + Mathf.Log(r) * 3.2f) * 5f / (Mathf.PI * 2f), 1f);
                     float line = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(arm - 0.5f) * 2.6f), 2f);
                     float edge = Mathf.SmoothStep(1f, 0.75f, r) * Mathf.SmoothStep(0.05f, 0.25f, r);
-                    px[y * size + x] = new Color(0.88f, 0.96f, 1f, line * edge * 0.85f);
+                    px[y * size + x] = new Color(0.88f, 0.96f, 1f, line * edge * 0.7f);
                 }
             spiral.SetPixels(px);
             spiral.Apply(true, false);
@@ -567,14 +621,18 @@ namespace IslandsOfValheim
         {
             if (foam != null) foam.Rotate(Vector3.forward, 40f * Time.deltaTime, Space.Self);
             if (heart != null) heart.Rotate(Vector3.forward, 15f * Time.deltaTime, Space.Self);
-            // riding the swell a little with the sea
+            // on the sea itself, rising and falling with its swell there (2.1.26 sat at the calm sea's level, and
+            // looked to the user to float above the waves)
             float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : transform.position.y;
-            transform.position = new Vector3(transform.position.x, water + 0.15f, transform.position.z);
+            float swell = Floating.GetLiquidLevel(transform.position, 1f, LiquidType.Water);
+            if (swell < water - 5f || swell > water + 5f) swell = water;
+            transform.position = new Vector3(transform.position.x, swell - 0.05f, transform.position.z);
+            // the sea breaking at its rim now and then, small (2.1.26's often and big hid it, the user said)
             Camera cam = Utils.GetMainCamera();
             if (Time.time < nextSplash || cam == null || Vector3.Distance(cam.transform.position, transform.position) > 90f) return;
-            nextSplash = Time.time + Random.Range(1.2f, 2.2f);
+            nextSplash = Time.time + Random.Range(4f, 6.5f);
             float a = Random.Range(0f, Mathf.PI * 2f);
-            BossKit.Effect("vfx_WaterImpact_Karve", transform.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * Radius * Random.Range(0.75f, 0.95f));
+            BossKit.Effect("vfx_WaterImpact_Raft", transform.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * Radius * Random.Range(0.85f, 1f));
         }
     }
 }
