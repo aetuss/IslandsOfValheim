@@ -110,7 +110,9 @@ namespace IslandsOfValheim
         {
             // a woman in a long plain dress, her hair loose: drawn as a shape of sea-water only (2.1.10's mage robe,
             // with its fur collar, made her a bulky bell)
-            return new SpiritHuman.Look { Model = 1, Hair = "Hair20", Chest = "ArmorDress1" };
+            // (her hair long and loose to her shoulders: Hair28, picked from iov_p3 looks, 2.1.13; Hair20 read as a
+            // shaved head from above)
+            return new SpiritHuman.Look { Model = 1, Hair = "Hair28", Chest = "ArmorDress1" };
         }
 
         IEnumerator Call(Player player, Ship ship)
