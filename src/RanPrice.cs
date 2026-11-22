@@ -411,7 +411,8 @@ namespace IslandsOfValheim
                     float y = Mathf.Max(LowGround(mid, near).y, LowGround(mid + lie * 0.9f, near).y, LowGround(mid - lie * 0.9f, near).y);
                     crew.Add(Ghost(ValhallaPeople.BrimFolk(i * 2), new Vector3(mid.x, y + 0.1f, mid.z), lie, SpiritHuman.Sit, "attach_bed"));
                 }
-                Vector3 lightAt = LowGround(herAt + along * 1.9f, near);
+                // (a step further from her than 2.1.19's, where the user marked it)
+                Vector3 lightAt = LowGround(herAt + along * 2.95f, near);
                 // they come out of the air slowly; those lying dead only once they're lying (they were seen sitting
                 // up first, 2.1.15: the body's way down into the pose, played while they came into sight)
                 for (float t = 0f; t < 3f; t += Time.deltaTime)

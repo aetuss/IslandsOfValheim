@@ -306,7 +306,7 @@ namespace IslandsOfValheim
         // never showed at all, and as the echoes went their clothes and hair faded from a body that didn't. The
         // Fable read of 2026-11-22 found it.)
         float FullAlpha { get { return tint.HasValue ? tint.Value.a : ghost == GhostShade ? 0.32f : 0.42f; } }
-        const float HairAlpha = 0.75f;
+        const float HairAlpha = 0.92f;
 
         bool fades; // (one of the scenes' ghosts, that come and go by Fade: Valhalla's crowd never does)
 
@@ -584,7 +584,11 @@ namespace IslandsOfValheim
                             // pale, Hafdís's read as no hair at all against the sky, 2.1.17)
                             // (and deeper and less see-through than the rest: pale gold at the ghost's 0.42 still
                             // read as a bare head, 2.1.18)
-                            ghostly.color = new Color(look.HairColor.x * 0.9f, look.HairColor.y * 0.72f, look.HairColor.z * 0.45f, HairAlpha);
+                            // (and not washed: its own picture in its own colour, near solid, as the living one in
+                            // Valhalla has it: 2.1.19's washed gold still read as a bare scalp; the user wants her
+                            // hair as it is there)
+                            if (mats[i] != null && mats[i].HasProperty("_MainTex") && mats[i].mainTexture != null) ghostly.mainTexture = mats[i].mainTexture;
+                            ghostly.color = new Color(look.HairColor.x * 0.88f, look.HairColor.y * 0.85f, look.HairColor.z * 0.8f, HairAlpha);
                             Plugin.Log.LogInfo("Ghost hair: " + r.name + " in its own colour");
                         }
                         fullAlpha[ghostly] = ghostly.color.a;
