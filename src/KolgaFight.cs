@@ -9,7 +9,7 @@ namespace IslandsOfValheim
 {
     // Rán's price, step 3 (the user's, 2026-11-22): Kólga, Rán's daughter, at sea. Once Hermóðr has told what the
     // echoes mean (RanPrice.ToldKey), she comes to whoever next sails the open sea: the Ashlands' bone-mawed serpent
-    // in the colours of ice, her poison left out. She bites; every 12 s (9 s from half) her head comes down on the
+    // in the colours of ice, her poison left out. She bites; every 15 s (12 s from half) her head comes down on the
     // deck where one of you stands, the spot frosting over first; every 15 s a cold wave breaks over the ship (all on it
     // slowed near to a standstill for 3 s, a little hurt); every 25 s the sea rings the ship in foam and holds it for
     // 6 s. No ship near her falls below a fifth of its hull. At a quarter of her health she has done testing you: she
@@ -325,12 +325,14 @@ namespace IslandsOfValheim
         // someone on board frosts over, and 1.6 s on her head comes down on it; out of the way in time, you're
         // spared
         const string StrikeKey = "IoV_KolgaStrike", StrikeAtKey = "IoV_KolgaStrikeAt";
-        const float StrikeEvery = 12f, StrikeEveryFierce = 9f, StrikeWarn = 1.6f, StrikeReach = 3.5f, StrikeFrom = 35f;
+        const float StrikeEvery = 15f, StrikeEveryFierce = 12f, StrikeWarn = 1.6f, StrikeReach = 3f, StrikeFrom = 35f;
         // (2.1.32's 40 + 20 came to some 6 through the user's 144 armour: the game takes a blow under twice your armour
         // down by its square, dmg²/(4·armour). From 2.1.34 each is measured to the one it lands on, the user's wish:
         // felt, not a torment at sea. Her blow takes a quarter of your health bare, less in good armour, down to
         // under a fifth; the cold wave a scratch. Each client hurts its own player, who alone knows their armour.)
-        const float StrikeShareBare = 0.25f, StrikeShareArmoured = 0.18f, ArmourFull = 150f, StrikePush = 40f;
+        // (2.1.35: 2.1.34's quarter was too hard, the user said, near to dying but for god mode, and a dodge roll didn't
+        // spare you: now a roll does, and a blow takes a seventh bare, a tenth in good armour, less often)
+        const float StrikeShareBare = 0.15f, StrikeShareArmoured = 0.1f, ArmourFull = 150f, StrikePush = 30f;
         const float WaveShare = 0.03f;
 
         // The blow, measured to this client's own player, if it's there.
@@ -345,6 +347,7 @@ namespace IslandsOfValheim
             HitData hit = new HitData();
             hit.m_damage.m_blunt = raw;
             hit.m_pushForce = push;
+            hit.m_dodgeable = push > 0f; // (her blow: a roll at the right moment takes you out of it; not the wave)
             hit.m_point = me.transform.position;
             Vector3 dir = me.transform.position - from;
             dir.y = 0f;
@@ -756,56 +759,6 @@ namespace IslandsOfValheim
                 return new Color(c.r, c.g, c.b, Mathf.Max(deep, lip));
             });
             return core;
-        }
-
-        // Its mark on the map (the user's picture, 2.1.33: a swirl of many fine streaks, white like the game's own
-        // marks): streaks winding in, thickest about the middle, the eye left open, a thin dark edge under it all so
-        // it reads on sea and land alike.
-        static Sprite icon;
-
-        internal static Sprite Icon()
-        {
-            if (icon != null) return icon;
-            const int size = 128;
-            float[] white = new float[size * size];
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                {
-                    float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
-                    float r = Mathf.Sqrt(u * u + v * v);
-                    if (r > 0.98f) continue;
-                    float a = Mathf.Atan2(v, u);
-                    float phase = a + Mathf.Log(Mathf.Max(r, 0.01f)) * 2f;
-                    float bold = Mathf.Pow(0.5f + 0.5f * Mathf.Cos(phase * 3f), 1.3f);   // three broad arms
-                    float fine = Mathf.Pow(0.5f + 0.5f * Mathf.Cos(phase * 20f), 1.5f);  // streaked through
-                    float body = Mathf.SmoothStep(0.98f, 0.5f, r) * Mathf.SmoothStep(0.1f, 0.34f, r);
-                    white[y * size + x] = Mathf.Clamp01((0.15f + bold) * (0.4f + 0.7f * fine) * body * 1.35f);
-                }
-            Color[] px = new Color[size * size];
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                {
-                    float w = white[y * size + x], dark = 0f;
-                    for (int dy = -2; dy <= 2; dy++)
-                        for (int dx = -2; dx <= 2; dx++)
-                        {
-                            int xx = x + dx, yy = y + dy;
-                            if (xx >= 0 && yy >= 0 && xx < size && yy < size) dark = Mathf.Max(dark, white[yy * size + xx]);
-                        }
-                    dark *= 0.5f;
-                    float alpha = w + dark * (1f - w);
-                    float shade = alpha > 0.001f ? w / alpha : 0f;
-                    Color c = Color.Lerp(new Color(0.12f, 0.1f, 0.08f), new Color(0.97f, 0.96f, 0.92f), shade);
-                    px[y * size + x] = new Color(c.r, c.g, c.b, alpha);
-                }
-            Texture2D t = new Texture2D(size, size, TextureFormat.RGBA32, true);
-            t.SetPixels(px);
-            t.Apply(true, false);
-            t.wrapMode = TextureWrapMode.Clamp;
-            t.filterMode = FilterMode.Trilinear;
-            icon = Sprite.Create(t, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size);
-            icon.name = "IoV_WhirlpoolIcon";
-            return icon;
         }
 
         // The sea about it, churned: a darker, greener ring, ragged at its outer edge.

@@ -8,7 +8,31 @@ namespace IslandsOfValheim
     {
         const int Size = 64;
 
-        static Sprite anchor, waves, house;
+        static Sprite anchor, waves, house, whirlpool;
+
+        // A whirlpool, white as the anchor and the house (2.1.35: the user's, like the game's own marks): three arms
+        // winding in, thickening outwards and thinning at their tips, about a small eye.
+        internal static Sprite Whirlpool
+        {
+            get
+            {
+                if (whirlpool == null) whirlpool = Draw("IoV_WhirlpoolIcon", WhirlpoolShape, (x, y) => Color.white);
+                return whirlpool;
+            }
+        }
+
+        static float WhirlpoolShape(float x, float y)
+        {
+            const float wind = 1.8f;
+            float r = Mathf.Max(Length(x, y), 0.0001f);
+            float turn = (Mathf.Atan2(y, x) + Mathf.Log(r) * wind) * 3f / (Mathf.PI * 2f);
+            float off = (turn - Mathf.Round(turn)) * Mathf.PI * 2f / 3f;
+            float across = Mathf.Abs(off) * r / Mathf.Sqrt(1f + wind * wind); // (from the arm's middle, across it)
+            float width = 0.03f + 0.1f * r * (1f - Mathf.Max(0f, (r - 0.7f) / 0.3f) * 0.6f);
+            float arms = Mathf.Max(Mathf.Max(across - width, r - 0.92f), 0.13f - r);
+            float eye = r - 0.07f;
+            return Mathf.Min(arms, eye);
+        }
 
         // A house (its roof, its walls, a door), white as the anchor: the Brim village on the map.
         internal static Sprite House

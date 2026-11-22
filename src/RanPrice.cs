@@ -59,13 +59,19 @@ namespace IslandsOfValheim
         // ---- step 3's end: the whirlpool ----
 
         Whirlpool pool;
-        bool pinned;
+        Minimap.PinData pin;
+
+        void Unpin()
+        {
+            if (pin != null && Minimap.instance != null) Minimap.instance.RemovePin(pin);
+            pin = null;
+        }
         float doneSeenAt = -1f;
         const string KolgaBase = "iovp3kolga"; // + the world's id: this player has the page of her
 
         void Pool(Player player)
         {
-            if (!Kolga.Done) { if (pool != null) { Destroy(pool.gameObject); pool = null; } pinned = false; doneSeenAt = -1f; return; }
+            if (!Kolga.Done) { if (pool != null) { Destroy(pool.gameObject); pool = null; } Unpin(); doneSeenAt = -1f; return; }
             // her page, a while after she's gone (her last words read first)
             if (!Seen(player, KolgaBase))
             {
@@ -74,11 +80,10 @@ namespace IslandsOfValheim
             }
             Vector3 at;
             if (!Kolga.PoolAt(out at)) return;
-            if (!pinned && Minimap.instance != null)
-            {
-                pinned = true;
-                AddPin(at, Localization.instance.Localize("$iov_p3_pool"), Whirlpool.Icon());
-            }
+            // (one pin: 2.1.34 left the last one on the map when she was called again, and the user saw two)
+            if (pin != null && Utils.DistanceXZ(pin.m_pos, at) > 1f) Unpin();
+            if (pin == null && Minimap.instance != null) pin = AddPin(at, Localization.instance.Localize("$iov_p3_pool"), Icons.Whirlpool);
+            if (pool != null && Utils.DistanceXZ(pool.transform.position, at) > 1f) { Destroy(pool.gameObject); pool = null; } // (moved: iov_p3)
             bool near = Utils.DistanceXZ(player.transform.position, at) < 600f;
             if (near && pool == null) pool = Whirlpool.Make(at);
             else if (!near && pool != null) { Destroy(pool.gameObject); pool = null; }
@@ -90,9 +95,9 @@ namespace IslandsOfValheim
         static readonly System.Reflection.MethodInfo addPin = HarmonyLib.AccessTools.Method(typeof(Minimap), "AddPin");
 
         // (an icon of its own, when given: the game draws a pin's m_icon when it first shows it)
-        static void AddPin(Vector3 at, string label, Sprite icon = null)
+        static Minimap.PinData AddPin(Vector3 at, string label, Sprite icon = null)
         {
-            if (addPin == null || Minimap.instance == null) return;
+            if (addPin == null || Minimap.instance == null) return null;
             System.Reflection.ParameterInfo[] ps = addPin.GetParameters();
             object[] args = new object[ps.Length];
             for (int i = 0; i < ps.Length; i++) args[i] = ps[i].HasDefaultValue ? ps[i].DefaultValue : (ps[i].ParameterType.IsValueType ? System.Activator.CreateInstance(ps[i].ParameterType) : null);
@@ -103,10 +108,11 @@ namespace IslandsOfValheim
             if (ps.Length > 4) args[4] = false; // (not checked off)
             try
             {
-                Minimap.PinData pin = addPin.Invoke(Minimap.instance, args) as Minimap.PinData;
-                if (pin != null && icon != null) pin.m_icon = icon; // (before the map first draws it)
+                Minimap.PinData made = addPin.Invoke(Minimap.instance, args) as Minimap.PinData;
+                if (made != null && icon != null) made.m_icon = icon; // (before the map first draws it)
+                return made;
             }
-            catch (System.Exception e) { Plugin.Log.LogWarning("Rán's price: the whirlpool's pin: " + (e.InnerException ?? e).Message); }
+            catch (System.Exception e) { Plugin.Log.LogWarning("Rán's price: the whirlpool's pin: " + (e.InnerException ?? e).Message); return null; }
         }
 
         static bool TextViewerOpen() { return TextViewer.instance != null && TextViewer.instance.IsVisible(); }
@@ -674,7 +680,6 @@ namespace IslandsOfValheim
                     Kolga.ClearPool();
                     Kolga.SetPool(player.transform.position + player.transform.forward * 15f);
                     Story.Set(Kolga.DoneKey);
-                    if (Instance != null) Instance.pinned = false;
                     context.AddString("A whirlpool 15 m ahead of you (Kólga drawn back).");
                     return;
                 default:
