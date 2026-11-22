@@ -306,6 +306,7 @@ namespace IslandsOfValheim
         // never showed at all, and as the echoes went their clothes and hair faded from a body that didn't. The
         // Fable read of 2026-11-22 found it.)
         float FullAlpha { get { return tint.HasValue ? tint.Value.a : ghost == GhostShade ? 0.32f : 0.42f; } }
+        const float HairAlpha = 0.75f;
 
         bool fades; // (one of the scenes' ghosts, that come and go by Fade: Valhalla's crowd never does)
 
@@ -314,13 +315,15 @@ namespace IslandsOfValheim
             k = Mathf.Clamp01(k);
             fade = k;
             fades = true;
-            float a = FullAlpha * k;
             foreach (Renderer r in ghosted)
             {
                 if (r == null) continue;
                 foreach (Material m in r.sharedMaterials)
                 {
                     if (m == null || sprite == null || m.shader != sprite) continue;
+                    // (its own, if it's one of ours still: a coloured hair's; else the ghost's)
+                    float full;
+                    float a = (fullAlpha.TryGetValue(m, out full) ? full : FullAlpha) * k;
                     Color c = m.color;
                     if (Mathf.Approximately(c.a, a)) continue;
                     c.a = a;
@@ -579,7 +582,9 @@ namespace IslandsOfValheim
                         {
                             // (the game colours hair by a setting the see-through shader doesn't read: washed
                             // pale, Hafdís's read as no hair at all against the sky, 2.1.17)
-                            ghostly.color = new Color(look.HairColor.x, look.HairColor.y, look.HairColor.z, ghostly.color.a);
+                            // (and deeper and less see-through than the rest: pale gold at the ghost's 0.42 still
+                            // read as a bare head, 2.1.18)
+                            ghostly.color = new Color(look.HairColor.x * 0.9f, look.HairColor.y * 0.72f, look.HairColor.z * 0.45f, HairAlpha);
                             Plugin.Log.LogInfo("Ghost hair: " + r.name + " in its own colour");
                         }
                         fullAlpha[ghostly] = ghostly.color.a;

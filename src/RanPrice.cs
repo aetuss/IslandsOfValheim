@@ -400,7 +400,8 @@ namespace IslandsOfValheim
                 ghosts.Add(hafdis);
                 List<SpiritHuman> crew = new List<SpiritHuman>();
                 // her crew where they fell, about her on the land side, clear of the chest
-                Vector3[] fallen = { new Vector3(0.6f, 0f, -3.4f), new Vector3(3.4f, 0f, -3.6f), new Vector3(5.2f, 0f, -1.9f) };
+                // (the third further from the light: 2.1.18's lay at its foot)
+                Vector3[] fallen = { new Vector3(0.6f, 0f, -3.4f), new Vector3(2.5f, 0f, -4.4f), new Vector3(4.9f, 0f, -3.6f) };
                 for (int i = 0; i < fallen.Length; i++)
                 {
                     // lying: the highest ground under head, middle and feet (not the tops of things), and a hand up:
