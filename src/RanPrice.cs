@@ -266,7 +266,8 @@ namespace IslandsOfValheim
         static readonly string[] HermodMeets = { "$iov_p3_hermod1", "$iov_p3_hermod2", "$iov_p3_hermod3", "$iov_p3_hermod4" };
         static readonly string[] HermodTells = { "$iov_p3_hermod_after1", "$iov_p3_hermod_after2", "$iov_p3_hermod_after3" };
         static readonly string[] HermodIdle = { "$iov_p3_hermod_idle1", "$iov_p3_hermod_idle2", "$iov_p3_hermod_idle3", "$iov_p3_hermod_idle4" };
-        static int idleTurn;
+        static readonly string[] HermodWares = { "$iov_p3_hermod_wares1", "$iov_p3_hermod_wares2", "$iov_p3_hermod_wares3" };
+        static int idleTurn, waresTurn;
         static bool hermodSpeaking;
         const float HermodLine = 6.5f;
 
@@ -280,6 +281,7 @@ namespace IslandsOfValheim
             {
                 Trader store = him.GetComponentInChildren<Trader>(true);
                 if (store != null && StoreGui.instance != null) StoreGui.instance.Show(store);
+                him.Say(HermodWares[waresTurn++ % HermodWares.Length]); // (a word of his goods, the user asked)
                 return;
             }
             if (hermodSpeaking) return;
@@ -324,7 +326,10 @@ namespace IslandsOfValheim
         }
 
         internal static bool echoing;
-        const float EchoLine = 5.8f, EchoFade = 2.5f;
+        // (2.5 s, 2.1.15, seemed to the user to end them at once: slower, and eased)
+        const float EchoLine = 5.8f, EchoFade = 4.5f;
+
+        static float FadingOut(float t) { return 1f - Mathf.SmoothStep(0f, 1f, t / EchoFade); }
         static readonly string[] HafdisEcho = { "$iov_p3_echo1_1", "$iov_p3_echo1_2", "$iov_p3_echo1_3", "$iov_p3_echo1_4" };
         static readonly string[] OrmrEcho = { "$iov_p3_echo2_1", "$iov_p3_echo2_2", "$iov_p3_echo2_3" };
 
@@ -370,23 +375,36 @@ namespace IslandsOfValheim
                     Model = 1, Hair = "Hair20", HairColor = ValhallaDuel.HafdisHair,
                     Chest = "ArmorCarapaceChest", Legs = "ArmorCarapaceLegs", Shoulder = "CapeFeather",
                 };
-                SpiritHuman hafdis = Ghost(look, OnGround(spot.TransformPoint(new Vector3(0.8f, 0f, -1.4f))), sea);
+                // she stands beside the chest, turned along the shore, and the light comes down just before her on
+                // the open ground there: seen side on, the two together, from the land (2.1.15 had it behind the
+                // chest out by the water: the user didn't like where it was)
+                Vector3 along = spot.right;
+                Vector3 herAt = OnGround(spot.TransformPoint(new Vector3(1.4f, 0f, -0.6f)));
+                SpiritHuman hafdis = Ghost(look, herAt, along);
                 ghosts.Add(hafdis);
-                Vector3[] fallen = { new Vector3(-2.6f, 0f, -3.6f), new Vector3(1.9f, 0f, -4.4f), new Vector3(3.6f, 0f, -2.2f) };
+                List<SpiritHuman> crew = new List<SpiritHuman>();
+                Vector3[] fallen = { new Vector3(-2.6f, 0f, -3.6f), new Vector3(1.4f, 0f, -4.2f), new Vector3(-0.6f, 0f, -5.4f) };
                 for (int i = 0; i < fallen.Length; i++)
-                    ghosts.Add(Ghost(ValhallaPeople.BrimFolk(i * 2), OnGround(spot.TransformPoint(fallen[i])), Quaternion.Euler(0f, 70f + i * 110f, 0f) * sea, SpiritHuman.Sit, "attach_bed"));
-                Vector3 lightAt = OnGround(spot.TransformPoint(new Vector3(0.8f, 0f, 1.6f)));
-                // they come out of the air slowly
-                for (float t = 0f; t < 2.5f; t += Time.deltaTime) { Keep(ghosts, t / 2.5f); yield return null; }
+                    crew.Add(Ghost(ValhallaPeople.BrimFolk(i * 2), OnGround(spot.TransformPoint(fallen[i])), Quaternion.Euler(0f, 70f + i * 110f, 0f) * sea, SpiritHuman.Sit, "attach_bed"));
+                Vector3 lightAt = OnGround(herAt + along * 1.9f);
+                // they come out of the air slowly; those lying dead only once they're lying (they were seen sitting
+                // up first, 2.1.15: the body's way down into the pose, played while they came into sight)
+                for (float t = 0f; t < 3f; t += Time.deltaTime)
+                {
+                    Keep(ghosts, Mathf.SmoothStep(0f, 1f, t / 2.5f));
+                    Keep(crew, Mathf.SmoothStep(0f, 1f, (t - 1.2f) / 1.8f));
+                    yield return null;
+                }
+                ghosts.AddRange(crew);
                 // the light comes down before her; she looks into it, and answers it
-                LightBeam.Over(lightAt, HafdisEcho.Length * EchoLine + 1f, 1.6f, 2f, 2.5f, true);
+                LightBeam.Over(lightAt, HafdisEcho.Length * EchoLine + 1f, 1.6f, 2f, 3f, true);
                 for (int i = 0; i < HafdisEcho.Length; i++)
                 {
                     Say(hafdis, HafdisEcho[i], EchoLine + 0.4f);
                     for (float t = 0f; t < EchoLine; t += Time.deltaTime) { Keep(ghosts, 1f); yield return null; }
                 }
-                // and they go again, as slowly
-                for (float t = 0f; t < EchoFade; t += Time.deltaTime) { Keep(ghosts, 1f - t / EchoFade); yield return null; }
+                // and they go again, as slowly, with the light
+                for (float t = 0f; t < EchoFade; t += Time.deltaTime) { Keep(ghosts, FadingOut(t)); yield return null; }
                 if (player != null && player == Player.m_localPlayer)
                 {
                     See(player, Echo1Base);
@@ -444,7 +462,22 @@ namespace IslandsOfValheim
                         yield return null;
                     }
                 }
-                for (float t = 0f; t < EchoFade; t += Time.deltaTime) { Keep(ghosts, 1f - t / EchoFade); yield return null; }
+                // and he walks off along the shore to the north, fading as he goes (2.1.15 faded him where he
+                // stood, too quickly: the user saw him go at once)
+                for (float t = 0f; t < EchoFade; t += Time.deltaTime)
+                {
+                    if (ormr != null)
+                    {
+                        Vector3 north = Vector3.forward;
+                        ormr.transform.rotation = Quaternion.Slerp(ormr.transform.rotation, Quaternion.LookRotation(north), Time.deltaTime * 3f);
+                        Vector3 p = OnGround(ormr.transform.position + north * (0.9f * Time.deltaTime));
+                        p.y = Mathf.Max(p.y, water - 0.3f); // (should the shore turn to sea there: wading)
+                        ormr.transform.position = p;
+                        ormr.walking = 0.9f;
+                    }
+                    Keep(ghosts, FadingOut(t));
+                    yield return null;
+                }
                 if (player != null && player == Player.m_localPlayer)
                 {
                     See(player, Echo2Base);

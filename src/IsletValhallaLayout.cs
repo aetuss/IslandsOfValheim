@@ -203,10 +203,13 @@ namespace IslandsOfValheim
             Stair(0f, 0f, floorTop, floorBack, 1f, HallHalfWidth * 2f - 1f);
             // The throne at the far end, on a dais, its seat looking south down the hall to the door, a tall
             // torch either side of it.
-            float dais = Block(new Vector3(0f, floorTop, HallEnd - 3f), 6f, 0.6f, 4f);
-            SkySeat("piece_throne01", new Vector3(0f, dais, HallEnd - 3f), Vector3.back);
+            // (a little further back since 2.1.16, the user's: the dais's back edge near the hall's end; Bragi and
+            // Hermóðr stand before it)
+            const float ThroneZ = HallEnd - 2.2f;
+            float dais = Block(new Vector3(0f, floorTop, ThroneZ), 6f, 0.6f, 4f);
+            SkySeat("piece_throne01", new Vector3(0f, dais, ThroneZ), Vector3.back);
             foreach (float x in new[] { -2.3f, 2.3f })
-                Lamp("CastleKit_groundtorch", "piece_brazierfloor02", new Vector3(x, dais, HallEnd - 3.4f));
+                Lamp("CastleKit_groundtorch", "piece_brazierfloor02", new Vector3(x, dais, ThroneZ - 0.4f));
             Mead(floorTop);
         }
 
@@ -290,18 +293,19 @@ namespace IslandsOfValheim
             banner.transform.localPosition += new Vector3(inner - back, 0f, 0f);
         }
 
-        // Mead: a fermenter in each of the hall's back corners, beside the throne's dais (behind the last
-        // trophies, clear of them: the Queen's, as wide as she is, sat in one), and barrels by the door.
+        // Mead: by the door, either side, a fermenter between the first pillars (its tap into the hall, where the
+        // valkyries come for their horns: ValhallaValkyries' barrels) and two barrels before it at the doorway's
+        // corners. (Up to 2.1.15 the fermenters stood by the throne's dais; the user had them brought here.)
         static void Mead(float floorTop)
         {
             foreach (float side in new[] { -1f, 1f })
             {
                 string fermenter = First("fermenter");
-                if (fermenter != null) SkyProp(fermenter, new Vector3(side * 5.3f, floorTop, HallEnd - 1f), new Vector3(0f, side > 0f ? -90f : 90f, 0f));
+                if (fermenter != null) SkyProp(fermenter, new Vector3(side * 6.9f, floorTop, HallStart + 2f), new Vector3(0f, side > 0f ? -90f : 90f, 0f));
                 string barrel = First("barrell", "piece_barrel", "piece_chest_barrel");
                 if (barrel == null) continue;
-                SkyProp(barrel, new Vector3(side * 6.6f, floorTop, HallStart + 1.6f), new Vector3(0f, side * 20f, 0f));
-                SkyProp(barrel, new Vector3(side * 6.7f, floorTop, HallStart + 2.8f), new Vector3(0f, side * 75f, 0f));
+                SkyProp(barrel, new Vector3(side * 6.9f, floorTop, HallStart + 0.55f), new Vector3(0f, side * 20f, 0f));
+                SkyProp(barrel, new Vector3(side * 5.95f, floorTop, HallStart + 0.6f), new Vector3(0f, side * 75f, 0f));
             }
         }
 

@@ -40,7 +40,8 @@ namespace IslandsOfValheim
                 shoe.m_icon = trinket.ItemDrop.m_itemData.GetIcon();
             }
 
-            SeafarerGear.Food(Honey, new[] { "Honey" }, "iov_hermod_honey", 20f, 70f, 1800f, 2f, Recolor.ToHue(0.1f, 0.85f, 1.05f));
+            // (the game's honey as it is: 2.1.15's warmer tint made it read as an orange lump in the bag)
+            SeafarerGear.Food(Honey, new[] { "Honey" }, "iov_hermod_honey", 20f, 70f, 1800f, 2f, Recolor.Pale(1f, 1f));
 
             SE_Stats nights = SeafarerGear.Effect("IoV_SE_NineNights", "iov_se_flask", false);
             nights.m_ttl = 600f;

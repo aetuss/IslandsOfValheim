@@ -237,9 +237,10 @@ namespace IslandsOfValheim
             }
             DvergrWatch();
             RidgeGuard();
-            // Rán's price: the echo of Ormr come ashore after his piece, on the beach away from the cliff, the
-            // wreck and the dock (where the land meets the sea there, a step up from it)
-            float echo = cliffDeg + 145f, beach = PlateauAt(echo);
+            // Rán's price: the echo of Ormr come ashore after his piece, on the beach beside the dock, where those
+            // who come by ship land and see it (2.1.15's, round the islet from it, was under rocks the user
+            // could hardly see past); where the land meets the sea there, a step up from it
+            float echo = cliffDeg + 214f, beach = PlateauAt(echo);
             while (beach < PlateauAt(echo) + 60f && Height(Polar(echo, beach).x, Polar(echo, beach).y) > -0.3f) beach += 0.5f;
             EchoAt(2, Polar(echo, beach - 1.5f), echo);
             PlaceWreck(cliffDeg + 60f);

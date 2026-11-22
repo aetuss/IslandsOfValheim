@@ -253,7 +253,8 @@ namespace IslandsOfValheim
                 // Rán's price: once Kólga has called, Hermóðr, Odin's messenger, by Bragi's side (his store with him)
                 if (RanPrice.Called)
                 {
-                    SpiritHuman hermod = Stand(HermodLook(), new Vector3(-3.4f, 0f, HallEnd - 7.3f), new Vector3(0.35f, 0f, -1f), 3f);
+                    // (before the dais across from Bragi, the user's spot, 2.1.16; up to then by the tables' end)
+                    SpiritHuman hermod = Stand(HermodLook(), new Vector3(2f, 0f, HallEnd - 6.2f), Vector3.back, 3f);
                     Speaks(Tale(hermod), ValhallaSpeaker.Hermod, 2.2f);
                     if (hermod != null) Hermod.Store(hermod.transform);
                 }
