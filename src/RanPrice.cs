@@ -372,7 +372,8 @@ namespace IslandsOfValheim
                 Vector3 sea = spot.forward;
                 SpiritHuman.Look look = new SpiritHuman.Look
                 {
-                    Model = 1, Hair = "Hair20", HairColor = ValhallaDuel.HafdisHair,
+                    // (her hair long and loose, as Kólga's: Hair20, short, read as a bald head on a ghost, 2.1.16)
+                    Model = 1, Hair = "Hair28", HairColor = ValhallaDuel.HafdisHair,
                     Chest = "ArmorCarapaceChest", Legs = "ArmorCarapaceLegs", Shoulder = "CapeFeather",
                 };
                 // she stands beside the chest, turned along the shore, and the light comes down just before her on
@@ -385,7 +386,14 @@ namespace IslandsOfValheim
                 List<SpiritHuman> crew = new List<SpiritHuman>();
                 Vector3[] fallen = { new Vector3(-2.6f, 0f, -3.6f), new Vector3(1.4f, 0f, -4.2f), new Vector3(-0.6f, 0f, -5.4f) };
                 for (int i = 0; i < fallen.Length; i++)
-                    crew.Add(Ghost(ValhallaPeople.BrimFolk(i * 2), OnGround(spot.TransformPoint(fallen[i])), Quaternion.Euler(0f, 70f + i * 110f, 0f) * sea, SpiritHuman.Sit, "attach_bed"));
+                {
+                    // lying: the game's bed pose lays the body about its own height, made for a bed's top; on the
+                    // ground it sank in (2.1.16): the highest ground under head, middle and feet, and a little up
+                    Vector3 lie = Quaternion.Euler(0f, 70f + i * 110f, 0f) * sea;
+                    Vector3 mid = spot.TransformPoint(fallen[i]);
+                    float y = Mathf.Max(OnGround(mid).y, OnGround(mid + lie * 0.9f).y, OnGround(mid - lie * 0.9f).y);
+                    crew.Add(Ghost(ValhallaPeople.BrimFolk(i * 2), new Vector3(mid.x, y + 0.28f, mid.z), lie, SpiritHuman.Sit, "attach_bed"));
+                }
                 Vector3 lightAt = OnGround(herAt + along * 1.9f);
                 // they come out of the air slowly; those lying dead only once they're lying (they were seen sitting
                 // up first, 2.1.15: the body's way down into the pose, played while they came into sight)

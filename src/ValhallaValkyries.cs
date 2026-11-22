@@ -93,6 +93,10 @@ namespace IslandsOfValheim
 
         static double Now() { return ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time; }
 
+        // The tap of the fermenter by the door on that side (IsletBuilder.Mead: the fermenter at x 6.9, z HallStart
+        // + 2, its tap 0.92 in from its middle).
+        static Vector2 Tap(int side) { return new Vector2(side * 5.95f, 6f); }
+
         static long Round(Server s, double now) { return (long)System.Math.Floor((now + s.offset) / s.round); }
 
         // One round of hers: from the barrels into her aisle, by up to three (a different few each round) in turn
@@ -104,7 +108,9 @@ namespace IslandsOfValheim
             s.points.Clear(); s.pauses.Clear(); s.faces.Clear(); s.serves.Clear();
             int side = s.outer ? (round % 2 == 0 ? -1 : 1) : s.side;
             float aisle = side * (s.outer ? 7f : 2f);
-            Vector2 barrels = s.outer ? new Vector2(side * 5.6f, 7.6f) : new Vector2(side * 5.3f, 6.2f);
+            // (at the fermenter by the door, either side of its tap, facing it: since 2.1.16 the fermenters stand
+            // there, and the valkyries, facing the old barrels' place, seemed to fill their horns from the air)
+            Vector2 barrels = s.outer ? new Vector2(side * 5.05f, 6.6f) : new Vector2(side * 5.05f, 5.5f);
             Vector2 entry = new Vector2(aisle, s.outer ? 10f : 8f);
             // those she can reach from her aisle: on the bench next to it
             List<KeyValuePair<Vector2, SpiritHuman>> near = drinkers.FindAll(d =>
@@ -121,7 +127,7 @@ namespace IslandsOfValheim
             while (true)
             {
                 s.points.Clear(); s.pauses.Clear(); s.faces.Clear(); s.serves.Clear();
-                Add(s, barrels, 0f, new Vector2(side, 0f), null);
+                Add(s, barrels, 0f, Tap(side) - barrels, null);
                 Add(s, entry, 0f, Vector2.zero, null);
                 foreach (KeyValuePair<Vector2, SpiritHuman> d in chosen)
                     Add(s, new Vector2(aisle, d.Key.y), ServePause, new Vector2(Mathf.Sign(d.Key.x - aisle), 0f), d.Value);
@@ -133,12 +139,12 @@ namespace IslandsOfValheim
                     Add(s, new Vector2(aisle, 33f), 0f, Vector2.zero, null);
                     Add(s, new Vector2(-aisle, 33f), 0f, Vector2.zero, null);
                     Add(s, new Vector2(-aisle, entry.y), 0f, Vector2.zero, null);
-                    Add(s, new Vector2(-barrels.x, barrels.y), 0f, new Vector2(-side, 0f), null);
+                    Add(s, new Vector2(-barrels.x, barrels.y), 0f, Tap(-side) - new Vector2(-barrels.x, barrels.y), null);
                 }
                 else
                 {
                     Add(s, entry, 0f, Vector2.zero, null);
-                    Add(s, barrels, 0f, new Vector2(side, 0f), null);
+                    Add(s, barrels, 0f, Tap(side) - barrels, null);
                 }
                 float busy = 0f;
                 for (int i = 0; i < s.points.Count; i++)

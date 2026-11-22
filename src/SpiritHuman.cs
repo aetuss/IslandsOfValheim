@@ -283,6 +283,14 @@ namespace IslandsOfValheim
             return (hair != null && r.transform.IsChildOf(hair.transform)) || (beard != null && r.transform.IsChildOf(beard.transform));
         }
 
+        bool HairOrBeard(Renderer r)
+        {
+            if (vis == null) return false;
+            GameObject hair = hairWorn != null ? hairWorn.GetValue(vis) as GameObject : null;
+            GameObject beard = beardWorn != null ? beardWorn.GetValue(vis) as GameObject : null;
+            return (hair != null && r.transform.IsChildOf(hair.transform)) || (beard != null && r.transform.IsChildOf(beard.transform));
+        }
+
         // A ghost's own materials (made for it alone) go with it.
         readonly List<Material> made = new List<Material>();
 
@@ -291,24 +299,43 @@ namespace IslandsOfValheim
         float fade = 1f, glowFull;
         readonly Dictionary<Material, float> fullAlpha = new Dictionary<Material, float>();
 
+        // (Set on what each part really draws with now, every time it's called: VisEquipment, while still at work,
+        // asks the body for its materials every frame, and the game hands it copies of ours, so 2.1.15 faded
+        // materials no longer drawn: the body stayed as faint as it was at its first second, the fallen crew's
+        // never showed at all, and as the echoes went their clothes and hair faded from a body that didn't. The
+        // Fable read of 2026-11-22 found it.)
+        float FullAlpha { get { return tint.HasValue ? tint.Value.a : ghost == GhostShade ? 0.32f : 0.42f; } }
+
+        bool fades; // (one of the scenes' ghosts, that come and go by Fade: Valhalla's crowd never does)
+
         internal void Fade(float k)
         {
             k = Mathf.Clamp01(k);
-            if (Mathf.Approximately(k, fade)) return;
             fade = k;
-            foreach (Material m in made)
+            fades = true;
+            float a = FullAlpha * k;
+            foreach (Renderer r in ghosted)
             {
-                float full;
-                if (m == null || !fullAlpha.TryGetValue(m, out full)) continue;
-                Color c = m.color;
-                c.a = full * k;
-                m.color = c;
+                if (r == null) continue;
+                foreach (Material m in r.sharedMaterials)
+                {
+                    if (m == null || sprite == null || m.shader != sprite) continue;
+                    Color c = m.color;
+                    if (Mathf.Approximately(c.a, a)) continue;
+                    c.a = a;
+                    m.color = c;
+                }
             }
             if (glow != null) glow.intensity = glowFull * k;
         }
 
         void OnDestroy()
         {
+            // (and the copies the game made of ours, see Fade)
+            foreach (Renderer r in ghosted)
+                if (r != null)
+                    foreach (Material m in r.sharedMaterials)
+                        if (m != null && sprite != null && m.shader == sprite && !made.Contains(m)) Destroy(m);
             foreach (Material m in made) if (m != null) Destroy(m);
             made.Clear();
         }
@@ -556,7 +583,9 @@ namespace IslandsOfValheim
                 r.shadowCastingMode = ShadowCastingMode.Off;
                 r.receiveShadows = false;
                 // (a coloured shade too: Kólga's robe, arms and body showed through each other, 2.1.10)
-                Renderer depth = DepthTwin(r, mesh, parts, tint.HasValue ? GhostSoft : ghost);
+                // (not for hair or beard: their cards are mostly see-through, and a twin of the whole card hid
+                // what was behind it)
+                Renderer depth = fades && HairOrBeard(r) ? null : DepthTwin(r, mesh, parts, tint.HasValue ? GhostSoft : ghost);
                 if (depth != null)
                 {
                     ghosted.Add(depth);
