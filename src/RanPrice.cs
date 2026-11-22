@@ -334,15 +334,28 @@ namespace IslandsOfValheim
         static readonly string[] OrmrEcho = { "$iov_p3_echo2_1", "$iov_p3_echo2_2", "$iov_p3_echo2_3" };
 
         // Ghosts of the past where it happened, pale and slow to come and go; on this client only.
-        static SpiritHuman Ghost(SpiritHuman.Look look, Vector3 at, Vector3 facing, int pose = SpiritHuman.Stand, string sit = "")
+        static SpiritHuman Ghost(SpiritHuman.Look look, Vector3 at, Vector3 facing, int pose = SpiritHuman.Stand, string sit = "", string right = "", string left = "")
         {
             facing.y = 0f;
-            SpiritHuman g = SpiritHuman.MakeLocal(look, pose, sit, SpiritHuman.GhostSoft, null, at, Quaternion.LookRotation(facing.sqrMagnitude > 0.01f ? facing.normalized : Vector3.forward));
+            SpiritHuman g = SpiritHuman.MakeLocal(look, pose, sit, SpiritHuman.GhostSoft, null, at, Quaternion.LookRotation(facing.sqrMagnitude > 0.01f ? facing.normalized : Vector3.forward), right, left);
             if (g != null) g.Fade(0f);
             return g;
         }
 
         static Vector3 OnGround(Vector3 p) { return BossKit.Ground(p + Vector3.up * 3f) ?? p; }
+
+        // The ground under a point near ground of height `near` (an echo's own place, as the islet was built):
+        // what's under it, but not the tops of things standing there (2.1.17 laid one of the fallen on a chest's
+        // lid and others in the air: the ground was looked for from 11 m up, and the first thing hit taken).
+        static readonly int lowMask = LayerMask.GetMask("Default", "static_solid", "terrain", "piece");
+
+        static Vector3 LowGround(Vector3 p, float near)
+        {
+            float best = float.MinValue;
+            foreach (RaycastHit hit in Physics.RaycastAll(new Vector3(p.x, near + 1.5f, p.z), Vector3.down, 4f, lowMask))
+                if (hit.point.y <= near + 0.6f && hit.point.y > best) best = hit.point.y;
+            return new Vector3(p.x, best > float.MinValue ? best : near, p.z);
+        }
 
         static void Keep(List<SpiritHuman> ghosts, float fade)
         {
@@ -370,31 +383,34 @@ namespace IslandsOfValheim
             {
                 Plugin.Log.LogInfo("Rán's price: the echo on Hafdís's shore");
                 Vector3 sea = spot.forward;
+                // as she is in Valhalla (the user's wish, 2.1.17): a shield-maiden, her hair loose, the sea-dark
+                // chitin and the feathered cape, spear and shield; her hair in its own pale gold, not washed out
                 SpiritHuman.Look look = new SpiritHuman.Look
                 {
-                    // (her hair long and loose, as Kólga's: Hair20, short, read as a bald head on a ghost, 2.1.16)
-                    Model = 1, Hair = "Hair28", HairColor = ValhallaDuel.HafdisHair,
+                    Model = 1, Hair = "Hair20", HairColor = ValhallaDuel.HafdisHair, GhostHairColour = true,
                     Chest = "ArmorCarapaceChest", Legs = "ArmorCarapaceLegs", Shoulder = "CapeFeather",
                 };
-                // she stands beside the chest, turned along the shore, and the light comes down just before her on
-                // the open ground there: seen side on, the two together, from the land (2.1.15 had it behind the
-                // chest out by the water: the user didn't like where it was)
+                // she stands a few steps from the chest, turned along the shore, and the light comes down just before
+                // her on the open ground there: seen side on, the two together, from the land (2.1.15 had it behind
+                // the chest out by the water; 2.1.17 had her right against the chest)
                 Vector3 along = spot.right;
-                Vector3 herAt = OnGround(spot.TransformPoint(new Vector3(1.4f, 0f, -0.6f)));
-                SpiritHuman hafdis = Ghost(look, herAt, along);
+                float near = spot.position.y;
+                Vector3 herAt = LowGround(spot.TransformPoint(new Vector3(2.6f, 0f, -1.1f)), near);
+                SpiritHuman hafdis = Ghost(look, herAt, along, SpiritHuman.Stand, "", "SpearElderbark", "ShieldSerpentscale");
                 ghosts.Add(hafdis);
                 List<SpiritHuman> crew = new List<SpiritHuman>();
-                Vector3[] fallen = { new Vector3(-2.6f, 0f, -3.6f), new Vector3(1.4f, 0f, -4.2f), new Vector3(-0.6f, 0f, -5.4f) };
+                // her crew where they fell, about her on the land side, clear of the chest
+                Vector3[] fallen = { new Vector3(0.6f, 0f, -3.4f), new Vector3(3.4f, 0f, -3.6f), new Vector3(5.2f, 0f, -1.9f) };
                 for (int i = 0; i < fallen.Length; i++)
                 {
-                    // lying: the game's bed pose lays the body about its own height, made for a bed's top; on the
-                    // ground it sank in (2.1.16): the highest ground under head, middle and feet, and a little up
+                    // lying: the highest ground under head, middle and feet (not the tops of things), and a hand up:
+                    // the game's bed pose lays the body about its own height
                     Vector3 lie = Quaternion.Euler(0f, 70f + i * 110f, 0f) * sea;
                     Vector3 mid = spot.TransformPoint(fallen[i]);
-                    float y = Mathf.Max(OnGround(mid).y, OnGround(mid + lie * 0.9f).y, OnGround(mid - lie * 0.9f).y);
-                    crew.Add(Ghost(ValhallaPeople.BrimFolk(i * 2), new Vector3(mid.x, y + 0.28f, mid.z), lie, SpiritHuman.Sit, "attach_bed"));
+                    float y = Mathf.Max(LowGround(mid, near).y, LowGround(mid + lie * 0.9f, near).y, LowGround(mid - lie * 0.9f, near).y);
+                    crew.Add(Ghost(ValhallaPeople.BrimFolk(i * 2), new Vector3(mid.x, y + 0.1f, mid.z), lie, SpiritHuman.Sit, "attach_bed"));
                 }
-                Vector3 lightAt = OnGround(herAt + along * 1.9f);
+                Vector3 lightAt = LowGround(herAt + along * 1.9f, near);
                 // they come out of the air slowly; those lying dead only once they're lying (they were seen sitting
                 // up first, 2.1.15: the body's way down into the pose, played while they came into sight)
                 for (float t = 0f; t < 3f; t += Time.deltaTime)

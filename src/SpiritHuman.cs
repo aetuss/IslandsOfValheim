@@ -23,6 +23,7 @@ namespace IslandsOfValheim
             internal string Hair = "", Beard = "", Helmet = "", Chest = "", Legs = "", Shoulder = "";
             internal Vector3 HairColor = new Vector3(0.6f, 0.45f, 0.3f);
             internal Vector3 SkinColor = Vector3.one;
+            internal bool GhostHairColour; // (a ghost's hair in its own colour, not washed out: the echoes' Hafdís)
         }
 
         internal const int Stand = 0, Sit = 1;
@@ -574,6 +575,13 @@ namespace IslandsOfValheim
                     {
                         made.Add(ghostly);
                         if (tint.HasValue) ghostly.renderQueue = GhostQueue; // (after its depth twin)
+                        if (look != null && look.GhostHairColour && HairOrBeard(r))
+                        {
+                            // (the game colours hair by a setting the see-through shader doesn't read: washed
+                            // pale, Hafdís's read as no hair at all against the sky, 2.1.17)
+                            ghostly.color = new Color(look.HairColor.x, look.HairColor.y, look.HairColor.z, ghostly.color.a);
+                            Plugin.Log.LogInfo("Ghost hair: " + r.name + " in its own colour");
+                        }
                         fullAlpha[ghostly] = ghostly.color.a;
                         if (fade < 1f) { Color c = ghostly.color; c.a *= fade; ghostly.color = c; }
                     }
