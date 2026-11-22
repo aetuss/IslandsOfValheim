@@ -91,7 +91,12 @@ namespace IslandsOfValheim
 
         // sea-green, see-through (2.1.10's 0.5/0.95/0.88 at 0.42 came out a bright, near-solid cyan: the user's photos)
         static readonly Color KolgaColour = new Color(0.55f, 0.88f, 0.84f, 0.3f);
-        const float Rise = 1.8f, Hold = 6f, Leave = 2.4f, LineTime = 5.5f;
+        const float Rise = 1.8f, Hold = 6f, LineTime = 5.5f;
+        // her going (2.1.11's burst of splashes and straight sinking looked poor, the user said, and had no sound
+        // of its own): she turns to the open sea and walks off over the water, her steps splashing, wading lower
+        // and paler with each, then goes under with a plunge (the game's own player-sized water sounds and
+        // splashes: a swimmer's steps, a fall into the sea)
+        const float Turn = 0.5f, Walk = 3f, Plunge = 0.8f, Leave = Turn + Walk + Plunge + 0.3f, Pace = 1.4f;
         const float FoamEvery = 1.4f, FoamPoints = 10;
         static readonly string[] KolgaCall = { "$iov_p3_kolga1", "$iov_p3_kolga2", "$iov_p3_kolga3" };
 
@@ -124,22 +129,27 @@ namespace IslandsOfValheim
             heldShip = ship;
             holdUntil = Time.time + Rise + Hold;
             float ring = Mathf.Max(b.extents.z, b.extents.x) + 3f, nextFoam = 0.4f;
-            int said = 0, wave = 0;
+            int said = 0, steps = 0;
+            bool plunged = false;
             float total = Rise + KolgaCall.Length * LineTime;
-            Vector3 away = Vector3.forward; // (which way she goes: from the ship out to sea, past her)
+            Vector3 away = Vector3.forward, toYou = Vector3.forward; // (she goes from the ship out to sea, past where she stood)
             for (float t = 0f; t < total + Leave; t += Time.deltaTime)
             {
                 if (ship != null && t <= total) at = ship.transform.TransformPoint(local);
                 bool leaving = t > total;
-                float u = leaving ? Mathf.Clamp01((t - total) / (Leave - 0.4f)) : 0f;
-                // up from under the waves to stand on them; at the end, down again, fading as she goes
-                float y = water - 2f + 2.05f * Mathf.Clamp01(t / Rise) - u * 2.3f;
+                float l = t - total; // (time since she began to go)
+                float walked = leaving ? Mathf.Clamp(l - Turn, 0f, Walk) : 0f, w = walked / Walk;
+                float under = leaving ? Mathf.Clamp01((l - Turn - Walk) / Plunge) : 0f;
+                Vector3 now = at + away * (walked * Pace);
+                // up from under the waves to stand on them; going, lower with each step, then under
+                float y = water - 2f + 2.05f * Mathf.Clamp01(t / Rise) - (leaving ? w * 1.0f + under * 1.4f : 0f);
                 if (her != null)
                 {
-                    Vector3 face = leaving ? away : player != null ? player.transform.position - at : Vector3.forward;
-                    face.y = 0f;
-                    her.transform.SetPositionAndRotation(new Vector3(at.x, y, at.z), Quaternion.LookRotation(face.sqrMagnitude > 0.01f ? face : Vector3.forward));
-                    her.Fade(1f - Mathf.SmoothStep(0f, 1f, u));
+                    if (!leaving) { toYou = player != null ? player.transform.position - at : Vector3.forward; toYou.y = 0f; }
+                    Vector3 face = leaving ? Vector3.Slerp(toYou.sqrMagnitude > 0.01f ? toYou.normalized : away, away, Mathf.Clamp01(l / Turn)) : toYou;
+                    her.transform.SetPositionAndRotation(new Vector3(now.x, y, now.z), Quaternion.LookRotation(face.sqrMagnitude > 0.01f ? face : Vector3.forward));
+                    her.walking = leaving && l > Turn && l < Turn + Walk + Plunge * 0.5f ? Pace : 0f;
+                    her.Fade(leaving ? (1f - 0.45f * w) * (1f - under) : 1f);
                     Camera cam = Utils.GetMainCamera();
                     her.Detail(cam != null ? Vector3.Distance(cam.transform.position, her.transform.position) : 10f);
                 }
@@ -163,24 +173,24 @@ namespace IslandsOfValheim
                     RanVoice.Say(player, KolgaCall[said], LineTime - 0.3f);
                     said++;
                 }
-                // going: she turns from you to the open sea, the water bursts round her, she sinks fading, and a
-                // wave runs on from where she was, out to sea
+                // going: which way (from the ship out to sea, past her), fixed as she turns
                 if (leaving && t - Time.deltaTime <= total)
                 {
                     away = ship != null ? at - ship.transform.TransformPoint(b.center) : Vector3.forward;
                     away.y = 0f;
                     away = away.sqrMagnitude > 0.01f ? away.normalized : Vector3.forward;
-                    for (int i = 0; i < 8; i++)
-                    {
-                        float a = i * Mathf.PI / 4f;
-                        BossKit.Effect("vfx_WaterImpact_Karve", new Vector3(at.x + Mathf.Sin(a) * 1.6f, water, at.z + Mathf.Cos(a) * 1.6f));
-                    }
                 }
-                if (leaving && wave < 4 && t - total >= 0.6f + wave * 0.35f)
+                // her steps on the water, and then the plunge
+                if (leaving && l > Turn && l < Turn + Walk && l - Turn >= steps * 0.5f)
                 {
-                    wave++;
-                    Vector3 w = at + away * (wave * 2.5f);
-                    BossKit.Effect("vfx_WaterImpact_Karve", new Vector3(w.x, water, w.z));
+                    steps++;
+                    LocalFx("fx_footstep_water", new Vector3(now.x, water, now.z));
+                }
+                if (leaving && !plunged && l >= Turn + Walk)
+                {
+                    plunged = true;
+                    LocalFx("fx_land_water", new Vector3(now.x, water, now.z));
+                    BossKit.Effect("vfx_WaterImpact_Karve", new Vector3(now.x, water, now.z));
                 }
                 yield return null;
             }
@@ -192,6 +202,18 @@ namespace IslandsOfValheim
                 Page(player);
             }
             calling = false;
+        }
+
+        // A game effect (its look and sound) shown here only, gone again in a while.
+        static void LocalFx(string name, Vector3 at)
+        {
+            GameObject prefab = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab(name) : null;
+            if (prefab == null) { Plugin.Debug("Rán's price: no " + name); return; }
+            GameObject go;
+            ZNetView.m_forceDisableInit = true;
+            try { go = Instantiate(prefab, at, Quaternion.identity); }
+            finally { ZNetView.m_forceDisableInit = false; }
+            Destroy(go, 8f);
         }
 
         // The page, in the compendium, and shown till it's closed (E or Esc): the game's own showing closes it

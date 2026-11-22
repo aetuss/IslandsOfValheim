@@ -145,7 +145,7 @@ namespace IslandsOfValheim
             glow.type = LightType.Point;
             glow.color = tint.HasValue ? new Color(tint.Value.r, tint.Value.g, tint.Value.b) : new Color(0.65f, 0.85f, 1f);
             glow.range = 3.5f;
-            glow.intensity = tint.HasValue ? 0.5f : 0.9f;
+            glow.intensity = tint.HasValue ? 0.35f : 0.9f; // (Kólga's lit her own top half paler than her skirt, 2.1.11)
             glowFull = glow.intensity;
             glow.shadows = LightShadows.None;
         }
