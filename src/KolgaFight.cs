@@ -20,8 +20,9 @@ namespace IslandsOfValheim
         internal const string ColdWave = "IoV_SE_ColdWave";
         internal const string DoneKey = "iovp3kolgadone";   // (the world's: she has drawn back)
         const string PoolPrefix = "iovp3pool";               // + x<x>z<z>: where the whirlpool turns
-        // (the user's numbers: 5000 health; a level-1 creature's health is its own, a starred one's twice that)
-        internal const float Health = 5000f;
+        // (the user's numbers: 7500 health, above Hafgufa's 6000 (3000 at two stars); a level-1 creature's health
+        // is its own, a starred one's twice that)
+        internal const float Health = 7500f;
 
         internal static bool Done { get { return Story.Key(DoneKey); } }
 
