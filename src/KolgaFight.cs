@@ -326,7 +326,9 @@ namespace IslandsOfValheim
         // spared
         const string StrikeKey = "IoV_KolgaStrike", StrikeAtKey = "IoV_KolgaStrikeAt";
         const float StrikeEvery = 12f, StrikeEveryFierce = 9f, StrikeWarn = 1.6f, StrikeReach = 3.5f, StrikeFrom = 35f;
-        const float StrikeBlunt = 40f, StrikeFrost = 20f, StrikePush = 30f;
+        // (2.1.32's 40 + 20 came to some 6 through the user's 144 armour: the game takes a blow under twice your armour
+        // down by its square, dmg²/(4·armour); 150 + 40 lands near 60 there, a third of 200 health)
+        const float StrikeBlunt = 150f, StrikeFrost = 40f, StrikePush = 40f;
 
         static readonly List<KolgaFight> loaded = new List<KolgaFight>();
         void OnEnable() { loaded.Add(this); }
@@ -640,10 +642,11 @@ namespace IslandsOfValheim
             GameObject go = new GameObject("IoV_Whirlpool");
             go.transform.position = at;
             Whirlpool w = go.AddComponent<Whirlpool>();
-            w.churn = Disc(go.transform, "IoV_WhirlpoolChurn", Churn(), Radius * 1.45f, 0.03f, 3100);
-            w.heart = Disc(go.transform, "IoV_WhirlpoolHeart", Core(), Radius * 0.6f, 0.06f, 3101);
-            w.foam = Disc(go.transform, "IoV_WhirlpoolFoam", Spiral(), Radius, 0.12f, 3102);
-            w.inner = Disc(go.transform, "IoV_WhirlpoolInner", Inner(), Radius * 0.5f, 0.16f, 3103);
+            // (2.1.33: the foam out to the churned ring's edge, the user asked; all of it a little wider with it)
+            w.churn = Disc(go.transform, "IoV_WhirlpoolChurn", Churn(), Radius * 1.6f, 0.03f, 3100);
+            w.heart = Disc(go.transform, "IoV_WhirlpoolHeart", Core(), Radius * 0.65f, 0.06f, 3101);
+            w.foam = Disc(go.transform, "IoV_WhirlpoolFoam", Spiral(), Radius * 1.5f, 0.12f, 3102);
+            w.inner = Disc(go.transform, "IoV_WhirlpoolInner", Inner(), Radius * 0.6f, 0.16f, 3103);
             return w;
         }
 
@@ -750,26 +753,52 @@ namespace IslandsOfValheim
             return core;
         }
 
-        // Its mark on the map (the user asked for one of its own): three pale arms winding in to a dark eye, edged
-        // dark like the game's own marks so it reads on sea and land alike.
+        // Its mark on the map (the user's picture, 2.1.33: a swirl of many fine streaks, white like the game's own
+        // marks): streaks winding in, thickest about the middle, the eye left open, a thin dark edge under it all so
+        // it reads on sea and land alike.
         static Sprite icon;
 
         internal static Sprite Icon()
         {
             if (icon != null) return icon;
-            Texture2D t = Bake(64, (u, v, r, a) =>
-            {
-                float edge = Mathf.SmoothStep(1f, 0.9f, r);
-                float arm = Mathf.Abs(Arm(a, r, 2.2f, 3, 0f) - 0.5f);
-                float pale = Mathf.Clamp01((0.2f - arm) * 12f) * Mathf.SmoothStep(0.12f, 0.22f, r);
-                float rim = Mathf.Clamp01((0.32f - arm) * 10f) * Mathf.SmoothStep(0.08f, 0.16f, r);
-                float eye = Mathf.Clamp01((0.16f - r) * 14f);
-                float alpha = Mathf.Max(Mathf.Max(pale, rim), eye) * edge;
-                Color c = Color.Lerp(new Color(0.1f, 0.12f, 0.14f), new Color(0.85f, 0.95f, 0.95f), pale);
-                return new Color(c.r, c.g, c.b, alpha);
-            });
-            t.filterMode = FilterMode.Bilinear;
-            icon = Sprite.Create(t, new Rect(0f, 0f, t.width, t.height), new Vector2(0.5f, 0.5f), 64f);
+            const int size = 128;
+            float[] white = new float[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
+                    float r = Mathf.Sqrt(u * u + v * v);
+                    if (r > 0.98f) continue;
+                    float a = Mathf.Atan2(v, u);
+                    float phase = a + Mathf.Log(Mathf.Max(r, 0.01f)) * 2f;
+                    float bold = Mathf.Pow(0.5f + 0.5f * Mathf.Cos(phase * 3f), 1.3f);   // three broad arms
+                    float fine = Mathf.Pow(0.5f + 0.5f * Mathf.Cos(phase * 20f), 1.5f);  // streaked through
+                    float body = Mathf.SmoothStep(0.98f, 0.5f, r) * Mathf.SmoothStep(0.1f, 0.34f, r);
+                    white[y * size + x] = Mathf.Clamp01((0.15f + bold) * (0.4f + 0.7f * fine) * body * 1.35f);
+                }
+            Color[] px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float w = white[y * size + x], dark = 0f;
+                    for (int dy = -2; dy <= 2; dy++)
+                        for (int dx = -2; dx <= 2; dx++)
+                        {
+                            int xx = x + dx, yy = y + dy;
+                            if (xx >= 0 && yy >= 0 && xx < size && yy < size) dark = Mathf.Max(dark, white[yy * size + xx]);
+                        }
+                    dark *= 0.5f;
+                    float alpha = w + dark * (1f - w);
+                    float shade = alpha > 0.001f ? w / alpha : 0f;
+                    Color c = Color.Lerp(new Color(0.12f, 0.1f, 0.08f), new Color(0.97f, 0.96f, 0.92f), shade);
+                    px[y * size + x] = new Color(c.r, c.g, c.b, alpha);
+                }
+            Texture2D t = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            t.SetPixels(px);
+            t.Apply(true, false);
+            t.wrapMode = TextureWrapMode.Clamp;
+            t.filterMode = FilterMode.Trilinear;
+            icon = Sprite.Create(t, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size);
             icon.name = "IoV_WhirlpoolIcon";
             return icon;
         }
@@ -804,7 +833,7 @@ namespace IslandsOfValheim
             if (Time.time < nextSplash || cam == null || Vector3.Distance(cam.transform.position, transform.position) > 90f) return;
             nextSplash = Time.time + Random.Range(4f, 6.5f);
             float a = Random.Range(0f, Mathf.PI * 2f);
-            BossKit.Effect("vfx_WaterImpact_Raft", transform.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * Radius * Random.Range(0.85f, 1f));
+            BossKit.Effect("vfx_WaterImpact_Raft", transform.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * Radius * Random.Range(1.3f, 1.5f));
         }
 
         // The ship this client steers, near it, is drawn round it and in: gently, more so the nearer, and never
