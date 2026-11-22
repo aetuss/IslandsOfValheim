@@ -17,7 +17,7 @@ namespace IslandsOfValheim
     {
         public const string Guid = "IslandsOfValheim";
         public const string ModName = "IslandsOfValheim";
-        public const string Version = "2.1.24";
+        public const string Version = "2.1.25";
 
         internal static ConfigEntry<string> GroundStyle;
         internal static ConfigEntry<int> SeaTraderIslets;
@@ -88,6 +88,7 @@ namespace IslandsOfValheim
             SpiritHuman.Register(); // the Brim Folk's spirits in human form (Valhalla arc, work in progress)
             EinherjarFighter.Register(); // the einherjar of the ring's duels (Valhalla arc, work in progress)
             RanNet.Register(); // Hafgufa, Rán's knots, the drowned and the graveyard's marker (Valhalla arc, T3)
+            Kolga.Register(); // Kólga, Rán's daughter, at sea (Rán's price, step 3)
             SpiritsIslet.Register(); // the Brim village's altar (Valhalla arc, T4)
             ValhallaGifts.Register(); // the rewards' resting icons (Valhalla arc)
             ValhallaFeast.Register(); // Sæhrímnir's meat, Andhrímnir's plate for each of you once a day (Valhalla)

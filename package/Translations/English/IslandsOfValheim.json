@@ -624,6 +624,16 @@
   "iov_p3_page_hermod": "In Valhalla, Odin's messenger Hermóðr was waiting for you. He says the light you carry lets you see the past where it happened. Go to Hafdís's shore first.",
   "iov_p3_page_echo1": "On Hafdís's shore you saw the past: the light told her that whoever wears the thing belongs to the sea, and she chose to keep it so that no one would. The next echo waits on the dwarves' shore, where Ormr's piece washed up.",
   "iov_p3_page_echo2": "The sea took Ormr's piece but could not keep it. Tell Hermóðr.",
+  "iov_kolga": "Kólga",
+  "iov_se_coldwave": "Cold Wave",
+  "iov_se_coldwave_tooltip": "The icy sea slows you down.",
+  "iov_p3_pool": "Whirlpool",
+  "iov_p3_kolga_f1": "I raised that storm. The light was lost because of me.",
+  "iov_p3_kolga_f2": "First, let me see how much you can bear.",
+  "iov_p3_kolga_f3": "Your ship holds, wanderer. Do you?",
+  "iov_p3_kolga_f4": "Enough. Mother wants to see you.",
+  "iov_p3_kolga_f5": "Drink Rán's Blessing, then leap into the whirlpool.",
+  "iov_p3_page_kolga": "Rán's daughter Kólga met you at sea. She said the light was lost in a storm she raised. She tested you, then drew back: her mother is waiting. Drink Rán's Blessing and leap into the whirlpool (Sævar's chest sells it).",
   "iov_p3_page": "Rán's Price",
   "iov_p3_page_text": "Out at sea, Rán's daughter rose from the waves beside your ship. Rán gave up her dead, but she will not give up her light. Until she has it back, the Brim ship cannot sail. Sævar, in the Brim village, may know more."
 }

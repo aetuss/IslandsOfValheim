@@ -1,0 +1,579 @@
+using System.Collections;
+using System.Collections.Generic;
+using HarmonyLib;
+using Jotunn.Entities;
+using Jotunn.Managers;
+using UnityEngine;
+
+namespace IslandsOfValheim
+{
+    // Rán's price, step 3 (the user's, 2026-11-22): Kólga, Rán's daughter, at sea. Once Hermóðr has told what the
+    // echoes mean (RanPrice.ToldKey), she comes to whoever next sails the open sea: the Ashlands' bone-mawed serpent
+    // in the colours of ice, her poison left out. She bites; every 15 s a cold wave breaks over the ship (all on it
+    // slowed near to a standstill for 3 s, a little hurt); every 25 s the sea rings the ship in foam and holds it for
+    // 6 s. No ship near her falls below a fifth of its hull. At a quarter of her health she has done testing you: she
+    // says so, sinks away, and where she went down a whirlpool turns, for good, marked on everyone's map (the way to
+    // her mother's hall, step 4).
+    static class Kolga
+    {
+        internal const string Prefab = "IoV_Kolga";
+        internal const string ColdWave = "IoV_SE_ColdWave";
+        internal const string DoneKey = "iovp3kolgadone";   // (the world's: she has drawn back)
+        const string PoolPrefix = "iovp3pool";               // + x<x>z<z>: where the whirlpool turns
+        // (the user's numbers: 5000 health; a level-1 creature's health is its own, a starred one's twice that)
+        internal const float Health = 5000f;
+
+        internal static bool Done { get { return Story.Key(DoneKey); } }
+
+        internal static void Register()
+        {
+            if (PrefabManager.Instance.GetPrefab("BonemawSerpent") == null) { Plugin.Log.LogWarning("No BonemawSerpent: Kólga is left out."); return; }
+            GameObject go = PrefabManager.Instance.CreateClonedPrefab(Prefab, "BonemawSerpent");
+            Character body = go.GetComponent<Character>();
+            if (body != null)
+            {
+                body.m_name = "$iov_kolga";
+                body.m_boss = true;
+                body.m_bossEvent = "";
+                body.m_health = Health;
+                body.m_staggerDamageFactor = 0f; // (arrows from a ship stopped Hafgufa each time)
+            }
+            // her bite, her ram and her roar; not the poison of the burning sea's serpent (she is ice)
+            Humanoid humanoid = go.GetComponent<Humanoid>();
+            if (humanoid != null && humanoid.m_defaultItems != null)
+            {
+                List<GameObject> kept = new List<GameObject>();
+                List<string> left = new List<string>();
+                foreach (GameObject item in humanoid.m_defaultItems)
+                {
+                    if (item == null) continue;
+                    string n = item.name.ToLowerInvariant();
+                    if (n.Contains("breath") || n.Contains("spit") || n.Contains("projectile")) { left.Add(item.name); continue; }
+                    kept.Add(item);
+                }
+                humanoid.m_defaultItems = kept.ToArray();
+                Plugin.Debug("Kólga's attacks: " + string.Join(", ", kept.ConvertAll(i => i.name).ToArray()) + "; left out: " + string.Join(", ", left.ToArray()));
+            }
+            BaseAI ai = go.GetComponent<BaseAI>();
+            if (ai != null)
+            {
+                ai.m_spawnMessage = "";
+                ai.m_deathMessage = "";
+                RanNet.Field(ai, "m_viewRange", 90f);
+            }
+            MonsterAI monster = go.GetComponent<MonsterAI>();
+            if (monster != null)
+            {
+                RanNet.Field(monster, "m_alertRange", 90f);
+                RanNet.Field(monster, "m_fleeIfHurtWhenTargetCantBeReached", false);
+                RanNet.Field(monster, "m_fleeIfNotAlerted", false);
+                RanNet.Field(monster, "m_fleeIfLowHealth", 0f);
+                RanNet.Field(monster, "m_fleeTimeSinceHurt", 0f);
+                RanNet.Field(monster, "m_maxChaseDistance", 0f);
+            }
+            CharacterDrop drops = go.GetComponent<CharacterDrop>();
+            if (drops != null) drops.m_drops.Clear(); // (she doesn't die)
+            ZNetView view = go.GetComponent<ZNetView>();
+            if (view != null) view.m_persistent = false; // (left behind at sea, she's gone; she comes again)
+            try
+            {
+                HafgufaLooks.Repaint(go, new HafgufaLooks.Palette
+                {
+                    who = "Kólga", dark = new Color(0.02f, 0.05f, 0.1f), mid = new Color(0.2f, 0.38f, 0.55f), pale = new Color(0.78f, 0.9f, 0.97f),
+                    glow = new Color(0.62f, 0.86f, 1f), gloss = 0.55f,
+                });
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning("Kólga's colours: " + e); }
+            go.AddComponent<KolgaFight>();
+            PrefabManager.Instance.AddPrefab(new CustomPrefab(go, false));
+
+            SE_Stats cold = SeafarerGear.Effect(ColdWave, "iov_se_coldwave", false);
+            cold.m_ttl = 3f;
+            cold.m_speedModifier = -0.85f; // (near to a standstill, the user's)
+            GameObject frost = PrefabManager.Instance.GetPrefab("vfx_Frost");
+            if (frost != null)
+            {
+                EffectList.EffectData look = new EffectList.EffectData();
+                look.m_prefab = frost;
+                look.m_enabled = true;
+                look.m_attach = true;
+                cold.m_startEffects = new EffectList();
+                cold.m_startEffects.m_effectPrefabs = new[] { look };
+            }
+            coldEffect = cold;
+            Plugin.Debug("Kólga made from BonemawSerpent");
+        }
+
+        static SE_Stats coldEffect;
+
+        // The cold wave's icon: the game's own frost, once its status effects are there.
+        internal static void IconCold()
+        {
+            if (coldEffect == null || coldEffect.m_icon != null || ObjectDB.instance == null) return;
+            StatusEffect frost = ObjectDB.instance.GetStatusEffect("Frost".GetStableHashCode());
+            if (frost != null) coldEffect.m_icon = frost.m_icon;
+        }
+
+        // ---- the whirlpool's place (the world's key) ----
+
+        internal static bool PoolAt(out Vector3 at)
+        {
+            at = Vector3.zero;
+            if (ZoneSystem.instance == null) return false;
+            foreach (string key in ZoneSystem.instance.GetGlobalKeys())
+            {
+                if (!key.StartsWith(PoolPrefix)) continue;
+                string rest = key.Substring(PoolPrefix.Length).Trim();
+                int z = rest.IndexOf('z');
+                float x, zz;
+                if (!rest.StartsWith("x") || z < 0) continue;
+                if (!float.TryParse(rest.Substring(1, z - 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out x)) continue;
+                if (!float.TryParse(rest.Substring(z + 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out zz)) continue;
+                at = new Vector3(x, ZoneSystem.instance.m_waterLevel, zz);
+                return true;
+            }
+            return false;
+        }
+
+        internal static void SetPool(Vector3 at)
+        {
+            Vector3 old;
+            if (PoolAt(out old)) return; // (one, the first)
+            Story.Set(PoolPrefix + "x" + Mathf.RoundToInt(at.x).ToString(System.Globalization.CultureInfo.InvariantCulture) + "z" + Mathf.RoundToInt(at.z).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        internal static void ClearPool()
+        {
+            if (ZoneSystem.instance == null) return;
+            foreach (string key in new List<string>(ZoneSystem.instance.GetGlobalKeys()))
+                if (key.StartsWith(PoolPrefix)) ZoneSystem.instance.RemoveGlobalKey(key);
+        }
+
+        // ---- her coming ----
+
+        static float nextCome;
+
+        // On each client, now and then (RanPrice.Update): once Hermóðr has sent you, she comes to you on the open
+        // sea, unless she's about already or has drawn back.
+        internal static void Watch(Player player, Ship ship, bool openSea)
+        {
+            if (!openSea || Done || Time.time < nextCome || ZNetScene.instance == null) return;
+            if (!Story.Key(RanPrice.ToldKey) && !devNow) return;
+            if (KolgaFight.Near(player.transform.position, 400f) != null) return;
+            devNow = false;
+            nextCome = Time.time + 90f;
+            Come(player, ship);
+        }
+
+        internal static bool devNow; // iov_p3 kolga: the next moment on the open sea, sent or not
+
+        // Ahead of the ship, out of the deep.
+        internal static void Come(Player player, Ship ship)
+        {
+            GameObject prefab = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab(Prefab) : null;
+            if (prefab == null || ZoneSystem.instance == null) return;
+            float water = ZoneSystem.instance.m_waterLevel;
+            Transform from = ship != null ? ship.transform : player.transform;
+            Vector3 ahead = from.forward;
+            ahead.y = 0f;
+            ahead = ahead.sqrMagnitude > 0.01f ? ahead.normalized : Vector3.forward;
+            Vector3 at = from.position + ahead * 40f;
+            at.y = water - 4f;
+            for (int i = 0; i < 3; i++) BossKit.Effect("vfx_WaterImpact_VikingShip", new Vector3(at.x, water, at.z) + ahead * (i * 5f - 5f));
+            GameObject go = Object.Instantiate(prefab, at, Quaternion.LookRotation(-ahead));
+            Character c = go.GetComponent<Character>();
+            if (c != null) c.SetLevel(1);
+            BaseAI ai = go.GetComponent<BaseAI>();
+            if (ai != null) ai.Alert();
+            MonsterAI mind = go.GetComponent<MonsterAI>();
+            if (mind != null) RanNet.Field(mind, "m_targetCreature", player);
+            Plugin.Log.LogInfo("Rán's price: Kólga comes, at " + at.ToString("F0"));
+        }
+
+        // ---- no ship is lost to her ----
+
+        // Near her, a ship's hull never falls below a fifth: she can break it, not sink it (as at Rán's net).
+        [HarmonyPatch(typeof(WearNTear), "ApplyDamage")]
+        static class KeepAfloatPatch
+        {
+            static void Prefix(WearNTear __instance, ref float damage)
+            {
+                if (damage <= 0f || __instance.GetComponent<Ship>() == null || KolgaFight.Near(__instance.transform.position, 120f) == null) return;
+                ZNetView view = __instance.GetComponent<ZNetView>();
+                if (view == null || !view.IsValid()) return;
+                float health = view.GetZDO().GetFloat(ZDOVars.s_health, __instance.m_health);
+                float most = Mathf.Max(0f, health - __instance.m_health * 0.2f);
+                if (damage > most) damage = most;
+            }
+        }
+
+        // Nothing pushes her back (a serpent's light body: each arrow stopped it), and while she goes she can't be
+        // hurt.
+        [HarmonyPatch(typeof(Character), "ApplyPushback", new[] { typeof(Vector3), typeof(float) })]
+        static class NoPushbackPatch
+        {
+            static bool Prefix(Character __instance) { return __instance == null || __instance.GetComponent<KolgaFight>() == null; }
+        }
+
+        [HarmonyPatch(typeof(Character), "Damage")]
+        static class GoingPatch
+        {
+            static bool Prefix(Character __instance)
+            {
+                KolgaFight k = __instance != null ? __instance.GetComponent<KolgaFight>() : null;
+                return k == null || !k.Going;
+            }
+        }
+
+        // She never dies: at the last she draws back all the same.
+        [HarmonyPatch(typeof(Character), "CheckDeath")]
+        static class NoDeathPatch
+        {
+            static bool Prefix(Character __instance)
+            {
+                if (__instance.IsDead() || __instance.GetHealth() > 0f) return true;
+                KolgaFight k = __instance.GetComponent<KolgaFight>();
+                if (k == null) return true;
+                __instance.SetHealth(1f);
+                k.DrawBack();
+                return false;
+            }
+        }
+    }
+
+    // Kólga's fight (BossFight: stages by health, in her ZDO). Stage 1 at half: her taunt. Stage 2 at a quarter:
+    // she draws back.
+    class KolgaFight : BossFight
+    {
+        static readonly float[] stages = { 0.5f, 0.25f };
+        protected override string StageKey { get { return "IoV_KolgaStage"; } }
+        protected override float[] Thresholds { get { return stages; } }
+        protected override float StageGap { get { return 3f; } }
+
+        const string WaveKey = "IoV_KolgaWave", WaveAtKey = "IoV_KolgaWaveAt", HoldKey = "IoV_KolgaHold", HoldAtKey = "IoV_KolgaHoldAt", GoingKey = "IoV_KolgaGoing";
+        const float WaveEvery = 15f, RingEvery = 25f, HoldFor = 6f, ColdHurt = 12f, OnShip = 14f;
+
+        static readonly List<KolgaFight> loaded = new List<KolgaFight>();
+        void OnEnable() { loaded.Add(this); }
+        void OnDisable() { loaded.Remove(this); }
+
+        internal static KolgaFight Near(Vector3 p, float range)
+        {
+            foreach (KolgaFight k in loaded)
+                if (k != null && Utils.DistanceXZ(k.transform.position, p) < range) return k;
+            return null;
+        }
+
+        internal bool Going { get { return nview != null && nview.IsValid() && nview.GetZDO().GetBool(GoingKey, false); } }
+
+        float nextWave, nextRing;
+        int seenWave = -1;
+        long seenHold = -1;
+        bool introduced, saidGoing, sinking;
+        int saidStage;
+
+        protected override void Awake()
+        {
+            base.Awake();
+            nextWave = Time.time + 10f;
+            nextRing = Time.time + 18f;
+            Kolga.IconCold();
+        }
+
+        // ---- every client ----
+
+        protected override void Everywhere(int stage)
+        {
+            Shine(stage >= 1, 2.5f, 8f);
+            Player me = Player.m_localPlayer;
+            bool near = me != null && Vector3.Distance(me.transform.position, transform.position) < 150f;
+            // her words: as she comes; at half; as she goes
+            if (!introduced && near)
+            {
+                introduced = true;
+                saidStage = stage;
+                if (stage == 0 && !Going)
+                {
+                    RanVoice.Say(me, "$iov_p3_kolga_f1", 5f);
+                    RanVoice.Say(me, "$iov_p3_kolga_f2", 4.5f);
+                }
+            }
+            if (near && stage > saidStage)
+            {
+                saidStage = stage;
+                if (stage == 1) RanVoice.Say(me, "$iov_p3_kolga_f3", 4.5f);
+            }
+            if (Going && !saidGoing)
+            {
+                saidGoing = true;
+                if (near)
+                {
+                    RanVoice.Say(me, "$iov_p3_kolga_f4", 4.5f);
+                    RanVoice.Say(me, "$iov_p3_kolga_f5", 6f);
+                }
+            }
+            if (nview == null || !nview.IsValid()) return;
+            ZDO zdo = nview.GetZDO();
+            // the cold wave, where it broke
+            int wave = zdo.GetInt(WaveKey, 0);
+            if (seenWave < 0) seenWave = wave;
+            else if (wave != seenWave)
+            {
+                seenWave = wave;
+                Vector3 at = zdo.GetVec3(WaveAtKey, transform.position);
+                float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : at.y;
+                for (int i = 0; i < 4; i++)
+                {
+                    float a = i * Mathf.PI * 0.5f + 0.4f;
+                    BossKit.Effect("vfx_WaterImpact_VikingShip", new Vector3(at.x + Mathf.Cos(a) * 4f, water, at.z + Mathf.Sin(a) * 4f));
+                }
+            }
+            // the foam ring, holding the ship
+            long hold = zdo.GetLong(HoldKey, 0L);
+            if (seenHold < 0) seenHold = hold;
+            else if (hold != seenHold)
+            {
+                seenHold = hold;
+                if (hold > 0L) StartCoroutine(Ring(zdo.GetVec3(HoldAtKey, transform.position)));
+            }
+        }
+
+        // The sea breaking all round the ship at once, again and again while it's held (as Kólga's call, step 1).
+        IEnumerator Ring(Vector3 around)
+        {
+            float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : around.y;
+            for (float t = 0f; t < HoldFor; t += 1.4f)
+            {
+                Ship ship = NearestShip(around, 30f);
+                Vector3 c = ship != null ? ship.transform.position : around;
+                float r = 12f, turn = t * 20f;
+                for (int i = 0; i < 10; i++)
+                {
+                    float a = (turn + i * 36f) * Mathf.Deg2Rad;
+                    BossKit.Effect("vfx_WaterImpact_Karve", new Vector3(c.x + Mathf.Sin(a) * r, water, c.z + Mathf.Cos(a) * r));
+                }
+                yield return new WaitForSeconds(1.4f);
+            }
+        }
+
+        // The ship this client steers, while the sea holds it.
+        void FixedUpdate()
+        {
+            if (nview == null || !nview.IsValid() || ZNet.instance == null) return;
+            long hold = nview.GetZDO().GetLong(HoldKey, 0L);
+            if (hold <= 0L || ZNet.instance.GetTime().Ticks > hold) return;
+            Ship ship = Ship.GetLocalShip();
+            if (ship == null || Vector3.Distance(ship.transform.position, nview.GetZDO().GetVec3(HoldAtKey, transform.position)) > 40f) return;
+            ZNetView view = ship.GetComponent<ZNetView>();
+            Rigidbody body = ship.GetComponent<Rigidbody>();
+            if (view == null || !view.IsValid() || !view.IsOwner() || body == null) return;
+            float keep = Mathf.Clamp01(1f - 5f * Time.fixedDeltaTime);
+            Vector3 v = body.velocity;
+            body.velocity = new Vector3(v.x * keep, v.y, v.z * keep);
+        }
+
+        static readonly List<Ship> ships = new List<Ship>();
+        static float shipsAt = -10f;
+
+        static Ship NearestShip(Vector3 p, float range)
+        {
+            if (Time.time - shipsAt > 2f)
+            {
+                shipsAt = Time.time;
+                ships.Clear();
+                ships.AddRange(Object.FindObjectsByType<Ship>(FindObjectsSortMode.None));
+            }
+            Ship best = null;
+            float closest = range;
+            foreach (Ship s in ships)
+            {
+                if (s == null) continue;
+                float d = Vector3.Distance(s.transform.position, p);
+                if (d < closest) { closest = d; best = s; }
+            }
+            return best;
+        }
+
+        // ---- the client that runs her ----
+
+        protected override void Run(int stage)
+        {
+            if (Going || stage >= 2) return;
+            Character target = Target(80f);
+            if (target == null) return;
+            Ship ship = NearestShip(target.transform.position, 12f);
+            if (ship == null) return; // (her sea-strengths are for a ship)
+            ZDO zdo = nview.GetZDO();
+            if (Time.time >= nextWave)
+            {
+                nextWave = Time.time + WaveEvery;
+                zdo.Set(WaveAtKey, ship.transform.position);
+                zdo.Set(WaveKey, zdo.GetInt(WaveKey, 0) + 1);
+                foreach (Player p in Player.GetAllPlayers())
+                {
+                    if (p == null || p.IsDead() || Vector3.Distance(p.transform.position, ship.transform.position) > OnShip) continue;
+                    HitData hit = new HitData();
+                    hit.m_damage.m_blunt = ColdHurt;
+                    hit.m_point = p.transform.position;
+                    hit.m_dir = (p.transform.position - transform.position).normalized;
+                    hit.m_statusEffectHash = Kolga.ColdWave.GetStableHashCode();
+                    hit.SetAttacker(body);
+                    p.Damage(hit);
+                }
+                Plugin.Debug("Kólga: a cold wave over the ship");
+            }
+            if (Time.time >= nextRing && ZNet.instance != null)
+            {
+                nextRing = Time.time + RingEvery;
+                zdo.Set(HoldAtKey, ship.transform.position);
+                zdo.Set(HoldKey, ZNet.instance.GetTime().Ticks + System.TimeSpan.FromSeconds(HoldFor).Ticks);
+                Plugin.Debug("Kólga: the sea holds the ship");
+            }
+        }
+
+        protected override void Begin(int stage)
+        {
+            if (stage >= 2) DrawBack();
+        }
+
+        // Enough: she says so, sinks away out of reach, and where she went down the whirlpool turns.
+        internal void DrawBack()
+        {
+            if (nview == null || !nview.IsValid() || !nview.IsOwner() || sinking) return;
+            sinking = true;
+            nview.GetZDO().Set(GoingKey, true);
+            Plugin.Log.LogInfo("Rán's price: Kólga draws back");
+            StartCoroutine(Sinking());
+        }
+
+        IEnumerator Sinking()
+        {
+            yield return new WaitForSeconds(9f); // (her last words read first, the fight stilled)
+            BaseAI ai = GetComponent<BaseAI>();
+            if (ai != null) ai.enabled = false;
+            Rigidbody rb = GetComponent<Rigidbody>();
+            if (rb != null) rb.isKinematic = true;
+            float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : transform.position.y;
+            Vector3 down = new Vector3(transform.position.x, water, transform.position.z);
+            for (int i = 0; i < 3; i++) BossKit.Effect("vfx_WaterImpact_VikingShip", down + transform.forward * (i * 5f - 5f));
+            for (float t = 0f; t < 4f; t += Time.deltaTime)
+            {
+                transform.position += Vector3.down * 3f * Time.deltaTime;
+                yield return null;
+            }
+            Kolga.SetPool(down);
+            Story.Set(Kolga.DoneKey);
+            if (nview != null && nview.IsValid() && nview.IsOwner() && ZNetScene.instance != null) ZNetScene.instance.Destroy(gameObject);
+        }
+
+        // (should she die all the same: she has drawn back)
+        internal override void Fallen()
+        {
+            Kolga.SetPool(new Vector3(transform.position.x, ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : transform.position.y, transform.position.z));
+            Story.Set(Kolga.DoneKey);
+        }
+    }
+
+    // The whirlpool where Kólga went down (each client's own, near it): a slow spiral of foam about a dark heart on
+    // the water, the sea breaking now and then round its rim.
+    class Whirlpool : MonoBehaviour
+    {
+        const float Radius = 10f;
+        Transform foam, heart;
+        float nextSplash;
+        static Texture2D spiral, core;
+
+        internal static Whirlpool Make(Vector3 at)
+        {
+            GameObject go = new GameObject("IoV_Whirlpool");
+            go.transform.position = at;
+            Whirlpool w = go.AddComponent<Whirlpool>();
+            w.heart = Disc(go.transform, "IoV_WhirlpoolHeart", Core(), Radius * 0.55f, 0.06f, 3101);
+            w.foam = Disc(go.transform, "IoV_WhirlpoolFoam", Spiral(), Radius, 0.12f, 3102);
+            return w;
+        }
+
+        static Transform Disc(Transform parent, string name, Texture2D texture, float radius, float lift, int queue)
+        {
+            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = name;
+            Object.Destroy(quad.GetComponent<Collider>());
+            quad.transform.SetParent(parent, false);
+            quad.transform.localPosition = Vector3.up * lift;
+            quad.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            quad.transform.localScale = new Vector3(radius * 2f, radius * 2f, 1f);
+            Shader shader = null;
+            foreach (Shader s in Resources.FindObjectsOfTypeAll<Shader>()) if (s != null && s.name == "Sprites/Default") { shader = s; break; }
+            Renderer r = quad.GetComponent<Renderer>();
+            if (shader != null)
+            {
+                Material m = new Material(shader);
+                m.mainTexture = texture;
+                m.renderQueue = queue; // (over the sea)
+                r.sharedMaterial = m;
+            }
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            return quad.transform;
+        }
+
+        // Foam in five arms winding in to the middle, fading at the rim.
+        static Texture2D Spiral()
+        {
+            if (spiral != null) return spiral;
+            const int size = 256;
+            spiral = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            Color[] px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
+                    float r = Mathf.Sqrt(u * u + v * v);
+                    if (r > 1f || r < 0.02f) { px[y * size + x] = new Color(1f, 1f, 1f, 0f); continue; }
+                    float a = Mathf.Atan2(v, u);
+                    float arm = Mathf.Repeat((a + Mathf.Log(r) * 3.2f) * 5f / (Mathf.PI * 2f), 1f);
+                    float line = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(arm - 0.5f) * 2.6f), 2f);
+                    float edge = Mathf.SmoothStep(1f, 0.75f, r) * Mathf.SmoothStep(0.05f, 0.25f, r);
+                    px[y * size + x] = new Color(0.88f, 0.96f, 1f, line * edge * 0.85f);
+                }
+            spiral.SetPixels(px);
+            spiral.Apply(true, false);
+            spiral.wrapMode = TextureWrapMode.Clamp;
+            return spiral;
+        }
+
+        // The deep at its heart: dark sea-blue, darkest in the middle, soft at its edge.
+        static Texture2D Core()
+        {
+            if (core != null) return core;
+            const int size = 128;
+            core = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            Color[] px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
+                    float r = Mathf.Sqrt(u * u + v * v);
+                    px[y * size + x] = new Color(0.02f, 0.08f, 0.14f, Mathf.SmoothStep(1f, 0f, r) * 0.8f);
+                }
+            core.SetPixels(px);
+            core.Apply(true, false);
+            core.wrapMode = TextureWrapMode.Clamp;
+            return core;
+        }
+
+        void Update()
+        {
+            if (foam != null) foam.Rotate(Vector3.forward, 40f * Time.deltaTime, Space.Self);
+            if (heart != null) heart.Rotate(Vector3.forward, 15f * Time.deltaTime, Space.Self);
+            // riding the swell a little with the sea
+            float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : transform.position.y;
+            transform.position = new Vector3(transform.position.x, water + 0.15f, transform.position.z);
+            Camera cam = Utils.GetMainCamera();
+            if (Time.time < nextSplash || cam == null || Vector3.Distance(cam.transform.position, transform.position) > 90f) return;
+            nextSplash = Time.time + Random.Range(1.2f, 2.2f);
+            float a = Random.Range(0f, Mathf.PI * 2f);
+            BossKit.Effect("vfx_WaterImpact_Karve", transform.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * Radius * Random.Range(0.75f, 0.95f));
+        }
+    }
+}

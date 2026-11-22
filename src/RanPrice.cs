@@ -44,13 +44,67 @@ namespace IslandsOfValheim
             ZoneSystem zones = ZoneSystem.instance;
             EnvMan env = EnvMan.instance;
             if (player == null || zones == null || env == null || ZNet.instance == null || calling || player.IsDead()) return;
+            Ship ship = Ship.GetLocalShip();
+            bool openSea = OpenSea(ship);
+            // step 3: Kólga, once Hermóðr has sent you; and where she went down, the whirlpool (and its page)
+            Kolga.Watch(player, ship, openSea && !calling);
+            Pool(player);
             if (!devNow && (!Story.Key(ValhallaPeople.DoneKey) || player.HaveSeenTutorial(CallSeenKey))) return;
             if (!devNow && env.GetDay() <= HomeDay(zones, env)) return;
-            Ship ship = Ship.GetLocalShip();
-            if (!OpenSea(ship)) return;
+            if (!openSea) return;
             devNow = false;
             StartCoroutine(Call(player, ship));
         }
+
+        // ---- step 3's end: the whirlpool ----
+
+        Whirlpool pool;
+        bool pinned;
+        float doneSeenAt = -1f;
+        const string KolgaBase = "iovp3kolga"; // + the world's id: this player has the page of her
+
+        void Pool(Player player)
+        {
+            if (!Kolga.Done) { if (pool != null) { Destroy(pool.gameObject); pool = null; } pinned = false; doneSeenAt = -1f; return; }
+            // her page, a while after she's gone (her last words read first)
+            if (!Seen(player, KolgaBase))
+            {
+                if (doneSeenAt < 0f) doneSeenAt = Time.time;
+                else if (Time.time - doneSeenAt > 14f && !TextViewerOpen()) { See(player, KolgaBase); Page(player); }
+            }
+            Vector3 at;
+            if (!Kolga.PoolAt(out at)) return;
+            if (!pinned && Minimap.instance != null)
+            {
+                pinned = true;
+                AddPin(at, Localization.instance.Localize("$iov_p3_pool"));
+            }
+            bool near = Utils.DistanceXZ(player.transform.position, at) < 600f;
+            if (near && pool == null) pool = Whirlpool.Make(at);
+            else if (!near && pool != null) { Destroy(pool.gameObject); pool = null; }
+        }
+
+        // A pin on this player's map, not kept with it (it's put back each time: the world's key says where). By
+        // reflection: the game's AddPin has a last, defaulted argument of a type from an assembly the build doesn't
+        // reference.
+        static readonly System.Reflection.MethodInfo addPin = HarmonyLib.AccessTools.Method(typeof(Minimap), "AddPin");
+
+        static void AddPin(Vector3 at, string label)
+        {
+            if (addPin == null || Minimap.instance == null) return;
+            System.Reflection.ParameterInfo[] ps = addPin.GetParameters();
+            object[] args = new object[ps.Length];
+            for (int i = 0; i < ps.Length; i++) args[i] = ps[i].HasDefaultValue ? ps[i].DefaultValue : (ps[i].ParameterType.IsValueType ? System.Activator.CreateInstance(ps[i].ParameterType) : null);
+            if (ps.Length > 0) args[0] = at;
+            if (ps.Length > 1) args[1] = Minimap.PinType.Icon3;
+            if (ps.Length > 2) args[2] = label;
+            if (ps.Length > 3) args[3] = false; // (not saved)
+            if (ps.Length > 4) args[4] = false; // (not checked off)
+            try { addPin.Invoke(Minimap.instance, args); }
+            catch (System.Exception e) { Plugin.Log.LogWarning("Rán's price: the whirlpool's pin: " + (e.InnerException ?? e).Message); }
+        }
+
+        static bool TextViewerOpen() { return TextViewer.instance != null && TextViewer.instance.IsVisible(); }
 
         // The day the folk were first seen home, by anyone (set now if no one has yet).
         static int HomeDay(ZoneSystem zones, EnvMan env)
@@ -106,7 +160,7 @@ namespace IslandsOfValheim
         Ship heldShip;
         float holdUntil;
 
-        internal static SpiritHuman.Look Kolga()
+        internal static SpiritHuman.Look KolgaLook()
         {
             // a woman in a long plain dress, her hair loose: drawn as a shape of sea-water only (2.1.10's mage robe,
             // with its fur collar, made her a bulky bell)
@@ -127,7 +181,7 @@ namespace IslandsOfValheim
             Vector3 at = ship.transform.TransformPoint(local);
             at.y = water - 2f;
             SpiritHuman.NextTint = KolgaColour;
-            SpiritHuman her = SpiritHuman.MakeLocal(Kolga(), SpiritHuman.Stand, "", SpiritHuman.GhostSoft, null, at, Quaternion.identity);
+            SpiritHuman her = SpiritHuman.MakeLocal(KolgaLook(), SpiritHuman.Stand, "", SpiritHuman.GhostSoft, null, at, Quaternion.identity);
             SpiritHuman.NextTint = null; // (taken by her as she's made; never left for the next one)
             if (her != null) her.Fade(0f); // (and up out of the sea she comes into sight slowly: 2.1.12's popped in)
             BossKit.Effect("vfx_WaterImpact_Karve", new Vector3(at.x, water, at.z));
@@ -243,6 +297,7 @@ namespace IslandsOfValheim
             if (Seen(player, MetBase)) text += "\n\n$iov_p3_page_hermod";
             if (Seen(player, Echo1Base)) text += "\n\n$iov_p3_page_echo1";
             if (Seen(player, Echo2Base)) text += "\n\n$iov_p3_page_echo2";
+            if (Seen(player, KolgaBase)) text += "\n\n$iov_p3_page_kolga";
             return text;
         }
 
@@ -289,7 +344,8 @@ namespace IslandsOfValheim
             if (!Seen(player, Echo1Base)) { him.Say("$iov_p3_hermod4"); return; }
             if (!Seen(player, Echo2Base)) { him.Say("$iov_p3_hermod_next"); return; }
             if (!Seen(player, ToldBase)) { Plugin.Instance.StartCoroutine(HermodSays(player, him, HermodTells, ToldBase)); return; }
-            him.Say(idleTurn % 3 == 2 ? "$iov_p3_hermod_after3" : HermodIdle[idleTurn % HermodIdle.Length]);
+            // (now and then where to go, while Kólga still waits at sea)
+            him.Say(idleTurn % 3 == 2 && !Kolga.Done ? "$iov_p3_hermod_after3" : HermodIdle[idleTurn % HermodIdle.Length]);
             idleTurn++;
         }
 
@@ -571,8 +627,9 @@ namespace IslandsOfValheim
                     devNow = false;
                     foreach (string key in new List<string>(zones.GetGlobalKeys()))
                         if (key.StartsWith(DayKey)) zones.RemoveGlobalKey(key);
-                    foreach (string key in new[] { CalledKey, GaveKey, KeptKey, ToldKey }) zones.RemoveGlobalKey(key);
-                    if (player != null) foreach (string k in new[] { CallSeenBase, MetBase, Echo1Base, Echo2Base, ToldBase }) RemoveSeen(player, k + World);
+                    foreach (string key in new[] { CalledKey, GaveKey, KeptKey, ToldKey, Kolga.DoneKey }) zones.RemoveGlobalKey(key);
+                    Kolga.ClearPool();
+                    if (player != null) foreach (string k in new[] { CallSeenBase, MetBase, Echo1Base, Echo2Base, ToldBase, KolgaBase }) RemoveSeen(player, k + World);
                     context.AddString("Rán's price undone: no call yet, the Brim ship free, nothing chosen.");
                     return;
                 case "state":
@@ -596,8 +653,27 @@ namespace IslandsOfValheim
                 case "looks":
                     if (player != null && Instance != null) Instance.StartCoroutine(Instance.Looks(player, context));
                     return;
+                case "kolga":
+                    // she comes now if you're on the open sea, else the next moment you are (Hermóðr's sending
+                    // or not); undone first
+                    zones.RemoveGlobalKey(Kolga.DoneKey);
+                    Kolga.ClearPool();
+                    if (player != null) RemoveSeen(player, KolgaBase + World);
+                    Kolga.devNow = true;
+                    if (player != null && Ship.GetLocalShip() != null) { Kolga.devNow = false; Kolga.Come(player, Ship.GetLocalShip()); context.AddString("Kólga comes, ahead of your ship."); }
+                    else context.AddString("Kólga comes the next moment you're under way on the open sea.");
+                    return;
+                case "pool":
+                    // the whirlpool here (as if she had gone down where you are), to see it
+                    if (player == null) return;
+                    Kolga.ClearPool();
+                    Kolga.SetPool(player.transform.position + player.transform.forward * 15f);
+                    Story.Set(Kolga.DoneKey);
+                    if (Instance != null) Instance.pinned = false;
+                    context.AddString("A whirlpool 15 m ahead of you (Kólga drawn back).");
+                    return;
                 default:
-                    context.AddString("iov_p3 call | reset | state | hermod | echo1 | echo2 | looks");
+                    context.AddString("iov_p3 call | reset | state | hermod | echo1 | echo2 | kolga | pool | looks");
                     return;
             }
             context.AddString("Rán's price: folk home " + Story.Key(ValhallaPeople.DoneKey) + ", called " + Called + " (you: " + (player != null && player.HaveSeenTutorial(CallSeenKey)) +
@@ -634,7 +710,7 @@ namespace IslandsOfValheim
             {
                 Vector3 p = player.transform.position + ahead * 6f + side * ((i - (pick.Count - 1) * 0.5f) * 2.2f);
                 p = BossKit.Ground(p + Vector3.up * 3f) ?? p;
-                SpiritHuman.Look look = Kolga();
+                SpiritHuman.Look look = KolgaLook();
                 look.Hair = pick[i];
                 SpiritHuman.NextTint = KolgaColour;
                 SpiritHuman her = SpiritHuman.MakeLocal(look, SpiritHuman.Stand, "", SpiritHuman.GhostSoft, null, p, Quaternion.LookRotation(-ahead));

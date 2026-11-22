@@ -76,7 +76,7 @@ namespace IslandsOfValheim
                 }, true);
 
             new Terminal.ConsoleCommand("iov_p3",
-                "[call|reset|state|hermod|echo1|echo2|looks] - IslandsOfValheim (development): Rán's price: Kólga calls the next moment you're under way on the open sea (call), undo it all (reset), what's set (state), Hermóðr still to meet (hermod), an echo due at its place (echo1, echo2), or Kólga's hairs side by side (looks)",
+                "[call|reset|state|hermod|echo1|echo2|kolga|pool|looks] - IslandsOfValheim (development): Rán's price: Kólga calls the next moment you're under way on the open sea (call), undo it all (reset), what's set (state), Hermóðr still to meet (hermod), an echo due at its place (echo1, echo2), Kólga's fight now at sea (kolga), her whirlpool ahead of you (pool), or Kólga's hairs side by side (looks)",
                 args => RanPrice.Dev(args.Length > 1 ? args[1].ToLowerInvariant() : "", args.Context), true);
 
             new Terminal.ConsoleCommand("iov_t3",
