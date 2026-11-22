@@ -9,7 +9,8 @@ namespace IslandsOfValheim
 {
     // Rán's price, step 3 (the user's, 2026-11-22): Kólga, Rán's daughter, at sea. Once Hermóðr has told what the
     // echoes mean (RanPrice.ToldKey), she comes to whoever next sails the open sea: the Ashlands' bone-mawed serpent
-    // in the colours of ice, her poison left out. She bites; every 15 s a cold wave breaks over the ship (all on it
+    // in the colours of ice, her poison left out. She bites; every 12 s (9 s from half) her head comes down on the
+    // deck where one of you stands, the spot frosting over first; every 15 s a cold wave breaks over the ship (all on it
     // slowed near to a standstill for 3 s, a little hurt); every 25 s the sea rings the ship in foam and holds it for
     // 6 s. No ship near her falls below a fifth of its hull. At a quarter of her health she has done testing you: she
     // says so, sinks away, and where she went down a whirlpool turns, for good, marked on everyone's map (the way to
@@ -56,6 +57,15 @@ namespace IslandsOfValheim
                 // 2.1.26, as Hafgufa's at first)
                 for (int i = 0; i < kept.Count; i++) kept[i] = Further(kept[i]);
                 humanoid.m_defaultItems = kept.ToArray();
+                // (her bite's motion, for her blow on the deck)
+                foreach (GameObject item in kept)
+                {
+                    ItemDrop drop = item.GetComponent<ItemDrop>();
+                    ItemDrop.ItemData.SharedData shared = drop != null ? drop.m_itemData.m_shared : null;
+                    if (shared == null || shared.m_attack == null || shared.m_aiAttackRange > 10f || string.IsNullOrEmpty(shared.m_attack.m_attackAnimation)) continue;
+                    BiteMotion = shared.m_attack.m_attackAnimation;
+                    break;
+                }
                 Plugin.Debug("Kólga's attacks: " + string.Join(", ", kept.ConvertAll(i => i.name).ToArray()) + "; left out: " + string.Join(", ", left.ToArray()));
             }
             BaseAI ai = go.GetComponent<BaseAI>();
@@ -143,6 +153,7 @@ namespace IslandsOfValheim
         }
 
         static SE_Stats coldEffect;
+        internal static string BiteMotion;
 
         // The cold wave's icon: the game's own frost, once its status effects are there.
         internal static void IconCold()
@@ -310,6 +321,12 @@ namespace IslandsOfValheim
 
         const string WaveKey = "IoV_KolgaWave", WaveAtKey = "IoV_KolgaWaveAt", HoldKey = "IoV_KolgaHold", HoldAtKey = "IoV_KolgaHoldAt", GoingKey = "IoV_KolgaGoing";
         const float WaveEvery = 15f, RingEvery = 25f, HoldFor = 6f, ColdHurt = 12f, OnShip = 14f;
+        // her blow on the deck (2.1.32, the user's: her bites went for the ship, never the one on it): a spot by
+        // someone on board frosts over, and 1.6 s on her head comes down on it; out of the way in time, you're
+        // spared
+        const string StrikeKey = "IoV_KolgaStrike", StrikeAtKey = "IoV_KolgaStrikeAt";
+        const float StrikeEvery = 12f, StrikeEveryFierce = 9f, StrikeWarn = 1.6f, StrikeReach = 3.5f, StrikeFrom = 35f;
+        const float StrikeBlunt = 40f, StrikeFrost = 20f, StrikePush = 30f;
 
         static readonly List<KolgaFight> loaded = new List<KolgaFight>();
         void OnEnable() { loaded.Add(this); }
@@ -324,8 +341,8 @@ namespace IslandsOfValheim
 
         internal bool Going { get { return nview != null && nview.IsValid() && nview.GetZDO().GetBool(GoingKey, false); } }
 
-        float nextWave, nextRing;
-        int seenWave = -1;
+        float nextWave, nextRing, nextStrike;
+        int seenWave = -1, seenStrike = -1;
         long seenHold = -1;
         bool introduced, saidGoing, sinking, playingOurs;
 
@@ -341,6 +358,7 @@ namespace IslandsOfValheim
             base.Awake();
             nextWave = Time.time + 10f;
             nextRing = Time.time + 18f;
+            nextStrike = Time.time + 6f;
             Kolga.IconCold();
         }
 
@@ -404,6 +422,54 @@ namespace IslandsOfValheim
                 seenHold = hold;
                 if (hold > 0L) StartCoroutine(Ring(zdo.GetVec3(HoldAtKey, transform.position)));
             }
+            // her blow on the deck
+            int strike = zdo.GetInt(StrikeKey, 0);
+            if (seenStrike < 0) seenStrike = strike;
+            else if (strike != seenStrike)
+            {
+                seenStrike = strike;
+                if (!Going) StartCoroutine(Strike(zdo.GetVec3(StrikeAtKey, transform.position)));
+            }
+        }
+
+        // The spot frosts over (on the ship: it moves with it), a cold hiss; her head rears; it comes down.
+        IEnumerator Strike(Vector3 at)
+        {
+            Ship ship = NearestShip(at, 15f);
+            Vector3 local = ship != null ? ship.transform.InverseTransformPoint(at) : at;
+            System.Func<Vector3> spot = () => ship != null ? ship.transform.TransformPoint(local) : at;
+            BossKit.Effect("vfx_prespawn", spot());
+            BossKit.Effect("fx_frostcloud", spot());
+            BossKit.Effect("sfx_dverger_ice_aoe_start", spot());
+            yield return new WaitForSeconds(StrikeWarn * 0.5f);
+            BossKit.Effect("vfx_prespawn", spot());
+            if (Owner && !Going && !string.IsNullOrEmpty(Kolga.BiteMotion))
+            {
+                ZSyncAnimation anim = GetComponent<ZSyncAnimation>();
+                if (anim != null) anim.SetTrigger(Kolga.BiteMotion);
+            }
+            yield return new WaitForSeconds(StrikeWarn * 0.5f);
+            if (Going) yield break;
+            Vector3 p = spot();
+            BossKit.Effect("vfx_WaterImpact_VikingShip", p);
+            BossKit.Effect("fx_fenring_icenova", p);
+            BossKit.Effect("vfx_ice_destroyed", p);
+            if (!Owner) yield break;
+            foreach (Player who in Player.GetAllPlayers())
+            {
+                if (who == null || who.IsDead() || Vector3.Distance(who.transform.position, p) > StrikeReach) continue;
+                HitData hit = new HitData();
+                hit.m_damage.m_blunt = StrikeBlunt;
+                hit.m_damage.m_frost = StrikeFrost;
+                hit.m_pushForce = StrikePush;
+                hit.m_point = who.transform.position;
+                Vector3 dir = who.transform.position - p;
+                dir.y = 0f;
+                hit.m_dir = dir.sqrMagnitude > 0.01f ? dir.normalized : (who.transform.position - transform.position).normalized;
+                hit.SetAttacker(body);
+                who.Damage(hit);
+            }
+            Plugin.Debug("Kólga: her blow on the deck");
         }
 
         // The sea breaking all round the ship at once, again and again while it's held (as Kólga's call, step 1).
@@ -497,6 +563,18 @@ namespace IslandsOfValheim
                 zdo.Set(HoldAtKey, ship.transform.position);
                 zdo.Set(HoldKey, ZNet.instance.GetTime().Ticks + System.TimeSpan.FromSeconds(HoldFor).Ticks);
                 Plugin.Debug("Kólga: the sea holds the ship");
+            }
+            if (Time.time >= nextStrike && Vector3.Distance(transform.position, ship.transform.position) < StrikeFrom)
+            {
+                nextStrike = Time.time + (stage >= 1 ? StrikeEveryFierce : StrikeEvery);
+                // (at the one she's after, if on board; else anyone on board)
+                Player aim = target as Player;
+                if (aim == null || Vector3.Distance(aim.transform.position, ship.transform.position) > OnShip) aim = Player.GetClosestPlayer(ship.transform.position, OnShip);
+                if (aim != null)
+                {
+                    zdo.Set(StrikeAtKey, aim.transform.position);
+                    zdo.Set(StrikeKey, zdo.GetInt(StrikeKey, 0) + 1);
+                }
             }
         }
 
