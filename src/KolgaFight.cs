@@ -320,15 +320,41 @@ namespace IslandsOfValheim
         protected override float StageGap { get { return 3f; } }
 
         const string WaveKey = "IoV_KolgaWave", WaveAtKey = "IoV_KolgaWaveAt", HoldKey = "IoV_KolgaHold", HoldAtKey = "IoV_KolgaHoldAt", GoingKey = "IoV_KolgaGoing";
-        const float WaveEvery = 15f, RingEvery = 25f, HoldFor = 6f, ColdHurt = 12f, OnShip = 14f;
+        const float WaveEvery = 15f, RingEvery = 25f, HoldFor = 6f, OnShip = 14f;
         // her blow on the deck (2.1.32, the user's: her bites went for the ship, never the one on it): a spot by
         // someone on board frosts over, and 1.6 s on her head comes down on it; out of the way in time, you're
         // spared
         const string StrikeKey = "IoV_KolgaStrike", StrikeAtKey = "IoV_KolgaStrikeAt";
         const float StrikeEvery = 12f, StrikeEveryFierce = 9f, StrikeWarn = 1.6f, StrikeReach = 3.5f, StrikeFrom = 35f;
         // (2.1.32's 40 + 20 came to some 6 through the user's 144 armour: the game takes a blow under twice your armour
-        // down by its square, dmg²/(4·armour); 150 + 40 lands near 60 there, a third of 200 health)
-        const float StrikeBlunt = 150f, StrikeFrost = 40f, StrikePush = 40f;
+        // down by its square, dmg²/(4·armour). From 2.1.34 each is measured to the one it lands on, the user's wish:
+        // felt, not a torment at sea. Her blow takes a quarter of your health bare, less in good armour, down to
+        // under a fifth; the cold wave a scratch. Each client hurts its own player, who alone knows their armour.)
+        const float StrikeShareBare = 0.25f, StrikeShareArmoured = 0.18f, ArmourFull = 150f, StrikePush = 40f;
+        const float WaveShare = 0.03f;
+
+        // The blow, measured to this client's own player, if it's there.
+        void HurtMe(Vector3 from, float reach, float share, float push, int effect)
+        {
+            Player me = Player.m_localPlayer;
+            if (me == null || me.IsDead() || body == null || Vector3.Distance(me.transform.position, from) > reach) return;
+            float armour = me.GetBodyArmor();
+            float taken = me.GetMaxHealth() * share;
+            // (what lands, before armour, so that this much comes through it)
+            float raw = armour <= 0f ? taken : taken >= armour ? taken + armour : Mathf.Sqrt(4f * armour * taken);
+            HitData hit = new HitData();
+            hit.m_damage.m_blunt = raw;
+            hit.m_pushForce = push;
+            hit.m_point = me.transform.position;
+            Vector3 dir = me.transform.position - from;
+            dir.y = 0f;
+            hit.m_dir = dir.sqrMagnitude > 0.01f ? dir.normalized : (me.transform.position - transform.position).normalized;
+            if (effect != 0) hit.m_statusEffectHash = effect;
+            hit.SetAttacker(body);
+            me.Damage(hit);
+        }
+
+        internal static float ShareFor(float armour) { return Mathf.Lerp(StrikeShareBare, StrikeShareArmoured, Mathf.Clamp01(armour / ArmourFull)); }
 
         static readonly List<KolgaFight> loaded = new List<KolgaFight>();
         void OnEnable() { loaded.Add(this); }
@@ -409,6 +435,9 @@ namespace IslandsOfValheim
             {
                 seenWave = wave;
                 Vector3 at = zdo.GetVec3(WaveAtKey, transform.position);
+                // over the ship as it is now, on whoever of you is aboard (slowed near to a standstill, a scratch)
+                Ship over = NearestShip(at, 30f);
+                if (!Going) HurtMe(over != null ? over.transform.position : at, OnShip, WaveShare, 0f, Kolga.ColdWave.GetStableHashCode());
                 float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : at.y;
                 for (int i = 0; i < 4; i++)
                 {
@@ -456,21 +485,8 @@ namespace IslandsOfValheim
             BossKit.Effect("vfx_WaterImpact_VikingShip", p);
             BossKit.Effect("fx_fenring_icenova", p);
             BossKit.Effect("vfx_ice_destroyed", p);
-            if (!Owner) yield break;
-            foreach (Player who in Player.GetAllPlayers())
-            {
-                if (who == null || who.IsDead() || Vector3.Distance(who.transform.position, p) > StrikeReach) continue;
-                HitData hit = new HitData();
-                hit.m_damage.m_blunt = StrikeBlunt;
-                hit.m_damage.m_frost = StrikeFrost;
-                hit.m_pushForce = StrikePush;
-                hit.m_point = who.transform.position;
-                Vector3 dir = who.transform.position - p;
-                dir.y = 0f;
-                hit.m_dir = dir.sqrMagnitude > 0.01f ? dir.normalized : (who.transform.position - transform.position).normalized;
-                hit.SetAttacker(body);
-                who.Damage(hit);
-            }
+            Player me = Player.m_localPlayer;
+            if (me != null) HurtMe(p, StrikeReach, ShareFor(me.GetBodyArmor()), StrikePush, 0);
             Plugin.Debug("Kólga: her blow on the deck");
         }
 
@@ -545,18 +561,7 @@ namespace IslandsOfValheim
             {
                 nextWave = Time.time + WaveEvery;
                 zdo.Set(WaveAtKey, ship.transform.position);
-                zdo.Set(WaveKey, zdo.GetInt(WaveKey, 0) + 1);
-                foreach (Player p in Player.GetAllPlayers())
-                {
-                    if (p == null || p.IsDead() || Vector3.Distance(p.transform.position, ship.transform.position) > OnShip) continue;
-                    HitData hit = new HitData();
-                    hit.m_damage.m_blunt = ColdHurt;
-                    hit.m_point = p.transform.position;
-                    hit.m_dir = (p.transform.position - transform.position).normalized;
-                    hit.m_statusEffectHash = Kolga.ColdWave.GetStableHashCode();
-                    hit.SetAttacker(body);
-                    p.Damage(hit);
-                }
+                zdo.Set(WaveKey, zdo.GetInt(WaveKey, 0) + 1); // (each on board takes it on their own client: Everywhere)
                 Plugin.Debug("Kólga: a cold wave over the ship");
             }
             if (Time.time >= nextRing && ZNet.instance != null)
