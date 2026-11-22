@@ -645,16 +645,22 @@ namespace IslandsOfValheim
         float nextSplash;
         static Texture2D churnTex, spiral, innerTex, core;
 
-        internal static Whirlpool Make(Vector3 at)
+        // still: a small one of its own size, on a floor (the way up out of Ægir's hall): turning only, no sea under
+        // it to ride, no splashes, no pull
+        bool still;
+
+        internal static Whirlpool Make(Vector3 at, float size = 1f, bool still = false)
         {
             GameObject go = new GameObject("IoV_Whirlpool");
             go.transform.position = at;
             Whirlpool w = go.AddComponent<Whirlpool>();
+            w.still = still;
+            float r = Radius * size;
             // (2.1.33: the foam out to the churned ring's edge, the user asked; all of it a little wider with it)
-            w.churn = Disc(go.transform, "IoV_WhirlpoolChurn", Churn(), Radius * 1.6f, 0.03f, 3100);
-            w.heart = Disc(go.transform, "IoV_WhirlpoolHeart", Core(), Radius * 0.65f, 0.06f, 3101);
-            w.foam = Disc(go.transform, "IoV_WhirlpoolFoam", Spiral(), Radius * 1.5f, 0.12f, 3102);
-            w.inner = Disc(go.transform, "IoV_WhirlpoolInner", Inner(), Radius * 0.6f, 0.16f, 3103);
+            w.churn = Disc(go.transform, "IoV_WhirlpoolChurn", Churn(), r * 1.6f, 0.03f * size, 3100);
+            w.heart = Disc(go.transform, "IoV_WhirlpoolHeart", Core(), r * 0.65f, 0.06f * size, 3101);
+            w.foam = Disc(go.transform, "IoV_WhirlpoolFoam", Spiral(), r * 1.5f, 0.12f * size, 3102);
+            w.inner = Disc(go.transform, "IoV_WhirlpoolInner", Inner(), r * 0.6f, 0.16f * size, 3103);
             return w;
         }
 
@@ -780,6 +786,7 @@ namespace IslandsOfValheim
             if (foam != null) foam.Rotate(Vector3.forward, 24f * Time.deltaTime, Space.Self);
             if (inner != null) inner.Rotate(Vector3.forward, 70f * Time.deltaTime, Space.Self);
             if (heart != null) heart.Rotate(Vector3.forward, 30f * Time.deltaTime, Space.Self);
+            if (still) return;
             // on the sea itself, rising and falling with its swell there (2.1.26 sat at the calm sea's level, and
             // looked to the user to float above the waves)
             float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : transform.position.y;
@@ -798,6 +805,7 @@ namespace IslandsOfValheim
         // so hard the oars can't take it away.
         void FixedUpdate()
         {
+            if (still) return;
             Ship ship = Ship.GetLocalShip();
             if (ship == null) return;
             Vector3 off = ship.transform.position - transform.position;

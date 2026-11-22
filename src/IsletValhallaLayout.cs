@@ -1606,7 +1606,7 @@ namespace IslandsOfValheim
         static Bounds SkySolid(GameObject go)
         {
             Bounds b = SolidBounds(go);
-            b.center -= new Vector3(0f, SkyHeight, 0f);
+            b.center -= new Vector3(0f, floorHeight, 0f);
             return b;
         }
 
@@ -1698,10 +1698,13 @@ namespace IslandsOfValheim
         }
 
         // LocalBounds is in the location's space; Valhalla's things hang under its sky floor.
+        // (from the floor things are put on: Valhalla's sky floor, or Ægir's hall's while it's built)
+        static float floorHeight = SkyHeight;
+
         static Bounds SkyBounds(GameObject go)
         {
             Bounds b = LocalBounds(go);
-            b.center -= new Vector3(0f, SkyHeight, 0f);
+            b.center -= new Vector3(0f, floorHeight, 0f);
             return b;
         }
     }

@@ -85,6 +85,7 @@ namespace IslandsOfValheim
             if (pin == null && Minimap.instance != null) pin = AddPin(at, Localization.instance.Localize("$iov_p3_pool"), Icons.Whirlpool);
             if (pool != null && Utils.DistanceXZ(pool.transform.position, at) > 1f) { Destroy(pool.gameObject); pool = null; } // (moved: iov_p3)
             bool near = Utils.DistanceXZ(player.transform.position, at) < 600f;
+            if (near) AegirWay.Watch(player, at); // (swimming into its heart: down to Ægir's hall, or thrown back)
             if (near && pool == null) pool = Whirlpool.Make(at);
             else if (!near && pool != null) { Destroy(pool.gameObject); pool = null; }
         }
@@ -682,8 +683,19 @@ namespace IslandsOfValheim
                     Story.Set(Kolga.DoneKey);
                     context.AddString("A whirlpool 15 m ahead of you (Kólga drawn back).");
                     return;
+                case "hall":
+                    // straight down into Ægir's hall under the whirlpool (no mead asked); it's placed within ~10 s
+                    // of the whirlpool's making
+                    {
+                        Vector3 pool, hall;
+                        if (player == null || !Kolga.PoolAt(out pool)) { context.AddString("No whirlpool yet (iov_p3 pool)."); return; }
+                        if (ZNet.instance != null && ZNet.instance.IsServer() && !IsletBuilder.FindAegirHall(pool, out hall)) { context.AddString("Ægir's hall isn't placed yet: try again in a few seconds."); return; }
+                        AegirWay.Dive(player, pool);
+                        context.AddString("Down into Ægir's hall.");
+                    }
+                    return;
                 default:
-                    context.AddString("iov_p3 call | reset | state | hermod | echo1 | echo2 | kolga | pool | looks");
+                    context.AddString("iov_p3 call | reset | state | hermod | echo1 | echo2 | kolga | pool | hall | looks");
                     return;
             }
             context.AddString("Rán's price: folk home " + Story.Key(ValhallaPeople.DoneKey) + ", called " + Called + " (you: " + (player != null && player.HaveSeenTutorial(CallSeenKey)) +

@@ -17,7 +17,7 @@ namespace IslandsOfValheim
     {
         public const string Guid = "IslandsOfValheim";
         public const string ModName = "IslandsOfValheim";
-        public const string Version = "2.1.35";
+        public const string Version = "2.1.36";
 
         internal static ConfigEntry<string> GroundStyle;
         internal static ConfigEntry<int> SeaTraderIslets;
@@ -69,6 +69,7 @@ namespace IslandsOfValheim
             ExistingWorlds.Tick();
             SpiritsIslet.Tick();
             IsletBuilder.ValhallaTick();
+            IsletBuilder.AegirTick(); // Ægir's hall under Kólga's whirlpool (Rán's price, step 4)
             DwarfWork.Tick();
         }
 
@@ -111,6 +112,7 @@ namespace IslandsOfValheim
             }
             IsletBuilder.RegisterLargeIslets();
             IsletBuilder.RegisterValhallaBase(); // Valhalla (the Valhalla tale), placed when the way to it opens
+            IsletBuilder.RegisterAegirHall(); // Ægir's hall (Rán's price, step 4), placed under Kólga's whirlpool
 #if IOV_DEV
             TerrainIsletTest.Register(); // research prototype (branch iov-terrain-test)
 #endif
