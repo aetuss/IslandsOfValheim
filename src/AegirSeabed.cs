@@ -719,17 +719,15 @@ namespace IslandsOfValheim
         static void SeaLife()
         {
             string[] kinds = { "Fish1", "Fish2", "Fish3", "Fish5", "Fish6", "Fish8" };
-            // (the hall's shoal inside the longhouse now, under its roof, above the tables: 2.1.57's went round the
-            // pad 18 m out, through where the walls are now)
-            Vector2[] shoals = { new Vector2(0f, -12f), new Vector2(0f, (LongStart + LongEnd) * 0.5f), new Vector2(-26f, -12f), new Vector2(24f, 2f) };
+            // (none by the hall: 2.1.57's shoal went round its pad, through where its walls are now, and 2.1.58's
+            // inside it the user didn't want: none in it, none coming into it. That shoal swims west of the path now.)
+            Vector2[] shoals = { new Vector2(0f, -12f), new Vector2(-34f, 22f), new Vector2(-26f, -12f), new Vector2(24f, 2f) };
             for (int i = 0; i < 14; i++)
             {
                 Vector2 c = shoals[i % shoals.Length];
-                bool inside = i % shoals.Length == 1;
-                float reach = inside ? 0f : 7f + (i % 3) * 2f;
+                float reach = 7f + (i % 3) * 2f;
                 // (a fish's body swings quick and small)
-                if (inside) Swimmer(kinds[i % kinds.Length], null, 1.6f, 2.6f, 8f, 4.7f + (i % 3) * 0.35f, (0.05f + (i % 4) * 0.015f) * (i % 2 == 0 ? 1f : -1f), i * 0.9f, 0.5f, 0.25f, 9f, c, 3.5f, 3.6f, 1f, true);
-                else Swimmer(kinds[i % kinds.Length], null, 2f, reach, reach * 0.8f, 4.5f + (i * 1.1f) % 4f, (0.07f + (i % 4) * 0.02f) * (i % 2 == 0 ? 1f : -1f), i * 0.9f, 0.5f, 0.6f, 9f, c, 3.5f, 3.6f, 1f, true);
+                Swimmer(kinds[i % kinds.Length], null, 2f, reach, reach * 0.8f, 4.5f + (i * 1.1f) % 4f, (0.07f + (i % 4) * 0.02f) * (i % 2 == 0 ? 1f : -1f), i * 0.9f, 0.5f, 0.6f, 9f, c, 3.5f, 3.6f, 1f, true);
             }
             // (the great ones over the level floor, short of the rim's slope and its big rocks; slow, long swings)
             // (those whose round went over the longhouse's north end kept further out, clear of its roof: 2.1.58)
