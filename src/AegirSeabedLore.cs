@@ -66,84 +66,122 @@ namespace IslandsOfValheim
 
         // ---- Rán's net ----
 
-        const float NetLength = 16f, NetStand = 5f, NetSkirt = 1.4f, NetStep = 0.5f, HoleU = 4.6f, HoleH = 2.9f;
-        static Vector3 netStart, netAlong, netFront;
+        // (2.1.52: 2.1.50-2.1.51 stood it up as a wall, a fence the user found poor both times, the drowned in it
+        // worse. Now it lies as a lost net lies on the sea floor: fallen over a rock, a wreck's boards and the dead,
+        // tented over them and sagging between, three of its floats still pulling it up in peaks, a ragged hole torn
+        // through it.)
+        const float NetA = 4.2f, NetB = 3.3f, NetGrid = 0.175f;
+        static Vector3 netCentre;
+        static Quaternion netTurn;
         static readonly List<Bounds> netOver = new List<Bounds>();
         static Material netMaterial;
-        internal static readonly Color NetStrand = new Color(0.13f, 0.12f, 0.08f, 1f);
-        // the drowned it still holds: how far along it, and how high off the sand the water holds them in it
-        static readonly Vector2[] NetHolds = { new Vector2(1.8f, 0.15f), new Vector2(7.6f, 1.2f), new Vector2(8.9f, 0.25f), new Vector2(10.3f, 1.7f), new Vector2(11.6f, 0.45f), new Vector2(13.1f, 1.05f), new Vector2(14.5f, 0.1f) };
+        internal static readonly Color NetStrand = new Color(0.17f, 0.16f, 0.11f, 0.88f);
+        // where its floats still hold it up: (along, across, how high over the sand)
+        static readonly Vector3[] NetFloats = { new Vector3(-3.6f, 2.8f, 3.1f), new Vector3(3.5f, 2.5f, 2.3f), new Vector3(0.7f, -3f, 1.7f) };
 
-        // A great net standing on the sand as a fishing net stands in the sea: floats along its top, its foot on the
-        // ground, its lowest part lying spread before it over three of the drowned. Behind it, pressed against it and
-        // held in it, more of the drowned, the net bellied out over each; a ragged hole torn through it where others
-        // got free (Hafgufa's fight), loose ends hanging from it. Dark, old rope, weed-grown here and there. Its face
-        // to the path, west of it.
+        static Vector3 NetAt(float a, float b) { return netCentre + netTurn * new Vector3(a, 0f, b); }
+
         static void RansNet()
         {
-            float x = -21f, z = 9f;
-            if (!FreeSpot(ref x, ref z, NetLength * 0.5f + 0.5f, 2f, 14f)) { Plugin.Debug("Ægir's hall: no room for Rán's net"); return; }
-            netAlong = Vector3.forward;
-            netFront = x < 0f ? Vector3.right : Vector3.left;
-            netStart = new Vector3(x, 0f, z) - netAlong * NetLength * 0.5f;
+            float x = -18f, z = 8f;
+            if (!FreeSpot(ref x, ref z, 5f, 1.5f, 14f)) { Plugin.Debug("Ægir's hall: no room for Rán's net"); return; }
+            netCentre = new Vector3(x, 0f, z);
+            netTurn = Quaternion.Euler(0f, 25f, 0f);
             netOver.Clear();
-            // the drowned it fell over, lying along it on the sand before it
-            NetBody("crypt_skeleton_laying", HoleU + 2.6f, 0.8f, 10f);
-            NetBody("Pickable_ForestCryptRemains01", 11.8f, 0.85f, 95f);
-            NetBody("Pickable_ForestCryptRemains03", 2.4f, 0.75f, 40f);
+            // what it fell over: a rock, a wreck's bottom boards, the drowned and their bones
+            GameObject rock = Copy(new[] { "Rock_3", "rock4_coast" }, new Vector3(0f, 40f, 0f), 2.4f, true);
+            if (rock != null) { Vector3 r = NetAt(0.9f, 0.7f); Seat(rock, r.x, r.z, 0.35f); netOver.Add(SkyBounds(rock)); }
+            NetBody("shipwreck_karve_bottomboards", -1.7f, -1f, 55f, 0.05f);
+            NetBody("crypt_skeleton_laying", 2f, -1.5f, 10f, 0.02f);
+            NetBody("Pickable_ForestCryptRemains01", -2.3f, 1.7f, 95f, 0.02f);
+            NetBody("Pickable_ForestCryptRemains03", 2.8f, 1.5f, 200f, 0.02f);
+            NetBody("bone_stack", 0.3f, -2.3f, 30f, 0.05f);
+
+            // How it lies: a sheet of knots settling under its own weight onto what's under it, held up where its
+            // floats pull (each knot again and again to the middle of its neighbours, a little lower, never below
+            // what's under it).
+            int na = Mathf.RoundToInt(NetA * 2f / NetGrid) + 1, nb = Mathf.RoundToInt(NetB * 2f / NetGrid) + 1;
+            float[,] h = new float[na, nb], under = new float[na, nb];
+            bool[,] held = new bool[na, nb];
+            for (int i = 0; i < na; i++)
+                for (int k = 0; k < nb; k++)
+                {
+                    Vector3 p = NetAt(-NetA + i * NetGrid, -NetB + k * NetGrid);
+                    under[i, k] = NetUnder(p.x, p.z);
+                    h[i, k] = under[i, k];
+                }
+            foreach (Vector3 f in NetFloats)
+            {
+                int i = Mathf.Clamp(Mathf.RoundToInt((f.x + NetA) / NetGrid), 0, na - 1), k = Mathf.Clamp(Mathf.RoundToInt((f.y + NetB) / NetGrid), 0, nb - 1);
+                Vector3 p = NetAt(-NetA + i * NetGrid, -NetB + k * NetGrid);
+                held[i, k] = true;
+                h[i, k] = SeabedAt(p.x, p.z) + f.z;
+            }
+            for (int pass = 0; pass < 400; pass++)
+                for (int i = 0; i < na; i++)
+                    for (int k = 0; k < nb; k++)
+                    {
+                        if (held[i, k]) continue;
+                        float sum = 0f;
+                        int count = 0;
+                        if (i > 0) { sum += h[i - 1, k]; count++; }
+                        if (i < na - 1) { sum += h[i + 1, k]; count++; }
+                        if (k > 0) { sum += h[i, k - 1]; count++; }
+                        if (k < nb - 1) { sum += h[i, k + 1]; count++; }
+                        h[i, k] = Mathf.Max(under[i, k], sum / count - 0.004f);
+                    }
 
             List<Vector3> v = new List<Vector3>();
             List<Vector2> uv = new List<Vector2>(), sway = new List<Vector2>();
             List<int> t = new List<int>();
-            // the mesh: diamonds, strands crossing each other slantwise, knots every half step
-            float h = NetStep * 0.5f, top = NetSkirt + NetStand;
-            int across = Mathf.RoundToInt(NetLength / h), up = Mathf.RoundToInt(top / h);
             System.Random dice = new System.Random(77);
-            for (int i = 0; i < across; i++)
-                for (int k = 0; k <= up; k++)
+            Quaternion back = Quaternion.Inverse(netTurn);
+            System.Func<int, int, Vector3> knot = (i, k) =>
+            {
+                Vector3 p = NetAt(-NetA + i * NetGrid, -NetB + k * NetGrid);
+                p.y = h[i, k];
+                return back * (p - netCentre);
+            };
+            System.Func<int, int, float> lifted = (i, k) => Mathf.Clamp01((h[i, k] - under[i, k]) / 1.2f);
+            // the mesh: diamonds, strands crossing slantwise from knot to knot
+            for (int i = 0; i < na - 1; i++)
+                for (int k = 0; k < nb; k++)
                 {
                     if ((i + k) % 2 != 0) continue;
                     for (int dir = -1; dir <= 1; dir += 2)
                     {
                         int k2 = k + dir;
-                        if (k2 < 0 || k2 > up) continue;
-                        float u0 = i * h, v0 = k * h, u1 = (i + 1) * h, v1 = k2 * h;
+                        if (k2 < 0 || k2 >= nb) continue;
                         double roll = dice.NextDouble();
-                        if (roll < 0.025) continue; // (worn through here and there)
-                        int colour = roll < 0.2 ? PalWeed : PalStrand; // (and weed grown on some)
-                        bool in0 = NetTorn(u0, v0), in1 = NetTorn(u1, v1);
-                        if (in0 && in1) continue;
-                        Vector3 a = NetPoint(u0, v0), b = NetPoint(u1, v1);
-                        float wa = NetSway(u0, v0), wb = NetSway(u1, v1);
-                        if (in0 || in1)
+                        if (roll < 0.03) continue; // (worn through here and there)
+                        int colour = roll < 0.22 ? PalWeed : PalStrand; // (and weed grown on some)
+                        bool out0 = NetGone(i, k, na, nb), out1 = NetGone(i + 1, k2, na, nb);
+                        if (out0 && out1) continue;
+                        Vector3 a = knot(i, k), b = knot(i + 1, k2);
+                        if (out0 || out1)
                         {
-                            // a strand the tear cut: hanging loose from its knot
-                            Vector3 knot = in0 ? b : a;
-                            float hang = Vector3.Distance(a, b) * (0.8f + (float)dice.NextDouble() * 0.6f);
-                            Vector3 end = knot + Vector3.down * hang + netFront * 0.08f;
-                            float w = in0 ? wb : wa;
-                            Strand(v, uv, sway, t, knot, end, netFront, 0.04f, colour, w, w + 0.9f, (in0 ? u1 : u0) * 0.35f);
+                            // a strand the tear cut: its loose end lifting in the water
+                            if (roll > 0.6) continue;
+                            Vector3 from = out0 ? b : a, toward = (out0 ? a : b) - from;
+                            Vector3 end = from + new Vector3(toward.x * 0.6f, Vector3.Distance(a, b) * 0.8f, toward.z * 0.6f);
+                            Strand(v, uv, sway, t, from, end, back * Vector3.right, 0.028f, colour, 0.2f, 1.2f, (i + k) * 0.37f);
                             continue;
                         }
-                        Strand(v, uv, sway, t, a, b, NetNormal((u0 + u1) * 0.5f, (v0 + v1) * 0.5f), 0.045f, colour, wa, wb, (u0 + u1) * 0.175f);
+                        Vector3 n = NetNormal(h, i, k, na, nb);
+                        Strand(v, uv, sway, t, a, b, n, 0.03f, colour, lifted(i, k), lifted(i + 1, k2), (i + k) * 0.37f);
                     }
                 }
-            // its ropes: along the top (where the floats hold it up), its foot, and the far edge of what lies spread
-            foreach (float rv in new[] { top, NetSkirt, 0f })
-                for (float u = 0f; u < NetLength - 0.01f; u += h)
-                {
-                    if (NetTorn(u, rv) || NetTorn(u + h, rv)) continue;
-                    Strand(v, uv, sway, t, NetPoint(u, rv), NetPoint(u + h, rv), NetNormal(u + h * 0.5f, rv), 0.08f, PalRope, NetSway(u, rv), NetSway(u + h, rv), (u + h * 0.5f) * 0.35f);
-                }
-            // and its floats, dark with the sea, one every short way along the top
-            for (float u = 0.4f; u < NetLength; u += 0.8f)
+            // its floats where they hold it up, a short line from the net to each
+            foreach (Vector3 f in NetFloats)
             {
-                if (NetTorn(u, top - 0.3f)) continue;
-                Float(v, uv, sway, t, NetPoint(u, top) + Vector3.up * 0.11f, 0.16f, NetSway(u, top), u * 0.35f);
+                int i = Mathf.Clamp(Mathf.RoundToInt((f.x + NetA) / NetGrid), 0, na - 1), k = Mathf.Clamp(Mathf.RoundToInt((f.y + NetB) / NetGrid), 0, nb - 1);
+                Vector3 top = knot(i, k), ball = top + Vector3.up * 0.55f;
+                Strand(v, uv, sway, t, top, ball, back * Vector3.right, 0.035f, PalRope, 1f, 1.1f, (i + k) * 0.37f);
+                Float(v, uv, sway, t, ball + Vector3.up * 0.2f, 0.22f, 1.15f, (i + k) * 0.37f);
             }
-            // (both faces: the colour's shader draws either, the depth's only one)
-            int n = t.Count;
-            for (int i = 0; i < n; i += 3) { t.Add(t[i]); t.Add(t[i + 2]); t.Add(t[i + 1]); }
+            // (both faces)
+            int n0 = t.Count;
+            for (int i = 0; i < n0; i += 3) { t.Add(t[i]); t.Add(t[i + 2]); t.Add(t[i + 1]); }
 
             Mesh mesh = new Mesh();
             mesh.name = "IoV_RansNet";
@@ -156,35 +194,58 @@ namespace IslandsOfValheim
             if (netMaterial == null)
             {
                 // its colours from a little picture of them (2.1.50 gave them by the mesh's own colours, which the
-                // shader here doesn't take: the net came out white, the user saw), after the murk
+                // shader here doesn't take: the net came out white), drawn among the drowned, each in the order of
+                // how far it is, so one behind it is behind it
                 netMaterial = new Material(ValhallaClouds.Find("Sprites/Default"));
                 netMaterial.mainTexture = NetPalette();
-                netMaterial.renderQueue = 2700;
+                netMaterial.renderQueue = SeaDrowned.Queue;
             }
-            GameObject go = Solid("IoV_RansNet", mesh, netMaterial, netStart, Quaternion.identity);
-            RansNetSway swayer = go.AddComponent<RansNetSway>();
-            swayer.front = netFront;
-            // its depth, so what's behind its strands (the drowned in it) is hidden by them
-            SeaDepth.Add(go, mesh);
-            // its standing part solid (not walked through), and what tells you what it is
-            float mid = SeabedAt(netStart.x + netAlong.x * NetLength * 0.5f, netStart.z + netAlong.z * NetLength * 0.5f);
-            BoxCollider wall = go.AddComponent<BoxCollider>();
-            wall.center = netAlong * NetLength * 0.5f + netFront * 0.25f + Vector3.up * (mid + NetStand * 0.5f);
-            wall.size = new Vector3(Mathf.Abs(netAlong.x) * NetLength + Mathf.Abs(netFront.x) * 0.5f, NetStand, Mathf.Abs(netAlong.z) * NetLength + Mathf.Abs(netFront.z) * 0.5f);
-            go.layer = LayerMask.NameToLayer("static_solid");
+            GameObject go = Solid("IoV_RansNet", mesh, netMaterial, netCentre, netTurn);
+            go.AddComponent<RansNetSway>();
+            // what tells you what it is (not solid: you walk over it)
+            BoxCollider over = go.AddComponent<BoxCollider>();
+            float mid = SeabedAt(netCentre.x, netCentre.z);
+            over.center = new Vector3(0f, mid + 0.8f, 0f);
+            over.size = new Vector3(NetA * 2f, 1.6f, NetB * 2f);
+            go.layer = LayerMask.NameToLayer("piece_nonsolid");
             go.AddComponent<RansNetHover>();
             built++;
             Plugin.Debug("Ægir's hall: Rán's net at " + x.ToString("F0") + ", " + z.ToString("F0") + " (" + v.Count + " points)");
-            // the drowned it holds, behind it, pressed into it, facing out (to the path)
-            foreach (Vector2 hold in NetHolds)
+            // the one who wasn't freed when it tore: knelt at its edge on the path's side, his hands on it, looking
+            // at those still under it
+            Vector3 toPath = new Vector3(-netCentre.x, 0f, 0f).normalized;
+            Vector3 by = netCentre + toPath * 4.6f;
+            AddDrowned(by.x, by.z, Yaw(-toPath), SeaDrowned.Brother, "kneel");
+        }
+
+        // The ground under the net, or what lies on it (each a dome over its own bounds).
+        static float NetUnder(float x, float z)
+        {
+            float ground = SeabedAt(x, z) + 0.04f, top = ground;
+            foreach (Bounds b in netOver)
             {
-                Vector3 at = netStart + netAlong * hold.x - netFront * 0.15f;
-                drowned.Add(new Vector4(at.x, at.z, Yaw(netFront), SeaDrowned.Caught));
-                drownedLift.Add(hold.y);
+                float ex = (x - b.center.x) / (b.extents.x + 0.15f), ez = (z - b.center.z) / (b.extents.z + 0.15f), e = ex * ex + ez * ez;
+                if (e >= 1f) continue;
+                top = Mathf.Max(top, ground + (b.max.y + 0.04f - ground) * Mathf.Pow(1f - e, 0.3f));
             }
-            // and the one who wasn't freed when it tore, standing before it, by the hole
-            Vector3 by = netStart + netAlong * (HoleU + 0.4f) + netFront * (NetSkirt + 1.3f);
-            AddDrowned(by.x, by.z, Yaw(netFront), SeaDrowned.Brother);
+            return top;
+        }
+
+        // Not there: past its ragged edge, or in the hole torn through it.
+        static bool NetGone(int i, int k, int na, int nb)
+        {
+            float a = -NetA + i * NetGrid, b = -NetB + k * NetGrid;
+            float edge = Mathf.Max(Mathf.Abs(a) / NetA, Mathf.Abs(b) / NetB);
+            if (edge > 0.9f + 0.1f * Mathf.PerlinNoise(a * 0.9f + 5f, b * 0.9f + 1f)) return true;
+            float du = (a + 1.4f) / 1.25f, dv = (b - 0.2f) / 0.9f;
+            return du * du + dv * dv < 0.7f + 0.6f * Mathf.PerlinNoise(a * 1.4f + 3f, b * 1.4f + 9f);
+        }
+
+        static Vector3 NetNormal(float[,] h, int i, int k, int na, int nb)
+        {
+            float da = (h[Mathf.Min(i + 1, na - 1), k] - h[Mathf.Max(i - 1, 0), k]) / (2f * NetGrid);
+            float db = (h[i, Mathf.Min(k + 1, nb - 1)] - h[i, Mathf.Max(k - 1, 0)]) / (2f * NetGrid);
+            return new Vector3(-da, 1f, -db).normalized;
         }
 
         const int PalStrand = 0, PalWeed = 1, PalRope = 2, PalFloatDark = 3, PalFloatLit = 4;
@@ -193,7 +254,7 @@ namespace IslandsOfValheim
         static Texture2D NetPalette()
         {
             if (netPalette != null) return netPalette;
-            Color[] colours = { NetStrand, new Color(0.15f, 0.21f, 0.1f), new Color(0.16f, 0.14f, 0.09f), new Color(0.12f, 0.14f, 0.1f), new Color(0.34f, 0.38f, 0.28f), Color.black, Color.black, Color.black };
+            Color[] colours = { NetStrand, new Color(0.17f, 0.24f, 0.11f, 0.88f), new Color(0.2f, 0.17f, 0.11f, 1f), new Color(0.12f, 0.14f, 0.1f, 1f), new Color(0.36f, 0.4f, 0.3f, 1f), Color.black, Color.black, Color.black };
             netPalette = new Texture2D(8, 1, TextureFormat.RGBA32, false);
             netPalette.wrapMode = TextureWrapMode.Clamp;
             netPalette.filterMode = FilterMode.Bilinear;
@@ -204,76 +265,13 @@ namespace IslandsOfValheim
 
         static Vector2 Pal(float at) { return new Vector2((at + 0.5f) / 8f, 0.5f); }
 
-        static void NetBody(string name, float u, float out_, float yaw)
+        static void NetBody(string name, float a, float b, float yaw, float sink)
         {
-            Vector3 at = netStart + netAlong * u + netFront * out_;
+            Vector3 at = NetAt(a, b);
             GameObject go = SkyProp(name, Vector3.zero, new Vector3(0f, yaw, 0f));
             if (go == null) return;
-            Seat(go, at.x, at.z, 0.02f);
+            Seat(go, at.x, at.z, sink);
             netOver.Add(SkyBounds(go));
-        }
-
-        // Where the net is torn through: a ragged hole in its upper half.
-        static bool NetTorn(float u, float v)
-        {
-            float hgt = v - NetSkirt;
-            if (hgt <= 0f) return false;
-            float du = (u - HoleU) / 1.6f, dv = (hgt - HoleH) / 1.25f;
-            return du * du + dv * dv < 0.7f + 0.6f * Mathf.PerlinNoise(u * 1.4f + 3f, hgt * 1.4f + 9f);
-        }
-
-        // A point of the net (u along it, v up it from the far edge of what lies spread) in the floor's space: lying on
-        // the sand, over the drowned under it; then standing, bellied out by the current and over each of the drowned
-        // held in it, its knots a little out of line, sagging about the hole.
-        static Vector3 NetPoint(float u, float v)
-        {
-            Vector3 foot = netStart + netAlong * u;
-            if (v <= NetSkirt)
-            {
-                Vector3 p = foot + netFront * (NetSkirt - v);
-                p.y = SeabedAt(p.x, p.z) + 0.05f + NetOver(p);
-                return p;
-            }
-            float hgt = v - NetSkirt, k = hgt / NetStand;
-            float sag = 0.9f * Mathf.Exp(-Sq((u - HoleU) / 2.2f)) * k * k;
-            float belly = (0.25f + 0.2f * Mathf.Sin(u * 0.45f + 0.7f)) * k;
-            foreach (Vector2 hold in NetHolds)
-                belly += 0.5f * Mathf.Exp(-Sq((u - hold.x) / 0.65f) - Sq((hgt - hold.y - 1f) / 1.05f));
-            float jx = (Mathf.PerlinNoise(u * 3.1f, v * 3.1f) - 0.5f) * 0.1f, jy = (Mathf.PerlinNoise(u * 2.7f + 7f, v * 2.7f) - 0.5f) * 0.08f;
-            Vector3 q = foot + netFront * (belly + sag * 0.5f + jx * k);
-            q.y = SeabedAt(foot.x, foot.z) + 0.05f + hgt - sag + jy * k;
-            return q;
-        }
-
-        static float Sq(float x) { return x * x; }
-
-        // How far the spread net is lifted at p by the drowned under it.
-        static float NetOver(Vector3 p)
-        {
-            float lift = 0f;
-            foreach (Bounds b in netOver)
-            {
-                float ex = (p.x - b.center.x) / (b.extents.x + 0.35f), ez = (p.z - b.center.z) / (b.extents.z + 0.35f), e = ex * ex + ez * ez;
-                if (e >= 1f) continue;
-                float tall = Mathf.Clamp(b.max.y - SeabedAt(b.center.x, b.center.z), 0f, 0.6f);
-                lift = Mathf.Max(lift, tall * 0.95f * Mathf.Sqrt(1f - e));
-            }
-            return lift;
-        }
-
-        static Vector3 NetNormal(float u, float v)
-        {
-            const float e = 0.05f;
-            Vector3 n = Vector3.Cross(NetPoint(u + e, v) - NetPoint(u - e, v), NetPoint(u, v + e) - NetPoint(u, v - e));
-            return n.sqrMagnitude > 1e-6f ? n.normalized : netFront;
-        }
-
-        // How much the current moves a point of it (none where it lies on the sand; most at the top and by the hole).
-        static float NetSway(float u, float v)
-        {
-            if (v <= NetSkirt) return 0f;
-            float k = (v - NetSkirt) / NetStand;
-            return Mathf.Pow(k, 1.3f) + 0.6f * Mathf.Exp(-Sq((u - HoleU) / 2f)) * k;
         }
 
         // One strand: a thin ribbon from a to b lying in the net's face, its colour from the palette.
@@ -284,7 +282,7 @@ namespace IslandsOfValheim
             if (side.sqrMagnitude < 1e-8f) side = Vector3.right;
             side = side.normalized * width * 0.5f;
             int s = v.Count;
-            v.Add(a - side - netStart); v.Add(a + side - netStart); v.Add(b - side - netStart); v.Add(b + side - netStart);
+            v.Add(a - side); v.Add(a + side); v.Add(b - side); v.Add(b + side);
             for (int i = 0; i < 4; i++) uv.Add(Pal(colour));
             sway.Add(new Vector2(wa, phase)); sway.Add(new Vector2(wa, phase)); sway.Add(new Vector2(wb, phase)); sway.Add(new Vector2(wb, phase));
             t.Add(s); t.Add(s + 2); t.Add(s + 1); t.Add(s + 1); t.Add(s + 2); t.Add(s + 3);
@@ -301,7 +299,7 @@ namespace IslandsOfValheim
                 for (int j = 0; j <= segs; j++)
                 {
                     float lon = Mathf.PI * 2f * j / segs;
-                    v.Add(at + new Vector3(Mathf.Cos(lon) * ring, y * 0.85f, Mathf.Sin(lon) * ring) * r - netStart);
+                    v.Add(at + new Vector3(Mathf.Cos(lon) * ring, y * 0.85f, Mathf.Sin(lon) * ring) * r);
                     uv.Add(Pal(Mathf.Lerp(PalFloatDark, PalFloatLit, y * 0.5f + 0.5f)));
                     sway.Add(new Vector2(w, phase));
                 }
@@ -316,92 +314,69 @@ namespace IslandsOfValheim
 
         // ---- the drowned ----
 
-        // (x, z, which way they look, what they are) of each, gathered as the floor is laid; and how high the water
-        // holds each (those in the net)
+        // (2.1.52: 2.1.51's stood about doing nothing, all dressed alike, the user said; five waiting before the hall's
+        // door taken out, as the user marked them. Now each about something: kneeling by their dead, sitting by
+        // their wreck, in despair by the great bones, kneeling and bowing to the daughters, walking round their ring,
+        // one going from wreck to wreck looking for someone; dressed each their own way.)
         static readonly List<Vector4> drowned = new List<Vector4>();
-        static readonly List<float> drownedLift = new List<float>();
+        static readonly List<string> drownedActs = new List<string>();
+        static readonly List<Vector3> wrecksAt = new List<Vector3>();
 
         static float Yaw(Vector3 dir) { return Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg; }
 
-        static void AddDrowned(float x, float z, float yaw, int kind)
+        static void AddDrowned(float x, float z, float yaw, int kind, string act = "")
         {
             drowned.Add(new Vector4(x, z, yaw, kind));
-            drownedLift.Add(0f);
+            drownedActs.Add(act ?? "");
+            // (kept clear: no kelp or tree grown up through one: 2.1.50-2.1.51 had one standing in a bed of kelp)
+            if (kind != SeaDrowned.Walking && kind != SeaDrowned.Searching) taken.Add(new Vector3(x, z, 0.8f));
         }
 
-        // Two of the drowned by what drowned them: either side of the body by its wreck, looking at it.
+        // By what drowned them: one kneeling by the body, one sitting on the sand a little off, looking at the wreck.
         static void DrownedBy(Vector3 body, Vector3 wreck)
         {
+            wrecksAt.Add(new Vector3(wreck.x, 0f, wreck.y));
             Vector2 away = new Vector2(body.x - wreck.x, body.y - wreck.y);
             away = away.sqrMagnitude > 0.01f ? away.normalized : Vector2.left;
             Vector2 side = new Vector2(-away.y, away.x);
-            foreach (float s in new[] { 1f, -1f })
-            {
-                float x = body.x + side.x * s * (body.z + 1.4f) + away.x * 0.6f, z = body.y + side.y * s * (body.z + 1.4f) + away.y * 0.6f;
-                if (FromPath(x, z) < 3f) continue;
-                AddDrowned(x, z, Yaw(new Vector3(wreck.x - x, 0f, wreck.y - z)), SeaDrowned.Standing);
-            }
+            float kx = body.x + side.x * (body.z + 0.45f), kz = body.y + side.y * (body.z + 0.45f);
+            if (FromPath(kx, kz) > 3f) AddDrowned(kx, kz, Yaw(new Vector3(body.x - kx, 0f, body.y - kz)), SeaDrowned.Acting, "kneel");
+            float sx = body.x - side.x * (body.z + 1.3f) + away.x * 1.2f, sz = body.y - side.y * (body.z + 1.3f) + away.y * 1.2f;
+            if (FromPath(sx, sz) > 3f) AddDrowned(sx, sz, Yaw(new Vector3(wreck.x - sx, 0f, wreck.y - sz)), SeaDrowned.Acting, "sit");
         }
 
-        // One by a great beast's bones, on its side towards the path, looking at them.
-        static void DrownedNear(Bounds b)
+        // One by a great beast's bones, on its side towards the path, facing them.
+        static void DrownedNear(Bounds b, string act)
         {
             Vector2 toward = new Vector2(-b.center.x, -b.center.z);
             toward = toward.sqrMagnitude > 0.01f ? toward.normalized : Vector2.down;
             float reach = Mathf.Max(b.extents.x, b.extents.z) * 0.8f + 1.2f;
             float x = b.center.x + toward.x * reach, z = b.center.z + toward.y * reach;
             if (FromPath(x, z) < 3f || InRing(x, z)) return;
-            AddDrowned(x, z, Yaw(new Vector3(-toward.x, 0f, -toward.y)), SeaDrowned.Standing);
+            AddDrowned(x, z, Yaw(new Vector3(-toward.x, 0f, -toward.y)), SeaDrowned.Acting, act);
         }
 
         static void SeaDrownedHere()
         {
             // three walking slowly round the daughters' ring, outside it, a third of the way apart
             for (int i = 0; i < 3; i++) AddDrowned(RingAt.x, RingAt.y, i * 120f, SeaDrowned.Walking);
-            // and a few waiting before where the hall's door will be, looking to it
-            Vector2[] door = { new Vector2(-6.5f, 16.6f), new Vector2(-4f, 18.2f), new Vector2(-1.6f, 19.3f), new Vector2(3.9f, 17.6f), new Vector2(6.3f, 16.2f) };
-            for (int i = 0; i < door.Length; i++) AddDrowned(door[i].x, door[i].y, SNoise(i, 11f) * 25f, SeaDrowned.Standing);
+            // one kneeling before Kólga's stone, one bowing to Blóðughadda's, inside the ring
+            foreach (int stone in new[] { KolgaStone, 2 })
+            {
+                float a = DaughterAt[stone] * Mathf.Deg2Rad;
+                Vector2 dir = new Vector2(Mathf.Sin(a), Mathf.Cos(a));
+                Vector2 at = RingAt + dir * (RingR - 2.1f);
+                AddDrowned(at.x, at.y, Yaw(new Vector3(dir.x, 0f, dir.y)), SeaDrowned.Acting, stone == KolgaStone ? "kneel" : "bow");
+            }
+            // and one going from wreck to wreck, looking
+            if (wrecksAt.Count >= 2) AddDrowned(0f, 0f, 0f, SeaDrowned.Searching);
             GameObject go = new GameObject("IoV_SeaDrowned");
             go.transform.SetParent(parent, false);
             SeaDrowned souls = go.AddComponent<SeaDrowned>();
             souls.spots = drowned.ToArray();
-            souls.lifts = drownedLift.ToArray();
+            souls.acts = drownedActs.ToArray();
+            souls.route = wrecksAt.ToArray();
             Plugin.Debug("Ægir's hall: " + drowned.Count + " of the drowned");
-        }
-    }
-
-    // What's drawn into the depth only, after the sea's own see-through things (kelp, the net), so what's drawn
-    // after them (the drowned, light shafts, motes) is hidden behind them as it should be. (2.1.50: a shade stood out
-    // in front of the kelp it was behind, the user showed.)
-    static class SeaDepth
-    {
-        static Material depth;
-        const string Name = "IoV_Depth";
-
-        internal static void Add(GameObject go, Mesh mesh)
-        {
-            if (depth == null)
-            {
-                Shader invisible = ValhallaClouds.Find("Unlit/Invis");
-                if (invisible == null) { Plugin.Debug("Ægir's hall: no depth shader"); return; }
-                depth = new Material(invisible);
-                depth.renderQueue = 2701;
-            }
-            GameObject twin = new GameObject(Name);
-            twin.transform.SetParent(go.transform, false);
-            twin.AddComponent<MeshFilter>().sharedMesh = mesh;
-            MeshRenderer r = twin.AddComponent<MeshRenderer>();
-            r.sharedMaterial = depth;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            r.receiveShadows = false;
-        }
-
-        // (its moving copy of the mesh, once it has one)
-        internal static void Follow(GameObject go, Mesh mesh)
-        {
-            Transform twin = go.transform.Find(Name);
-            MeshFilter f = twin != null ? twin.GetComponent<MeshFilter>() : null;
-            if (f != null) f.sharedMesh = mesh;
         }
     }
 
@@ -606,11 +581,10 @@ namespace IslandsOfValheim
         public float GetHoverOffset() { return 0f; }
     }
 
-    // The net moved by the current (most at its top and about the hole, the loose ends most of all), and faded
-    // into the murk with distance as the kelp is. Only while someone's near enough to see it move.
+    // The net moved by the current where it's lifted off what it lies on (most at its floats, its loose ends), and
+    // faded into the murk with distance as the kelp is. Only while someone's near enough to see it move.
     class RansNetSway : MonoBehaviour
     {
-        public Vector3 front = Vector3.right;
         Mesh mesh;
         Vector3[] rest, now;
         Vector2[] sway;
@@ -622,13 +596,12 @@ namespace IslandsOfValheim
             MeshFilter f = GetComponent<MeshFilter>();
             if (f == null) return;
             mesh = f.mesh; // (its own copy)
-            SeaDepth.Follow(gameObject, mesh);
             rest = mesh.vertices;
             now = new Vector3[rest.Length];
             List<Vector2> s = new List<Vector2>();
             mesh.GetUVs(1, s);
             sway = s.ToArray();
-            mesh.bounds = new Bounds(mesh.bounds.center, mesh.bounds.size + new Vector3(2f, 1f, 2f));
+            mesh.bounds = new Bounds(mesh.bounds.center, mesh.bounds.size + new Vector3(1f, 1f, 1f));
         }
 
         void Update()
@@ -648,9 +621,8 @@ namespace IslandsOfValheim
             for (int i = 0; i < rest.Length; i++)
             {
                 float w = sway[i].x, p = sway[i].y;
-                if (w <= 0f) { now[i] = rest[i]; continue; }
-                now[i] = rest[i] + front * (Mathf.Sin(t * 0.7f + p) * 0.16f * w) + Vector3.up * (Mathf.Cos(t * 0.45f + p * 1.3f) * 0.05f * w)
-                    + Vector3.forward * (Mathf.Sin(t * 0.38f + p * 0.7f) * 0.04f * w);
+                if (w <= 0.01f) { now[i] = rest[i]; continue; }
+                now[i] = rest[i] + new Vector3(Mathf.Sin(t * 0.7f + p) * 0.12f * w, Mathf.Cos(t * 0.45f + p * 1.3f) * 0.06f * w, Mathf.Sin(t * 0.5f + p * 0.7f) * 0.08f * w);
             }
             mesh.vertices = now;
         }
@@ -659,21 +631,56 @@ namespace IslandsOfValheim
     }
 
     // The drowned Rán keeps, on each client while its player is on the sea floor: pale shades, nothing of them
-    // saved or sent. Standing ones drift a little above the sand, as if the water held them; those in the net are
-    // held in it, leaning into it; three walk round the daughters' ring by the world's clock; one, by the net, can
-    // be spoken to.
+    // saved or sent, each dressed their own way. Some stand, drifting a little above the sand as if the water held
+    // them; some kneel, sit, bow or despair (the player's own emotes); three walk round the daughters' ring by the
+    // world's clock, one from wreck to wreck; one, by the net, can be spoken to.
     class SeaDrowned : MonoBehaviour
     {
-        internal const int Standing = 0, Brother = 1, Walking = 2, Caught = 3;
-        public Vector4[] spots; // x, z, yaw (a walker's: where round the ring), kind (the floor's space)
-        public float[] lifts;   // how high the water holds each off the sand
+        internal const int Standing = 0, Brother = 1, Walking = 2, Acting = 3, Searching = 4;
+        // (drawn with the see-through things of the sea floor that hide them, each in order of how far it is: the
+        // kelp, the net. 2.1.51 hid them by depth, which didn't take here: one still showed through the kelp.)
+        internal const int Queue = 3501;
+        public Vector4[] spots; // x, z, yaw (a ring walker's: where round the ring), kind (the floor's space)
+        public string[] acts;   // what each is doing (an emote), if anything
+        public Vector3[] route; // the wrecks, for the one looking
 
         static readonly Color Tint = new Color(0.62f, 0.86f, 0.9f, 0.42f);
         static readonly string[] BrotherTalk = { "$iov_p3_brother1", "$iov_p3_brother2", "$iov_p3_brother3" };
 
-        class One { internal SpiritHuman who; internal Vector4 spot; internal float lift; internal int index; }
+        class One { internal SpiritHuman who; internal Vector4 spot; internal int index; internal Quaternion facing = Quaternion.identity; }
         readonly List<One> made = new List<One>();
         float nextCheck, nextDetail;
+
+        // How each is dressed: sailors, fishers, warriors who went down in their gear, the poor in rags; men and women,
+        // young and grey.
+        static readonly string[] MenHair = { "Hair1", "Hair2", "Hair3", "Hair5", "Hair6", "Hair7", "Hair9", "Hair10" };
+        static readonly string[] WomenHair = { "Hair12", "Hair14", "Hair16", "Hair18", "Hair20" };
+        static readonly string[] Beards = { "Beard1", "Beard2", "Beard3", "Beard5", "Beard6", "Beard7", "Beard9", "Beard10", "", "" };
+        static readonly Vector3[] HairColours = { new Vector3(0.85f, 0.7f, 0.45f), new Vector3(0.65f, 0.3f, 0.15f), new Vector3(0.4f, 0.27f, 0.17f), new Vector3(0.12f, 0.1f, 0.09f), new Vector3(0.62f, 0.6f, 0.58f), new Vector3(0.8f, 0.8f, 0.78f) };
+        static readonly string[][] Gear =
+        {
+            new[] { SeafarerGear.Vest, SeafarerGear.Trousers, "", "" },
+            new[] { "ArmorRagsChest", "ArmorRagsLegs", "", "" },
+            new[] { "ArmorLeatherChest", "ArmorLeatherLegs", "HelmetLeather", "" },
+            new[] { "ArmorBronzeChest", "ArmorBronzeLegs", "HelmetBronze", "" },
+            new[] { "ArmorTrollLeatherChest", "ArmorTrollLeatherLegs", "", "CapeTrollHide" },
+            new[] { SeafarerGear.Vest, "ArmorRagsLegs", SeafarerGear.Hat, "CapeDeerHide" },
+            new[] { "ArmorRagsChest", "ArmorLeatherLegs", "", "CapeLinen" },
+        };
+
+        static SpiritHuman.Look Dressed(int i)
+        {
+            bool woman = i % 3 == 2;
+            string[] gear = Gear[(i * 5 + 1) % Gear.Length];
+            return new SpiritHuman.Look
+            {
+                Model = woman ? 1 : 0,
+                Hair = woman ? WomenHair[i % WomenHair.Length] : MenHair[(i * 3) % MenHair.Length],
+                Beard = woman ? "" : Beards[(i * 7) % Beards.Length],
+                HairColor = HairColours[(i * 5 + 2) % HairColours.Length],
+                Chest = gear[0], Legs = gear[1], Helmet = woman ? "" : gear[2], Shoulder = gear[3],
+            };
+        }
 
         void Update()
         {
@@ -706,11 +713,19 @@ namespace IslandsOfValheim
                     turn = Quaternion.Euler(0f, a * Mathf.Rad2Deg + 90f, 0f);
                     o.who.walking = speed;
                 }
-                else if (kind == Caught)
+                else if (kind == Searching)
                 {
-                    // held in the net, leaning into it, stirring a little with it
-                    at = new Vector3(x, IsletBuilder.SeabedAt(x, z) + o.lift + Mathf.Sin(t * 0.45f + o.index) * 0.04f, z);
-                    turn = Quaternion.Euler(0f, o.spot.z + Mathf.Sin(t * 0.3f + o.index * 2f) * 4f, 0f) * Quaternion.Euler(9f + (o.index % 3) * 3f, 0f, (o.index % 2 == 0 ? 1f : -1f) * 4f);
+                    Vector3 heading;
+                    at = Along(now, out heading);
+                    if (heading != Vector3.zero) o.facing = Quaternion.Slerp(o.facing, Quaternion.LookRotation(heading), Time.deltaTime * 3f);
+                    turn = o.facing;
+                    o.who.walking = heading != Vector3.zero ? SearchSpeed : 0f;
+                }
+                else if (kind == Acting || kind == Brother)
+                {
+                    // on the sand, at it
+                    at = new Vector3(x, IsletBuilder.SeabedAt(x, z) + 0.02f, z);
+                    turn = Quaternion.Euler(0f, o.spot.z, 0f);
                 }
                 else
                 {
@@ -727,6 +742,41 @@ namespace IslandsOfValheim
             foreach (One o in made) if (o.who != null) o.who.Detail(Vector3.Distance(cam.transform.position, o.who.transform.position));
         }
 
+        // The one looking: from wreck to wreck and round again by the world's clock, a while at each.
+        const float SearchSpeed = 0.7f, SearchRest = 9f;
+
+        Vector3 Along(double now, out Vector3 heading)
+        {
+            heading = Vector3.zero;
+            if (route == null || route.Length < 2) return Vector3.zero;
+            // (stopping short of each wreck, on its near side)
+            int n = route.Length;
+            float cycle = 0f;
+            for (int i = 0; i < n; i++) cycle += Leg(i).magnitude / SearchSpeed + SearchRest;
+            float clock = (float)(now % cycle);
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 from = Stop(i), leg = Leg(i);
+                if (clock < SearchRest) return Ground(from);
+                clock -= SearchRest;
+                float walk = leg.magnitude / SearchSpeed;
+                if (clock < walk) { heading = leg.normalized; return Ground(from + leg * (clock / walk)); }
+                clock -= walk;
+            }
+            return Ground(Stop(0));
+        }
+
+        Vector3 Stop(int i)
+        {
+            Vector3 w = route[i % route.Length];
+            Vector3 toward = new Vector3(-w.x, 0f, -w.z).normalized;
+            return w + toward * 6f;
+        }
+
+        Vector3 Leg(int i) { return Stop(i + 1) - Stop(i); }
+
+        static Vector3 Ground(Vector3 p) { p.y = IsletBuilder.SeabedAt(p.x, p.z); return p; }
+
         void Make()
         {
             if (spots == null) return;
@@ -734,28 +784,29 @@ namespace IslandsOfValheim
             {
                 Vector4 s = spots[i];
                 int kind = (int)s.w;
-                float lift = lifts != null && i < lifts.Length ? lifts[i] : 0f;
-                // the folk of the sea's coasts, as the Brim Folk are dressed; the brother one of them (a man)
-                SpiritHuman.Look look = ValhallaPeople.BrimFolk(kind == Brother ? 40 : 21 + i * 3);
+                // the brother one of the Brim Folk, as the mourner at their memorial is (a man)
+                SpiritHuman.Look look = kind == Brother ? ValhallaPeople.BrimFolk(40) : Dressed(i);
                 SpiritHuman.NextTint = Tint;
                 SpiritHuman who = SpiritHuman.MakeLocal(look, SpiritHuman.Stand, "", SpiritHuman.GhostSoft, transform,
-                    transform.TransformPoint(new Vector3(s.x, IsletBuilder.SeabedAt(s.x, s.y) + lift, s.y)), transform.rotation * Quaternion.Euler(0f, s.z, 0f));
+                    transform.TransformPoint(new Vector3(s.x, IsletBuilder.SeabedAt(s.x, s.y), s.y)), transform.rotation * Quaternion.Euler(0f, s.z, 0f));
                 SpiritHuman.NextTint = null;
                 if (who == null) continue;
-                if (kind == Walking) who.keepMoving = true;
+                if (kind == Walking || kind == Searching) who.keepMoving = true;
+                if (acts != null && i < acts.Length) who.emote = acts[i] ?? "";
                 if (kind == Brother)
                 {
-                    // a body to point at and talk to (a ghost has none of its own)
+                    // a body to point at and talk to (a ghost has none of its own): kneeling, low
                     CapsuleCollider body = who.gameObject.AddComponent<CapsuleCollider>();
-                    body.center = new Vector3(0f, 0.95f, 0f);
-                    body.height = 1.9f;
-                    body.radius = 0.33f;
+                    body.center = new Vector3(0f, 0.65f, 0.15f);
+                    body.height = 1.3f;
+                    body.radius = 0.35f;
                     who.gameObject.layer = LayerMask.NameToLayer("character");
                     ValhallaSpeaker speaker = who.gameObject.AddComponent<ValhallaSpeaker>();
                     speaker.who = ValhallaSpeaker.Drowned;
                     speaker.lines = BrotherTalk;
+                    speaker.height = 1.6f;
                 }
-                made.Add(new One { who = who, spot = s, lift = lift, index = i });
+                made.Add(new One { who = who, spot = s, index = i, facing = Quaternion.Euler(0f, s.z, 0f) });
             }
         }
 

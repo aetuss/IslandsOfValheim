@@ -172,6 +172,7 @@ namespace IslandsOfValheim
                 if (pose == Sit && sitAnim.Length > 0) SetBool(sitAnim, true);
                 if (stance >= 0) { SetInt("statei", stance); SetFloat("statef", stance); }
                 SetBool("blocking", blocking || Time.time < knockUntil);
+                Emoting();
                 // and its getting up played through at once, unseen: told to get up, the body still sat up
                 // from the ground in front of you (1.10.111-118: the witnesses, the drowned at the ship), so it
                 // comes already in its pose (standing, or seated if it was put on a seat)
@@ -362,6 +363,28 @@ namespace IslandsOfValheim
         void SetBool(string name, bool value) { if (Has(name, AnimatorControllerParameterType.Bool)) animator.SetBool(name, value); }
         void SetFloat(string name, float value) { if (Has(name, AnimatorControllerParameterType.Float)) animator.SetFloat(name, value); }
         void SetInt(string name, int value) { if (Has(name, AnimatorControllerParameterType.Int)) animator.SetInteger(name, value); }
+
+        // One of the player's emotes, held (the drowned on the sea floor: kneeling, sitting, in despair), as the game
+        // plays them (Player.UpdateEmote): a lasting one by its bool, kept on; a one-time one by its trigger, played
+        // again every so often.
+        internal string emote = "";
+        float nextEmote;
+        static readonly HashSet<string> emoteMissing = new HashSet<string>();
+
+        void Emoting()
+        {
+            if (string.IsNullOrEmpty(emote)) return;
+            string param = "emote_" + emote;
+            if (Has(param, AnimatorControllerParameterType.Bool)) { animator.SetBool(param, true); return; }
+            if (Has(param, AnimatorControllerParameterType.Trigger))
+            {
+                if (Time.time < nextEmote) return;
+                nextEmote = Time.time + Random.Range(6f, 10f);
+                animator.SetTrigger(param);
+                return;
+            }
+            if (emoteMissing.Add(emote)) Plugin.Debug("Spirits: the body has no emote " + emote);
+        }
 
         internal void Trigger(string name)
         {

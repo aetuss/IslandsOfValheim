@@ -410,13 +410,15 @@ namespace IslandsOfValheim
             // The biggest first.
             taken.Clear();
             drowned.Clear();
-            drownedLift.Clear();
+            drownedActs.Clear();
+            wrecksAt.Clear();
             // the nine wave-daughters standing in a ring across the way (AegirSeabedLore)
             SeaDaughters();
             // the bones of great sea beasts
-            SeaBones("giant_ribs", 24f, 14f, 70f);
-            SeaBones("giant_ribs", -38f, -24f, -20f);
-            SeaBones("giant_skull", 40f, -14f, 160f);
+            // (each with one of the drowned by it: sitting against one, in despair by another, kneeling by the skull)
+            SeaBones("giant_ribs", 24f, 14f, 70f, "sit");
+            SeaBones("giant_ribs", -38f, -24f, -20f, "despair");
+            SeaBones("giant_skull", 40f, -14f, 160f, "kneel");
             // (no loose bones, no broken mast with its skulls: they stood up like sticks and looked poor, the user said)
             // what the sea has taken: wrecks, a little sunk and leaning, their riches spilled and the drowned by them
             // (each wreck with one of its drowned by it, their gold by them; no dragon's head: it stood up like a
@@ -552,13 +554,13 @@ namespace IslandsOfValheim
         }
 
         // A great beast's bones, sunk a little into the sand.
-        static void SeaBones(string name, float x, float z, float yaw)
+        static void SeaBones(string name, float x, float z, float yaw, string act)
         {
             GameObject go = SkyProp(name, Vector3.zero, new Vector3(0f, yaw, 0f));
             if (go == null) return;
             if (!Place(go, x, z, 0.08f, 2f)) { Object.DestroyImmediate(go); Plugin.Debug("Ægir's hall: " + name + " left out, no room"); return; }
             Plugin.Debug("Ægir's hall: " + name + " " + SkyBounds(go).size.ToString("F1") + " at " + SkyBounds(go).center.ToString("F0"));
-            DrownedNear(SkyBounds(go)); // (one of the drowned by them: AegirSeabedLore)
+            DrownedNear(SkyBounds(go), act); // (one of the drowned by them: AegirSeabedLore)
         }
 
         // A bed of kelp: blades of our own making, each a ribbon narrowing to its tip, its edges waving, in the
@@ -634,11 +636,12 @@ namespace IslandsOfValheim
                 }
                 tex.Apply();
                 kelpMaterial.mainTexture = tex;
-                kelpMaterial.renderQueue = 2700;
+                // (drawn among the drowned, each in order of how far it is, so one behind a bed is hidden by it:
+                // 2.1.50-2.1.51 drew them over it, the user showed)
+                kelpMaterial.renderQueue = SeaDrowned.Queue;
             }
             GameObject go = Solid("IoV_KelpBed", mesh, kelpMaterial, new Vector3(x, SeabedAt(x, z) - 0.1f, z), Quaternion.identity);
             go.AddComponent<KelpSway>();
-            SeaDepth.Add(go, mesh); // (what's behind it, the drowned among it, hidden by it: 2.1.50 showed one through it)
             // solid: you go round a bed, not through it (2.1.43's were walked through)
             go.layer = LayerMask.NameToLayer("static_solid");
             CapsuleCollider stalks = go.AddComponent<CapsuleCollider>();
@@ -746,7 +749,6 @@ namespace IslandsOfValheim
             MeshFilter f = GetComponent<MeshFilter>();
             if (f == null) return;
             mesh = f.mesh; // (its own copy)
-            SeaDepth.Follow(gameObject, mesh);
             rest = mesh.vertices;
             now = new Vector3[rest.Length];
             List<Vector2> s = new List<Vector2>();
