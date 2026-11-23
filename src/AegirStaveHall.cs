@@ -6,7 +6,7 @@ namespace IslandsOfValheim
 {
     // Ægir's hall as a tall stave hall (2.1.62, the user's pick after the ships and stone walls: "kaleye benziyor,
     // kaba"; and "çok basık olmamalı"): in tiers as the old stave churches stand. On a plinth of the Ashlands' grey
-    // stone with steps up to it, a high middle hall (nave) on an arcade of ash-wood posts and arches, its walls rising
+    // stone with steps up to it, a high middle hall (nave) on an arcade of ash-wood posts and beams, its walls rising
     // above the side aisles' lean-to roofs with a row of carved windows, under a steep roof of grey stone slates; the
     // aisles either side lower, under their own slates. Of the game's own pieces, none of them Valhalla's (its black
     // marble, dark-wood roofs and posts): ash wood, grey stone. Put together on the 2.24 m of the ash-wood walls.
@@ -29,12 +29,17 @@ namespace IslandsOfValheim
             float plinth = 0f;
             for (int layer = 0; layer < 2; layer++)
             {
-                float y = plinth;
+                float y = layer == 0 ? plinth : plinth - 0.15f; // (into the course under it: edge on edge, their bevels made a groove)
                 for (int i = -2; i <= 2; i++)
                     for (int k = 0; k < 5; k++)
                     {
-                        GameObject tile = SkyProp("Piece_grausten_floor_4x4", new Vector3(i * 4.53f, y, 24f + 2.27f + k * 4.53f), Vector3.zero);
+                        Vector3 at = new Vector3(i * 4.53f, y, 24f + 2.27f + k * 4.53f);
+                        GameObject tile = SkyProp("Piece_grausten_floor_4x4", at, Vector3.zero);
                         if (tile == null) continue;
+                        // (larger than its square, so they overlap past their bevelled edges: edge to edge, a dark slit
+                        // showed at each joint down the plinth's face, the user saw, and at 4% over still a groove)
+                        tile.transform.localScale = Vector3.Scale(tile.transform.localScale, new Vector3(1.12f, 1f, 1.12f));
+                        Put(tile, at, false);
                         Soaked(tile, Grey);
                         plinth = Mathf.Max(plinth, SkyBounds(tile).max.y);
                     }
@@ -48,7 +53,8 @@ namespace IslandsOfValheim
                 GameObject stair = SkyProp("piece_grausten_stonestair", at, new Vector3(0f, 180f, 0f));
                 if (stair == null) continue;
                 Bounds sb = SkyBounds(stair);
-                stair.transform.localScale = Vector3.Scale(stair.transform.localScale, new Vector3(1f, p / Mathf.Max(0.1f, sb.size.y), 1f));
+                // (and a little wider than their spacing, as one flight: side by side, slits showed between them)
+                stair.transform.localScale = Vector3.Scale(stair.transform.localScale, new Vector3(2.4f * 1.08f / Mathf.Max(0.1f, sb.size.x), p / Mathf.Max(0.1f, sb.size.y), 1f));
                 Put(stair, at, false);
                 Soaked(stair, Grey);
                 if (i == 0) Plugin.Debug("Ægir's hall: the steps " + SkyBounds(stair).size.ToString("F2") + " at " + SkyBounds(stair).center.ToString("F1"));
@@ -59,21 +65,29 @@ namespace IslandsOfValheim
             foreach (float side in new[] { -1f, 1f })
                 for (int k = 0; k < Bays; k++)
                     for (int row = 0; row < 2; row++)
-                        AshWall("ashwood_wall_2x2", side * AisleOut, p + row * 2.04f, StaveFront + Bay * (k + 0.5f), true);
-            // The arcade between the nave and the aisles: posts at each bay's end, an arch over each bay.
+                        AshWall("ashwood_wall_2x2", side * AisleOut, p + row * 2.04f, StaveFront + Bay * (k + 0.5f), true, new Vector3(-side, 0f, 0f));
+            // The arcade between the nave and the aisles: posts between the bays, a plain beam over each bay under
+            // the nave's wall. (Not at the ends, where the end walls stand: there the post stood out of the wall as a
+            // dark strip; and no arches: their carved braces looked bad, the user saw.)
             foreach (float side in new[] { -1f, 1f })
                 for (int k = 0; k <= Bays; k++)
                 {
                     float z = StaveFront + Bay * k;
-                    for (int n = 0; n < 2; n++)
-                    {
-                        GameObject post = SkyProp("ashwood_pole_2m", new Vector3(side * NaveHalf, p + n * 2.04f, z), Vector3.zero);
-                        Soaked(post, Ash);
-                    }
+                    if (k > 0 && k < Bays)
+                        for (int n = 0; n < 2; n++)
+                        {
+                            GameObject post = SkyProp("ashwood_pole_2m", new Vector3(side * NaveHalf, p + n * 2.04f, z), Vector3.zero);
+                            Soaked(post, Ash);
+                        }
                     if (k == Bays) continue;
                     Vector3 at = new Vector3(side * NaveHalf, p + AisleHigh, z + Bay * 0.5f);
-                    GameObject arch = SkyProp("ashwood_arch_big", at, Vector3.zero, true);
-                    if (arch != null) { AlongZ(arch, at); Put(arch, at, true); Soaked(arch, Ash); }
+                    GameObject beam = SkyProp("ashwood_beam_2m", at, Vector3.zero, true);
+                    if (beam == null) continue;
+                    Bounds bb = SkyBounds(beam);
+                    beam.transform.localScale = Vector3.Scale(beam.transform.localScale, new Vector3(Bay * 1.04f / Mathf.Max(0.1f, Mathf.Max(bb.size.x, bb.size.z)), 1f, 1f));
+                    AlongZ(beam, at);
+                    Put(beam, at, true);
+                    Soaked(beam, Ash);
                 }
             // The nave's walls above the arcade, up over the aisles' roofs: plain, then a row of carved windows
             // (a half wall under each), then plain to the eaves.
@@ -84,10 +98,11 @@ namespace IslandsOfValheim
                     // (the windows over where the aisles' roofs meet these walls, p + 8.6: under it they looked into
                     // the roofs, the tour saw)
                     float z = StaveFront + Bay * (k + 0.5f), y = p + AisleHigh;
-                    y = AshWall("ashwood_wall_2x2", side * NaveHalf, y, z, true);
-                    y = AshWall("ashwood_wall_2x2", side * NaveHalf, y, z, true);
-                    y = AshWall("ashwood_halfwall_1x2", side * NaveHalf, y, z, true);
-                    y = AshWall("ashwood_decowall_tree", side * NaveHalf, y, z, true);
+                    Vector3 inside = new Vector3(-side, 0f, 0f);
+                    y = AshWall("ashwood_wall_2x2", side * NaveHalf, y, z, true, inside);
+                    y = AshWall("ashwood_wall_2x2", side * NaveHalf, y, z, true, inside);
+                    y = AshWall("ashwood_halfwall_1x2", side * NaveHalf, y, z, true, inside);
+                    y = AshWall("ashwood_decowall_tree", side * NaveHalf, y, z, true, inside);
                     naveTop = Mathf.Max(naveTop, y);
                 }
             // The ends: the nave's front and back walls up to its eaves (the door in the front's middle bay, two walls
@@ -95,20 +110,24 @@ namespace IslandsOfValheim
             foreach (float z in new[] { StaveFront, zEnd })
             {
                 bool front = z == StaveFront;
+                Vector3 inside = new Vector3(0f, 0f, front ? 1f : -1f);
                 for (int i = -2; i <= 2; i++)
                 {
                     float x = i * Bay, y = p;
-                    while (y < naveTop - 0.2f)
+                    while (y < naveTop - 0.05f)
                     {
                         bool door = front && i == 0 && y < p + AisleHigh - 0.2f;
                         if (door) { y += 2.04f; continue; }
-                        y = AshWall("ashwood_wall_2x2", x, y, z, false);
+                        // (the last row stretched to the nave's eaves exactly: a row short, a slit showed under the
+                        // gable, the user saw)
+                        float tall = y + 2.04f > naveTop - 0.2f ? naveTop + 0.02f - y : 0f;
+                        y = AshWall("ashwood_wall_2x2", x, y, z, false, inside, tall);
                     }
                 }
                 foreach (float side in new[] { -1f, 1f })
                     for (int i = 0; i < 2; i++)
                         for (int row = 0; row < 2; row++)
-                            AshWall("ashwood_wall_2x2", side * (NaveHalf + Bay * (i + 0.5f)), p + row * 2.04f, z, false);
+                            AshWall("ashwood_wall_2x2", side * (NaveHalf + Bay * (i + 0.5f)), p + row * 2.04f, z, false, inside);
             }
 
             // The roofs: the aisles' lean-tos from their walls' tops up to the nave's walls, the nave's steep roof.
@@ -119,8 +138,9 @@ namespace IslandsOfValheim
             // the gables: the nave's above its eaves, the aisles' above theirs, ash wood
             foreach (float z in new[] { StaveFront, zEnd })
             {
-                StaveGable(z, naveTop + 0.05f, NaveHalf, 0f, 0);
-                foreach (float side in new[] { -1f, 1f }) StaveGable(z, aisleEave + 0.05f, Bay * 2f, side * (NaveHalf + Bay), (int)side);
+                // (from a little below the walls' tops, so they overlap: from above them, a slit showed at the foot)
+                StaveGable(z, naveTop - 0.08f, NaveHalf, 0f, 0);
+                foreach (float side in new[] { -1f, 1f }) StaveGable(z, aisleEave - 0.08f, Bay * 2f, side * (NaveHalf + Bay), (int)side);
             }
             // carved dragons at the nave's gable peaks, looking out
             foreach (float z in new[] { StaveFront - 0.7f, zEnd + 0.7f })
@@ -151,7 +171,9 @@ namespace IslandsOfValheim
         // An ash-wood wall piece, its middle at (x, z), its foot at y, along z (or x); gives back its top.
         // (a little wider than its bay, so neighbours overlap: set edge to edge, the sea showed in a slit at every
         // joint, the tour saw; and, in a gable, as tall as a bay, so its rows climb as a 45° roof does)
-        static float AshWall(string name, float x, float y, float z, bool alongZ, float tall = 0f)
+        // Its braced face (the X of crossed boards; its own forward) turned to inside, the hall's: every wall alike, X
+        // within, plain planks without (as it came, half the walls showed the X inside and half the plain side).
+        static float AshWall(string name, float x, float y, float z, bool alongZ, Vector3 inside, float tall = 0f)
         {
             Vector3 at = new Vector3(x, y, z);
             GameObject go = SkyProp(name, at, Vector3.zero);
@@ -161,8 +183,18 @@ namespace IslandsOfValheim
             go.transform.localScale = Vector3.Scale(go.transform.localScale, new Vector3(Bay * 1.07f / Mathf.Max(0.1f, wide), tall > 0f ? tall / Mathf.Max(0.1f, own.size.y) : 1f, 1f));
             Put(go, at, false);
             if (alongZ) AlongZ(go, at); else AlongX(go, at);
+            FaceInside(go, at, inside);
             Soaked(go, Ash);
             return SkyBounds(go).max.y;
+        }
+
+        // Turned half round if its own forward looks away from inside; says whether it was.
+        static bool FaceInside(GameObject go, Vector3 at, Vector3 inside)
+        {
+            if (go == null || Vector3.Dot(go.transform.localRotation * Vector3.forward, inside) >= 0f) return false;
+            go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f) * go.transform.localRotation;
+            Put(go, at, false);
+            return true;
         }
 
         // A roof sloping one way only, from its low edge (x = side · outer, at eave) up and in by run, along the
@@ -200,14 +232,17 @@ namespace IslandsOfValheim
         {
             GameObject prefab = PrefabManager.Instance.GetPrefab("ashwood_wall_roof_45");
             int tall = prefab != null ? TallSide(prefab) : 1;
+            Vector3 inside = new Vector3(0f, 0f, z <= StaveFront + 0.1f ? 1f : -1f);
+            // (the rows' walls a little taller than a bay and set a little lower, so the rows overlap: row on row, a
+            // slit showed between them, the user saw)
             if (lean == 0)
             {
                 for (int k = 0; ; k++)
                 {
                     float h = half - Bay * k, y = foot + Bay * k;
                     if (h < Bay * 0.5f) break;
-                    foreach (float s in new[] { -1f, 1f }) Half(prefab, tall, centre + s * (h - Bay * 0.5f), y, z, -(int)s);
-                    for (float x = -h + Bay * 1.5f; x < h - Bay; x += Bay) AshWall("ashwood_wall_2x2", centre + x, y, z, false, Bay);
+                    foreach (float s in new[] { -1f, 1f }) Half(prefab, tall, centre + s * (h - Bay * 0.5f), y, z, -(int)s, inside);
+                    for (float x = -h + Bay * 1.5f; x < h - Bay; x += Bay) AshWall("ashwood_wall_2x2", centre + x, y - 0.08f, z, false, inside, Bay + 0.16f);
                 }
                 return;
             }
@@ -216,23 +251,29 @@ namespace IslandsOfValheim
             {
                 float y = foot + Bay * k;
                 float outerX = centre + lean * (half * 0.5f - Bay * (k + 0.5f));
-                Half(prefab, tall, outerX, y, z, -lean);
-                if (k == 0) AshWall("ashwood_wall_2x2", centre - lean * Bay * 0.5f, y, z, false, Bay);
+                Half(prefab, tall, outerX, y, z, -lean, inside);
+                if (k == 0) AshWall("ashwood_wall_2x2", centre - lean * Bay * 0.5f, y - 0.08f, z, false, inside, Bay + 0.16f);
             }
         }
 
-        // One half-gable piece at (x, y foot, z) across the end, its tall edge toward `toward` (−1: −x, +1: +x).
-        static void Half(GameObject prefab, int tall, float x, float y, float z, int toward)
+        // One half-gable piece at (x, y foot, z) across the end, its tall edge toward `toward` (−1: −x, +1: +x),
+        // its braced face inside as the walls'.
+        static void Half(GameObject prefab, int tall, float x, float y, float z, int toward, Vector3 inside)
         {
             if (prefab == null) return;
-            GameObject tri = SkyProp("ashwood_wall_roof_45", new Vector3(x, y, z), Vector3.zero);
+            // (set well down into the row under it: its foot as drawn sits above its bounds' foot, and at 0.2 down a
+            // slit still showed at each step, the user saw; it's thicker than a wall, so where they overlap it covers)
+            Vector3 at = new Vector3(x, y - 0.4f, z);
+            GameObject tri = SkyProp("ashwood_wall_roof_45", at, Vector3.zero);
             if (tri == null) return;
-            AlongX(tri, new Vector3(x, y, z));
-            // (fitted to a bay each way: as made it's 2.64 by 2.53, and its slope ran off the roof's)
+            AlongX(tri, at);
+            // (fitted to a bay each way and over: as made it's 2.64 by 2.53, and its slope ran off the roof's)
             Bounds own = SkyBounds(tri);
-            tri.transform.localScale = Vector3.Scale(tri.transform.localScale, new Vector3(Bay * 1.22f / Mathf.Max(0.1f, own.size.x), Bay * 1.22f / Mathf.Max(0.1f, own.size.y), 1f)); // (over: at a bay each, slits showed at its steps)
-            Put(tri, new Vector3(x, y - 0.2f, z), false);
-            if (tall != toward) { tri.transform.localScale = new Vector3(-tri.transform.localScale.x, tri.transform.localScale.y, tri.transform.localScale.z); Put(tri, new Vector3(x, y - 0.2f, z), false); }
+            tri.transform.localScale = Vector3.Scale(tri.transform.localScale, new Vector3(Bay * 1.22f / Mathf.Max(0.1f, own.size.x), (Bay * 1.22f + 0.2f) / Mathf.Max(0.1f, own.size.y), 1f));
+            Put(tri, at, false);
+            // (turned to face inside, its tall edge goes the other way)
+            int now = FaceInside(tri, at, inside) ? -tall : tall;
+            if (now != toward) { tri.transform.localScale = new Vector3(-tri.transform.localScale.x, tri.transform.localScale.y, tri.transform.localScale.z); Put(tri, at, false); }
             Soaked(tri, Ash);
         }
     }

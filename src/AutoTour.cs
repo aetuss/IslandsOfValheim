@@ -45,6 +45,9 @@ namespace IslandsOfValheim
             new Shot("20_back_right_high", new Vector3(20f, 14f, 62f), new Vector3(0f, 3f, 37f)),
             new Shot("21_low_front_left", new Vector3(-17f, 2f, 10f), new Vector3(0f, 9f, 36f)),
             new Shot("22_path_far", new Vector3(0f, 2.5f, -8f), new Vector3(0f, 8f, 36f)),
+            new Shot("23_front_close", new Vector3(0f, 4f, 13f), new Vector3(0f, 7.5f, 26f)),
+            new Shot("24_arcade", new Vector3(1.5f, 3f, 29f), new Vector3(-5.6f, 3.2f, 37f)),
+            new Shot("25_back_close", new Vector3(0f, 4f, 59f), new Vector3(0f, 7.5f, 46f)),
         };
 
         static string Flag { get { return Path.Combine(Paths.ConfigPath, "IoV_autotour.txt"); } }
@@ -136,6 +139,12 @@ namespace IslandsOfValheim
                 if (Time.realtimeSinceStartup > downBy) { Note("never came down to the hall"); Quit(); yield break; }
                 player = Player.m_localPlayer;
                 yield return Wait(1f);
+            }
+            // midday for the pictures (at night the hall was a black shape on them; as the game's own tod command does)
+            if (EnvMan.instance != null)
+            {
+                Traverse.Create(EnvMan.instance).Field("m_debugTimeOfDay").SetValue(true);
+                Traverse.Create(EnvMan.instance).Field("m_debugTime").SetValue(0.5f);
             }
             yield return Wait(20f); // (everything there settled: the drowned made, the lights)
             Transform floor = AegirHallHere.AnyFloor();
