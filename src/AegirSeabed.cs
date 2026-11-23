@@ -16,8 +16,10 @@ namespace IslandsOfValheim
         internal const float SeabedRim = 95f;    // where its ground ends, up the slope into the murk
         const float SeabedFlat = 62f;            // out to here it's walked on: low dunes; past it the slope rises
         internal const float SurfaceUp = 48f;    // the sea's surface, seen from below
-        static readonly Vector2 HallSite = new Vector2(0f, 30f);
-        const float HallPadX = 14f, HallPadZ = 10f;
+        // (2.1.58: a longhouse along the path, 22 m long, on a pad made deeper for it and moved north so that its
+        // front stays clear of the daughters' ring and the drowned walking round it; was (0, 30) and ±14 by ±10)
+        static readonly Vector2 HallSite = new Vector2(0f, 36f);
+        const float HallPadX = 14f, HallPadZ = 14f;
         static readonly Vector2 ExitAt = new Vector2(0f, -48f);
 
         // ---- the ground ----
@@ -717,19 +719,24 @@ namespace IslandsOfValheim
         static void SeaLife()
         {
             string[] kinds = { "Fish1", "Fish2", "Fish3", "Fish5", "Fish6", "Fish8" };
-            Vector2[] shoals = { new Vector2(0f, -12f), new Vector2(0f, HallSite.y), new Vector2(-26f, -12f), new Vector2(24f, 2f) };
+            // (the hall's shoal inside the longhouse now, under its roof, above the tables: 2.1.57's went round the
+            // pad 18 m out, through where the walls are now)
+            Vector2[] shoals = { new Vector2(0f, -12f), new Vector2(0f, (LongStart + LongEnd) * 0.5f), new Vector2(-26f, -12f), new Vector2(24f, 2f) };
             for (int i = 0; i < 14; i++)
             {
                 Vector2 c = shoals[i % shoals.Length];
-                float reach = i % shoals.Length == 1 ? 18f : 7f + (i % 3) * 2f;
+                bool inside = i % shoals.Length == 1;
+                float reach = inside ? 0f : 7f + (i % 3) * 2f;
                 // (a fish's body swings quick and small)
-                Swimmer(kinds[i % kinds.Length], null, 2f, reach, reach * 0.8f, 4.5f + (i * 1.1f) % 4f, (0.07f + (i % 4) * 0.02f) * (i % 2 == 0 ? 1f : -1f), i * 0.9f, 0.5f, 0.6f, 9f, c, 3.5f, 3.6f, 1f, true);
+                if (inside) Swimmer(kinds[i % kinds.Length], null, 1.6f, 2.6f, 8f, 4.7f + (i % 3) * 0.35f, (0.05f + (i % 4) * 0.015f) * (i % 2 == 0 ? 1f : -1f), i * 0.9f, 0.5f, 0.25f, 9f, c, 3.5f, 3.6f, 1f, true);
+                else Swimmer(kinds[i % kinds.Length], null, 2f, reach, reach * 0.8f, 4.5f + (i * 1.1f) % 4f, (0.07f + (i % 4) * 0.02f) * (i % 2 == 0 ? 1f : -1f), i * 0.9f, 0.5f, 0.6f, 9f, c, 3.5f, 3.6f, 1f, true);
             }
             // (the great ones over the level floor, short of the rim's slope and its big rocks; slow, long swings)
-            Swimmer("Serpent", null, 1f, 45f, 50f, 14f, 0.014f, 0f, 0.6f, 3f, 5f, Vector2.zero, 4f, 0.7f);
+            // (those whose round went over the longhouse's north end kept further out, clear of its roof: 2.1.58)
+            Swimmer("Serpent", null, 1f, 45f, 56f, 14f, 0.014f, 0f, 0.6f, 3f, 5f, Vector2.zero, 4f, 0.7f);
             Swimmer("Serpent", new HafgufaLooks.Palette { who = "IoV_HallSerpentRust", dark = new Color(0.05f, 0.02f, 0.015f), mid = new Color(0.32f, 0.12f, 0.06f),
                 pale = new Color(0.85f, 0.58f, 0.36f), glow = new Color(1f, 0.55f, 0.25f), gloss = 0.5f, glowParts = false }, 1f, 38f, 34f, 18f, -0.018f, 2.2f, 0.6f, 3f, 5f, Vector2.zero, 4f, 0.75f);
-            Swimmer("BonemawSerpent", null, 0.9f, 52f, 48f, 13f, -0.02f, 1.1f, 0.6f, 3f, 3f, Vector2.zero, 3f, 0.5f, 6f); // (quicker, their swimming played as quick: slow, they stood tossing their heads)
+            Swimmer("BonemawSerpent", null, 0.9f, 52f, 56f, 13f, -0.02f, 1.1f, 0.6f, 3f, 3f, Vector2.zero, 3f, 0.5f, 6f); // (quicker, their swimming played as quick: slow, they stood tossing their heads)
             Swimmer("BonemawSerpent", new HafgufaLooks.Palette { who = "IoV_HallBonemawSea", dark = new Color(0.015f, 0.07f, 0.055f), mid = new Color(0.12f, 0.38f, 0.3f),
                 pale = new Color(0.7f, 0.95f, 0.85f), glow = new Color(0.5f, 1f, 0.8f), gloss = 0.55f }, 0.9f, 46f, 55f, 22f, 0.018f, 3.4f, 0.6f, 3f, 3f, Vector2.zero, 3f, 0.45f, 6f);
         }

@@ -36,7 +36,7 @@ namespace IslandsOfValheim
             built = 0;
             missing = 0;
             floorHeight = HallHeight;
-            try { Seabed(); SeaAbout(); SeabedThings(); SeaLife(); }
+            try { Seabed(); SeaAbout(); SeabedThings(); AegirLonghouse(); SeaLife(); }
             finally { floorHeight = SkyHeight; }
             floor.AddComponent<AegirHallHere>();
 
@@ -120,16 +120,18 @@ namespace IslandsOfValheim
             r.receiveShadows = false;
         }
 
-        internal static readonly Vector3 HookAt = new Vector3(0f, 0f, 2f);
+        internal static Vector3 HookAt = new Vector3(0f, 0f, 2f); // (where it hangs: set as the hall's built, AegirLonghouse)
         const float HookLow = 2.7f; // (the hook's bottom, above the floor: within reach)
         // The ships' gold and silver, spilled on the floor about a spot (AegirSeabed.Spill).
         static readonly string[] Riches = { "Coins", "Coins", "Coins", "Ruby", "AmberPearl", "Coins", "SilverNecklace", "Coins", "Amber", "Coins", "Ruby" };
 
         // The empty hook where the light hung: a chain of iron links from the roof, a hook at its end within reach,
         // and a cold light falling on it from above. Made of shapes (links and the hook's curve), in the iron of
-        // one of the game's pieces. (Made for 2.1.40's box; kept for the hall on the sea floor, to come.)
-        static void Hook(float roof)
+        // one of the game's pieces. (Made for 2.1.40's box; hung in the longhouse since 2.1.58.)
+        // (at: its foot on the floor; roof: how high over it the chain starts)
+        static void Hook(Vector3 at, float roof)
         {
+            HookAt = at;
             GameObject hook = new GameObject("IoV_Hook");
             hook.transform.SetParent(parent, false);
             hook.transform.localPosition = HookAt;
