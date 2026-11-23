@@ -23,6 +23,8 @@ namespace IslandsOfValheim
         internal const int Eitri = 14, Brokkr = 15;
         // Hermóðr, Odin's messenger (Rán's price: RanPrice.HermodTalk), with his store
         internal const int Hermod = 16;
+        // one of the drowned on the sea floor by Rán's net, who can be spoken to (SeaDrowned): his own lines, by turns
+        internal const int Drowned = 17;
         static readonly string[] EitriTalk = { "$iov_eitri_talk1", "$iov_eitri_talk2", "$iov_eitri_talk3" };
         static readonly string[] BrokkrTalk = { "$iov_brokkr_talk1", "$iov_brokkr_talk2", "$iov_brokkr_talk3" };
         static readonly string[] ValkyrieTalk = { "$iov_valkyrie_talk1", "$iov_valkyrie_talk2", "$iov_valkyrie_talk3" };
@@ -79,6 +81,7 @@ namespace IslandsOfValheim
                 if (who == Eitri) return "$iov_eitri";
                 if (who == Brokkr) return "$iov_brokkr";
                 if (who == Hermod) return IslandsOfValheim.Hermod.NameToken;
+                if (who == Drowned) return "$iov_p3_brother";
                 if (who == SaevarHarbour || who == SaevarVillage) return SeaTrader.NameToken;
                 return who == Bragi ? "$iov_bragi" : who == Saevar ? SeaTrader.NameToken : who == Odin ? "$iov_odin" : who == RingMaster ? "$iov_ringmaster" : "$iov_guard";
             }
@@ -128,6 +131,11 @@ namespace IslandsOfValheim
             }
             if (who == Brokkr) { Say(BrokkrTalk[Random.Range(0, BrokkrTalk.Length)]); return true; }
             if (who == Hermod) { RanPrice.HermodTalk(player, this, alt); return true; }
+            if (who == Drowned)
+            {
+                if (lines != null && lines.Length > 0) Say(lines[ownTurn++ % lines.Length]);
+                return true;
+            }
             if (who == Valkyrie)
             {
                 // (and once Hafdís is at peace, a word of her: she was one of them)

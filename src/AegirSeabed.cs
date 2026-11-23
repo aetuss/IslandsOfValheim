@@ -400,6 +400,7 @@ namespace IslandsOfValheim
                 foreach (float side in new[] { -1f, 1f })
                 {
                     float x = side * 2.9f;
+                    if (InRing(x, z)) continue;
                     GameObject stone = SkyProp((int)z % 2 == 0 ? "marker01" : "marker02", new Vector3(x, SeabedAt(x, z) - 0.15f, z), new Vector3(0f, side * 90f + z * 3f, 0f));
                     if (stone != null) HallLight(new Vector3(x, SkyBounds(stone).max.y + 0.4f, z), new Color(0.3f, 0.95f, 0.85f), 6f, 1.1f);
                 }
@@ -408,6 +409,9 @@ namespace IslandsOfValheim
             // to the nearest free spot off the path and the hall's ground, and set down by the lowest ground under it.
             // The biggest first.
             taken.Clear();
+            drowned.Clear();
+            // the nine wave-daughters standing in a ring across the way (AegirSeabedLore)
+            SeaDaughters();
             // the bones of great sea beasts
             SeaBones("giant_ribs", 24f, 14f, 70f);
             SeaBones("giant_ribs", -38f, -24f, -20f);
@@ -417,9 +421,12 @@ namespace IslandsOfValheim
             // (each wreck with one of its drowned by it, their gold by them; no dragon's head: it stood up like a
             // post, the user had it out)
             Vector3 w, body;
-            if (SeaWreck("shipwreck_vikingship_front", -24f, -8f, 40f, out w) && SeaLaid("crypt_skeleton_laying", w, 70f, out body)) SeaSpill(body, w, 10);
-            if (SeaWreck("shipwreck_karve_bow", 20f, -22f, -60f, out w) && SeaLaid("Pickable_ForestCryptRemains01", w, 30f, out body)) SeaSpill(body, w, 8);
-            if (SeaWreck("shipwreck_karve_stern", 34f, 12f, 200f, out w) && SeaLaid("Pickable_ForestCryptRemains03", w, 200f, out body)) SeaSpill(body, w, 5);
+            // (and a shade of each standing by: AegirSeabedLore)
+            if (SeaWreck("shipwreck_vikingship_front", -24f, -8f, 40f, out w) && SeaLaid("crypt_skeleton_laying", w, 70f, out body)) { SeaSpill(body, w, 10); DrownedBy(body, w); }
+            if (SeaWreck("shipwreck_karve_bow", 20f, -22f, -60f, out w) && SeaLaid("Pickable_ForestCryptRemains01", w, 30f, out body)) { SeaSpill(body, w, 8); DrownedBy(body, w); }
+            if (SeaWreck("shipwreck_karve_stern", 34f, 12f, 200f, out w) && SeaLaid("Pickable_ForestCryptRemains03", w, 200f, out body)) { SeaSpill(body, w, 5); DrownedBy(body, w); }
+            // Rán's net, torn, over some of the drowned, west of the path
+            RansNet();
             // odds and ends strewn about
             System.Random dice = new System.Random(4242);
             Strewn("shipwreck_karve_bottomboards", 2, dice);
@@ -465,6 +472,7 @@ namespace IslandsOfValheim
                 float a = i * Mathf.PI * 2f / 40f + 0.05f * SNoise(i, 3f), r = 70f + (i % 3) * 7f;
                 SeaRock(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 10f + (i % 4) * 3f, i + 100, false);
             }
+            SeaDrownedHere();
             Plugin.Log.LogInfo("Ægir's hall: " + (built - before) + " things on the sea floor");
         }
 
