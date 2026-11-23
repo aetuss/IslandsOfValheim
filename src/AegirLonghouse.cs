@@ -16,10 +16,12 @@ namespace IslandsOfValheim
     static partial class IsletBuilder
     {
         // its walls: x ±LongW, from its front (z LongStart, the door) to its back (LongEnd), LongWall high
-        const float LongW = 13f, LongStart = 25f, LongEnd = 49f, LongWall = 4.2f;
+        const float LongW = 12.2f, LongStart = 25f, LongEnd = 49f, LongWall = 4.2f;
         // the three ships over it: their middles across, their beam (overlapping a little: no gap between them)
-        static readonly float[] HullAt = { -8.55f, 0f, 8.55f };
-        const float HullBeam = 9.4f, HullLength = 27f;
+        // (2.1.59 stretched them 1.7 times across and 1.2 along: they came out fat as bells, the user saw; now
+        // nearer a ship's own shape)
+        static readonly float[] HullAt = { -8.1f, 0f, 8.1f };
+        const float HullBeam = 8.4f, HullLength = 27f;
         internal static float LongFloor; // the floor's top (the stone pad's)
         static float hullRim; // the ships' rims' lowest, where they rest on the walls
 
@@ -37,11 +39,8 @@ namespace IslandsOfValheim
                 for (float z = LongStart + 2f; z < LongEnd; z += 4f)
                     StoneCourse(side * LongW, z, top, true, sea);
             foreach (float z in new[] { LongStart, LongEnd })
-                for (float x = -12f; x <= 12.01f; x += 4f)
-                {
-                    if (z == LongStart && Mathf.Abs(x) < 2.5f) continue; // the door
-                    StoneCourse(x, z, top, false, sea);
-                }
+                foreach (float x in z == LongStart ? new[] { -10.2f, -6.2f, -4f, 4f, 6.2f, 10.2f } : new[] { -10.2f, -6.2f, -2.1f, 2.1f, 6.2f, 10.2f })
+                    StoneCourse(x, z, top, false, sea); // (the front's door 4 m wide between -2 and 2)
             // (the front's pieces either side of the door cover -6..-2 and 2..6: the door's 4 m between)
             GameObject arch = SkyProp(First("stone_arch") ?? "stone_arch", new Vector3(0f, top + LongWall, LongStart), Vector3.zero, true);
             if (arch != null)
@@ -78,7 +77,7 @@ namespace IslandsOfValheim
                 }
 
             // Stone posts under where the ships meet, holding them up.
-            foreach (float x in new[] { -4.3f, 4.3f })
+            foreach (float x in new[] { -4.05f, 4.05f })
                 for (float z = LongStart + 4f; z < LongEnd - 2f; z += 5f)
                 {
                     GameObject post = SkyProp(First("stone_pillar") ?? "stone_pillar", new Vector3(x, top, z), Vector3.zero);
@@ -135,21 +134,34 @@ namespace IslandsOfValheim
             foreach (ParticleSystem p in go.GetComponentsInChildren<ParticleSystem>(true)) p.gameObject.SetActive(false);
             foreach (AudioSource a in go.GetComponentsInChildren<AudioSource>(true)) Object.DestroyImmediate(a);
             List<string> off = new List<string>(), kept = new List<string>();
+            // (whole parts by name too, colliders and all: 2.1.59 kept the sail's cloth collider, 9.5 m over the ship,
+            // and rested the ship by it: keel up, that hung them 10 m over the walls, the user saw; and its lamp,
+            // flare and insects hung under them)
+            string[] words = { "sail", "mast", "rope", "oar", "tent", "mask", "water", "ladder", "cloth", "flare", "lamp", "light", "insect", "rudder" };
+            foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
+            {
+                if (t == go.transform || !t.gameObject.activeSelf) continue;
+                string name = t.name.ToLowerInvariant();
+                foreach (string word in words) if (name.Contains(word)) { off.Add(t.name); t.gameObject.SetActive(false); break; }
+            }
             foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
             {
+                if (!ActiveBelow(r.transform, go.transform)) continue;
                 string name = r.name.ToLowerInvariant();
                 foreach (Material m in r.sharedMaterials) if (m != null) name += " " + m.name.ToLowerInvariant() + " " + (m.shader != null ? m.shader.name.ToLowerInvariant() : "");
                 bool drop = false;
-                foreach (string word in new[] { "sail", "mast", "rope", "oar", "tent", "mask", "water", "ladder" })
+                foreach (string word in words)
                     if (name.Contains(word)) { drop = true; break; }
                 if (drop) { off.Add(r.name); r.gameObject.SetActive(false); }
                 else kept.Add(r.name);
             }
+            foreach (Light l in go.GetComponentsInChildren<Light>(true)) l.gameObject.SetActive(false);
             // Measured as it is, then fitted and turned (the game's ships are long along their own z).
             Bounds b = LocalBounds(go);
             bool longX = b.size.x > b.size.z;
             float shipLong = longX ? b.size.x : b.size.z, shipBeam = longX ? b.size.z : b.size.x;
-            float kb = beam / Mathf.Max(0.5f, shipBeam), kl = length / Mathf.Max(1f, shipLong), ky = (kb + kl) * 0.5f;
+            // (no taller than its length is scaled: 2.1.59's, deeper too, were bells)
+            float kb = beam / Mathf.Max(0.5f, shipBeam), kl = length / Mathf.Max(1f, shipLong), ky = kl;
             Vector3 s = go.transform.localScale;
             go.transform.localScale = longX ? new Vector3(s.x * kl, s.y * ky, s.z * kb) : new Vector3(s.x * kb, s.y * ky, s.z * kl);
             // (rolled over about its own length, then turned to lie along the hall)
@@ -161,6 +173,13 @@ namespace IslandsOfValheim
             Move(go, solid, new Vector3(x, rim, (LongStart + LongEnd) * 0.5f), false);
             Soaked(go, new Color(0.55f, 0.62f, 0.58f));
             Bounds drawn = SkyBounds(go);
+            // (a check: what's drawn starts at the rim or below it (its posts hang lower); never up off the walls)
+            if (drawn.min.y > rim + 0.5f)
+            {
+                Plugin.Log.LogWarning("Ægir's hall: a longship's solid shape gave its rim " + (drawn.min.y - rim).ToString("F1") + " m too high; set down by what's drawn");
+                go.transform.localPosition -= new Vector3(0f, drawn.min.y - rim, 0f);
+                drawn = SkyBounds(go);
+            }
             Plugin.Log.LogInfo("Ægir's hall: a longship (" + go.name + ", " + shipLong.ToString("F1") + " x " + shipBeam.ToString("F1") + " m as made) keel up at x " + x.ToString("F1") +
                 ", scaled " + kb.ToString("F2") + " across, " + kl.ToString("F2") + " along; drawn x " + drawn.min.x.ToString("F1") + ".." + drawn.max.x.ToString("F1") + " y " + drawn.min.y.ToString("F1") + ".." + drawn.max.y.ToString("F1") +
                 " z " + drawn.min.z.ToString("F1") + ".." + drawn.max.z.ToString("F1") + "; solid from y " + SkySolid(go).min.y.ToString("F1"));
@@ -209,7 +228,7 @@ namespace IslandsOfValheim
             foreach (float side in new[] { -1f, 1f })
                 foreach (float z in new[] { 30f, 35.5f, 41f })
                 {
-                    float x = side * 8.6f;
+                    float x = side * 7.9f;
                     if (table != null)
                     {
                         GameObject t = SkyProp(table, new Vector3(x, top, z), Vector3.zero);
