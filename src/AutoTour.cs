@@ -31,18 +31,20 @@ namespace IslandsOfValheim
             new Shot("06_back", new Vector3(0f, 6f, 66f), new Vector3(0f, 4f, 37f)),
             new Shot("07_above", new Vector3(0f, 34f, 22f), new Vector3(0f, 0f, 37f)),
             new Shot("08_door_close", new Vector3(0f, 1.7f, 19f), new Vector3(0f, 2.2f, 30f)),
-            new Shot("09_in_from_door", new Vector3(0f, 1.8f, 26.3f), new Vector3(0f, 2f, 46f)),
-            new Shot("10_in_to_door", new Vector3(0f, 2.2f, 46f), new Vector3(0f, 2f, 26f)),
-            new Shot("11_in_left_aisle", new Vector3(-8f, 1.8f, 26.8f), new Vector3(-8f, 1.8f, 47f)),
-            new Shot("12_in_right_aisle", new Vector3(8f, 1.8f, 26.8f), new Vector3(8f, 1.8f, 47f)),
-            new Shot("13_in_roof_middle", new Vector3(0f, 1.8f, 36f), new Vector3(0f, 9f, 38f)),
-            new Shot("14_in_roof_left", new Vector3(-4f, 1.8f, 37f), new Vector3(-11f, 6f, 37f)),
-            new Shot("15_in_wall_right", new Vector3(5f, 2f, 37f), new Vector3(12.2f, 3.5f, 37f)),
-            new Shot("16_in_seat", new Vector3(0f, 2f, 40.5f), new Vector3(0f, 1.2f, 47.5f)),
-            new Shot("17_in_hook", new Vector3(2.5f, 2.2f, 38.5f), new Vector3(0f, 3f, 41.5f)),
-            new Shot("18_in_front_wall", new Vector3(0f, 2.5f, 41f), new Vector3(0f, 3f, 25f)),
-            new Shot("19_in_corner", new Vector3(-10.5f, 2f, 27.5f), new Vector3(8f, 3f, 46f)),
+            new Shot("09_in_from_door", new Vector3(0f, 3.1f, 26.6f), new Vector3(0f, 5f, 46f)),
+            new Shot("10_in_to_door", new Vector3(0f, 3.4f, 45.5f), new Vector3(0f, 4f, 26f)),
+            new Shot("11_in_left_aisle", new Vector3(-7.8f, 3.1f, 26.8f), new Vector3(-7.8f, 3.1f, 47f)),
+            new Shot("12_in_right_aisle", new Vector3(7.8f, 3.1f, 26.8f), new Vector3(7.8f, 3.1f, 47f)),
+            new Shot("13_in_roof_middle", new Vector3(0f, 3.1f, 33f), new Vector3(0f, 16f, 38f)),
+            new Shot("14_in_roof_left", new Vector3(3f, 3.1f, 36f), new Vector3(-6f, 11f, 36f)),
+            new Shot("15_in_wall_right", new Vector3(6.5f, 3.3f, 36f), new Vector3(10.1f, 6f, 36f)),
+            new Shot("16_in_seat", new Vector3(0f, 3.3f, 37f), new Vector3(0f, 2.6f, 46f)),
+            new Shot("17_in_hook", new Vector3(3f, 3.4f, 36.5f), new Vector3(0f, 6f, 40.2f)),
+            new Shot("18_in_front_wall", new Vector3(0f, 3.8f, 42f), new Vector3(0f, 8f, 26f)),
+            new Shot("19_in_corner", new Vector3(-9.2f, 3.3f, 27f), new Vector3(8f, 6f, 46f)),
             new Shot("20_back_right_high", new Vector3(20f, 14f, 62f), new Vector3(0f, 3f, 37f)),
+            new Shot("21_low_front_left", new Vector3(-17f, 2f, 10f), new Vector3(0f, 9f, 36f)),
+            new Shot("22_path_far", new Vector3(0f, 2.5f, -8f), new Vector3(0f, 8f, 36f)),
         };
 
         static string Flag { get { return Path.Combine(Paths.ConfigPath, "IoV_autotour.txt"); } }
@@ -109,6 +111,7 @@ namespace IslandsOfValheim
                 yield return Wait(1f);
             }
             yield return Wait(15f);
+            if (only == "pieces") { Pieces(dir); Note("done"); Quit(); yield break; }
             Player player = Player.m_localPlayer;
             Vector3 pool, hall;
             if (!Kolga.PoolAt(out pool))
@@ -203,6 +206,41 @@ namespace IslandsOfValheim
                 sides.Add(z.ToString("F0") + ":" + (highest < 0f ? "-" : highest.ToString("F1")));
             }
             Note("sides' height along z: " + string.Join(" ", sides.ToArray()));
+        }
+
+        // Every piece the hammer builds: its prefab's name, what it's called, its category, its drawn size and how
+        // many snap points it has (what there is to build a hall from, from the game itself).
+        static void Pieces(string dir)
+        {
+            List<string> lines = new List<string>();
+            GameObject hammer = ObjectDB.instance != null ? ObjectDB.instance.GetItemPrefab("Hammer") : null;
+            ItemDrop drop = hammer != null ? hammer.GetComponent<ItemDrop>() : null;
+            PieceTable table = drop != null ? drop.m_itemData.m_shared.m_buildPieces : null;
+            if (table == null) { Note("no hammer's table"); return; }
+            foreach (GameObject prefab in table.m_pieces)
+            {
+                if (prefab == null) continue;
+                Piece piece = prefab.GetComponent<Piece>();
+                Bounds b = new Bounds();
+                bool any = false;
+                foreach (MeshFilter f in prefab.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if (f.sharedMesh == null) continue;
+                    Bounds m = f.sharedMesh.bounds;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        Vector3 c = m.center + Vector3.Scale(m.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                        Vector3 p = prefab.transform.InverseTransformPoint(f.transform.TransformPoint(c));
+                        if (!any) { b = new Bounds(p, Vector3.zero); any = true; } else b.Encapsulate(p);
+                    }
+                }
+                int snaps = 0;
+                foreach (Transform t in prefab.GetComponentsInChildren<Transform>(true)) if (t.CompareTag("snappoint")) snaps++;
+                lines.Add(prefab.name + "\t" + (piece != null ? Localization.instance.Localize(piece.m_name) : "") + "\t" + (piece != null ? piece.m_category.ToString() : "") +
+                    "\t" + b.size.ToString("F2") + "\t" + b.center.ToString("F2") + "\tsnaps " + snaps);
+            }
+            File.WriteAllLines(Path.Combine(dir, "pieces.txt"), lines.ToArray());
+            Note(lines.Count + " pieces written");
         }
 
         static void Quit()

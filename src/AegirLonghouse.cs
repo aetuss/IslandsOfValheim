@@ -38,6 +38,7 @@ namespace IslandsOfValheim
             LongFloor = top;
             hullRim = top + LongWall - 0.35f;
             Color sea = new Color(0.5f, 0.6f, 0.56f);
+            if (Stave) { StaveHall(); return; } // (2.1.62: the stave hall; the ships and stone below kept for now, unused)
             if (TwinTrial) { TwinShips(top); return; }
 
             // The walls: old stone, two courses high, along both sides and across the ends, the door in the
@@ -103,7 +104,7 @@ namespace IslandsOfValheim
         // (2.1.61's tours: ships side by side over stone walls either left the sea showing between their curved
         // sides and narrowing ends, or, closed with stone, made a stone box with the ships unseen. A ship and its own
         // mirror meet rim to rim all along, whatever its rim's curve: no gap by their own shape.)
-        const bool TwinTrial = true;
+        const bool TwinTrial = false, Stave = true;
         const float TwinMid = 37f, TwinBeam = 11f, TwinLength = 36f, TwinDeep = 2f;
 
         static void TwinShips(float top)
