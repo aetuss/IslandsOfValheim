@@ -205,8 +205,10 @@ namespace IslandsOfValheim
             // what tells you what it is (not solid: you walk over it)
             BoxCollider over = go.AddComponent<BoxCollider>();
             float mid = SeabedAt(netCentre.x, netCentre.z);
+            // (its middle only: 2.1.52's covered all of it, and the brother knelt at its edge could hardly be
+            // pointed at through it, the user said)
             over.center = new Vector3(0f, mid + 0.8f, 0f);
-            over.size = new Vector3(NetA * 2f, 1.6f, NetB * 2f);
+            over.size = new Vector3(NetA * 1.1f, 1.6f, NetB * 1.1f);
             go.layer = LayerMask.NameToLayer("piece_nonsolid");
             go.AddComponent<RansNetHover>();
             built++;
@@ -214,7 +216,7 @@ namespace IslandsOfValheim
             // the one who wasn't freed when it tore: knelt at its edge on the path's side, his hands on it, looking
             // at those still under it
             Vector3 toPath = new Vector3(-netCentre.x, 0f, 0f).normalized;
-            Vector3 by = netCentre + toPath * 4.6f;
+            Vector3 by = netCentre + toPath * 5.6f;
             AddDrowned(by.x, by.z, Yaw(-toPath), SeaDrowned.Brother, "kneel");
         }
 
@@ -339,9 +341,10 @@ namespace IslandsOfValheim
             Vector2 away = new Vector2(body.x - wreck.x, body.y - wreck.y);
             away = away.sqrMagnitude > 0.01f ? away.normalized : Vector2.left;
             Vector2 side = new Vector2(-away.y, away.x);
-            float kx = body.x + side.x * (body.z + 0.45f), kz = body.y + side.y * (body.z + 0.45f);
+            // (a step off them both: 2.1.52's knelt and sat right up against the bones, the user showed)
+            float kx = body.x + side.x * (body.z + 1.1f), kz = body.y + side.y * (body.z + 1.1f);
             if (FromPath(kx, kz) > 3f) AddDrowned(kx, kz, Yaw(new Vector3(body.x - kx, 0f, body.y - kz)), SeaDrowned.Acting, "kneel");
-            float sx = body.x - side.x * (body.z + 1.3f) + away.x * 1.2f, sz = body.y - side.y * (body.z + 1.3f) + away.y * 1.2f;
+            float sx = body.x - side.x * (body.z + 2f) + away.x * 1.6f, sz = body.y - side.y * (body.z + 2f) + away.y * 1.6f;
             if (FromPath(sx, sz) > 3f) AddDrowned(sx, sz, Yaw(new Vector3(wreck.x - sx, 0f, wreck.y - sz)), SeaDrowned.Acting, "sit");
         }
 
@@ -350,7 +353,7 @@ namespace IslandsOfValheim
         {
             Vector2 toward = new Vector2(-b.center.x, -b.center.z);
             toward = toward.sqrMagnitude > 0.01f ? toward.normalized : Vector2.down;
-            float reach = Mathf.Max(b.extents.x, b.extents.z) * 0.8f + 1.2f;
+            float reach = Mathf.Max(b.extents.x, b.extents.z) + 1.5f;
             float x = b.center.x + toward.x * reach, z = b.center.z + toward.y * reach;
             if (FromPath(x, z) < 3f || InRing(x, z)) return;
             AddDrowned(x, z, Yaw(new Vector3(-toward.x, 0f, -toward.y)), SeaDrowned.Acting, act);
@@ -365,7 +368,8 @@ namespace IslandsOfValheim
             {
                 float a = DaughterAt[stone] * Mathf.Deg2Rad;
                 Vector2 dir = new Vector2(Mathf.Sin(a), Mathf.Cos(a));
-                Vector2 at = RingAt + dir * (RingR - 2.1f);
+                // (back from her gifts at her foot: 2.1.52's knelt and bowed on them, the user showed)
+                Vector2 at = RingAt + dir * (RingR - 3.3f);
                 AddDrowned(at.x, at.y, Yaw(new Vector3(dir.x, 0f, dir.y)), SeaDrowned.Acting, stone == KolgaStone ? "kneel" : "bow");
             }
             // and one going from wreck to wreck, looking
@@ -679,6 +683,8 @@ namespace IslandsOfValheim
                 Beard = woman ? "" : Beards[(i * 7) % Beards.Length],
                 HairColor = HairColours[(i * 5 + 2) % HairColours.Length],
                 Chest = gear[0], Legs = gear[1], Helmet = woman ? "" : gear[2], Shoulder = gear[3],
+                // (their hair in its own colour, as Hafdís's: washed pale, some read as bald, the user said)
+                GhostHairColour = true,
             };
         }
 
@@ -791,7 +797,9 @@ namespace IslandsOfValheim
                     transform.TransformPoint(new Vector3(s.x, IsletBuilder.SeabedAt(s.x, s.y), s.y)), transform.rotation * Quaternion.Euler(0f, s.z, 0f));
                 SpiritHuman.NextTint = null;
                 if (who == null) continue;
-                if (kind == Walking || kind == Searching) who.keepMoving = true;
+                // (those at something kept moving further off too: an animator stilled and woken again starts from
+                // standing, and they were seen to sit and get up again quickly, the user showed)
+                if (kind == Walking || kind == Searching || kind == Acting || kind == Brother) who.keepMoving = true;
                 if (acts != null && i < acts.Length) who.emote = acts[i] ?? "";
                 if (kind == Brother)
                 {

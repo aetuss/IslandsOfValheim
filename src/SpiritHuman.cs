@@ -369,15 +369,23 @@ namespace IslandsOfValheim
         // again every so often.
         internal string emote = "";
         float nextEmote;
+        bool settle;
         static readonly HashSet<string> emoteMissing = new HashSet<string>();
 
         void Emoting()
         {
             if (string.IsNullOrEmpty(emote)) return;
             string param = "emote_" + emote;
-            if (Has(param, AnimatorControllerParameterType.Bool)) { animator.SetBool(param, true); return; }
+            if (Has(param, AnimatorControllerParameterType.Bool))
+            {
+                animator.SetBool(param, true);
+                if (settle) { settle = false; animator.Update(2.5f); animator.Update(2.5f); }
+                return;
+            }
+            settle = false;
             if (Has(param, AnimatorControllerParameterType.Trigger))
             {
+                if (emoteMissing.Add("~" + emote)) Plugin.Debug("Spirits: emote " + emote + " is a one-time one, played again now and then");
                 if (Time.time < nextEmote) return;
                 nextEmote = Time.time + Random.Range(6f, 10f);
                 animator.SetTrigger(param);
@@ -571,7 +579,12 @@ namespace IslandsOfValheim
             if (want == detail || !shown) return; // (not before it's made pale: no glimpse of the living)
             detail = want;
             foreach (Renderer r in ghosted) if (r != null) r.forceRenderingOff = want == 3;
+            bool was = animator.enabled;
+            animator.keepAnimatorStateOnDisable = true;
             animator.enabled = want <= 1 || (keepMoving && want == 2);
+            // (woken again while at an emote: straight back into it, unseen, not getting up and sitting down again
+            // in front of you: the drowned at the sea floor were seen so, 2.1.52)
+            if (!was && animator.enabled && !string.IsNullOrEmpty(emote)) settle = true;
         }
 
         // Every part of it (body, hair, beard, clothes: they come and go as VisEquipment builds them) drawn
