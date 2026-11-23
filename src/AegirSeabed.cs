@@ -417,9 +417,9 @@ namespace IslandsOfValheim
             // (each wreck with one of its drowned by it, their gold by them; no dragon's head: it stood up like a
             // post, the user had it out)
             Vector3 w, body;
-            if (SeaWreck("shipwreck_vikingship_front", -24f, -8f, 40f, out w) && SeaLaid("crypt_skeleton_laying", w, 70f, out body)) SeaSpill(body, 10);
-            if (SeaWreck("shipwreck_karve_bow", 20f, -22f, -60f, out w) && SeaLaid("Pickable_ForestCryptRemains01", w, 30f, out body)) SeaSpill(body, 8);
-            if (SeaWreck("shipwreck_karve_stern", 34f, 12f, 200f, out w) && SeaLaid("Pickable_ForestCryptRemains03", w, 200f, out body)) SeaSpill(body, 5);
+            if (SeaWreck("shipwreck_vikingship_front", -24f, -8f, 40f, out w) && SeaLaid("crypt_skeleton_laying", w, 70f, out body)) SeaSpill(body, w, 10);
+            if (SeaWreck("shipwreck_karve_bow", 20f, -22f, -60f, out w) && SeaLaid("Pickable_ForestCryptRemains01", w, 30f, out body)) SeaSpill(body, w, 8);
+            if (SeaWreck("shipwreck_karve_stern", 34f, 12f, 200f, out w) && SeaLaid("Pickable_ForestCryptRemains03", w, 200f, out body)) SeaSpill(body, w, 5);
             // odds and ends strewn about
             System.Random dice = new System.Random(4242);
             Strewn("shipwreck_karve_bottomboards", 2, dice);
@@ -475,7 +475,8 @@ namespace IslandsOfValheim
 
         // The nearest spot to (x, z), spiralling out, where something reaching r is clear of the path, the hall's
         // ground, the slope, and everything set down so far (with room between); taken for it, if found.
-        // (no further from it than reach, if given: what belongs by something stays by it)
+        // (no further from it than reach, if given: what belongs by something stays by it; well off the path,
+        // clear of its glowing stones: 2.1.47 had a rock up against one, the user had it out)
         static bool FreeSpot(ref float x, ref float z, float r, float room, float reach = float.MaxValue)
         {
             for (int k = 0; k < 80; k++)
@@ -483,7 +484,7 @@ namespace IslandsOfValheim
                 float a = k * 2.39996f, d = k == 0 ? 0f : 2f * Mathf.Sqrt(k) + r * 0.2f * Mathf.Sqrt(k);
                 if (d > reach) break;
                 float cx = x + Mathf.Cos(a) * d, cz = z + Mathf.Sin(a) * d;
-                if (FromPath(cx, cz) < r + 2.5f || FromPad(cx, cz) < r + 2f || Mathf.Sqrt(cx * cx + cz * cz) > SeabedFlat - r - 2f) continue;
+                if (FromPath(cx, cz) < r + 4.5f || FromPad(cx, cz) < r + 2f || Mathf.Sqrt(cx * cx + cz * cz) > SeabedFlat - r - 2f) continue;
                 bool clear = true;
                 foreach (Vector3 t in taken)
                     if (new Vector2(cx - t.x, cz - t.y).magnitude < r + t.z + room) { clear = false; break; }
@@ -639,10 +640,15 @@ namespace IslandsOfValheim
 
         // The gold and silver a drowned one held, spilled on the sand right by them (2.1.46's lay about on their own,
         // far from anything: the user said put them by what makes sense of them); none if there's no room close by.
-        static void SeaSpill(Vector3 by, int count)
+        // (2.1.47 looked for a free spot for them, counted the body itself as in the way, and found none within
+        // reach by any wreck: no gold at all, the user saw. Now simply on the body's far side from its wreck.)
+        static void SeaSpill(Vector3 by, Vector3 wreck, int count)
         {
-            float x = by.x + by.z + 0.9f, z = by.y;
-            if (!FreeSpot(ref x, ref z, 1f, 0f, 3f)) return;
+            Vector2 away = new Vector2(by.x - wreck.x, by.y - wreck.y);
+            away = away.sqrMagnitude > 0.01f ? away.normalized : new Vector2(-1f, 0f);
+            float x = by.x + away.x * (by.z + 1.1f), z = by.y + away.y * (by.z + 1.1f);
+            if (FromPath(x, z) < 3f || FromPad(x, z) < 2f) return;
+            taken.Add(new Vector3(x, z, 1f));
             for (int i = 0; i < count; i++)
             {
                 float a = i * 2.39996f, r = 0.95f * Mathf.Sqrt((i + 0.5f) / count);
