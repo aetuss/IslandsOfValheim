@@ -258,8 +258,26 @@ namespace IslandsOfValheim
         static readonly string[] Turns = { Name, Murk, Name, Clear };
         static readonly float[] Takes = { 360f, 240f, 240f, 300f };
 
+        // iov_p3 weather (development): one held, to look at, till let go (auto); with nothing, the next one in turn
+        static string held;
+
+        internal static void Hold(string which, Terminal context)
+        {
+            string[] all = { Name, Murk, Clear };
+            switch (which)
+            {
+                case "usual": held = Name; break;
+                case "murk": held = Murk; break;
+                case "clear": held = Clear; break;
+                case "auto": held = null; break;
+                default: held = all[(System.Array.IndexOf(all, held ?? Now()) + 1) % all.Length]; break;
+            }
+            context.AddString(held == null ? "Ægir's hall: its weather turns by the clock again (now " + Now() + ")." : "Ægir's hall: weather held at " + held + " (iov_p3 weather auto to let it turn).");
+        }
+
         internal static string Now()
         {
+            if (held != null) return held;
             double now = ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time;
             float total = 0f;
             foreach (float s in Takes) total += s;

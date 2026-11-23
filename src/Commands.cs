@@ -76,8 +76,13 @@ namespace IslandsOfValheim
                 }, true);
 
             new Terminal.ConsoleCommand("iov_p3",
-                "[call|reset|state|hermod|echo1|echo2|kolga|pool|looks] - IslandsOfValheim (development): Rán's price: Kólga calls the next moment you're under way on the open sea (call), undo it all (reset), what's set (state), Hermóðr still to meet (hermod), an echo due at its place (echo1, echo2), Kólga's fight now at sea (kolga), her whirlpool ahead of you (pool), or Kólga's hairs side by side (looks)",
-                args => RanPrice.Dev(args.Length > 1 ? args[1].ToLowerInvariant() : "", args.Context), true);
+                "[call|reset|state|hermod|echo1|echo2|kolga|pool|hall|weather [usual|murk|clear|auto]|looks] - IslandsOfValheim (development): Rán's price: Kólga calls the next moment you're under way on the open sea (call), undo it all (reset), what's set (state), Hermóðr still to meet (hermod), an echo due at its place (echo1, echo2), Kólga's fight now at sea (kolga), her whirlpool ahead of you (pool), straight down to Ægir's hall (hall), its weather held or let turn (weather), or Kólga's hairs side by side (looks)",
+                args =>
+                {
+                    string what = args.Length > 1 ? args[1].ToLowerInvariant() : "";
+                    if (what == "weather") { AegirHallWeather.Hold(args.Length > 2 ? args[2].ToLowerInvariant() : "", args.Context); return; }
+                    RanPrice.Dev(what, args.Context);
+                }, true);
 
             new Terminal.ConsoleCommand("iov_t3",
                 "[start|reset|done|map|boat] - IslandsOfValheim (development): Rán's net: bring Hafgufa now (start, at the graveyard), undo it all (reset), tear the net (done), get Sævar's chart (map), or a longship in front of you (boat)",

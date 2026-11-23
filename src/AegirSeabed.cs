@@ -402,92 +402,135 @@ namespace IslandsOfValheim
                     GameObject stone = SkyProp((int)z % 2 == 0 ? "marker01" : "marker02", new Vector3(x, SeabedAt(x, z) - 0.15f, z), new Vector3(0f, side * 90f + z * 3f, 0f));
                     if (stone != null) HallLight(new Vector3(x, SkyBounds(stone).max.y + 0.4f, z), new Color(0.3f, 0.95f, 0.85f), 6f, 1.1f);
                 }
-            // rocks, about the floor and big on the slopes
+            // Everything else takes a place of its own (2.1.44's were set where I said, whatever their size: the skull
+            // in the ribs, wrecks in the bones, a rib cage's foot in the air, the user showed): measured as made, moved
+            // to the nearest free spot off the path and the hall's ground, and set down by the lowest ground under it.
+            // The biggest first.
+            taken.Clear();
+            // the bones of great sea beasts
+            SeaBones("giant_ribs", 24f, 14f, 70f);
+            SeaBones("giant_ribs", -38f, -24f, -20f);
+            SeaBones("giant_skull", 40f, -14f, 160f);
+            SeaBones("LargeBone", 16f, 30f, 20f);
+            SeaBones("LargeBone_half01", -32f, 28f, 110f);
+            SeaBones("LargeBone_half02", -40f, 18f, 40f);
+            // what the sea has taken: wrecks, a little sunk and leaning, their riches spilled and the drowned by them
+            Vector3 w;
+            if (SeaWreck("shipwreck_vikingship_front", -24f, -8f, 40f, out w)) { SeaSpill(w, 10); SeaLaid("crypt_skeleton_laying", w, 70f); }
+            if (SeaWreck("shipwreck_karve_bow", 20f, -22f, -60f, out w)) { SeaSpill(w, 8); SeaLaid("Pickable_ForestCryptRemains01", w, 30f); }
+            if (SeaWreck("shipwreck_karve_stern", 34f, 12f, 200f, out w)) SeaLaid("Pickable_ForestCryptRemains03", w, 200f);
+            if (SeaWreck("shipwreck_karve_bottomboards", -20f, 16f, 15f, out w)) { SeaSpill(w, 6); SeaLaid("bone_stack", w, 60f); }
+            if (SeaWreck("shipwreck_karve_dragonhead", -12f, -32f, 120f, out w)) SeaLaid("Pickable_ForestCryptRemains02", w, 110f);
+            if (SeaWreck("shipwreck_vikingship_mast1", 22f, 34f, 30f, out w)) SeaLaid("skull_pile", w, 15f);
+            // rocks about the floor
             for (int i = 0; i < 26; i++)
             {
-                float a = i * 2.39996f, r = 12f + 50f * Mathf.Sqrt((i + 0.5f) / 26f);
-                SeaRock(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 2f + (i % 5) * 1.2f, i);
+                float a = i * 2.39996f, r = 12f + 46f * Mathf.Sqrt((i + 0.5f) / 26f);
+                SeaRock(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 2f + (i % 5) * 1.2f, i, true);
             }
-            for (int i = 0; i < 40; i++)
-            {
-                float a = i * Mathf.PI * 2f / 40f + 0.05f * SNoise(i, 3f), r = 70f + (i % 3) * 7f;
-                SeaRock(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 10f + (i % 4) * 3f, i + 100);
-            }
-            // sea plants: the mist's glowing shoots for coral, glowing caps in clusters
+            // sea plants: the mist's shoots (as trees: the user likes them), kelp in beds, glowing caps in clusters
             string[] coral = { "YggaShoot1", "YggaShoot2", "YggaShoot3", "YggaShoot_small1" };
             for (int i = 0; i < 22; i++)
             {
-                float a = i * 2.39996f + 1.3f, r = 9f + 52f * Mathf.Sqrt((i + 0.5f) / 22f);
-                float x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r;
-                if (FromPath(x, z) < 4.5f || FromPad(x, z) < 4f) continue;
+                float a = i * 2.39996f + 1.3f, r = 9f + 50f * Mathf.Sqrt((i + 0.5f) / 22f);
                 GameObject go = Copy(new[] { coral[i % coral.Length] }, new Vector3(0f, i * 53f, 0f), 0f, true);
                 if (go == null) continue;
                 go.transform.localScale *= 0.45f + (i % 4) * 0.12f;
-                go.transform.localPosition = new Vector3(x, SeabedAt(x, z) - 0.3f, z);
+                // (its crown may reach over things; its trunk's place is what's kept clear: a third of its spread)
+                if (!Place(go, Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0.03f, 1f, 0.33f)) Object.DestroyImmediate(go);
+            }
+            for (int i = 0; i < 26; i++)
+            {
+                float a = i * 2.39996f + 2.6f, r = 10f + 46f * Mathf.Sqrt((i + 0.5f) / 26f);
+                float x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r;
+                if (FreeSpot(ref x, ref z, 1.2f, 1f)) KelpBed(x, z, 5 + i % 4, i);
             }
             for (int i = 0; i < 16; i++)
             {
-                float a = i * 2.39996f + 0.4f, r = 7f + 50f * Mathf.Sqrt((i + 0.5f) / 16f);
+                float a = i * 2.39996f + 0.4f, r = 7f + 48f * Mathf.Sqrt((i + 0.5f) / 16f);
                 float x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r;
-                if (FromPath(x, z) < 3.5f || FromPad(x, z) < 3f) continue;
+                if (!FreeSpot(ref x, ref z, 1.4f, 0.5f)) continue;
                 for (int k = 0; k < 5; k++)
                 {
                     float px = x + Mathf.Cos(k * 2.4f) * (0.4f + k * 0.25f), pz = z + Mathf.Sin(k * 2.4f) * (0.4f + k * 0.25f);
-                    SkyProp("Pickable_Mushroom_Magecap", new Vector3(px, SeabedAt(px, pz), pz), new Vector3(0f, k * 70f, 0f));
+                    SkyProp("Pickable_Mushroom_Magecap", new Vector3(px, SeabedAt(px, pz) - 0.05f, pz), new Vector3(0f, k * 70f, 0f));
                 }
             }
-            // kelp in beds, swaying (2.1.43: with the trees, the user's wish), and the bones of great sea beasts
-            for (int i = 0; i < 26; i++)
+            // and big rocks on the slopes all round (past the floor that's walked: no place to keep)
+            for (int i = 0; i < 40; i++)
             {
-                float a = i * 2.39996f + 2.6f, r = 10f + 48f * Mathf.Sqrt((i + 0.5f) / 26f);
-                float x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r;
-                if (FromPath(x, z) < 4.5f || FromPad(x, z) < 4f) continue;
-                KelpBed(x, z, 5 + i % 4, i);
+                float a = i * Mathf.PI * 2f / 40f + 0.05f * SNoise(i, 3f), r = 70f + (i % 3) * 7f;
+                SeaRock(Mathf.Cos(a) * r, Mathf.Sin(a) * r, 10f + (i % 4) * 3f, i + 100, false);
             }
-            SeaBones("giant_ribs", 22f, 12f, 70f, 0.7f);
-            SeaBones("giant_skull", 40f, -12f, 160f, 0.4f); // (15-19 m: 2.1.43 had it in the 24 m ribs, the user showed)
-            SeaBones("LargeBone", 18f, 20f, 20f, 0.2f);
-            SeaBones("giant_ribs", -38f, -24f, -20f, 0.8f);
-            SeaBones("LargeBone_half01", -31f, 27f, 110f, 0.2f);
-            SeaBones("LargeBone_half02", -35f, 22f, 40f, 0.2f);
-            // what the sea has taken: wrecks, a little sunk and leaning, their riches spilled, the drowned by them
-            SeaWreck("shipwreck_vikingship_front", -26f, -12f, 40f);
-            SeaWreck("shipwreck_karve_bow", 22f, -20f, -60f);
-            SeaWreck("shipwreck_karve_stern", 30f, 8f, 200f);
-            SeaWreck("shipwreck_karve_bottomboards", -22f, 16f, 15f);
-            SeaWreck("shipwreck_karve_dragonhead", -12f, -30f, 120f);
-            SeaWreck("shipwreck_vikingship_mast1", 19f, 33f, 30f);
-            SeaSpill(-23f, -8f, 1.4f, 10);
-            SeaSpill(20f, -16f, 1.2f, 8);
-            SeaSpill(-19f, 19f, 1f, 6);
-            SeaLaid("crypt_skeleton_laying", -21f, -5f, 70f);
-            SeaLaid("Pickable_ForestCryptRemains01", 24f, -15f, 30f);
-            SeaLaid("Pickable_ForestCryptRemains03", 27f, 11f, 200f);
-            SeaLaid("Pickable_ForestCryptRemains02", -9f, -27f, 110f);
-            SeaLaid("skull_pile", 33f, 4f, 15f);
-            SeaLaid("bone_stack", -25f, 20f, 60f);
             Plugin.Log.LogInfo("Ægir's hall: " + (built - before) + " things on the sea floor");
         }
 
-        static void SeaRock(float x, float z, float size, int i)
+        // ---- places on the floor ----
+
+        // (x, z, and how far it reaches) of each thing set down so far
+        static readonly List<Vector3> taken = new List<Vector3>();
+
+        // The nearest spot to (x, z), spiralling out, where something reaching r is clear of the path, the hall's
+        // ground, the slope, and everything set down so far (with room between); taken for it, if found.
+        static bool FreeSpot(ref float x, ref float z, float r, float room)
         {
-            if (FromPath(x, z) < size * 0.6f + 3f || FromPad(x, z) < size * 0.5f + 3f) return;
-            GameObject go = Copy(new[] { SeaRocks[i % SeaRocks.Length] }, new Vector3(SNoise(i, 1f) * 10f, i * 67f, SNoise(i, 2f) * 10f), size, true);
-            if (go == null) return;
-            // well down in the sand (2.1.42's sat on it, half their undersides showing, the user showed): its foot
-            // by the lowest ground under it, nearly half its height under that
+            for (int k = 0; k < 80; k++)
+            {
+                float a = k * 2.39996f, d = k == 0 ? 0f : 2f * Mathf.Sqrt(k) + r * 0.2f * Mathf.Sqrt(k);
+                float cx = x + Mathf.Cos(a) * d, cz = z + Mathf.Sin(a) * d;
+                if (FromPath(cx, cz) < r + 2.5f || FromPad(cx, cz) < r + 2f || Mathf.Sqrt(cx * cx + cz * cz) > SeabedFlat - r - 2f) continue;
+                bool clear = true;
+                foreach (Vector3 t in taken)
+                    if (new Vector2(cx - t.x, cz - t.y).magnitude < r + t.z + room) { clear = false; break; }
+                if (!clear) continue;
+                x = cx;
+                z = cz;
+                taken.Add(new Vector3(cx, cz, r));
+                return true;
+            }
+            Plugin.Debug("Ægir's hall: no room for something " + r.ToString("F1") + " m across near " + x.ToString("F0") + ", " + z.ToString("F0"));
+            return false;
+        }
+
+        // Down on the sand at (x, z): its foot at the lowest ground under its footprint, sunk by part of its height.
+        static void Seat(GameObject go, float x, float z, float sink)
+        {
             Bounds b = SkyBounds(go);
             float hx = b.extents.x * 0.8f, hz = b.extents.z * 0.8f, low = SeabedAt(x, z);
-            low = Mathf.Min(low, Mathf.Min(Mathf.Min(SeabedAt(x - hx, z - hz), SeabedAt(x + hx, z - hz)), Mathf.Min(SeabedAt(x - hx, z + hz), SeabedAt(x + hx, z + hz))));
-            Move(go, b, new Vector3(x, low - b.size.y * 0.45f, z), false);
+            for (int i = -1; i <= 1; i++)
+                for (int j = -1; j <= 1; j++)
+                    low = Mathf.Min(low, SeabedAt(x + i * hx, z + j * hz));
+            Move(go, b, new Vector3(x, low - b.size.y * sink, z), false);
+        }
+
+        // A thing already made, given the nearest free place to (x, z) by its own size (or part of it) and set down.
+        static bool Place(GameObject go, float x, float z, float sink, float room, float reachPart = 1f)
+        {
+            if (go == null) return false;
+            Bounds b = SkyBounds(go);
+            float r = Mathf.Max(b.extents.x, b.extents.z) * reachPart;
+            if (!FreeSpot(ref x, ref z, r, room)) return false;
+            Seat(go, x, z, sink);
+            return true;
+        }
+
+        static void SeaRock(float x, float z, float size, int i, bool keepClear)
+        {
+            if (!keepClear && (FromPath(x, z) < size * 0.6f + 3f || FromPad(x, z) < size * 0.5f + 3f)) return;
+            GameObject go = Copy(new[] { SeaRocks[i % SeaRocks.Length] }, new Vector3(SNoise(i, 1f) * 10f, i * 67f, SNoise(i, 2f) * 10f), size, true);
+            if (go == null) return;
+            // well down in the sand (2.1.42's sat on it, half their undersides showing, the user showed)
+            if (keepClear) { if (!Place(go, x, z, 0.45f, 1f)) Object.DestroyImmediate(go); }
+            else Seat(go, x, z, 0.45f);
         }
 
         // A great beast's bones, sunk a little into the sand.
-        static void SeaBones(string name, float x, float z, float yaw, float sink)
+        static void SeaBones(string name, float x, float z, float yaw)
         {
-            if (FromPath(x, z) < 4f || FromPad(x, z) < 3f) { Plugin.Debug("Ægir's hall: " + name + " left out, on the way"); return; }
-            GameObject go = SkyProp(name, new Vector3(x, SeabedAt(x, z) - sink, z), new Vector3(0f, yaw, 0f));
-            if (go != null) Plugin.Debug("Ægir's hall: " + name + " " + SkyBounds(go).size.ToString("F1"));
+            GameObject go = SkyProp(name, Vector3.zero, new Vector3(0f, yaw, 0f));
+            if (go == null) return;
+            if (!Place(go, x, z, 0.08f, 2f)) { Object.DestroyImmediate(go); Plugin.Debug("Ægir's hall: " + name + " left out, no room"); return; }
+            Plugin.Debug("Ægir's hall: " + name + " " + SkyBounds(go).size.ToString("F1") + " at " + SkyBounds(go).center.ToString("F0"));
         }
 
         // A bed of kelp: blades of our own making, each a ribbon narrowing to its tip, its edges waving, in the
@@ -542,8 +585,21 @@ namespace IslandsOfValheim
             mesh.RecalculateBounds();
             if (kelpMaterial == null)
             {
-                Shader shader = ValhallaClouds.Find("Standard");
-                kelpMaterial = new Material(shader != null ? shader : ValhallaClouds.Find("Sprites/Default"));
+                // drawn as the game draws its own wooden pieces (lit and fogged as everything else here: 2.1.43-2.1.44's
+                // Unity Standard took none of this place's light and stood black, the user showed twice), in our
+                // weed's colours; Standard only if no piece is there to borrow from
+                Material piece = null;
+                foreach (string name in new[] { "wood_pole", "wood_beam", "woodwall" })
+                {
+                    GameObject prefab = PrefabManager.Instance.GetPrefab(name);
+                    Renderer r = prefab != null ? prefab.GetComponentInChildren<MeshRenderer>(true) : null;
+                    if (r != null && r.sharedMaterial != null) { piece = r.sharedMaterial; break; }
+                }
+                Shader shader = piece != null ? null : ValhallaClouds.Find("Standard");
+                kelpMaterial = piece != null ? new Material(piece) : new Material(shader != null ? shader : ValhallaClouds.Find("Sprites/Default"));
+                foreach (string bump in new[] { "_BumpMap", "_MetallicGlossMap", "_EmissionMap" })
+                    if (kelpMaterial.HasProperty(bump)) kelpMaterial.SetTexture(bump, null);
+                if (kelpMaterial.HasProperty("_Color")) kelpMaterial.color = Color.white;
                 Texture2D tex = new Texture2D(2, 64, TextureFormat.RGBA32, false);
                 tex.wrapMode = TextureWrapMode.Clamp;
                 for (int y = 0; y < 64; y++)
@@ -554,7 +610,7 @@ namespace IslandsOfValheim
                 }
                 tex.Apply();
                 kelpMaterial.mainTexture = tex;
-                if (shader == null) kelpMaterial.color = new Color(0.5f, 0.6f, 0.45f);
+                if (piece == null && shader == null) kelpMaterial.color = new Color(0.5f, 0.6f, 0.45f);
                 if (kelpMaterial.HasProperty("_Glossiness")) kelpMaterial.SetFloat("_Glossiness", 0.35f);
                 Plugin.Debug("Ægir's hall: kelp drawn with " + kelpMaterial.shader.name);
             }
@@ -569,19 +625,27 @@ namespace IslandsOfValheim
             built++;
         }
 
-        static void SeaWreck(string name, float x, float z, float yaw)
+        // A wreck, leaning a little, set down in its own place; where it lies (x, z, its reach) given back.
+        static bool SeaWreck(string name, float x, float z, float yaw, out Vector3 at)
         {
-            GameObject go = SkyProp(name, new Vector3(x, SeabedAt(x, z) - 0.35f, z), new Vector3(4f, yaw, -6f));
-            if (go == null) return;
+            at = Vector3.zero;
+            GameObject go = SkyProp(name, Vector3.zero, new Vector3(4f, yaw, -6f));
+            if (go == null) return false;
+            if (!Place(go, x, z, 0.12f, 2f)) { Object.DestroyImmediate(go); Plugin.Debug("Ægir's hall: " + name + " left out, no room"); return false; }
             Bounds b = SkyBounds(go);
-            Plugin.Debug("Ægir's hall: " + name + " " + b.size.ToString("F1") + " at " + x.ToString("F0") + ", " + z.ToString("F0"));
+            at = new Vector3(b.center.x, b.center.z, Mathf.Max(b.extents.x, b.extents.z));
+            Plugin.Debug("Ægir's hall: " + name + " " + b.size.ToString("F1") + " at " + at.x.ToString("F0") + ", " + at.y.ToString("F0"));
+            return true;
         }
 
-        static void SeaSpill(float x, float z, float reach, int count)
+        // Its gold and silver spilled on the sand just off it (where there's room).
+        static void SeaSpill(Vector3 wreck, int count)
         {
+            float x = wreck.x + wreck.z + 1.5f, z = wreck.y;
+            if (!FreeSpot(ref x, ref z, 1.4f, 0.3f)) return;
             for (int i = 0; i < count; i++)
             {
-                float a = i * 2.39996f, r = reach * Mathf.Sqrt((i + 0.5f) / count);
+                float a = i * 2.39996f, r = 1.3f * Mathf.Sqrt((i + 0.5f) / count);
                 float px = x + Mathf.Cos(a) * r, pz = z + Mathf.Sin(a) * r;
                 string name = Riches[i % Riches.Length];
                 if (PrefabManager.Instance.GetPrefab(name) == null) continue;
@@ -589,9 +653,11 @@ namespace IslandsOfValheim
             }
         }
 
-        static void SeaLaid(string name, float x, float z, float yaw)
+        // One of the drowned, lying by the wreck (on its other side from the gold).
+        static void SeaLaid(string name, Vector3 wreck, float yaw)
         {
-            SkyProp(name, new Vector3(x, SeabedAt(x, z) - 0.05f, z), new Vector3(0f, yaw, 0f));
+            GameObject go = SkyProp(name, Vector3.zero, new Vector3(0f, yaw, 0f));
+            if (go != null && !Place(go, wreck.x - wreck.z - 1.5f, wreck.y, 0.02f, 0.3f)) Object.DestroyImmediate(go);
         }
 
         // Fish in shoals about the path, the hall and a wreck; two sea serpents and two bone-mawed ones going
