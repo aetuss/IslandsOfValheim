@@ -23,7 +23,6 @@ namespace IslandsOfValheim
         internal const string HallFloorName = "IoV_HallFloor";
         internal const float AegirHalfWidth = 13f, AegirHalfLength = 19f, AegirWallHeight = 11f;
         internal static readonly Vector3 AegirArrival = new Vector3(0f, 0f, -15f); // (looking north, up the hall)
-        static readonly Vector3 AegirExitAt = new Vector3(-8.5f, 0f, -15.5f);
 
         internal static void RegisterAegirHall()
         {
@@ -58,33 +57,126 @@ namespace IslandsOfValheim
         }
 
         // The shell: a floor, four walls and a roof of black marble blocks, each about 4 m (blocks have no way they
-        // face: nothing to turn wrong), lit by cold sea-green lights along the walls.
+        // face: nothing to turn wrong), lit by cold sea-green lights along the walls. Through openings in the walls
+        // the sea outside is seen (2.1.37, the user asked: we're under the sea), each held back by a pane of
+        // water; the south one, tall, behind where you come down, is the way back up (AegirExit; 2.1.36's small
+        // whirlpool on the floor the user didn't like, there or as it looked).
         static void AegirShell()
         {
             float hw = AegirHalfWidth, hl = AegirHalfLength, h = AegirWallHeight;
             const float t = 1f;
             Slab(-hw, hw, -hl, hl, -t, t);                     // the floor, its top at 0
             Slab(-hw - t, hw + t, -hl - t, hl + t, h, t);      // the roof
-            Wall(-hw - t, hw + t, hl, hl + t, h);              // north
-            Wall(-hw - t, hw + t, -hl - t, -hl, h);            // south
-            Wall(hw, hw + t, -hl, hl, h);                      // east
-            Wall(-hw - t, -hw, -hl, hl, h);                    // west
+            // (tiles along each wall, three rows up; the openings are tiles left out: {from, to, lowest row, highest row})
+            TiledWall(-hw - t, hw + t, hl, hl + t, h, 8, 3, new[] { new[] { 3, 4, 1, 1 } }, -1);           // north: a wide window
+            TiledWall(-hw - t, hw + t, -hl - t, -hl, h, 8, 3, new[] { new[] { 3, 4, 0, 1 } }, 0);          // south: the sea door
+            TiledWall(hw, hw + t, -hl, hl, h, 10, 3, new[] { new[] { 2, 2, 1, 1 }, new[] { 4, 5, 1, 1 }, new[] { 7, 7, 1, 1 } }, -1); // east
+            TiledWall(-hw - t, -hw, -hl, hl, h, 10, 3, new[] { new[] { 2, 2, 1, 1 }, new[] { 4, 5, 1, 1 }, new[] { 7, 7, 1, 1 } }, -1); // west
             Color sea = new Color(0.25f, 0.85f, 0.8f);
             foreach (float z in new[] { -12f, 0f, 12f })
                 foreach (float side in new[] { -1f, 1f })
                     HallLight(new Vector3(side * (hw - 2f), 6f, z), sea, 16f, 1.3f);
             HallLight(new Vector3(0f, h - 2f, 0f), new Color(0.2f, 0.5f, 0.6f), 26f, 0.6f);
+            HallLight(new Vector3(0f, 3.5f, -hl + 1.2f), sea, 8f, 1.2f); // (on the sea door)
+            SeaBeyond(hw + t, hl + t, h);
+        }
 
-            // the way back up: a small whirlpool on the floor (AegirExit), lit
-            GameObject exit = new GameObject("IoV_HallExit");
-            exit.transform.SetParent(parent, false);
-            exit.transform.localPosition = AegirExitAt;
-            BoxCollider pad = exit.AddComponent<BoxCollider>();
-            pad.size = new Vector3(3.2f, 0.2f, 3.2f);
-            pad.center = new Vector3(0f, 0.1f, 0f);
-            exit.layer = LayerMask.NameToLayer("piece_nonsolid");
-            exit.AddComponent<AegirExit>();
-            HallLight(AegirExitAt + new Vector3(0f, 1.4f, 0f), sea, 7f, 1.6f);
+        // A wall in n tiles along it and rows up to its height, some left open (filled with a water pane): the
+        // opening numbered `door` is the way out.
+        static void TiledWall(float x0, float x1, float z0, float z1, float height, int n, int rows, int[][] open, int door)
+        {
+            bool alongX = x1 - x0 > z1 - z0;
+            float from = alongX ? x0 : z0, len = alongX ? x1 - x0 : z1 - z0, step = len / n, rh = height / rows;
+            float mid = alongX ? (z0 + z1) * 0.5f : (x0 + x1) * 0.5f, thick = alongX ? z1 - z0 : x1 - x0;
+            for (int i = 0; i < n; i++)
+                for (int r = 0; r < rows; r++)
+                {
+                    bool gap = false;
+                    foreach (int[] o in open) if (i >= o[0] && i <= o[1] && r >= o[2] && r <= o[3]) gap = true;
+                    if (gap) continue;
+                    float c = from + step * (i + 0.5f);
+                    Block(alongX ? new Vector3(c, r * rh, mid) : new Vector3(mid, r * rh, c), alongX ? step : thick, rh, alongX ? thick : step);
+                }
+            for (int k = 0; k < open.Length; k++)
+            {
+                int[] o = open[k];
+                float c = from + step * (o[0] + o[1] + 1) * 0.5f, w = step * (o[1] - o[0] + 1), y0 = o[2] * rh, y1 = (o[3] + 1) * rh;
+                SeaPane(alongX ? new Vector3(c, (y0 + y1) * 0.5f, mid) : new Vector3(mid, (y0 + y1) * 0.5f, c), w, y1 - y0, thick, alongX, k == door);
+            }
+        }
+
+        // A pane of the sea standing in an opening: moving water you see through, solid to the touch.
+        static void SeaPane(Vector3 centre, float width, float height, float thick, bool alongX, bool door)
+        {
+            GameObject go = new GameObject(door ? "IoV_SeaDoor" : "IoV_SeaWindow");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = centre;
+            go.transform.localRotation = alongX ? Quaternion.identity : Quaternion.Euler(0f, 90f, 0f);
+            BoxCollider solid = go.AddComponent<BoxCollider>();
+            solid.size = new Vector3(width, height, Mathf.Max(0.3f, thick * 0.5f));
+            go.layer = LayerMask.NameToLayer("static_solid");
+            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "IoV_Water";
+            Object.DestroyImmediate(quad.GetComponent<Collider>());
+            quad.transform.SetParent(go.transform, false);
+            quad.transform.localScale = new Vector3(width, height, 1f);
+            Renderer r = quad.GetComponent<Renderer>();
+            r.sharedMaterial = SeaGlass.Material(door);
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            if (door) go.AddComponent<AegirExit>();
+            else go.AddComponent<SeaGlass>();
+            built++;
+        }
+
+        // The sea outside: deep water all round a little way off the walls (lighter above, dark below, a sandy bed),
+        // drawn behind everything, and fish swimming round the hall between.
+        static void SeaBeyond(float outX, float outZ, float h)
+        {
+            const float gap = 9f;
+            float x = outX + gap, z = outZ + gap, low = -10f, high = h + 12f;
+            Texture2D deep = SeaGlass.Deep();
+            Backdrop(new Vector3(0f, (low + high) * 0.5f, z), new Vector3(0f, 180f, 0f), x * 2f, high - low, deep);
+            Backdrop(new Vector3(0f, (low + high) * 0.5f, -z), Vector3.zero, x * 2f, high - low, deep);
+            Backdrop(new Vector3(x, (low + high) * 0.5f, 0f), new Vector3(0f, -90f, 0f), z * 2f, high - low, deep);
+            Backdrop(new Vector3(-x, (low + high) * 0.5f, 0f), new Vector3(0f, 90f, 0f), z * 2f, high - low, deep);
+            Backdrop(new Vector3(0f, low, 0f), new Vector3(-90f, 0f, 0f), x * 2f, z * 2f, SeaGlass.Bed());
+            Backdrop(new Vector3(0f, high, 0f), new Vector3(90f, 0f, 0f), x * 2f, z * 2f, SeaGlass.Above());
+            string[] kinds = { "Fish1", "Fish2", "Fish3", "Fish5", "Fish6", "Fish8" };
+            for (int i = 0; i < 9; i++)
+            {
+                GameObject fish = SkyProp(kinds[i % kinds.Length], Vector3.zero, Vector3.zero);
+                if (fish == null) continue;
+                fish.transform.localScale *= 2.5f;
+                HallSwimmer swim = fish.AddComponent<HallSwimmer>();
+                swim.rx = outX + 3f + (i % 3) * 2f;
+                swim.rz = outZ + 3f + (i % 3) * 2f;
+                swim.y = 1.5f + (i * 1.3f) % 8f;
+                swim.speed = (0.05f + (i % 4) * 0.015f) * (i % 2 == 0 ? 1f : -1f);
+                swim.phase = i * 0.7f;
+            }
+        }
+
+        static void Backdrop(Vector3 at, Vector3 euler, float width, float height, Texture2D texture)
+        {
+            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "IoV_SeaBeyond";
+            Object.DestroyImmediate(quad.GetComponent<Collider>());
+            quad.transform.SetParent(parent, false);
+            quad.transform.localPosition = at;
+            quad.transform.localRotation = Quaternion.Euler(euler);
+            quad.transform.localScale = new Vector3(width, height, 1f);
+            Renderer r = quad.GetComponent<Renderer>();
+            Shader shader = ValhallaClouds.Find("Sprites/Default");
+            if (shader != null)
+            {
+                Material m = new Material(shader);
+                m.mainTexture = texture;
+                m.renderQueue = 2600; // (after the sky, which would cover it; hidden by the walls, seen through the panes)
+                r.sharedMaterial = m;
+            }
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
         }
 
         // Blocks over a rectangle, foot at y, as thick as asked.
@@ -208,7 +300,8 @@ namespace IslandsOfValheim
     {
         static readonly List<AegirHallHere> all = new List<AegirHallHere>();
         bool inside;
-        float nextCheck;
+        float nextCheck, nameAt = -1f;
+        const string NamedKey = "iovp3hallnamed"; // (+ the world's id: this player has been shown its name)
 
         void OnEnable() { if (!all.Contains(this)) all.Add(this); }
         void OnDisable() { all.Remove(this); }
@@ -241,8 +334,8 @@ namespace IslandsOfValheim
             if (now && !inside)
             {
                 inside = true;
+                nameAt = -1f;
                 Apply(true);
-                if (MessageHud.instance != null) MessageHud.instance.ShowBiomeFoundMsg(Localization.instance.Localize("$iov_p3_hall"), true);
                 Plugin.Debug("Ægir's hall: in");
             }
             else if (!now && inside)
@@ -252,6 +345,17 @@ namespace IslandsOfValheim
                 Plugin.Debug("Ægir's hall: out");
             }
             if (!inside) return;
+            // the hall's name, once you're there (2.1.36 showed it on the dark screen of the way down, and again each
+            // time: now once the screen has cleared, and the first time only, as the game names a land)
+            if (!player.IsTeleporting() && !RanPrice.Seen(player, NamedKey))
+            {
+                if (nameAt < 0f) nameAt = Time.time + 1.5f;
+                else if (Time.time >= nameAt)
+                {
+                    RanPrice.See(player, NamedKey);
+                    if (MessageHud.instance != null) MessageHud.instance.ShowBiomeFoundMsg(Localization.instance.Localize("$iov_p3_hall"), true);
+                }
+            }
             if (transform.InverseTransformPoint(player.transform.position).y < -8f && !player.IsTeleporting()) Catch(player);
             if (Time.time >= nextCheck)
             {
@@ -290,15 +394,125 @@ namespace IslandsOfValheim
         }
     }
 
-    // The way back up: a small whirlpool on the hall's floor. Used, it takes you up beside your ship.
-    class AegirExit : MonoBehaviour, Hoverable, Interactable
+    // The water panes in the hall's openings: their water moves (one material for them all, moved by whichever is
+    // about). Its textures are made here too, with the sea beyond's.
+    class SeaGlass : MonoBehaviour
     {
-        void Start()
+        static Material window, door;
+        static Texture2D ripple, deep, bed, above;
+        static int movedFrame = -1;
+
+        void Update()
         {
-            Whirlpool swirl = Whirlpool.Make(transform.position + Vector3.up * 0.02f, 0.16f, true);
-            swirl.transform.SetParent(transform, true);
+            if (movedFrame == Time.frameCount) return;
+            movedFrame = Time.frameCount;
+            float t = Time.time;
+            if (window != null) window.mainTextureOffset = new Vector2(t * 0.012f, t * 0.03f);
+            if (door != null) door.mainTextureOffset = new Vector2(-t * 0.01f, t * 0.045f);
         }
 
+        internal static Material Material(bool isDoor)
+        {
+            if (isDoor && door != null) return door;
+            if (!isDoor && window != null) return window;
+            Shader shader = ValhallaClouds.Find("Sprites/Default");
+            Material m = new Material(shader);
+            m.mainTexture = Ripple();
+            m.color = isDoor ? new Color(0.55f, 0.95f, 0.95f, 0.75f) : new Color(0.35f, 0.75f, 0.8f, 0.55f);
+            m.renderQueue = 3050;
+            if (isDoor) door = m; else window = m;
+            return m;
+        }
+
+        static Texture2D Make(int size, System.Func<float, float, Color> pixel, TextureWrapMode wrap)
+        {
+            Texture2D t = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            Color[] px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++) px[y * size + x] = pixel((x + 0.5f) / size, (y + 0.5f) / size);
+            t.SetPixels(px);
+            t.Apply(true, false);
+            t.wrapMode = wrap;
+            return t;
+        }
+
+        // (tiling noise: the same at both edges)
+        static float Tiling(float u, float v, float scale, float seed)
+        {
+            float a = Mathf.PerlinNoise(u * scale + seed, v * scale + seed), b = Mathf.PerlinNoise((u - 1f) * scale + seed, v * scale + seed);
+            float c = Mathf.PerlinNoise(u * scale + seed, (v - 1f) * scale + seed), d = Mathf.PerlinNoise((u - 1f) * scale + seed, (v - 1f) * scale + seed);
+            return Mathf.Lerp(Mathf.Lerp(a, b, u), Mathf.Lerp(c, d, u), v);
+        }
+
+        // Moving water: soft light bands and darker swirls, mostly clear.
+        static Texture2D Ripple()
+        {
+            if (ripple != null) return ripple;
+            ripple = Make(256, (u, v) =>
+            {
+                float n = Tiling(u, v, 6f, 3.3f), m = Tiling(u, v, 14f, 8.1f);
+                float band = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(n - 0.5f) * 6f), 2f);
+                float shade = Mathf.Lerp(0.6f, 1f, m);
+                return new Color(shade, shade, shade, Mathf.Clamp01(0.35f + band * 0.5f + (m - 0.5f) * 0.3f));
+            }, TextureWrapMode.Repeat);
+            return ripple;
+        }
+
+        // The sea seen through: lighter toward the surface, dark below, faint drifting light.
+        internal static Texture2D Deep()
+        {
+            if (deep != null) return deep;
+            deep = Make(128, (u, v) =>
+            {
+                float n = Tiling(u, v, 5f, 1.7f);
+                Color c = Color.Lerp(new Color(0.01f, 0.06f, 0.08f), new Color(0.07f, 0.3f, 0.34f), Mathf.Pow(v, 1.4f));
+                return c * (0.85f + 0.3f * n);
+            }, TextureWrapMode.Clamp);
+            return deep;
+        }
+
+        internal static Texture2D Bed()
+        {
+            if (bed != null) return bed;
+            bed = Make(128, (u, v) =>
+            {
+                float n = Tiling(u, v, 9f, 5.2f);
+                return Color.Lerp(new Color(0.03f, 0.07f, 0.07f), new Color(0.09f, 0.14f, 0.12f), n);
+            }, TextureWrapMode.Clamp);
+            return bed;
+        }
+
+        internal static Texture2D Above()
+        {
+            if (above != null) return above;
+            above = Make(128, (u, v) =>
+            {
+                float n = Tiling(u, v, 4f, 9.4f), r = Vector2.Distance(new Vector2(u, v), new Vector2(0.5f, 0.5f));
+                return Color.Lerp(new Color(0.06f, 0.26f, 0.3f), new Color(0.16f, 0.48f, 0.5f), Mathf.Clamp01((1f - r * 1.6f) * 0.6f + n * 0.4f));
+            }, TextureWrapMode.Clamp);
+            return above;
+        }
+    }
+
+    // A fish of the game's going round the hall outside, in the sea (its fields public: the hall's copy keeps
+    // them).
+    class HallSwimmer : MonoBehaviour
+    {
+        public float rx, rz, y, speed, phase;
+
+        void Update()
+        {
+            float a = phase + Time.time * speed;
+            Vector3 at = new Vector3(Mathf.Cos(a) * rx, y + Mathf.Sin(a * 3.1f) * 0.4f, Mathf.Sin(a) * rz);
+            Vector3 way = new Vector3(-Mathf.Sin(a) * rx, 0f, Mathf.Cos(a) * rz) * Mathf.Sign(speed);
+            transform.localPosition = at;
+            if (way.sqrMagnitude > 0.001f) transform.localRotation = Quaternion.LookRotation(way);
+        }
+    }
+
+    // The way back up: the sea door in the hall's south wall. Used, it takes you up beside your ship.
+    class AegirExit : MonoBehaviour, Hoverable, Interactable
+    {
         public string GetHoverName() { return Localization.instance.Localize("$iov_p3_hall_exit"); }
 
         public float GetHoverOffset() { return 0f; }

@@ -327,8 +327,8 @@ namespace IslandsOfValheim
         const string MetBase = "iovp3met", Echo1Base = "iovp3echo1", Echo2Base = "iovp3echo2", ToldBase = "iovp3told";
         internal const string ToldKey = "iovp3hermodtold"; // (the world's: someone has been sent out to Kólga)
 
-        static bool Seen(Player player, string key) { return player != null && player.HaveSeenTutorial(key + World); }
-        static void See(Player player, string key) { if (player != null) player.SetSeenTutorial(key + World); }
+        internal static bool Seen(Player player, string key) { return player != null && player.HaveSeenTutorial(key + World); }
+        internal static void See(Player player, string key) { if (player != null) player.SetSeenTutorial(key + World); }
 
         static readonly string[] HermodMeets = { "$iov_p3_hermod1", "$iov_p3_hermod2", "$iov_p3_hermod3", "$iov_p3_hermod4" };
         static readonly string[] HermodTells = { "$iov_p3_hermod_after1", "$iov_p3_hermod_after2", "$iov_p3_hermod_after3" };
