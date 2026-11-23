@@ -35,7 +35,7 @@ namespace IslandsOfValheim
             built = 0;
             missing = 0;
             floorHeight = HallHeight;
-            try { AegirShell(); }
+            try { AegirShell(); AegirFurnish(); }
             finally { floorHeight = SkyHeight; }
             floor.AddComponent<AegirHallHere>();
 
@@ -213,6 +213,173 @@ namespace IslandsOfValheim
             }
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows = false;
+        }
+
+        // ---- 4b: what's in it (2.1.40, my draft: the user can't fill it, only set it right) ----
+        //
+        // Down the middle, between two rows of black marble pillars, the empty hook on its chain where the light
+        // hung, a cold light falling on it from above. At the north end, on a dais, Ægir's great cauldron of ale,
+        // lit from within by the brew, his fermenters and barrels about it. Along the walls what the sea has taken:
+        // the wrecks of ships, their gold and silver spilled, the bones of the drowned. Cold blue fires.
+        internal static readonly Vector3 HookAt = new Vector3(0f, 0f, 2f);
+        const float HookLow = 2.7f; // (the hook's bottom, above the floor: within reach)
+        static readonly Vector3 DaisAt = new Vector3(0f, 0f, 15.5f);
+        const float DaisTop = 0.6f;
+
+        static void AegirFurnish()
+        {
+            int before = built;
+            float h = AegirWallHeight;
+            // the pillars: a base, a shaft, a head, each a block (2.1.36's walls' marble; nothing to turn wrong)
+            foreach (float x in new[] { -7.5f, 7.5f })
+                foreach (float z in new[] { -10f, -3.5f, 3f, 9.5f })
+                {
+                    Block(new Vector3(x, 0f, z), 1.8f, 0.5f, 1.8f);
+                    Block(new Vector3(x, 0.5f, z), 1.15f, h - 1.1f, 1.15f);
+                    Block(new Vector3(x, h - 0.6f, z), 1.8f, 0.6f, 1.8f);
+                }
+            // cold blue fire along the aisle
+            foreach (float side in new[] { -1f, 1f })
+                foreach (float z in new[] { -6.75f, 6.25f })
+                    Lamp("piece_brazierfloor02", "piece_brazierfloor01", new Vector3(side * 5.4f, 0f, z));
+
+            Hook();
+
+            // Ægir's dais, a step up to it, his cauldron in the middle, glowing with the brew
+            Block(DaisAt, 14f, DaisTop, 6f);
+            Block(new Vector3(0f, 0f, DaisAt.z - 3.5f), 6f, DaisTop * 0.5f, 1f);
+            Vector3 top = new Vector3(0f, DaisTop, DaisAt.z);
+            GameObject pot = SkyProp("piece_cauldron", top, Vector3.zero, false, go => go.transform.localScale *= 2.2f);
+            if (pot != null)
+            {
+                foreach (ParticleSystem p in pot.GetComponentsInChildren<ParticleSystem>(true)) p.gameObject.SetActive(false);
+                HallLight(new Vector3(0f, SkyBounds(pot).max.y - 0.4f, DaisAt.z), new Color(0.45f, 0.95f, 0.7f), 7f, 1.5f);
+            }
+            foreach (float side in new[] { -1f, 1f })
+            {
+                if (First("fermenter") != null) SkyProp("fermenter", new Vector3(side * 4.6f, DaisTop, DaisAt.z + 1.7f), new Vector3(0f, 180f, 0f));
+                SkyProp("barrell", new Vector3(side * 6f, DaisTop, DaisAt.z - 1.2f), new Vector3(0f, side * 25f, 0f));
+                SkyProp("barrell", new Vector3(side * 5.1f, DaisTop, DaisAt.z - 2f), new Vector3(0f, side * 70f, 0f));
+                SkyProp("barrell", new Vector3(side * 6.2f, DaisTop, DaisAt.z + 0.1f), new Vector3(0f, side * 130f, 0f));
+            }
+
+            // what the sea has taken, along the walls (each kept inside the walls, whatever its size)
+            Inside(SkyProp("shipwreck_vikingship_front", new Vector3(-10.2f, 0f, -9f), new Vector3(0f, 65f, 0f)));
+            Inside(SkyProp("shipwreck_karve_bow", new Vector3(10.4f, 0f, -9.5f), new Vector3(0f, -35f, 0f)));
+            Inside(SkyProp("shipwreck_karve_stern", new Vector3(10.6f, 0f, 4.5f), new Vector3(0f, 200f, 0f)));
+            Inside(SkyProp("shipwreck_karve_bottomboards", new Vector3(-10.4f, 0f, 5f), new Vector3(0f, 8f, 0f)));
+            Inside(SkyProp("shipwreck_karve_dragonhead", new Vector3(-10f, 0f, 12.2f), new Vector3(0f, 120f, 0f)));
+            Inside(SkyProp("shipwreck_vikingship_mast1", new Vector3(11f, 0f, 14.5f), new Vector3(0f, 30f, 0f)));
+            Spill(new Vector3(9.2f, 0f, -6.6f), 1.3f, 11);
+            Spill(new Vector3(-9.4f, 0f, 2.4f), 1.1f, 8);
+            Spill(new Vector3(-9.6f, 0f, -13f), 0.9f, 5);
+            // the drowned
+            Inside(SkyProp("crypt_skeleton_laying", new Vector3(-11.6f, 0f, -15f), new Vector3(0f, 90f, 0f)));
+            Inside(SkyProp("Pickable_ForestCryptRemains01", new Vector3(8f, 0f, -16.8f), new Vector3(0f, 30f, 0f)));
+            Inside(SkyProp("Pickable_ForestCryptRemains03", new Vector3(-11.2f, 0f, 8.6f), new Vector3(0f, 200f, 0f)));
+            Inside(SkyProp("Pickable_ForestCryptRemains02", new Vector3(11.4f, 0f, -0.5f), new Vector3(0f, 110f, 0f)));
+            Inside(SkyProp("skull_pile", new Vector3(11.6f, 0f, -14.5f), new Vector3(0f, 15f, 0f)));
+            Inside(SkyProp("bone_stack", new Vector3(-11.6f, 0f, -4f), new Vector3(0f, 60f, 0f)));
+            Inside(SkyProp("blackmarble_pile", new Vector3(11.4f, 0f, 9.5f), new Vector3(0f, 140f, 0f)));
+            Inside(SkyProp("blackmarble_pile", new Vector3(-6.2f, 0f, -17.6f), new Vector3(0f, 20f, 0f)));
+            Plugin.Log.LogInfo("Ægir's hall: " + (built - before) + " things in it");
+        }
+
+        // A thing kept within the walls (pushed in, if its size took it past them), and where it ended up logged.
+        static void Inside(GameObject go)
+        {
+            if (go == null) return;
+            const float margin = 0.3f;
+            Bounds b = SkyBounds(go);
+            float hx = AegirHalfWidth - margin, hz = AegirHalfLength - margin, dx = 0f, dz = 0f;
+            if (b.max.x > hx) dx = hx - b.max.x;
+            if (b.min.x < -hx) dx = -hx - b.min.x;
+            if (b.max.z > hz) dz = hz - b.max.z;
+            if (b.min.z < -hz) dz = -hz - b.min.z;
+            if (dx != 0f || dz != 0f) go.transform.localPosition += new Vector3(dx, 0f, dz);
+            b = SkyBounds(go);
+            Plugin.Debug("Ægir's hall: " + go.name + " spans x " + b.min.x.ToString("F1") + ".." + b.max.x.ToString("F1") + ", z " + b.min.z.ToString("F1") + ".." + b.max.z.ToString("F1") +
+                ", up to " + b.max.y.ToString("F1") + (dx != 0f || dz != 0f ? " (pushed in " + dx.ToString("F1") + ", " + dz.ToString("F1") + ")" : ""));
+        }
+
+        // The ships' gold and silver, spilled on the floor about a spot.
+        static readonly string[] Riches = { "Coins", "Coins", "Coins", "Ruby", "AmberPearl", "Coins", "SilverNecklace", "Coins", "Amber", "Coins", "Ruby" };
+
+        static void Spill(Vector3 at, float reach, int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                float a = i * 2.39996f, r = reach * Mathf.Sqrt((i + 0.5f) / count); // (a sunflower's spread)
+                string name = Riches[i % Riches.Length];
+                if (PrefabManager.Instance.GetPrefab(name) == null) continue;
+                SkyProp(name, at + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r), new Vector3(0f, i * 47f, 0f));
+            }
+        }
+
+        // The empty hook where the light hung: a chain of iron links from the roof, a hook at its end within reach,
+        // and a cold light falling on it from above. Made of shapes (links and the hook's curve), in the iron of
+        // one of the game's pieces.
+        static void Hook()
+        {
+            GameObject hook = new GameObject("IoV_Hook");
+            hook.transform.SetParent(parent, false);
+            hook.transform.localPosition = HookAt;
+            Material iron = null;
+            foreach (string source in new[] { "iron_grate", "piece_cauldron" })
+            {
+                GameObject prefab = PrefabManager.Instance.GetPrefab(source);
+                Renderer r = prefab != null ? prefab.GetComponentInChildren<Renderer>(true) : null;
+                if (r != null && r.sharedMaterial != null) { iron = r.sharedMaterial; break; }
+            }
+            // the links, from the roof down, each turned across the one before
+            float roof = AegirWallHeight, end = HookLow + 0.75f;
+            int n = 0;
+            for (float y = roof - 0.08f; y > end; y -= 0.15f, n++)
+                Shape(hook.transform, PrimitiveType.Capsule, new Vector3(0f, y, 0f), Quaternion.Euler(0f, n % 2 == 0 ? 0f : 90f, 0f), new Vector3(0.075f, 0.095f, 0.03f), iron);
+            // the hook: a shank, then a curve round and up to its point
+            Vector3 shankTop = new Vector3(0f, end, 0f), shankFoot = new Vector3(0f, HookLow + 0.3f, 0f);
+            Segment(hook.transform, shankTop, shankFoot, 0.07f, iron);
+            Vector3 centre = shankFoot + new Vector3(0.17f, 0f, 0f);
+            Vector3 last = shankFoot;
+            for (int i = 1; i <= 8; i++)
+            {
+                float a = (180f + i * 25f) * Mathf.Deg2Rad;
+                Vector3 p = centre + new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * 0.17f;
+                Segment(hook.transform, last, p, i < 8 ? 0.065f : 0.045f, iron);
+                last = p;
+            }
+            // the light on it
+            GameObject spot = new GameObject("IoV_HookLight");
+            spot.transform.SetParent(hook.transform, false);
+            spot.transform.localPosition = new Vector3(0f, roof - 0.5f, 0f);
+            spot.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            Light light = spot.AddComponent<Light>();
+            light.type = LightType.Spot;
+            light.spotAngle = 32f;
+            light.range = 14f;
+            light.intensity = 2.4f;
+            light.color = new Color(0.75f, 0.95f, 1f);
+            light.shadows = LightShadows.None;
+            Plugin.Debug("Ægir's hall: the hook on " + n + " links, in " + (iron != null ? iron.name : "plain white (no iron found)"));
+        }
+
+        static void Segment(Transform under, Vector3 from, Vector3 to, float thick, Material material)
+        {
+            Vector3 d = to - from;
+            Shape(under, PrimitiveType.Capsule, (from + to) * 0.5f, Quaternion.FromToRotation(Vector3.up, d), new Vector3(thick, d.magnitude * 0.5f + thick * 0.25f, thick), material);
+        }
+
+        static void Shape(Transform under, PrimitiveType kind, Vector3 at, Quaternion turn, Vector3 scale, Material material)
+        {
+            GameObject go = GameObject.CreatePrimitive(kind);
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.transform.SetParent(under, false);
+            go.transform.localPosition = at;
+            go.transform.localRotation = turn;
+            go.transform.localScale = scale;
+            Renderer r = go.GetComponent<Renderer>();
+            if (material != null) r.sharedMaterial = material;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         // Blocks over a rectangle, foot at y, as thick as asked.
@@ -586,7 +753,7 @@ namespace IslandsOfValheim
                     seen.Add(p.name + ":" + p.type);
                     if (p.type == AnimatorControllerParameterType.Float && (p.name == "forward_speed" || (speedParams[i] == null && p.name.IndexOf("speed", System.StringComparison.OrdinalIgnoreCase) >= 0 && p.name.IndexOf("side", System.StringComparison.OrdinalIgnoreCase) < 0 && p.name.IndexOf("turn", System.StringComparison.OrdinalIgnoreCase) < 0)))
                         speedParams[i] = p.name;
-                    if (p.type == AnimatorControllerParameterType.Bool && (p.name == "inWater" || p.name == "swimming")) an.SetBool(p.name, true);
+                    if (p.type == AnimatorControllerParameterType.Bool && (p.name == "inWater" || p.name == "swimming" || p.name == "underwater")) an.SetBool(p.name, true);
                 }
             }
             if (!logged)
