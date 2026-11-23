@@ -7,22 +7,23 @@ using UnityEngine;
 
 namespace IslandsOfValheim
 {
-    // Rán's price, step 4 (the user's, 2026-11-23: our own hall, built piece by piece): Ægir's hall under the
+    // Rán's price, step 4 (the user's, 2026-11-23: our own, built piece by piece): Ægir's hall under the
     // whirlpool where Kólga went down. A place like Valhalla (a location out at sea, its root on the water), but
-    // its hall hangs HallHeight metres above it, past 3000 m, where the game counts a place as indoors, as its
-    // dungeons do: no sun, no rain. Dark blue-green, its own weather (AegirHallWeather) while you're in it.
+    // all of it hangs HallHeight metres above it, past 3000 m, where the game counts a place as indoors, as its
+    // dungeons do: no sun, no rain. A sea floor of our own (AegirSeabed), its own murky weather
+    // (AegirHallWeather) while you're on it.
     //
-    // 4a, the way in and out: drink Rán's Blessing and swim into the whirlpool's heart, and you're taken down
-    // (the game's own long-way teleport, its dark screen); without the mead the whirlpool throws you back. In the
-    // hall a small whirlpool on the floor takes you back up, beside your ship. The hall is a bare shell of black
-    // marble for now; its furnishing (4b) and its people (4c) come next.
+    // The way in and out: drink Rán's Blessing and swim into the whirlpool's heart, and you're taken down
+    // (the game's own long-way teleport, its dark screen); without the mead the whirlpool throws you back. Below,
+    // the bubbles rising under the whirlpool take you back up, beside your ship. (2.1.36-2.1.40 had a hall of
+    // black marble walls here; the user found it a box, and wanted a sea floor to walk, the hall on it.)
     static partial class IsletBuilder
     {
         internal const string AegirHallName = "IoV_AegirHall";
         internal const float HallHeight = 4000f;          // its floor, above the sea (past 3000 m: indoors)
         internal const string HallFloorName = "IoV_HallFloor";
-        internal const float AegirHalfWidth = 13f, AegirHalfLength = 19f, AegirWallHeight = 11f;
-        internal static readonly Vector3 AegirArrival = new Vector3(0f, 0f, -15f); // (looking north, up the hall)
+        // where you come down: on the path, a little north of the way up, looking north along it to the hall
+        internal static Vector3 AegirArrival { get { return new Vector3(0f, SeabedAt(0f, -42f) + 0.3f, -42f); } }
 
         internal static void RegisterAegirHall()
         {
@@ -35,7 +36,7 @@ namespace IslandsOfValheim
             built = 0;
             missing = 0;
             floorHeight = HallHeight;
-            try { AegirShell(); AegirFurnish(); }
+            try { Seabed(); SeaAbout(); SeabedThings(); SeaLife(); }
             finally { floorHeight = SkyHeight; }
             floor.AddComponent<AegirHallHere>();
 
@@ -56,118 +57,9 @@ namespace IslandsOfValheim
             Plugin.Log.LogInfo("Registered location " + AegirHallName + " (Ægir's hall, " + HallHeight + " m up: " + built + " pieces, " + missing + " not found)");
         }
 
-        // The shell: a floor, four walls and a roof of black marble blocks, each about 4 m (blocks have no way they
-        // face: nothing to turn wrong), lit by cold sea-green lights along the walls. Through openings in the walls
-        // the sea outside is seen (2.1.37, the user asked: we're under the sea), each held back by a pane of
-        // water; the south one, tall, behind where you come down, is the way back up (AegirExit; 2.1.36's small
-        // whirlpool on the floor the user didn't like, there or as it looked).
-        static void AegirShell()
-        {
-            float hw = AegirHalfWidth, hl = AegirHalfLength, h = AegirWallHeight;
-            const float t = 1f;
-            Slab(-hw, hw, -hl, hl, -t, t);                     // the floor, its top at 0
-            Slab(-hw - t, hw + t, -hl - t, hl + t, h, t);      // the roof
-            // (tiles along each wall, three rows up; the openings are tiles left out: {from, to, lowest row, highest row})
-            TiledWall(-hw - t, hw + t, hl, hl + t, h, 8, 3, new[] { new[] { 3, 4, 1, 1 } }, -1);           // north: a wide window
-            TiledWall(-hw - t, hw + t, -hl - t, -hl, h, 8, 3, new[] { new[] { 3, 4, 0, 1 } }, 0);          // south: the sea door
-            TiledWall(hw, hw + t, -hl, hl, h, 10, 3, new[] { new[] { 2, 2, 1, 1 }, new[] { 4, 5, 1, 1 }, new[] { 7, 7, 1, 1 } }, -1); // east
-            TiledWall(-hw - t, -hw, -hl, hl, h, 10, 3, new[] { new[] { 2, 2, 1, 1 }, new[] { 4, 5, 1, 1 }, new[] { 7, 7, 1, 1 } }, -1); // west
-            Color sea = new Color(0.25f, 0.85f, 0.8f);
-            foreach (float z in new[] { -12f, 0f, 12f })
-                foreach (float side in new[] { -1f, 1f })
-                    HallLight(new Vector3(side * (hw - 2f), 6f, z), sea, 16f, 1.3f);
-            HallLight(new Vector3(0f, h - 2f, 0f), new Color(0.2f, 0.5f, 0.6f), 26f, 0.6f);
-            HallLight(new Vector3(0f, 3.5f, -hl + 1.2f), sea, 8f, 1.2f); // (on the sea door)
-            SeaBeyond(hw + t, hl + t, h);
-        }
-
-        // A wall in n tiles along it and rows up to its height, some left open (filled with a water pane): the
-        // opening numbered `door` is the way out.
-        static void TiledWall(float x0, float x1, float z0, float z1, float height, int n, int rows, int[][] open, int door)
-        {
-            bool alongX = x1 - x0 > z1 - z0;
-            float from = alongX ? x0 : z0, len = alongX ? x1 - x0 : z1 - z0, step = len / n, rh = height / rows;
-            float mid = alongX ? (z0 + z1) * 0.5f : (x0 + x1) * 0.5f, thick = alongX ? z1 - z0 : x1 - x0;
-            for (int i = 0; i < n; i++)
-                for (int r = 0; r < rows; r++)
-                {
-                    bool gap = false;
-                    foreach (int[] o in open) if (i >= o[0] && i <= o[1] && r >= o[2] && r <= o[3]) gap = true;
-                    if (gap) continue;
-                    float c = from + step * (i + 0.5f);
-                    Block(alongX ? new Vector3(c, r * rh, mid) : new Vector3(mid, r * rh, c), alongX ? step : thick, rh, alongX ? thick : step);
-                }
-            for (int k = 0; k < open.Length; k++)
-            {
-                int[] o = open[k];
-                float c = from + step * (o[0] + o[1] + 1) * 0.5f, w = step * (o[1] - o[0] + 1), y0 = o[2] * rh, y1 = (o[3] + 1) * rh;
-                SeaPane(alongX ? new Vector3(c, (y0 + y1) * 0.5f, mid) : new Vector3(mid, (y0 + y1) * 0.5f, c), w, y1 - y0, thick, alongX, k == door);
-            }
-        }
-
-        // A pane of the sea standing in an opening: moving water you see through, solid to the touch.
-        static void SeaPane(Vector3 centre, float width, float height, float thick, bool alongX, bool door)
-        {
-            GameObject go = new GameObject(door ? "IoV_SeaDoor" : "IoV_SeaWindow");
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = centre;
-            go.transform.localRotation = alongX ? Quaternion.identity : Quaternion.Euler(0f, 90f, 0f);
-            BoxCollider solid = go.AddComponent<BoxCollider>();
-            solid.size = new Vector3(width, height, Mathf.Max(0.3f, thick * 0.5f));
-            go.layer = LayerMask.NameToLayer("static_solid");
-            // (two layers of moving water, crossing: SeaGlass moves them)
-            for (int layer = 0; layer < 2; layer++)
-            {
-                GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                quad.name = "IoV_Water" + layer;
-                Object.DestroyImmediate(quad.GetComponent<Collider>());
-                quad.transform.SetParent(go.transform, false);
-                quad.transform.localPosition = new Vector3(0f, 0f, layer * 0.04f);
-                quad.transform.localScale = new Vector3(width, height, 1f);
-                Renderer r = quad.GetComponent<Renderer>();
-                r.sharedMaterial = SeaGlass.Material(door);
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                r.receiveShadows = false;
-            }
-            SeaGlass glass = go.AddComponent<SeaGlass>();
-            glass.width = width;
-            glass.height = height;
-            if (door) go.AddComponent<AegirExit>();
-            built++;
-        }
-
-        // The sea outside: deep water all round, well off the walls (lighter above, dark below, a sandy bed), drawn
-        // behind everything; between, fish going round the hall close by, two sea serpents further out (Rán's
-        // hounds), and far off, now and then, a leviathan passing in the murk (2.1.38, the user asked for the sea's
-        // great beasts out there).
-        static void SeaBeyond(float outX, float outZ, float h)
-        {
-            const float gap = 40f;
-            float x = outX + gap, z = outZ + gap, low = -14f, high = h + 16f;
-            Texture2D deep = SeaGlass.Deep();
-            Backdrop(new Vector3(0f, (low + high) * 0.5f, z), new Vector3(0f, 180f, 0f), x * 2f, high - low, deep);
-            Backdrop(new Vector3(0f, (low + high) * 0.5f, -z), Vector3.zero, x * 2f, high - low, deep);
-            Backdrop(new Vector3(x, (low + high) * 0.5f, 0f), new Vector3(0f, -90f, 0f), z * 2f, high - low, deep);
-            Backdrop(new Vector3(-x, (low + high) * 0.5f, 0f), new Vector3(0f, 90f, 0f), z * 2f, high - low, deep);
-            Backdrop(new Vector3(0f, low, 0f), new Vector3(-90f, 0f, 0f), x * 2f, z * 2f, SeaGlass.Bed());
-            Backdrop(new Vector3(0f, high, 0f), new Vector3(90f, 0f, 0f), x * 2f, z * 2f, SeaGlass.Above());
-            string[] kinds = { "Fish1", "Fish2", "Fish3", "Fish5", "Fish6", "Fish8" };
-            for (int i = 0; i < 9; i++)
-                Swimmer(kinds[i % kinds.Length], null, 2.5f, outX + 2.5f + (i % 3) * 1.5f, outZ + 2.5f + (i % 3) * 1.5f, 1.5f + (i * 1.3f) % 8f,
-                    (0.05f + (i % 4) * 0.015f) * (i % 2 == 0 ? 1f : -1f), i * 0.7f, 0.25f, 0.8f, 8f);
-            // (2.1.39, the user's: two sea serpents and two of the burning sea's bone-mawed ones, each its own look,
-            // near enough to be seen from inside, in the windows' height; 2.1.38's leviathan cut through the hall)
-            Swimmer("Serpent", null, 1f, outX + 6f, outZ + 6f, 5f, 0.03f, 0f, 0.6f, 1.5f, 12f);
-            Swimmer("Serpent", new HafgufaLooks.Palette { who = "IoV_HallSerpentRust", dark = new Color(0.05f, 0.02f, 0.015f), mid = new Color(0.32f, 0.12f, 0.06f),
-                pale = new Color(0.85f, 0.58f, 0.36f), glow = new Color(1f, 0.55f, 0.25f), gloss = 0.5f, glowParts = false }, 1f, outX + 8.5f, outZ + 8.5f, 3f, -0.026f, 2.2f, 0.6f, 1.8f, 12f);
-            Swimmer("BonemawSerpent", null, 0.8f, outX + 12f, outZ + 12f, 7f, -0.02f, 1.1f, 0.6f, 1.6f, 9f);
-            Swimmer("BonemawSerpent", new HafgufaLooks.Palette { who = "IoV_HallBonemawSea", dark = new Color(0.015f, 0.07f, 0.055f), mid = new Color(0.12f, 0.38f, 0.3f),
-                pale = new Color(0.7f, 0.95f, 0.85f), glow = new Color(0.5f, 1f, 0.8f), gloss = 0.55f }, 0.8f, outX + 16f, outZ + 16f, 2.5f, 0.017f, 3.4f, 0.6f, 2f, 9f);
-        }
-
         // One of the game's creatures, still (its workings out), going round the hall on a rounded rectangle (an
         // ellipse cut the walls' corners: 2.1.37's fish swam in through them), in colours of its own if given.
-        static void Swimmer(string name, HafgufaLooks.Palette look, float scale, float rx, float rz, float y, float speed, float phase, float round, float bob, float sway)
+        static void Swimmer(string name, HafgufaLooks.Palette look, float scale, float rx, float rz, float y, float speed, float phase, float round, float bob, float sway, Vector2 centre)
         {
             GameObject go = SkyProp(name, Vector3.zero, Vector3.zero);
             if (go == null) return;
@@ -191,6 +83,8 @@ namespace IslandsOfValheim
             swim.round = round;
             swim.bob = bob;
             swim.sway = sway;
+            swim.cx = centre.x;
+            swim.cz = centre.y;
         }
 
         static void Backdrop(Vector3 at, Vector3 euler, float width, float height, Texture2D texture)
@@ -215,111 +109,15 @@ namespace IslandsOfValheim
             r.receiveShadows = false;
         }
 
-        // ---- 4b: what's in it (2.1.40, my draft: the user can't fill it, only set it right) ----
-        //
-        // Down the middle, between two rows of black marble pillars, the empty hook on its chain where the light
-        // hung, a cold light falling on it from above. At the north end, on a dais, Ægir's great cauldron of ale,
-        // lit from within by the brew, his fermenters and barrels about it. Along the walls what the sea has taken:
-        // the wrecks of ships, their gold and silver spilled, the bones of the drowned. Cold blue fires.
         internal static readonly Vector3 HookAt = new Vector3(0f, 0f, 2f);
         const float HookLow = 2.7f; // (the hook's bottom, above the floor: within reach)
-        static readonly Vector3 DaisAt = new Vector3(0f, 0f, 15.5f);
-        const float DaisTop = 0.6f;
-
-        static void AegirFurnish()
-        {
-            int before = built;
-            float h = AegirWallHeight;
-            // the pillars: a base, a shaft, a head, each a block (2.1.36's walls' marble; nothing to turn wrong)
-            foreach (float x in new[] { -7.5f, 7.5f })
-                foreach (float z in new[] { -10f, -3.5f, 3f, 9.5f })
-                {
-                    Block(new Vector3(x, 0f, z), 1.8f, 0.5f, 1.8f);
-                    Block(new Vector3(x, 0.5f, z), 1.15f, h - 1.1f, 1.15f);
-                    Block(new Vector3(x, h - 0.6f, z), 1.8f, 0.6f, 1.8f);
-                }
-            // cold blue fire along the aisle
-            foreach (float side in new[] { -1f, 1f })
-                foreach (float z in new[] { -6.75f, 6.25f })
-                    Lamp("piece_brazierfloor02", "piece_brazierfloor01", new Vector3(side * 5.4f, 0f, z));
-
-            Hook();
-
-            // Ægir's dais, a step up to it, his cauldron in the middle, glowing with the brew
-            Block(DaisAt, 14f, DaisTop, 6f);
-            Block(new Vector3(0f, 0f, DaisAt.z - 3.5f), 6f, DaisTop * 0.5f, 1f);
-            Vector3 top = new Vector3(0f, DaisTop, DaisAt.z);
-            GameObject pot = SkyProp("piece_cauldron", top, Vector3.zero, false, go => go.transform.localScale *= 2.2f);
-            if (pot != null)
-            {
-                foreach (ParticleSystem p in pot.GetComponentsInChildren<ParticleSystem>(true)) p.gameObject.SetActive(false);
-                HallLight(new Vector3(0f, SkyBounds(pot).max.y - 0.4f, DaisAt.z), new Color(0.45f, 0.95f, 0.7f), 7f, 1.5f);
-            }
-            foreach (float side in new[] { -1f, 1f })
-            {
-                if (First("fermenter") != null) SkyProp("fermenter", new Vector3(side * 4.6f, DaisTop, DaisAt.z + 1.7f), new Vector3(0f, 180f, 0f));
-                SkyProp("barrell", new Vector3(side * 6f, DaisTop, DaisAt.z - 1.2f), new Vector3(0f, side * 25f, 0f));
-                SkyProp("barrell", new Vector3(side * 5.1f, DaisTop, DaisAt.z - 2f), new Vector3(0f, side * 70f, 0f));
-                SkyProp("barrell", new Vector3(side * 6.2f, DaisTop, DaisAt.z + 0.1f), new Vector3(0f, side * 130f, 0f));
-            }
-
-            // what the sea has taken, along the walls (each kept inside the walls, whatever its size)
-            Inside(SkyProp("shipwreck_vikingship_front", new Vector3(-10.2f, 0f, -9f), new Vector3(0f, 65f, 0f)));
-            Inside(SkyProp("shipwreck_karve_bow", new Vector3(10.4f, 0f, -9.5f), new Vector3(0f, -35f, 0f)));
-            Inside(SkyProp("shipwreck_karve_stern", new Vector3(10.6f, 0f, 4.5f), new Vector3(0f, 200f, 0f)));
-            Inside(SkyProp("shipwreck_karve_bottomboards", new Vector3(-10.4f, 0f, 5f), new Vector3(0f, 8f, 0f)));
-            Inside(SkyProp("shipwreck_karve_dragonhead", new Vector3(-10f, 0f, 12.2f), new Vector3(0f, 120f, 0f)));
-            Inside(SkyProp("shipwreck_vikingship_mast1", new Vector3(11f, 0f, 14.5f), new Vector3(0f, 30f, 0f)));
-            Spill(new Vector3(9.2f, 0f, -6.6f), 1.3f, 11);
-            Spill(new Vector3(-9.4f, 0f, 2.4f), 1.1f, 8);
-            Spill(new Vector3(-9.6f, 0f, -13f), 0.9f, 5);
-            // the drowned
-            Inside(SkyProp("crypt_skeleton_laying", new Vector3(-11.6f, 0f, -15f), new Vector3(0f, 90f, 0f)));
-            Inside(SkyProp("Pickable_ForestCryptRemains01", new Vector3(8f, 0f, -16.8f), new Vector3(0f, 30f, 0f)));
-            Inside(SkyProp("Pickable_ForestCryptRemains03", new Vector3(-11.2f, 0f, 8.6f), new Vector3(0f, 200f, 0f)));
-            Inside(SkyProp("Pickable_ForestCryptRemains02", new Vector3(11.4f, 0f, -0.5f), new Vector3(0f, 110f, 0f)));
-            Inside(SkyProp("skull_pile", new Vector3(11.6f, 0f, -14.5f), new Vector3(0f, 15f, 0f)));
-            Inside(SkyProp("bone_stack", new Vector3(-11.6f, 0f, -4f), new Vector3(0f, 60f, 0f)));
-            Inside(SkyProp("blackmarble_pile", new Vector3(11.4f, 0f, 9.5f), new Vector3(0f, 140f, 0f)));
-            Inside(SkyProp("blackmarble_pile", new Vector3(-6.2f, 0f, -17.6f), new Vector3(0f, 20f, 0f)));
-            Plugin.Log.LogInfo("Ægir's hall: " + (built - before) + " things in it");
-        }
-
-        // A thing kept within the walls (pushed in, if its size took it past them), and where it ended up logged.
-        static void Inside(GameObject go)
-        {
-            if (go == null) return;
-            const float margin = 0.3f;
-            Bounds b = SkyBounds(go);
-            float hx = AegirHalfWidth - margin, hz = AegirHalfLength - margin, dx = 0f, dz = 0f;
-            if (b.max.x > hx) dx = hx - b.max.x;
-            if (b.min.x < -hx) dx = -hx - b.min.x;
-            if (b.max.z > hz) dz = hz - b.max.z;
-            if (b.min.z < -hz) dz = -hz - b.min.z;
-            if (dx != 0f || dz != 0f) go.transform.localPosition += new Vector3(dx, 0f, dz);
-            b = SkyBounds(go);
-            Plugin.Debug("Ægir's hall: " + go.name + " spans x " + b.min.x.ToString("F1") + ".." + b.max.x.ToString("F1") + ", z " + b.min.z.ToString("F1") + ".." + b.max.z.ToString("F1") +
-                ", up to " + b.max.y.ToString("F1") + (dx != 0f || dz != 0f ? " (pushed in " + dx.ToString("F1") + ", " + dz.ToString("F1") + ")" : ""));
-        }
-
-        // The ships' gold and silver, spilled on the floor about a spot.
+        // The ships' gold and silver, spilled on the floor about a spot (AegirSeabed.Spill).
         static readonly string[] Riches = { "Coins", "Coins", "Coins", "Ruby", "AmberPearl", "Coins", "SilverNecklace", "Coins", "Amber", "Coins", "Ruby" };
-
-        static void Spill(Vector3 at, float reach, int count)
-        {
-            for (int i = 0; i < count; i++)
-            {
-                float a = i * 2.39996f, r = reach * Mathf.Sqrt((i + 0.5f) / count); // (a sunflower's spread)
-                string name = Riches[i % Riches.Length];
-                if (PrefabManager.Instance.GetPrefab(name) == null) continue;
-                SkyProp(name, at + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r), new Vector3(0f, i * 47f, 0f));
-            }
-        }
 
         // The empty hook where the light hung: a chain of iron links from the roof, a hook at its end within reach,
         // and a cold light falling on it from above. Made of shapes (links and the hook's curve), in the iron of
-        // one of the game's pieces.
-        static void Hook()
+        // one of the game's pieces. (Made for 2.1.40's box; kept for the hall on the sea floor, to come.)
+        static void Hook(float roof)
         {
             GameObject hook = new GameObject("IoV_Hook");
             hook.transform.SetParent(parent, false);
@@ -332,7 +130,7 @@ namespace IslandsOfValheim
                 if (r != null && r.sharedMaterial != null) { iron = r.sharedMaterial; break; }
             }
             // the links, from the roof down, each turned across the one before
-            float roof = AegirWallHeight, end = HookLow + 0.75f;
+            float end = HookLow + 0.75f;
             int n = 0;
             for (float y = roof - 0.08f; y > end; y -= 0.15f, n++)
                 Shape(hook.transform, PrimitiveType.Capsule, new Vector3(0f, y, 0f), Quaternion.Euler(0f, n % 2 == 0 ? 0f : 90f, 0f), new Vector3(0.075f, 0.095f, 0.03f), iron);
@@ -380,24 +178,6 @@ namespace IslandsOfValheim
             Renderer r = go.GetComponent<Renderer>();
             if (material != null) r.sharedMaterial = material;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        }
-
-        // Blocks over a rectangle, foot at y, as thick as asked.
-        static void Slab(float x0, float x1, float z0, float z1, float y, float thick)
-        {
-            int nx = Mathf.Max(1, Mathf.CeilToInt((x1 - x0) / 4f - 0.01f)), nz = Mathf.Max(1, Mathf.CeilToInt((z1 - z0) / 4f - 0.01f));
-            float sx = (x1 - x0) / nx, sz = (z1 - z0) / nz;
-            for (int i = 0; i < nx; i++)
-                for (int j = 0; j < nz; j++)
-                    Block(new Vector3(x0 + sx * (i + 0.5f), y, z0 + sz * (j + 0.5f)), sx, thick, sz);
-        }
-
-        // A wall in rows of blocks up to its height.
-        static void Wall(float x0, float x1, float z0, float z1, float height)
-        {
-            int rows = Mathf.Max(1, Mathf.CeilToInt(height / 4f - 0.01f));
-            float rh = height / rows;
-            for (int r = 0; r < rows; r++) Slab(x0, x1, z0, z1, r * rh, rh);
         }
 
         static void HallLight(Vector3 at, Color colour, float range, float intensity)
@@ -475,16 +255,16 @@ namespace IslandsOfValheim
             env.m_name = Name;
             env.m_default = false;
             env.m_isWet = env.m_isFreezing = env.m_isFreezingAtNight = env.m_isCold = env.m_isColdAtNight = false;
-            env.m_alwaysDark = true;
+            env.m_alwaysDark = false; // (2.1.41: a sea floor you walk on, seen some way off; the box was lit by its lamps)
             env.m_snowBuildup = 0f;
-            Color amb = new Color(0.07f, 0.18f, 0.19f), fog = new Color(0.02f, 0.09f, 0.1f), light = new Color(0.15f, 0.4f, 0.42f);
+            Color amb = new Color(0.15f, 0.32f, 0.33f), fog = new Color(0.025f, 0.12f, 0.14f), light = new Color(0.45f, 0.8f, 0.8f);
             env.m_ambColorDay = env.m_ambColorNight = amb;
             env.m_sunColorMorning = env.m_sunColorDay = env.m_sunColorEvening = env.m_sunColorNight = light;
-            env.m_lightIntensityDay = env.m_lightIntensityNight = 0.25f;
+            env.m_lightIntensityDay = env.m_lightIntensityNight = 0.6f;
             env.m_fogColorMorning = env.m_fogColorDay = env.m_fogColorEvening = env.m_fogColorNight = fog;
             env.m_fogColorSunMorning = env.m_fogColorSunDay = env.m_fogColorSunEvening = env.m_fogColorSunNight = fog;
-            env.m_fogDensityMorning = env.m_fogDensityDay = env.m_fogDensityEvening = env.m_fogDensityNight = 0.03f;
-            env.m_windMin = env.m_windMax = 0f;
+            env.m_fogDensityMorning = env.m_fogDensityDay = env.m_fogDensityEvening = env.m_fogDensityNight = 0.022f;
+            env.m_windMin = 0.1f; env.m_windMax = 0.25f; // (a slow current: the plants sway in it)
             env.m_psystems = new GameObject[0];
             env.m_envObject = null;
             env.m_rainCloudAlpha = 0f;
@@ -512,8 +292,8 @@ namespace IslandsOfValheim
         bool Within(Vector3 world, float margin)
         {
             Vector3 p = transform.InverseTransformPoint(world);
-            return Mathf.Abs(p.x) < IsletBuilder.AegirHalfWidth + margin && Mathf.Abs(p.z) < IsletBuilder.AegirHalfLength + margin &&
-                p.y > -20f && p.y < IsletBuilder.AegirWallHeight + 4f;
+            return new Vector2(p.x, p.z).magnitude < IsletBuilder.SeabedRim + margin &&
+                p.y > -30f && p.y < IsletBuilder.SurfaceUp + 10f;
         }
 
         internal static bool Covers(Vector3 p)
@@ -533,7 +313,7 @@ namespace IslandsOfValheim
         {
             Player player = Player.m_localPlayer;
             if (player == null) return;
-            bool now = Within(player.transform.position, 2f);
+            bool now = Within(player.transform.position, 30f); // (well past the floor's edge: one who walks off it is still caught)
             if (now && !inside)
             {
                 inside = true;
@@ -559,7 +339,9 @@ namespace IslandsOfValheim
                     if (MessageHud.instance != null) MessageHud.instance.ShowBiomeFoundMsg(Localization.instance.Localize("$iov_p3_hall"), true);
                 }
             }
-            if (transform.InverseTransformPoint(player.transform.position).y < -8f && !player.IsTeleporting()) Catch(player);
+            Vector3 here = transform.InverseTransformPoint(player.transform.position);
+            // off the floor's edge up its slope, or fallen through: back where you came down
+            if ((here.y < -12f || new Vector2(here.x, here.z).magnitude > IsletBuilder.SeabedRim - 3f) && !player.IsTeleporting()) Catch(player);
             if (Time.time >= nextCheck)
             {
                 nextCheck = Time.time + 1f;
@@ -603,7 +385,7 @@ namespace IslandsOfValheim
     class SeaGlass : MonoBehaviour
     {
         public float width = 4f, height = 4f; // (public: the hall's copy keeps them)
-        const float Tile = 3.5f;              // metres of water to one texture
+        public float tile = 3.5f;             // metres of water to one texture
         static Material window, door;
         static Texture2D ripple, deep, bed, above;
         Mesh[] meshes;
@@ -633,7 +415,7 @@ namespace IslandsOfValheim
                 {
                     // (the quad's own corners, -0.5..0.5, to metres of this pane)
                     Vector2 c = new Vector2((v[k].x + 0.5f) * width, (v[k].y + 0.5f) * height);
-                    uv[k] = c / Tile * scale + drift;
+                    uv[k] = c / tile * scale + drift;
                 }
                 m.uv = uv;
             }
@@ -726,6 +508,58 @@ namespace IslandsOfValheim
             }, TextureWrapMode.Clamp);
             return above;
         }
+
+        // ---- the sea floor's (AegirSeabed) ----
+
+        static Material surface;
+        static readonly Dictionary<int, Material> shafts = new Dictionary<int, Material>();
+        static Texture2D shaftTex, bubbleTex;
+
+        // The surface seen from below: bright moving water, drawn over the murk.
+        internal static Material Surface()
+        {
+            if (surface != null) return surface;
+            surface = new Material(ValhallaClouds.Find("Sprites/Default"));
+            surface.mainTexture = Ripple();
+            surface.color = new Color(0.55f, 0.92f, 0.95f, 0.55f);
+            surface.renderQueue = 2650; // (after the murk beyond, before the shafts)
+            return surface;
+        }
+
+        // A shaft of light: bright at its top, fading downwards, soft at both sides.
+        internal static Material Shaft(float strength)
+        {
+            int key = Mathf.RoundToInt(strength * 100f);
+            Material m;
+            if (shafts.TryGetValue(key, out m)) return m;
+            if (shaftTex == null)
+                shaftTex = Make(64, (u, v) =>
+                {
+                    float side = Mathf.Sin(u * Mathf.PI);
+                    float down = Mathf.Pow(v, 1.6f) * Mathf.SmoothStep(0f, 0.25f, v);
+                    return new Color(1f, 1f, 1f, side * side * down);
+                }, TextureWrapMode.Clamp);
+            m = new Material(ValhallaClouds.Find("Sprites/Default"));
+            m.mainTexture = shaftTex;
+            m.color = new Color(0.7f, 0.95f, 1f, strength);
+            m.renderQueue = 3000;
+            shafts[key] = m;
+            return m;
+        }
+
+        // A bubble: a bright rim, a clear middle, a glint.
+        internal static Texture2D Bubble()
+        {
+            if (bubbleTex != null) return bubbleTex;
+            bubbleTex = Make(32, (u, v) =>
+            {
+                float r = Vector2.Distance(new Vector2(u, v), new Vector2(0.5f, 0.5f)) * 2f;
+                float rim = Mathf.Clamp01(1f - Mathf.Abs(r - 0.8f) * 6f);
+                float glint = Mathf.Clamp01(1f - Vector2.Distance(new Vector2(u, v), new Vector2(0.36f, 0.64f)) * 9f);
+                return new Color(1f, 1f, 1f, r > 1f ? 0f : Mathf.Max(Mathf.Max(rim, glint), 0.12f));
+            }, TextureWrapMode.Clamp);
+            return bubbleTex;
+        }
     }
 
     // A creature of the game's going round the hall outside, in the sea (its fields public: the hall's copy keeps
@@ -734,7 +568,7 @@ namespace IslandsOfValheim
     // as it climbs or dives.
     class HallSwimmer : MonoBehaviour
     {
-        public float rx, rz, y, speed, phase, round = 0.25f, bob = 0.8f, sway = 8f;
+        public float rx, rz, y, speed, phase, round = 0.25f, bob = 0.8f, sway = 8f, cx, cz;
         Animator[] animators;
         string[] speedParams;
         bool logged;
@@ -807,13 +641,13 @@ namespace IslandsOfValheim
                     {
                         // corners: about (±a, ±b), from the side before to the side after
                         float start = (seg / 2) * 90f, angle = (start + f * 90f) * Mathf.Deg2Rad;
-                        float cx = seg == 1 || seg == 7 ? a : -a, cz = seg == 1 || seg == 3 ? b : -b;
-                        x = cx + Mathf.Cos(angle) * r;
-                        z = cz + Mathf.Sin(angle) * r;
+                        float ox = seg == 1 || seg == 7 ? a : -a, oz = seg == 1 || seg == 3 ? b : -b;
+                        x = ox + Mathf.Cos(angle) * r;
+                        z = oz + Mathf.Sin(angle) * r;
                         break;
                     }
             }
-            return new Vector3(x, y + Mathf.Sin(t * 0.17f + phase * 2f) * bob + Mathf.Sin(turn * 3.1f) * 0.3f, z);
+            return new Vector3(cx + x, y + Mathf.Sin(t * 0.17f + phase * 2f) * bob + Mathf.Sin(turn * 3.1f) * 0.3f, cz + z);
         }
     }
 
