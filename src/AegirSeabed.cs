@@ -411,6 +411,7 @@ namespace IslandsOfValheim
             taken.Clear();
             drowned.Clear();
             drownedActs.Clear();
+            drownedTalk.Clear();
             wrecksAt.Clear();
             // the nine wave-daughters standing in a ring across the way (AegirSeabedLore)
             SeaDaughters();

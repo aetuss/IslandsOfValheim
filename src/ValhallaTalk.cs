@@ -40,6 +40,7 @@ namespace IslandsOfValheim
         static readonly string[] RareTalk = { "$iov_rare1", "$iov_rare2", "$iov_rare3" };
         static int saevarTurn; // (his lines by turns, not at random: both heard in two talks)
         internal string[] lines; // one of the folk's own (else the folk's at random)
+        internal string title = ""; // (the drowned: whose name it shows, if not the brother's)
         int ownTurn;
         internal const string HafdisMetKey = "iovt5met"; // (the player's own: Hafdís has told them who she is)
         internal string captain = ""; // which of the tale's captains (TaleCaptains), for Captain
@@ -81,7 +82,7 @@ namespace IslandsOfValheim
                 if (who == Eitri) return "$iov_eitri";
                 if (who == Brokkr) return "$iov_brokkr";
                 if (who == Hermod) return IslandsOfValheim.Hermod.NameToken;
-                if (who == Drowned) return "$iov_p3_brother";
+                if (who == Drowned) return string.IsNullOrEmpty(title) ? "$iov_p3_brother" : title;
                 if (who == SaevarHarbour || who == SaevarVillage) return SeaTrader.NameToken;
                 return who == Bragi ? "$iov_bragi" : who == Saevar ? SeaTrader.NameToken : who == Odin ? "$iov_odin" : who == RingMaster ? "$iov_ringmaster" : "$iov_guard";
             }

@@ -17,7 +17,7 @@ namespace IslandsOfValheim
         // ---- the wave-daughters' ring ----
 
         internal static readonly Vector2 RingAt = new Vector2(0f, 4f);
-        internal const float RingR = 11f;
+        internal const float RingR = 11f, RingWalk = RingR + 2.8f; // (and the drowned walk round it at RingWalk)
         internal static readonly string[] DaughterNames = { "Himinglæva", "Dúfa", "Blóðughadda", "Hefring", "Uðr", "Hrönn", "Bylgja", "Dröfn", "Kólga" };
         // where each stands round the ring (degrees from north, clockwise): a gap where the path comes in and goes
         // on (nine can't stand evenly with both), Kólga in the middle of the western five
@@ -26,8 +26,9 @@ namespace IslandsOfValheim
 
         static void SeaDaughters()
         {
-            // nothing else within the ring, nor close round it
-            taken.Add(new Vector3(RingAt.x, RingAt.y, RingR + 1.5f));
+            // nothing else within the ring, nor close round it, nor on the way the drowned walk round it (2.1.54's
+            // walked through rocks and caps set down on it, the user saw)
+            taken.Add(new Vector3(RingAt.x, RingAt.y, RingWalk + 1.6f));
             for (int i = 0; i < DaughterNames.Length; i++)
             {
                 float a = DaughterAt[i] * Mathf.Deg2Rad;
@@ -318,14 +319,17 @@ namespace IslandsOfValheim
         // one going from wreck to wreck looking for someone; dressed each their own way.)
         static readonly List<Vector4> drowned = new List<Vector4>();
         static readonly List<string> drownedActs = new List<string>();
+        static readonly List<string> drownedTalk = new List<string>();
         static readonly List<Vector3> wrecksAt = new List<Vector3>();
 
         static float Yaw(Vector3 dir) { return Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg; }
 
-        static void AddDrowned(float x, float z, float yaw, int kind, string act = "")
+        // (talk: which of SeaDrowned.Talks it has to say, if it can be spoken to)
+        static void AddDrowned(float x, float z, float yaw, int kind, string act = "", string talk = "")
         {
             drowned.Add(new Vector4(x, z, yaw, kind));
             drownedActs.Add(act ?? "");
+            drownedTalk.Add(talk ?? "");
             // (kept clear: no kelp or tree grown up through one: 2.1.50-2.1.51 had one standing in a bed of kelp)
             if (kind != SeaDrowned.Walking && kind != SeaDrowned.Searching) taken.Add(new Vector3(x, z, 0.8f));
         }
@@ -338,21 +342,28 @@ namespace IslandsOfValheim
             away = away.sqrMagnitude > 0.01f ? away.normalized : Vector2.left;
             Vector2 side = new Vector2(-away.y, away.x);
             // (a step off them both: 2.1.52's knelt and sat right up against the bones, the user showed)
+            // (by the first wreck, both can be spoken to: 2.1.55, the user wanted some of those still to say something)
+            bool first = wrecksAt.Count == 1;
             float kx = body.x + side.x * (body.z + 1.1f), kz = body.y + side.y * (body.z + 1.1f);
-            if (FromPath(kx, kz) > 3f) AddDrowned(kx, kz, Yaw(new Vector3(body.x - kx, 0f, body.y - kz)), SeaDrowned.Acting, "kneel");
+            if (FromPath(kx, kz) > 3f) AddDrowned(kx, kz, Yaw(new Vector3(body.x - kx, 0f, body.y - kz)), SeaDrowned.Acting, "kneel", first ? "bones" : "");
             float sx = body.x - side.x * (body.z + 2f) + away.x * 1.6f, sz = body.y - side.y * (body.z + 2f) + away.y * 1.6f;
-            if (FromPath(sx, sz) > 3f) AddDrowned(sx, sz, Yaw(new Vector3(wreck.x - sx, 0f, wreck.y - sz)), SeaDrowned.Acting, "sit");
+            if (FromPath(sx, sz) > 3f) AddDrowned(sx, sz, Yaw(new Vector3(wreck.x - sx, 0f, wreck.y - sz)), SeaDrowned.Acting, "sit", first ? "gold" : "");
         }
 
-        // One by a great beast's bones, on its side towards the path, facing them.
+        // One by a great beast's bones, on its side towards the path, up against them (SeaDrowned brings it right up
+        // to them, where they are: 2.1.54's knelt, sat and despaired out in the open sand a few metres off, the user
+        // showed: placed by the bones' widest reach, not where they are on that side).
         static void DrownedNear(Bounds b, string act)
         {
             Vector2 toward = new Vector2(-b.center.x, -b.center.z);
             toward = toward.sqrMagnitude > 0.01f ? toward.normalized : Vector2.down;
-            float reach = Mathf.Max(b.extents.x, b.extents.z) + 1.5f;
-            float x = b.center.x + toward.x * reach, z = b.center.z + toward.y * reach;
+            // (to start with: just outside their box on that side)
+            float edge = Mathf.Min(Mathf.Abs(toward.x) > 0.01f ? b.extents.x / Mathf.Abs(toward.x) : float.MaxValue,
+                                   Mathf.Abs(toward.y) > 0.01f ? b.extents.z / Mathf.Abs(toward.y) : float.MaxValue);
+            float x = b.center.x + toward.x * (edge + 0.8f), z = b.center.z + toward.y * (edge + 0.8f);
             if (FromPath(x, z) < 3f || InRing(x, z)) return;
-            AddDrowned(x, z, Yaw(new Vector3(-toward.x, 0f, -toward.y)), SeaDrowned.Acting, act);
+            // (the one sitting against the ribs and the one in despair by the others can be spoken to)
+            AddDrowned(x, z, Yaw(new Vector3(-toward.x, 0f, -toward.y)), SeaDrowned.ByBones, act, act == "sit" ? "wait" : act == "despair" ? "island" : "");
         }
 
         static void SeaDrownedHere()
@@ -366,7 +377,7 @@ namespace IslandsOfValheim
                 Vector2 dir = new Vector2(Mathf.Sin(a), Mathf.Cos(a));
                 // (back from her gifts at her foot: 2.1.52's knelt and bowed on them, the user showed)
                 Vector2 at = RingAt + dir * (RingR - 3.3f);
-                AddDrowned(at.x, at.y, Yaw(new Vector3(dir.x, 0f, dir.y)), SeaDrowned.Acting, stone == KolgaStone ? "kneel" : "bow");
+                AddDrowned(at.x, at.y, Yaw(new Vector3(dir.x, 0f, dir.y)), SeaDrowned.Acting, stone == KolgaStone ? "kneel" : "bow", stone == KolgaStone ? "kolga" : "bloody");
             }
             // and one going from wreck to wreck, looking
             if (wrecksAt.Count >= 2) AddDrowned(0f, 0f, 0f, SeaDrowned.Searching);
@@ -375,8 +386,151 @@ namespace IslandsOfValheim
             SeaDrowned souls = go.AddComponent<SeaDrowned>();
             souls.spots = drowned.ToArray();
             souls.acts = drownedActs.ToArray();
-            souls.route = wrecksAt.ToArray();
-            Plugin.Debug("Ægir's hall: " + drowned.Count + " of the drowned");
+            souls.talks = drownedTalk.ToArray();
+            souls.route = SearchRoute();
+            Plugin.Debug("Ægir's hall: " + drowned.Count + " of the drowned; the one looking walks by " + souls.route.Length + " points");
+        }
+
+        // The way the one looking goes from wreck to wreck (a stop on each wreck's near side, where it rests: y 1),
+        // round whatever's set down (2.1.54's went straight, through the daughters' stones, rocks and all, the user
+        // saw): the way found over a grid of the floor, a metre to a square, and its corners cut where it's clear.
+        const int RouteN = 125;
+        const float RouteHalf = 62f;
+
+        static Vector3[] SearchRoute()
+        {
+            List<Vector3> result = new List<Vector3>();
+            if (wrecksAt.Count < 2) return result.ToArray();
+            bool[,] blocked = new bool[RouteN, RouteN];
+            List<Vector2> markers = new List<Vector2>();
+            for (float z = ExitAt.y + 8f; z < HallSite.y - HallPadZ - 1f; z += 9f)
+                foreach (float side in new[] { -1f, 1f }) if (!InRing(side * 2.9f, z)) markers.Add(new Vector2(side * 2.9f, z));
+            for (int i = 0; i < RouteN; i++)
+                for (int k = 0; k < RouteN; k++)
+                {
+                    float x = -RouteHalf + i, z = -RouteHalf + k;
+                    bool no = Mathf.Sqrt(x * x + z * z) > SeabedFlat - 3f || FromPad(x, z) < 1.5f;
+                    for (int m = 0; m < markers.Count && !no; m++) no = (markers[m] - new Vector2(x, z)).magnitude < 1.4f;
+                    for (int t = 0; t < taken.Count && !no; t++) no = new Vector2(x - taken[t].x, z - taken[t].y).magnitude < taken[t].z + 0.7f;
+                    blocked[i, k] = no;
+                }
+            List<Vector2> stops = new List<Vector2>();
+            foreach (Vector3 w in wrecksAt)
+            {
+                Vector2 toward = new Vector2(-w.x, -w.z).normalized;
+                stops.Add(Unblocked(new Vector2(w.x, w.z) + toward * 6f, blocked));
+            }
+            for (int s = 0; s < stops.Count; s++)
+            {
+                List<Vector2> leg = RouteLeg(stops[s], stops[(s + 1) % stops.Count], blocked);
+                result.Add(new Vector3(stops[s].x, 1f, stops[s].y));
+                for (int j = 1; j < leg.Count - 1; j++) result.Add(new Vector3(leg[j].x, 0f, leg[j].y));
+            }
+            return result.ToArray();
+        }
+
+        static bool RouteCell(Vector2 p, out int i, out int k)
+        {
+            i = Mathf.RoundToInt(p.x + RouteHalf);
+            k = Mathf.RoundToInt(p.y + RouteHalf);
+            return i >= 0 && k >= 0 && i < RouteN && k < RouteN;
+        }
+
+        static bool RouteOpen(Vector2 p, bool[,] blocked)
+        {
+            int i, k;
+            return RouteCell(p, out i, out k) && !blocked[i, k];
+        }
+
+        // (a stop in something: the nearest open square to it)
+        static Vector2 Unblocked(Vector2 p, bool[,] blocked)
+        {
+            if (RouteOpen(p, blocked)) return p;
+            for (int r = 1; r < 12; r++)
+                for (int a = 0; a < 8 * r; a++)
+                {
+                    float ang = a * Mathf.PI * 2f / (8 * r);
+                    Vector2 q = p + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * r;
+                    if (RouteOpen(q, blocked)) return q;
+                }
+            return p;
+        }
+
+        static bool RouteClear(Vector2 a, Vector2 b, bool[,] blocked)
+        {
+            float d = (b - a).magnitude;
+            for (float s = 0f; s <= d; s += 0.3f) if (!RouteOpen(Vector2.Lerp(a, b, s / Mathf.Max(d, 0.01f)), blocked)) return false;
+            return true;
+        }
+
+        // From a to b round what's in the way (A* over the squares, eight ways), then straightened: each point on
+        // to the furthest it can see clear.
+        static List<Vector2> RouteLeg(Vector2 a, Vector2 b, bool[,] blocked)
+        {
+            List<Vector2> straight = new List<Vector2> { a, b };
+            if (RouteClear(a, b, blocked)) return straight;
+            int ai, ak, bi, bk;
+            if (!RouteCell(a, out ai, out ak) || !RouteCell(b, out bi, out bk)) return straight;
+            float[,] cost = new float[RouteN, RouteN];
+            int[,] from = new int[RouteN, RouteN];
+            bool[,] done = new bool[RouteN, RouteN];
+            for (int i = 0; i < RouteN; i++) for (int k = 0; k < RouteN; k++) { cost[i, k] = float.MaxValue; from[i, k] = -1; }
+            List<int> open = new List<int> { ai * RouteN + ak };
+            cost[ai, ak] = 0f;
+            bool found = false;
+            while (open.Count > 0)
+            {
+                int best = 0;
+                float bestF = float.MaxValue;
+                for (int j = 0; j < open.Count; j++)
+                {
+                    int ci = open[j] / RouteN, ck = open[j] % RouteN;
+                    float f = cost[ci, ck] + new Vector2(ci - bi, ck - bk).magnitude;
+                    if (f < bestF) { bestF = f; best = j; }
+                }
+                int cur = open[best];
+                open[best] = open[open.Count - 1];
+                open.RemoveAt(open.Count - 1);
+                int x = cur / RouteN, z = cur % RouteN;
+                if (done[x, z]) continue;
+                done[x, z] = true;
+                if (x == bi && z == bk) { found = true; break; }
+                for (int dx = -1; dx <= 1; dx++)
+                    for (int dz = -1; dz <= 1; dz++)
+                    {
+                        if (dx == 0 && dz == 0) continue;
+                        int nx = x + dx, nz = z + dz;
+                        if (nx < 0 || nz < 0 || nx >= RouteN || nz >= RouteN || done[nx, nz]) continue;
+                        if (blocked[nx, nz] && !(nx == bi && nz == bk)) continue;
+                        // (not between two blocked squares at a corner)
+                        if (dx != 0 && dz != 0 && (blocked[x + dx, z] || blocked[x, z + dz])) continue;
+                        float c = cost[x, z] + (dx != 0 && dz != 0 ? 1.4142f : 1f);
+                        if (c >= cost[nx, nz]) continue;
+                        cost[nx, nz] = c;
+                        from[nx, nz] = cur;
+                        open.Add(nx * RouteN + nz);
+                    }
+            }
+            if (!found) { Plugin.Debug("Ægir's hall: no way round for the one looking, straight on"); return straight; }
+            List<Vector2> cells = new List<Vector2>();
+            for (int c = bi * RouteN + bk; c >= 0; c = from[c / RouteN, c % RouteN])
+            {
+                cells.Add(new Vector2(c / RouteN - RouteHalf, c % RouteN - RouteHalf));
+                if (c == ai * RouteN + ak) break;
+            }
+            cells.Reverse();
+            cells[0] = a;
+            cells[cells.Count - 1] = b;
+            List<Vector2> path = new List<Vector2> { a };
+            int at = 0;
+            while (at < cells.Count - 1)
+            {
+                int next = cells.Count - 1;
+                while (next > at + 1 && !RouteClear(cells[at], cells[next], blocked)) next--;
+                path.Add(cells[next]);
+                at = next;
+            }
+            return path;
         }
     }
 
@@ -636,7 +790,7 @@ namespace IslandsOfValheim
     // world's clock, one from wreck to wreck; one, by the net, can be spoken to.
     class SeaDrowned : MonoBehaviour
     {
-        internal const int Standing = 0, Brother = 1, Walking = 2, Acting = 3, Searching = 4;
+        internal const int Standing = 0, Brother = 1, Walking = 2, Acting = 3, Searching = 4, ByBones = 5;
         // (drawn with the see-through things of the sea floor that hide them, each in order of how far it is: the
         // kelp, the net. 2.1.51 hid them by depth, which didn't take here: one still showed through the kelp.)
         internal const int Queue = 3501;
@@ -645,9 +799,20 @@ namespace IslandsOfValheim
         public Vector3[] route; // the wrecks, for the one looking
 
         static readonly Color Tint = new Color(0.62f, 0.86f, 0.9f, 0.42f);
+        public string[] talks;  // which of Talks each has to say, if it can be spoken to
         static readonly string[] BrotherTalk = { "$iov_p3_brother1", "$iov_p3_brother2", "$iov_p3_brother3" };
+        // (some of those still at something say a word too: 2.1.55, the user wanted it)
+        static readonly Dictionary<string, string[]> Talks = new Dictionary<string, string[]>
+        {
+            { "gold", new[] { "$iov_p3_gold1", "$iov_p3_gold2" } },
+            { "bones", new[] { "$iov_p3_bones1", "$iov_p3_bones2" } },
+            { "kolga", new[] { "$iov_p3_kolga1", "$iov_p3_kolga2" } },
+            { "bloody", new[] { "$iov_p3_bloody1", "$iov_p3_bloody2" } },
+            { "island", new[] { "$iov_p3_island1", "$iov_p3_island2" } },
+            { "wait", new[] { "$iov_p3_wait1", "$iov_p3_wait2" } },
+        };
 
-        class One { internal SpiritHuman who; internal Vector4 spot; internal int index; internal Quaternion facing = Quaternion.identity; }
+        class One { internal SpiritHuman who; internal Vector4 spot; internal int index; internal string act = ""; internal Quaternion facing = Quaternion.identity; }
         readonly List<One> made = new List<One>();
         float nextCheck, nextDetail;
 
@@ -710,7 +875,7 @@ namespace IslandsOfValheim
                 {
                     // round the ring, outside it, slowly, the way the sun goes
                     const float speed = 0.55f;
-                    float r = IsletBuilder.RingR + 2.8f, a = (float)(now * speed / r % (System.Math.PI * 2.0)) + o.spot.z * Mathf.Deg2Rad;
+                    float r = IsletBuilder.RingWalk, a = (float)(now * speed / r % (System.Math.PI * 2.0)) + o.spot.z * Mathf.Deg2Rad;
                     x += Mathf.Sin(a) * r;
                     z += Mathf.Cos(a) * r;
                     at = new Vector3(x, IsletBuilder.SeabedAt(x, z), z);
@@ -725,11 +890,11 @@ namespace IslandsOfValheim
                     turn = o.facing;
                     o.who.walking = heading != Vector3.zero ? SearchSpeed : 0f;
                 }
-                else if (kind == Acting || kind == Brother)
+                else if (kind == Acting || kind == Brother || kind == ByBones)
                 {
-                    // on the sand, at it
+                    // on the sand, at it (sitting by the bones: its back against them)
                     at = new Vector3(x, IsletBuilder.SeabedAt(x, z) + 0.02f, z);
-                    turn = Quaternion.Euler(0f, o.spot.z, 0f);
+                    turn = Quaternion.Euler(0f, o.spot.z + (kind == ByBones && o.act == "sit" ? 180f : 0f), 0f);
                 }
                 else
                 {
@@ -746,38 +911,59 @@ namespace IslandsOfValheim
             foreach (One o in made) if (o.who != null) o.who.Detail(Vector3.Distance(cam.transform.position, o.who.transform.position));
         }
 
-        // The one looking: from wreck to wreck and round again by the world's clock, a while at each.
+        // The one looking: from wreck to wreck and round again by the world's clock, a while at each, by the way
+        // found round everything (IsletBuilder.SearchRoute: a stop at each wreck, y 1, and the corners between).
         const float SearchSpeed = 0.7f, SearchRest = 9f;
 
         Vector3 Along(double now, out Vector3 heading)
         {
             heading = Vector3.zero;
             if (route == null || route.Length < 2) return Vector3.zero;
-            // (stopping short of each wreck, on its near side)
             int n = route.Length;
             float cycle = 0f;
-            for (int i = 0; i < n; i++) cycle += Leg(i).magnitude / SearchSpeed + SearchRest;
+            for (int i = 0; i < n; i++) cycle += Leg(i).magnitude / SearchSpeed + (route[i].y > 0.5f ? SearchRest : 0f);
             float clock = (float)(now % cycle);
             for (int i = 0; i < n; i++)
             {
-                Vector3 from = Stop(i), leg = Leg(i);
-                if (clock < SearchRest) return Ground(from);
-                clock -= SearchRest;
+                Vector3 from = Flat(route[i]), leg = Leg(i);
+                if (route[i].y > 0.5f)
+                {
+                    if (clock < SearchRest) return Ground(from);
+                    clock -= SearchRest;
+                }
                 float walk = leg.magnitude / SearchSpeed;
                 if (clock < walk) { heading = leg.normalized; return Ground(from + leg * (clock / walk)); }
                 clock -= walk;
             }
-            return Ground(Stop(0));
+            return Ground(Flat(route[0]));
         }
 
-        Vector3 Stop(int i)
+        static Vector3 Flat(Vector3 p) { return new Vector3(p.x, 0f, p.z); }
+
+        Vector3 Leg(int i) { return Flat(route[(i + 1) % route.Length]) - Flat(route[i]); }
+
+        // One by the bones, brought right up to them where they are on its side (their own shape, not their box):
+        // a few heights looked along, the nearest that's not the sand. Sitting, its back to them.
+        void UpToBones(One o)
         {
-            Vector3 w = route[i % route.Length];
-            Vector3 toward = new Vector3(-w.x, 0f, -w.z).normalized;
-            return w + toward * 6f;
+            Vector3 dir = Quaternion.Euler(0f, o.spot.z, 0f) * Vector3.forward;
+            float nearest = 9f;
+            int mask = LayerMask.GetMask("Default", "static_solid", "Default_small", "piece");
+            foreach (float up in new[] { 0.5f, 0.9f, 1.4f })
+            {
+                Vector3 from = transform.TransformPoint(new Vector3(o.spot.x, IsletBuilder.SeabedAt(o.spot.x, o.spot.y) + up, o.spot.y)) - transform.rotation * dir * 1.5f;
+                foreach (RaycastHit hit in Physics.RaycastAll(from, transform.rotation * dir, 10.5f, mask, QueryTriggerInteraction.Ignore))
+                {
+                    if (hit.normal.y > 0.6f || hit.collider.GetComponentInParent<SpiritHuman>() != null) continue;
+                    nearest = Mathf.Min(nearest, hit.distance - 1.5f);
+                }
+            }
+            if (nearest >= 9f) { Plugin.Debug("Ægir's hall: the one by the bones found nothing before it, left where it is"); return; }
+            float gap = o.act == "sit" ? 0.45f : 0.85f;
+            o.spot.x += dir.x * (nearest - gap);
+            o.spot.y += dir.z * (nearest - gap);
+            Plugin.Debug("Ægir's hall: the one by the bones (" + o.act + ") moved " + (nearest - gap).ToString("F1") + " m up to them");
         }
-
-        Vector3 Leg(int i) { return Stop(i + 1) - Stop(i); }
 
         static Vector3 Ground(Vector3 p) { p.y = IsletBuilder.SeabedAt(p.x, p.z); return p; }
 
@@ -797,23 +983,32 @@ namespace IslandsOfValheim
                 if (who == null) continue;
                 // (those at something kept moving further off too: an animator stilled and woken again starts from
                 // standing, and they were seen to sit and get up again quickly, the user showed)
-                if (kind == Walking || kind == Searching || kind == Acting || kind == Brother) who.keepMoving = true;
+                if (kind != Standing) who.keepMoving = true;
                 if (acts != null && i < acts.Length) who.emote = acts[i] ?? "";
-                if (kind == Brother)
-                {
-                    // a body to point at and talk to (a ghost has none of its own): kneeling, low
-                    CapsuleCollider body = who.gameObject.AddComponent<CapsuleCollider>();
-                    body.center = new Vector3(0f, 0.65f, 0.15f);
-                    body.height = 1.3f;
-                    body.radius = 0.35f;
-                    who.gameObject.layer = LayerMask.NameToLayer("character");
-                    ValhallaSpeaker speaker = who.gameObject.AddComponent<ValhallaSpeaker>();
-                    speaker.who = ValhallaSpeaker.Drowned;
-                    speaker.lines = BrotherTalk;
-                    speaker.height = 1.6f;
-                }
-                made.Add(new One { who = who, spot = s, index = i, facing = Quaternion.Euler(0f, s.z, 0f) });
+                string[] says;
+                string talk = talks != null && i < talks.Length ? talks[i] : "";
+                if (kind == Brother) Speaks(who, BrotherTalk, "$iov_p3_brother", 0.65f);
+                else if (!string.IsNullOrEmpty(talk) && Talks.TryGetValue(talk, out says))
+                    Speaks(who, says, "$iov_p3_drowned", acts != null && i < acts.Length && acts[i] == "sit" ? 0.5f : acts != null && i < acts.Length && acts[i] == "bow" ? 0.85f : 0.65f);
+                One one = new One { who = who, spot = s, index = i, act = acts != null && i < acts.Length ? acts[i] ?? "" : "", facing = Quaternion.Euler(0f, s.z, 0f) };
+                if (kind == ByBones) UpToBones(one);
+                made.Add(one);
             }
+        }
+
+        // A body to point at and talk to (a ghost has none of its own), low as it kneels or sits; its lines by turns.
+        static void Speaks(SpiritHuman who, string[] lines, string name, float middle)
+        {
+            CapsuleCollider body = who.gameObject.AddComponent<CapsuleCollider>();
+            body.center = new Vector3(0f, middle, 0.15f);
+            body.height = middle * 2f;
+            body.radius = 0.35f;
+            who.gameObject.layer = LayerMask.NameToLayer("character");
+            ValhallaSpeaker speaker = who.gameObject.AddComponent<ValhallaSpeaker>();
+            speaker.who = ValhallaSpeaker.Drowned;
+            speaker.lines = lines;
+            speaker.title = name;
+            speaker.height = middle * 2f + 0.3f;
         }
 
         void Clear()
