@@ -670,7 +670,7 @@ namespace IslandsOfValheim
                             Color own = new Color(look.HairColor.x * 0.88f, look.HairColor.y * 0.85f, look.HairColor.z * 0.8f);
                             Color hair = Color.Lerp(own, new Color(Wash.r, Wash.g, Wash.b), look.GhostHairPale);
                             ghostly.color = new Color(hair.r, hair.g, hair.b, look.GhostHairAlpha);
-                            Plugin.Log.LogInfo("Ghost hair: " + r.name + " in its own colour");
+                            Plugin.Debug("Ghost hair: " + r.name + " in its own colour"); // (a score of lines on each arrival at the sea floor else)
                         }
                         fullAlpha[ghostly] = ghostly.color.a;
                         if (fade < 1f) { Color c = ghostly.color; c.a *= fade; ghostly.color = c; }

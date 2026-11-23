@@ -674,16 +674,18 @@ namespace IslandsOfValheim
             }
             made = new GameObject("IoV_DaughterRunes");
             made.transform.SetParent(floor, false);
-            if (v.Count > 0)
+            Shader additive = material != null ? null : ValhallaClouds.Find("Legacy Shaders/Particles/Additive");
+            if (material == null && additive == null) additive = ValhallaClouds.Find("Sprites/Default");
+            // (no shader to draw them with, as on a server with no screen: no runes, not an error)
+            if (v.Count > 0 && (material != null || additive != null))
             {
                 if (material == null)
                 {
-                    Shader additive = ValhallaClouds.Find("Legacy Shaders/Particles/Additive");
-                    material = new Material(additive != null ? additive : ValhallaClouds.Find("Sprites/Default"));
+                    material = new Material(additive);
                     material.mainTexture = Atlas();
                     material.renderQueue = 2710;
                 }
-                Mesh mesh = new Mesh();
+                mesh = new Mesh();
                 mesh.name = "IoV_Runes";
                 mesh.SetVertices(v);
                 mesh.SetUVs(0, uv);
@@ -722,7 +724,14 @@ namespace IslandsOfValheim
             }
         }
 
-        void OnDestroy() { if (made != null) Destroy(made); }
+        // (its mesh too, its own: left behind every time the hall's copy went, the Fable review found)
+        Mesh mesh;
+
+        void OnDestroy()
+        {
+            if (made != null) Destroy(made);
+            if (mesh != null) Destroy(mesh);
+        }
     }
 
     // Rán's net, what it is.
@@ -858,8 +867,9 @@ namespace IslandsOfValheim
                 nextCheck = Time.time + 1f;
                 Player player = Player.m_localPlayer;
                 bool want = player != null && AegirHallHere.Here && Vector3.Distance(player.transform.position, transform.position) < 250f;
-                if (want && made.Count == 0) Make();
-                else if (!want && made.Count > 0) Clear();
+                // (made once while you're here: if none could be made, not tried again every second)
+                if (want && !tried) { tried = true; Make(); }
+                else if (!want && tried) Clear();
             }
             if (made.Count == 0) return;
             double now = ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time;
@@ -943,7 +953,9 @@ namespace IslandsOfValheim
         Vector3 Leg(int i) { return Flat(route[(i + 1) % route.Length]) - Flat(route[i]); }
 
         // One by the bones, brought right up to them where they are on its side (their own shape, not their box):
-        // a few heights looked along, the nearest that's not the sand. Sitting, its back to them.
+        // a few heights looked along, the nearest of the bones themselves (only them: a rock, kelp or a wreck's
+        // piece on the way, or just behind it, would have stopped it short or pulled it back into them, the Fable
+        // review found). Sitting, its back to them.
         void UpToBones(One o)
         {
             Vector3 dir = Quaternion.Euler(0f, o.spot.z, 0f) * Vector3.forward;
@@ -951,12 +963,9 @@ namespace IslandsOfValheim
             int mask = LayerMask.GetMask("Default", "static_solid", "Default_small", "piece");
             foreach (float up in new[] { 0.5f, 0.9f, 1.4f })
             {
-                Vector3 from = transform.TransformPoint(new Vector3(o.spot.x, IsletBuilder.SeabedAt(o.spot.x, o.spot.y) + up, o.spot.y)) - transform.rotation * dir * 1.5f;
-                foreach (RaycastHit hit in Physics.RaycastAll(from, transform.rotation * dir, 10.5f, mask, QueryTriggerInteraction.Ignore))
-                {
-                    if (hit.normal.y > 0.6f || hit.collider.GetComponentInParent<SpiritHuman>() != null) continue;
-                    nearest = Mathf.Min(nearest, hit.distance - 1.5f);
-                }
+                Vector3 from = transform.TransformPoint(new Vector3(o.spot.x, IsletBuilder.SeabedAt(o.spot.x, o.spot.y) + up, o.spot.y));
+                foreach (RaycastHit hit in Physics.RaycastAll(from, transform.rotation * dir, 9f, mask, QueryTriggerInteraction.Ignore))
+                    if (OfBones(hit.collider.transform)) nearest = Mathf.Min(nearest, hit.distance);
             }
             if (nearest >= 9f) { Plugin.Debug("Ægir's hall: the one by the bones found nothing before it, left where it is"); return; }
             // (kneeling and in despair a little further back: 2.1.55's at 0.85 m were right up against them, the user said)
@@ -964,6 +973,13 @@ namespace IslandsOfValheim
             o.spot.x += dir.x * (nearest - gap);
             o.spot.y += dir.z * (nearest - gap);
             Plugin.Debug("Ægir's hall: the one by the bones (" + o.act + ") moved " + (nearest - gap).ToString("F1") + " m up to them");
+        }
+
+        // (the great bones: set down by their prefab's own name, giant_ribs or giant_skull)
+        static bool OfBones(Transform t)
+        {
+            for (; t != null; t = t.parent) if (t.name.StartsWith("giant_")) return true;
+            return false;
         }
 
         static Vector3 Ground(Vector3 p) { p.y = IsletBuilder.SeabedAt(p.x, p.z); return p; }
@@ -1016,7 +1032,10 @@ namespace IslandsOfValheim
         {
             foreach (One o in made) if (o.who != null) Destroy(o.who.gameObject);
             made.Clear();
+            tried = false;
         }
+
+        bool tried;
 
         void OnDisable() { Clear(); }
     }
