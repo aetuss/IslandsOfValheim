@@ -59,12 +59,19 @@ namespace IslandsOfValheim
 
         // One of the game's creatures, still (its workings out), going round the hall on a rounded rectangle (an
         // ellipse cut the walls' corners: 2.1.37's fish swam in through them), in colours of its own if given.
-        static void Swimmer(string name, HafgufaLooks.Palette look, float scale, float rx, float rz, float y, float speed, float phase, float round, float bob, float sway, Vector2 centre, float clearance = 1.5f, float wiggle = 1.1f)
+        static void Swimmer(string name, HafgufaLooks.Palette look, float scale, float rx, float rz, float y, float speed, float phase, float round, float bob, float sway, Vector2 centre, float clearance = 1.5f, float wiggle = 1.1f, float animSpeed = 1f)
         {
             GameObject go = SkyProp(name, Vector3.zero, Vector3.zero);
             if (go == null) return;
             go.transform.localScale *= scale;
-            foreach (Collider c in go.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            // its own body kept, solid, on the creatures' layer (2.1.42 made one of its look: the bone-mawed ones'
+            // came out wrong and could be walked through); triggers (a creature's senses) out
+            int creature = LayerMask.NameToLayer("character");
+            foreach (Collider c in go.GetComponentsInChildren<Collider>(true))
+            {
+                if (c.isTrigger) { Object.DestroyImmediate(c); continue; }
+                c.gameObject.layer = creature;
+            }
             foreach (Animator a in go.GetComponentsInChildren<Animator>(true)) a.applyRootMotion = false;
             if (look != null)
             {
@@ -87,6 +94,7 @@ namespace IslandsOfValheim
             swim.cz = centre.y;
             swim.clearance = clearance;
             swim.wiggle = wiggle;
+            swim.animSpeed = animSpeed;
         }
 
         static void Backdrop(Vector3 at, Vector3 euler, float width, float height, Texture2D texture)
@@ -612,58 +620,75 @@ namespace IslandsOfValheim
     {
         public float rx, rz, y, speed, phase, round = 0.25f, bob = 0.8f, sway = 8f, cx, cz;
         public float clearance = 1.5f, wiggle = 1.1f; // (above whatever's under it; how quick its body swings)
+        public float animSpeed = 1f;                  // (its swimming played at this speed: the game's own blends by it)
         Animator[] animators;
         string[] speedParams;
         bool logged;
-        float height = float.NaN, halfLength = 1f;
+        float height = float.NaN, halfLength = 1f, below, rising;
         static int groundMask;
 
         void Start()
         {
-            // a body to it (2.1.41's could be walked through, the user said): one capsule along its length, as it
-            // stands now, on a layer of its own kind (not the ground's, which its own look down is for)
+            // its body: the game's own (kept, solid: Swimmer), or, for one without, a capsule along its length as it
+            // stands now; on the creatures' layer (not the ground's, which its own look down is for). And how far
+            // its body hangs below its middle (2.1.42 kept the bone-mawed ones' middle clear of the floor while
+            // their bodies, hanging under it, went through)
+            List<Collider> own = new List<Collider>();
+            foreach (Collider c in GetComponentsInChildren<Collider>(true)) if (!c.isTrigger) own.Add(c);
             Bounds b = new Bounds(transform.position, Vector3.zero);
             bool any = false;
+            if (own.Count > 0)
+                foreach (Collider c in own) { if (!any) { b = c.bounds; any = true; } else b.Encapsulate(c.bounds); }
+            Bounds look = b;
+            bool seen = false;
             foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
             {
                 if (r is ParticleSystemRenderer) continue;
-                if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+                if (!seen) { look = r.bounds; seen = true; } else look.Encapsulate(r.bounds);
             }
-            if (any)
+            if (!any) b = look;
+            if (seen) b.Encapsulate(look); // (how far it reaches, drawn or solid)
+            Vector3 size = Quaternion.Inverse(transform.rotation) * b.size;
+            size = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z));
+            halfLength = Mathf.Max(0.3f, Mathf.Max(size.x, size.z) * 0.5f);
+            below = Mathf.Max(0f, transform.position.y - b.min.y);
+            if (own.Count == 0 && seen)
             {
-                Vector3 size = Quaternion.Inverse(transform.rotation) * b.size;
-                size = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z));
-                halfLength = Mathf.Max(0.3f, Mathf.Max(size.x, size.z) * 0.5f);
                 CapsuleCollider body = gameObject.AddComponent<CapsuleCollider>();
                 body.direction = size.z >= size.x ? 2 : 0;
                 body.height = halfLength * 2f / Mathf.Max(0.01f, transform.lossyScale.x);
                 body.radius = Mathf.Max(0.15f, Mathf.Min(size.y, Mathf.Min(size.x, size.z)) * 0.45f) / Mathf.Max(0.01f, transform.lossyScale.x);
-                body.center = transform.InverseTransformPoint(b.center);
+                body.center = transform.InverseTransformPoint(look.center);
+                gameObject.layer = LayerMask.NameToLayer("character");
+            }
+            if (GetComponent<Rigidbody>() == null)
+            {
                 Rigidbody rb = gameObject.AddComponent<Rigidbody>();
                 rb.isKinematic = true;
                 rb.useGravity = false;
-                gameObject.layer = LayerMask.NameToLayer("character");
             }
             if (groundMask == 0) groundMask = LayerMask.GetMask("static_solid", "Default", "piece", "terrain");
             animators = GetComponentsInChildren<Animator>(true);
             speedParams = new string[animators.Length];
-            List<string> seen = new List<string>();
+            List<string> names = new List<string>();
             for (int i = 0; i < animators.Length; i++)
             {
                 Animator an = animators[i];
                 if (an == null || an.runtimeAnimatorController == null) continue;
                 foreach (AnimatorControllerParameter p in an.parameters)
                 {
-                    seen.Add(p.name + ":" + p.type);
+                    names.Add(p.name + ":" + p.type);
                     if (p.type == AnimatorControllerParameterType.Float && (p.name == "forward_speed" || (speedParams[i] == null && p.name.IndexOf("speed", System.StringComparison.OrdinalIgnoreCase) >= 0 && p.name.IndexOf("side", System.StringComparison.OrdinalIgnoreCase) < 0 && p.name.IndexOf("turn", System.StringComparison.OrdinalIgnoreCase) < 0)))
                         speedParams[i] = p.name;
-                    if (p.type == AnimatorControllerParameterType.Bool && (p.name == "inWater" || p.name == "swimming" || p.name == "underwater")) an.SetBool(p.name, true);
+                    // (not the bone-mawed ones' "underwater": with it, slow, they tossed their heads, 2.1.42)
+                    if (p.type == AnimatorControllerParameterType.Bool && (p.name == "inWater" || p.name == "swimming")) an.SetBool(p.name, true);
                 }
             }
             if (!logged)
             {
                 logged = true;
-                Plugin.Debug("Ægir's hall: " + name + " swims by " + string.Join(", ", System.Array.ConvertAll(speedParams, s => s ?? "-")) + " (its animator has " + string.Join(", ", seen.ToArray()) + ")");
+                Plugin.Debug("Ægir's hall: " + name + " swims by " + string.Join(", ", System.Array.ConvertAll(speedParams, s => s ?? "-")) + " (its animator has " + string.Join(", ", names.ToArray()) +
+                    "); " + halfLength.ToString("F1") + " m to either end, " + below.ToString("F1") + " m hanging below, its own body " + (own.Count > 0 ? "kept" : "made"));
             }
         }
 
@@ -678,26 +703,30 @@ namespace IslandsOfValheim
             // highest thing under its head, middle and tail, and it keeps its clearance over that, rising and
             // sinking smoothly
             Vector3 way = ahead - at;
-            Vector3 along = new Vector3(way.x, 0f, way.z).normalized * halfLength;
-            float floor = Mathf.Max(Under(at), Mathf.Max(Under(at + along), Under(at - along))) + clearance;
+            Vector3 dir = new Vector3(way.x, 0f, way.z).normalized, along = dir * halfLength;
+            // (and well ahead, so it rises before a rock, not at it: 2.1.42 jumped up at the last moment, and the
+            // user felt the swimmers "start over" now and then)
+            float floor = Mathf.Max(Mathf.Max(Under(at), Under(at + along)), Mathf.Max(Under(at - along), Under(at + along * 2f + dir * 4f))) + clearance + below;
             float want = Mathf.Max(at.y, floor);
-            height = float.IsNaN(height) ? want : Mathf.Lerp(height, want, Mathf.Clamp01(Time.deltaTime * 1.2f));
-            if (height < floor - clearance * 0.4f) height = floor - clearance * 0.4f;
-            float climb = height - transform.localPosition.y;
+            float before = float.IsNaN(height) ? want : height;
+            height = float.IsNaN(height) ? want : Mathf.Lerp(height, want, Mathf.Clamp01(Time.deltaTime * 0.9f));
+            if (height < floor - clearance * 0.8f) height = floor - clearance * 0.8f;
+            // (its nose up as it climbs and down as it sinks, by how fast, eased: no jerks)
+            float dt = Mathf.Max(0.001f, Time.deltaTime);
+            rising = Mathf.Lerp(rising, (height - before) / dt, Mathf.Clamp01(dt * 2f));
             at.y = height;
             transform.localPosition = at;
-            way.y = climb / Mathf.Max(0.0001f, Time.deltaTime) * 0.5f;
-            float flat = new Vector2(way.x, way.z).magnitude;
+            float flat = new Vector2(way.x, way.z).magnitude / 0.5f; // (metres a second, about: the ahead point is half a second on)
             if (flat > 0.0001f)
             {
                 // (its body swinging side to side as it swims: a fish's quick, a serpent's slow)
                 float yaw = Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg + sway * Mathf.Sin(t * wiggle + phase * 3f);
-                float pitch = -Mathf.Atan2(way.y, flat) * Mathf.Rad2Deg * 0.7f;
+                float pitch = Mathf.Clamp(-Mathf.Atan2(rising, flat) * Mathf.Rad2Deg * 0.7f, -25f, 25f);
                 transform.localRotation = Quaternion.Euler(pitch, yaw, 0f);
             }
             if (animators != null)
                 for (int i = 0; i < animators.Length; i++)
-                    if (animators[i] != null && speedParams[i] != null) animators[i].SetFloat(speedParams[i], 0.6f + 0.6f * pace);
+                    if (animators[i] != null && speedParams[i] != null) animators[i].SetFloat(speedParams[i], animSpeed * (0.6f + 0.6f * pace));
         }
 
         // The height (in the hall's space) of the highest solid thing under a point, or far down if none.

@@ -436,6 +436,20 @@ namespace IslandsOfValheim
                     SkyProp("Pickable_Mushroom_Magecap", new Vector3(px, SeabedAt(px, pz), pz), new Vector3(0f, k * 70f, 0f));
                 }
             }
+            // kelp in beds, swaying (2.1.43: with the trees, the user's wish), and the bones of great sea beasts
+            for (int i = 0; i < 26; i++)
+            {
+                float a = i * 2.39996f + 2.6f, r = 10f + 48f * Mathf.Sqrt((i + 0.5f) / 26f);
+                float x = Mathf.Cos(a) * r, z = Mathf.Sin(a) * r;
+                if (FromPath(x, z) < 4.5f || FromPad(x, z) < 4f) continue;
+                KelpBed(x, z, 5 + i % 4, i);
+            }
+            SeaBones("giant_ribs", 22f, 12f, 70f, 0.7f);
+            SeaBones("giant_skull", 25f, 3f, 160f, 0.4f);
+            SeaBones("LargeBone", 18f, 20f, 20f, 0.2f);
+            SeaBones("giant_ribs", -38f, -24f, -20f, 0.8f);
+            SeaBones("LargeBone_half01", -31f, 27f, 110f, 0.2f);
+            SeaBones("LargeBone_half02", -35f, 22f, 40f, 0.2f);
             // what the sea has taken: wrecks, a little sunk and leaning, their riches spilled, the drowned by them
             SeaWreck("shipwreck_vikingship_front", -26f, -12f, 40f);
             SeaWreck("shipwreck_karve_bow", 22f, -20f, -60f);
@@ -460,7 +474,93 @@ namespace IslandsOfValheim
             if (FromPath(x, z) < size * 0.6f + 3f || FromPad(x, z) < size * 0.5f + 3f) return;
             GameObject go = Copy(new[] { SeaRocks[i % SeaRocks.Length] }, new Vector3(SNoise(i, 1f) * 10f, i * 67f, SNoise(i, 2f) * 10f), size, true);
             if (go == null) return;
-            Move(go, SkyBounds(go), new Vector3(x, SeabedAt(x, z) - size * 0.3f, z), false);
+            // well down in the sand (2.1.42's sat on it, half their undersides showing, the user showed): its foot
+            // by the lowest ground under it, nearly half its height under that
+            Bounds b = SkyBounds(go);
+            float hx = b.extents.x * 0.8f, hz = b.extents.z * 0.8f, low = SeabedAt(x, z);
+            low = Mathf.Min(low, Mathf.Min(Mathf.Min(SeabedAt(x - hx, z - hz), SeabedAt(x + hx, z - hz)), Mathf.Min(SeabedAt(x - hx, z + hz), SeabedAt(x + hx, z + hz))));
+            Move(go, b, new Vector3(x, low - b.size.y * 0.45f, z), false);
+        }
+
+        // A great beast's bones, sunk a little into the sand.
+        static void SeaBones(string name, float x, float z, float yaw, float sink)
+        {
+            if (FromPath(x, z) < 4f || FromPad(x, z) < 3f) { Plugin.Debug("Ægir's hall: " + name + " left out, on the way"); return; }
+            GameObject go = SkyProp(name, new Vector3(x, SeabedAt(x, z) - sink, z), new Vector3(0f, yaw, 0f));
+            if (go != null) Plugin.Debug("Ægir's hall: " + name + " " + SkyBounds(go).size.ToString("F1"));
+        }
+
+        // A bed of kelp: blades of our own making, each a ribbon narrowing to its tip, its edges waving, in the
+        // dark olive of the sea's weed, from a few metres to twice a man's height and more; swaying in the current
+        // (KelpSway). One mesh to a bed.
+        static Material kelpMaterial;
+
+        static void KelpBed(float x, float z, int blades, int seedIndex)
+        {
+            List<Vector3> v = new List<Vector3>();
+            List<Vector3> n = new List<Vector3>();
+            List<Vector2> uv = new List<Vector2>(), sway = new List<Vector2>();
+            List<int> t = new List<int>();
+            const int segs = 10;
+            for (int k = 0; k < blades; k++)
+            {
+                float ka = k * 2.39996f + seedIndex, kr = 0.3f + 0.45f * Mathf.Sqrt((k + 0.5f) / blades);
+                Vector3 foot = new Vector3(Mathf.Cos(ka) * kr, 0f, Mathf.Sin(ka) * kr);
+                float tall = 3f + 6f * Mathf.PerlinNoise(seedIndex * 0.37f + k * 0.71f, 3.3f), wide = 0.22f + 0.14f * Mathf.PerlinNoise(k * 1.3f, seedIndex * 0.5f);
+                float turn = k * 63f + seedIndex * 17f, phase = k * 1.7f + seedIndex * 0.9f;
+                for (int side = 0; side < 2; side++) // (both faces: the blade is seen from either side)
+                {
+                    int start = v.Count;
+                    for (int s = 0; s <= segs; s++)
+                    {
+                        float h = (float)s / segs;
+                        float half = wide * (1f - Mathf.Pow(h, 2.2f)) * (0.85f + 0.15f * Mathf.Sin(h * 31f + k));
+                        float twist = (turn + h * 70f) * Mathf.Deg2Rad;
+                        Vector3 across = new Vector3(Mathf.Cos(twist), 0f, Mathf.Sin(twist)) * Mathf.Max(0.01f, half);
+                        Vector3 face = new Vector3(-Mathf.Sin(twist), 0f, Mathf.Cos(twist)) * (side == 0 ? 1f : -1f);
+                        Vector3 mid = foot + new Vector3(0f, h * tall, 0f) + face * Mathf.Sin(h * 3f) * 0.15f;
+                        v.Add(mid - across); v.Add(mid + across);
+                        n.Add(face); n.Add(face);
+                        uv.Add(new Vector2(0f, h)); uv.Add(new Vector2(1f, h));
+                        sway.Add(new Vector2(h * tall, phase)); sway.Add(new Vector2(h * tall, phase));
+                    }
+                    for (int s = 0; s < segs; s++)
+                    {
+                        int i0 = start + s * 2;
+                        if (side == 0) { t.Add(i0); t.Add(i0 + 2); t.Add(i0 + 1); t.Add(i0 + 1); t.Add(i0 + 2); t.Add(i0 + 3); }
+                        else { t.Add(i0); t.Add(i0 + 1); t.Add(i0 + 2); t.Add(i0 + 1); t.Add(i0 + 3); t.Add(i0 + 2); }
+                    }
+                }
+            }
+            Mesh mesh = new Mesh();
+            mesh.name = "IoV_Kelp";
+            mesh.SetVertices(v);
+            mesh.SetNormals(n);
+            mesh.SetUVs(0, uv);
+            mesh.SetUVs(1, sway);
+            mesh.SetTriangles(t, 0);
+            mesh.RecalculateBounds();
+            if (kelpMaterial == null)
+            {
+                Shader shader = ValhallaClouds.Find("Standard");
+                kelpMaterial = new Material(shader != null ? shader : ValhallaClouds.Find("Sprites/Default"));
+                Texture2D tex = new Texture2D(2, 64, TextureFormat.RGBA32, false);
+                tex.wrapMode = TextureWrapMode.Clamp;
+                for (int y = 0; y < 64; y++)
+                {
+                    float h = y / 63f;
+                    Color c = Color.Lerp(new Color(0.07f, 0.12f, 0.05f), new Color(0.26f, 0.34f, 0.12f), Mathf.Pow(h, 0.8f));
+                    tex.SetPixel(0, y, c); tex.SetPixel(1, y, c);
+                }
+                tex.Apply();
+                kelpMaterial.mainTexture = tex;
+                if (shader == null) kelpMaterial.color = new Color(0.5f, 0.6f, 0.45f);
+                if (kelpMaterial.HasProperty("_Glossiness")) kelpMaterial.SetFloat("_Glossiness", 0.35f);
+                Plugin.Debug("Ægir's hall: kelp drawn with " + kelpMaterial.shader.name);
+            }
+            GameObject go = Solid("IoV_KelpBed", mesh, kelpMaterial, new Vector3(x, SeabedAt(x, z) - 0.1f, z), Quaternion.identity);
+            go.AddComponent<KelpSway>();
+            built++;
         }
 
         static void SeaWreck(string name, float x, float z, float yaw)
@@ -505,10 +605,48 @@ namespace IslandsOfValheim
             Swimmer("Serpent", null, 1f, 45f, 50f, 14f, 0.014f, 0f, 0.6f, 3f, 5f, Vector2.zero, 4f, 0.7f);
             Swimmer("Serpent", new HafgufaLooks.Palette { who = "IoV_HallSerpentRust", dark = new Color(0.05f, 0.02f, 0.015f), mid = new Color(0.32f, 0.12f, 0.06f),
                 pale = new Color(0.85f, 0.58f, 0.36f), glow = new Color(1f, 0.55f, 0.25f), gloss = 0.5f, glowParts = false }, 1f, 38f, 34f, 18f, -0.018f, 2.2f, 0.6f, 3f, 5f, Vector2.zero, 4f, 0.75f);
-            Swimmer("BonemawSerpent", null, 0.9f, 52f, 48f, 12f, -0.011f, 1.1f, 0.6f, 4f, 4f, Vector2.zero, 5f, 0.5f);
+            Swimmer("BonemawSerpent", null, 0.9f, 52f, 48f, 13f, -0.02f, 1.1f, 0.6f, 3f, 3f, Vector2.zero, 3f, 0.5f, 6f); // (quicker, their swimming played as quick: slow, they stood tossing their heads)
             Swimmer("BonemawSerpent", new HafgufaLooks.Palette { who = "IoV_HallBonemawSea", dark = new Color(0.015f, 0.07f, 0.055f), mid = new Color(0.12f, 0.38f, 0.3f),
-                pale = new Color(0.7f, 0.95f, 0.85f), glow = new Color(0.5f, 1f, 0.8f), gloss = 0.55f }, 0.9f, 46f, 55f, 22f, 0.01f, 3.4f, 0.6f, 4f, 4f, Vector2.zero, 5f, 0.45f);
+                pale = new Color(0.7f, 0.95f, 0.85f), glow = new Color(0.5f, 1f, 0.8f), gloss = 0.55f }, 0.9f, 46f, 55f, 22f, 0.018f, 3.4f, 0.6f, 3f, 3f, Vector2.zero, 3f, 0.45f, 6f);
         }
+    }
+
+    // A kelp bed swaying in the current: each blade bent more the higher up, each at its own time (its height and
+    // phase are in the mesh's second coordinates). Only while someone's near enough to see it.
+    class KelpSway : MonoBehaviour
+    {
+        Mesh mesh;
+        Vector3[] rest, now;
+        Vector2[] sway;
+
+        void Start()
+        {
+            MeshFilter f = GetComponent<MeshFilter>();
+            if (f == null) return;
+            mesh = f.mesh; // (its own copy)
+            rest = mesh.vertices;
+            now = new Vector3[rest.Length];
+            List<Vector2> s = new List<Vector2>();
+            mesh.GetUVs(1, s);
+            sway = s.ToArray();
+            mesh.bounds = new Bounds(mesh.bounds.center, mesh.bounds.size + new Vector3(3f, 0f, 3f));
+        }
+
+        void Update()
+        {
+            if (mesh == null || sway == null || sway.Length != rest.Length) return;
+            Camera cam = Utils.GetMainCamera();
+            if (cam == null || Vector3.Distance(cam.transform.position, transform.position) > 70f) return;
+            float t = Time.time;
+            for (int i = 0; i < rest.Length; i++)
+            {
+                float h = sway[i].x, p = sway[i].y, bend = h * h * 0.035f;
+                now[i] = rest[i] + new Vector3(Mathf.Sin(t * 0.8f + p + h * 0.25f) * bend + bend * 0.6f, 0f, Mathf.Cos(t * 0.6f + p * 1.3f + h * 0.2f) * bend * 0.6f);
+            }
+            mesh.vertices = now;
+        }
+
+        void OnDestroy() { if (mesh != null) Destroy(mesh); }
     }
 
     // The whirlpool seen from below, turning at the surface over where you came down (made when the hall's copy
