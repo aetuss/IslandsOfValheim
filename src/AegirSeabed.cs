@@ -411,9 +411,7 @@ namespace IslandsOfValheim
             SeaBones("giant_ribs", 24f, 14f, 70f);
             SeaBones("giant_ribs", -38f, -24f, -20f);
             SeaBones("giant_skull", 40f, -14f, 160f);
-            SeaBones("LargeBone", 16f, 30f, 20f);
-            SeaBones("LargeBone_half01", -32f, 28f, 110f);
-            SeaBones("LargeBone_half02", -40f, 18f, 40f);
+            // (no loose bones, no broken mast with its skulls: they stood up like sticks and looked poor, the user said)
             // what the sea has taken: wrecks, a little sunk and leaning, their riches spilled and the drowned by them
             Vector3 w;
             if (SeaWreck("shipwreck_vikingship_front", -24f, -8f, 40f, out w)) { SeaSpill(w, 10); SeaLaid("crypt_skeleton_laying", w, 70f); }
@@ -421,7 +419,6 @@ namespace IslandsOfValheim
             if (SeaWreck("shipwreck_karve_stern", 34f, 12f, 200f, out w)) SeaLaid("Pickable_ForestCryptRemains03", w, 200f);
             if (SeaWreck("shipwreck_karve_bottomboards", -20f, 16f, 15f, out w)) { SeaSpill(w, 6); SeaLaid("bone_stack", w, 60f); }
             if (SeaWreck("shipwreck_karve_dragonhead", -12f, -32f, 120f, out w)) SeaLaid("Pickable_ForestCryptRemains02", w, 110f);
-            if (SeaWreck("shipwreck_vikingship_mast1", 22f, 34f, 30f, out w)) SeaLaid("skull_pile", w, 15f);
             // rocks about the floor
             for (int i = 0; i < 26; i++)
             {
@@ -543,6 +540,7 @@ namespace IslandsOfValheim
             List<Vector3> v = new List<Vector3>();
             List<Vector3> n = new List<Vector3>();
             List<Vector2> uv = new List<Vector2>(), sway = new List<Vector2>();
+            List<Color> shade = new List<Color>();
             List<int> t = new List<int>();
             const int segs = 10;
             for (int k = 0; k < blades; k++)
@@ -566,6 +564,9 @@ namespace IslandsOfValheim
                         n.Add(face); n.Add(face);
                         uv.Add(new Vector2(0f, h)); uv.Add(new Vector2(1f, h));
                         sway.Add(new Vector2(h * tall, phase)); sway.Add(new Vector2(h * tall, phase));
+                        // (its two faces a little apart in light, as if lit from one side)
+                        Color lit = side == 0 ? Color.white : new Color(0.72f, 0.72f, 0.72f, 1f);
+                        shade.Add(lit); shade.Add(lit);
                     }
                     for (int s = 0; s < segs; s++)
                     {
@@ -581,38 +582,28 @@ namespace IslandsOfValheim
             mesh.SetNormals(n);
             mesh.SetUVs(0, uv);
             mesh.SetUVs(1, sway);
+            mesh.SetColors(shade);
             mesh.SetTriangles(t, 0);
             mesh.RecalculateBounds();
             if (kelpMaterial == null)
             {
-                // drawn as the game draws its own wooden pieces (lit and fogged as everything else here: 2.1.43-2.1.44's
-                // Unity Standard took none of this place's light and stood black, the user showed twice), in our
-                // weed's colours; Standard only if no piece is there to borrow from
-                Material piece = null;
-                foreach (string name in new[] { "wood_pole", "wood_beam", "woodwall" })
-                {
-                    GameObject prefab = PrefabManager.Instance.GetPrefab(name);
-                    Renderer r = prefab != null ? prefab.GetComponentInChildren<MeshRenderer>(true) : null;
-                    if (r != null && r.sharedMaterial != null) { piece = r.sharedMaterial; break; }
-                }
-                Shader shader = piece != null ? null : ValhallaClouds.Find("Standard");
-                kelpMaterial = piece != null ? new Material(piece) : new Material(shader != null ? shader : ValhallaClouds.Find("Sprites/Default"));
-                foreach (string bump in new[] { "_BumpMap", "_MetallicGlossMap", "_EmissionMap" })
-                    if (kelpMaterial.HasProperty(bump)) kelpMaterial.SetTexture(bump, null);
-                if (kelpMaterial.HasProperty("_Color")) kelpMaterial.color = Color.white;
+                // Its own colours, as they are (2.1.43-2.1.44's Unity Standard took none of this place's light and
+                // stood black; 2.1.45's borrowed wooden piece's shader cut its blades away below as a worn piece's,
+                // leaving shards in the air, the user showed): olive dark at the foot, lighter up to the tip, faded
+                // into the murk with distance by KelpSway, as the fog does everything else. Drawn after the murk all
+                // round (which would cover it) and after everything solid (which hides it where in front).
+                kelpMaterial = new Material(ValhallaClouds.Find("Sprites/Default"));
                 Texture2D tex = new Texture2D(2, 64, TextureFormat.RGBA32, false);
                 tex.wrapMode = TextureWrapMode.Clamp;
                 for (int y = 0; y < 64; y++)
                 {
                     float h = y / 63f;
-                    Color c = Color.Lerp(new Color(0.2f, 0.3f, 0.1f), new Color(0.5f, 0.62f, 0.24f), Mathf.Pow(h, 0.8f)); // (2.1.43's came out near black down here)
+                    Color c = Color.Lerp(new Color(0.05f, 0.1f, 0.05f), new Color(0.2f, 0.3f, 0.12f), Mathf.Pow(h, 0.8f));
                     tex.SetPixel(0, y, c); tex.SetPixel(1, y, c);
                 }
                 tex.Apply();
                 kelpMaterial.mainTexture = tex;
-                if (piece == null && shader == null) kelpMaterial.color = new Color(0.5f, 0.6f, 0.45f);
-                if (kelpMaterial.HasProperty("_Glossiness")) kelpMaterial.SetFloat("_Glossiness", 0.35f);
-                Plugin.Debug("Ægir's hall: kelp drawn with " + kelpMaterial.shader.name);
+                kelpMaterial.renderQueue = 2700;
             }
             GameObject go = Solid("IoV_KelpBed", mesh, kelpMaterial, new Vector3(x, SeabedAt(x, z) - 0.1f, z), Quaternion.identity);
             go.AddComponent<KelpSway>();
@@ -690,6 +681,8 @@ namespace IslandsOfValheim
         Mesh mesh;
         Vector3[] rest, now;
         Vector2[] sway;
+        MaterialPropertyBlock look;
+        Renderer drawn;
 
         void Start()
         {
@@ -708,7 +701,16 @@ namespace IslandsOfValheim
         {
             if (mesh == null || sway == null || sway.Length != rest.Length) return;
             Camera cam = Utils.GetMainCamera();
-            if (cam == null || Vector3.Distance(cam.transform.position, transform.position) > 70f) return;
+            if (cam == null) return;
+            float far = Vector3.Distance(cam.transform.position, transform.position);
+            // (into the murk with distance: its colours drawn as they are take no fog, so it's given here, near
+            // enough as the game's own does it: the weed's colour towards the fog's)
+            if (look == null) { look = new MaterialPropertyBlock(); drawn = GetComponent<Renderer>(); }
+            float density = RenderSettings.fog && RenderSettings.fogDensity > 0f ? RenderSettings.fogDensity : 0.022f;
+            float fogged = 1f - Mathf.Exp(-density * far);
+            Color toward = new Color(SeaGlass.FogColour.r / 0.13f, SeaGlass.FogColour.g / 0.2f, SeaGlass.FogColour.b / 0.09f, 1f);
+            if (drawn != null) { look.SetColor("_Color", Color.Lerp(Color.white, toward, fogged)); drawn.SetPropertyBlock(look); }
+            if (far > 70f) return;
             float t = Time.time;
             for (int i = 0; i < rest.Length; i++)
             {
