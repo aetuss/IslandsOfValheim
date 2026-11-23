@@ -526,7 +526,19 @@ namespace IslandsOfValheim
             GameObject go = Copy(new[] { SeaRocks[i % SeaRocks.Length] }, new Vector3(SNoise(i, 1f) * 10f, i * 67f, SNoise(i, 2f) * 10f), size, true);
             if (go == null) return;
             // well down in the sand (2.1.42's sat on it, half their undersides showing, the user showed)
-            if (keepClear) { if (!Place(go, x, z, 0.45f, 1f)) Object.DestroyImmediate(go); }
+            if (keepClear)
+            {
+                if (!Place(go, x, z, 0.45f, 1f)) { Object.DestroyImmediate(go); return; }
+                // no rocks by the path at all: one that lands near it goes, not elsewhere (2.1.47-2.1.48 kept moving a
+                // rock the user wanted gone, by the path's right side; and one by the way up)
+                Bounds b = SkyBounds(go);
+                if (FromPath(b.center.x, b.center.z) < 9f)
+                {
+                    Plugin.Debug("Ægir's hall: a rock by the path left out, at " + b.center.x.ToString("F0") + ", " + b.center.z.ToString("F0"));
+                    taken.RemoveAt(taken.Count - 1);
+                    Object.DestroyImmediate(go);
+                }
+            }
             else Seat(go, x, z, 0.45f);
         }
 
