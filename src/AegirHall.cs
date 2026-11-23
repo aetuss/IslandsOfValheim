@@ -115,26 +115,35 @@ namespace IslandsOfValheim
             BoxCollider solid = go.AddComponent<BoxCollider>();
             solid.size = new Vector3(width, height, Mathf.Max(0.3f, thick * 0.5f));
             go.layer = LayerMask.NameToLayer("static_solid");
-            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            quad.name = "IoV_Water";
-            Object.DestroyImmediate(quad.GetComponent<Collider>());
-            quad.transform.SetParent(go.transform, false);
-            quad.transform.localScale = new Vector3(width, height, 1f);
-            Renderer r = quad.GetComponent<Renderer>();
-            r.sharedMaterial = SeaGlass.Material(door);
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            r.receiveShadows = false;
+            // (two layers of moving water, crossing: SeaGlass moves them)
+            for (int layer = 0; layer < 2; layer++)
+            {
+                GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                quad.name = "IoV_Water" + layer;
+                Object.DestroyImmediate(quad.GetComponent<Collider>());
+                quad.transform.SetParent(go.transform, false);
+                quad.transform.localPosition = new Vector3(0f, 0f, layer * 0.04f);
+                quad.transform.localScale = new Vector3(width, height, 1f);
+                Renderer r = quad.GetComponent<Renderer>();
+                r.sharedMaterial = SeaGlass.Material(door);
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+            SeaGlass glass = go.AddComponent<SeaGlass>();
+            glass.width = width;
+            glass.height = height;
             if (door) go.AddComponent<AegirExit>();
-            else go.AddComponent<SeaGlass>();
             built++;
         }
 
-        // The sea outside: deep water all round a little way off the walls (lighter above, dark below, a sandy bed),
-        // drawn behind everything, and fish swimming round the hall between.
+        // The sea outside: deep water all round, well off the walls (lighter above, dark below, a sandy bed), drawn
+        // behind everything; between, fish going round the hall close by, two sea serpents further out (Rán's
+        // hounds), and far off, now and then, a leviathan passing in the murk (2.1.38, the user asked for the sea's
+        // great beasts out there).
         static void SeaBeyond(float outX, float outZ, float h)
         {
-            const float gap = 9f;
-            float x = outX + gap, z = outZ + gap, low = -10f, high = h + 12f;
+            const float gap = 40f;
+            float x = outX + gap, z = outZ + gap, low = -14f, high = h + 16f;
             Texture2D deep = SeaGlass.Deep();
             Backdrop(new Vector3(0f, (low + high) * 0.5f, z), new Vector3(0f, 180f, 0f), x * 2f, high - low, deep);
             Backdrop(new Vector3(0f, (low + high) * 0.5f, -z), Vector3.zero, x * 2f, high - low, deep);
@@ -144,17 +153,28 @@ namespace IslandsOfValheim
             Backdrop(new Vector3(0f, high, 0f), new Vector3(90f, 0f, 0f), x * 2f, z * 2f, SeaGlass.Above());
             string[] kinds = { "Fish1", "Fish2", "Fish3", "Fish5", "Fish6", "Fish8" };
             for (int i = 0; i < 9; i++)
-            {
-                GameObject fish = SkyProp(kinds[i % kinds.Length], Vector3.zero, Vector3.zero);
-                if (fish == null) continue;
-                fish.transform.localScale *= 2.5f;
-                HallSwimmer swim = fish.AddComponent<HallSwimmer>();
-                swim.rx = outX + 3f + (i % 3) * 2f;
-                swim.rz = outZ + 3f + (i % 3) * 2f;
-                swim.y = 1.5f + (i * 1.3f) % 8f;
-                swim.speed = (0.05f + (i % 4) * 0.015f) * (i % 2 == 0 ? 1f : -1f);
-                swim.phase = i * 0.7f;
-            }
+                Swimmer(kinds[i % kinds.Length], 2.5f, outX + 2.5f + (i % 3) * 1.5f, outZ + 2.5f + (i % 3) * 1.5f, 1.5f + (i * 1.3f) % 8f,
+                    (0.05f + (i % 4) * 0.015f) * (i % 2 == 0 ? 1f : -1f), i * 0.7f);
+            Swimmer("Serpent", 1f, outX + 9f, outZ + 9f, 4.5f, 0.022f, 0f);
+            Swimmer("Serpent", 1f, outX + 12f, outZ + 12f, 7f, -0.018f, 2.6f);
+            Swimmer("Leviathan", 1f, outX + 24f, outZ + 24f, 2f, 0.006f, 1.2f);
+        }
+
+        // One of the game's creatures, still (its workings out), going round the hall on a rounded square (an
+        // ellipse cut the walls' corners: 2.1.37's fish swam in through them).
+        static void Swimmer(string name, float scale, float rx, float rz, float y, float speed, float phase)
+        {
+            GameObject go = SkyProp(name, Vector3.zero, Vector3.zero);
+            if (go == null) return;
+            go.transform.localScale *= scale;
+            foreach (Collider c in go.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            foreach (Animator a in go.GetComponentsInChildren<Animator>(true)) a.applyRootMotion = false;
+            HallSwimmer swim = go.AddComponent<HallSwimmer>();
+            swim.rx = rx;
+            swim.rz = rz;
+            swim.y = y;
+            swim.speed = speed;
+            swim.phase = phase;
         }
 
         static void Backdrop(Vector3 at, Vector3 euler, float width, float height, Texture2D texture)
@@ -394,21 +414,51 @@ namespace IslandsOfValheim
         }
     }
 
-    // The water panes in the hall's openings: their water moves (one material for them all, moved by whichever is
-    // about). Its textures are made here too, with the sea beyond's.
+    // A water pane in one of the hall's openings: its two layers of water move, crossing, each by its own mesh's
+    // texture coordinates (the see-through shader takes no texture offset: 2.1.37's stood still). Its textures
+    // are made here too, with the sea beyond's.
     class SeaGlass : MonoBehaviour
     {
+        public float width = 4f, height = 4f; // (public: the hall's copy keeps them)
+        const float Tile = 3.5f;              // metres of water to one texture
         static Material window, door;
         static Texture2D ripple, deep, bed, above;
-        static int movedFrame = -1;
+        Mesh[] meshes;
+        readonly Vector2[] uv = new Vector2[4];
+        static readonly Vector2[] Corners = { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) };
+
+        void Start()
+        {
+            MeshFilter[] filters = GetComponentsInChildren<MeshFilter>(true);
+            meshes = new Mesh[filters.Length];
+            for (int i = 0; i < filters.Length; i++) meshes[i] = filters[i].mesh; // (each its own copy)
+        }
 
         void Update()
         {
-            if (movedFrame == Time.frameCount) return;
-            movedFrame = Time.frameCount;
+            if (meshes == null) return;
             float t = Time.time;
-            if (window != null) window.mainTextureOffset = new Vector2(t * 0.012f, t * 0.03f);
-            if (door != null) door.mainTextureOffset = new Vector2(-t * 0.01f, t * 0.045f);
+            for (int i = 0; i < meshes.Length; i++)
+            {
+                Mesh m = meshes[i];
+                if (m == null || m.vertexCount != 4) continue;
+                // the back layer drifts up slowly, the front one sways across and up a little quicker, finer
+                float scale = i == 0 ? 1f : 1.6f;
+                Vector2 drift = i == 0 ? new Vector2(Mathf.Sin(t * 0.21f) * 0.08f, t * 0.06f) : new Vector2(t * 0.05f, t * 0.035f + Mathf.Sin(t * 0.33f) * 0.05f);
+                Vector3[] v = m.vertices;
+                for (int k = 0; k < 4; k++)
+                {
+                    // (the quad's own corners, -0.5..0.5, to metres of this pane)
+                    Vector2 c = new Vector2((v[k].x + 0.5f) * width, (v[k].y + 0.5f) * height);
+                    uv[k] = c / Tile * scale + drift;
+                }
+                m.uv = uv;
+            }
+        }
+
+        void OnDestroy()
+        {
+            if (meshes != null) foreach (Mesh m in meshes) if (m != null) Destroy(m);
         }
 
         internal static Material Material(bool isDoor)
@@ -418,7 +468,8 @@ namespace IslandsOfValheim
             Shader shader = ValhallaClouds.Find("Sprites/Default");
             Material m = new Material(shader);
             m.mainTexture = Ripple();
-            m.color = isDoor ? new Color(0.55f, 0.95f, 0.95f, 0.75f) : new Color(0.35f, 0.75f, 0.8f, 0.55f);
+            // (clearer than 2.1.37's, so the sea and what swims in it show through; the way out a little brighter)
+            m.color = isDoor ? new Color(0.5f, 0.9f, 0.95f, 0.5f) : new Color(0.4f, 0.8f, 0.85f, 0.32f);
             m.renderQueue = 3050;
             if (isDoor) door = m; else window = m;
             return m;
@@ -503,10 +554,43 @@ namespace IslandsOfValheim
         void Update()
         {
             float a = phase + Time.time * speed;
-            Vector3 at = new Vector3(Mathf.Cos(a) * rx, y + Mathf.Sin(a * 3.1f) * 0.4f, Mathf.Sin(a) * rz);
-            Vector3 way = new Vector3(-Mathf.Sin(a) * rx, 0f, Mathf.Cos(a) * rz) * Mathf.Sign(speed);
+            Vector3 at = Path(a), ahead = Path(a + 0.02f * Mathf.Sign(speed));
             transform.localPosition = at;
-            if (way.sqrMagnitude > 0.001f) transform.localRotation = Quaternion.LookRotation(way);
+            Vector3 way = ahead - at;
+            way.y = 0f;
+            if (way.sqrMagnitude > 0.000001f) transform.localRotation = Quaternion.LookRotation(way);
+        }
+
+        // A rounded rectangle about the hall, walked at an even pace (a turn, 2π, once round): straight along the
+        // sides, a quarter circle at each corner, out past the walls' corners as along them.
+        Vector3 Path(float turn)
+        {
+            float r = Mathf.Min(rx, rz) * 0.25f, a = rx - r, b = rz - r;
+            float[] lengths = { 2f * b, Mathf.PI * r * 0.5f, 2f * a, Mathf.PI * r * 0.5f, 2f * b, Mathf.PI * r * 0.5f, 2f * a, Mathf.PI * r * 0.5f };
+            float total = 0f;
+            foreach (float l in lengths) total += l;
+            float d = Mathf.Repeat(turn / (Mathf.PI * 2f), 1f) * total;
+            int seg = 0;
+            while (seg < 7 && d > lengths[seg]) { d -= lengths[seg]; seg++; }
+            float f = lengths[seg] > 0f ? d / lengths[seg] : 0f;
+            float x, z;
+            switch (seg)
+            {
+                case 0: x = rx; z = Mathf.Lerp(-b, b, f); break;
+                case 2: x = Mathf.Lerp(a, -a, f); z = rz; break;
+                case 4: x = -rx; z = Mathf.Lerp(b, -b, f); break;
+                case 6: x = Mathf.Lerp(-a, a, f); z = -rz; break;
+                default:
+                    {
+                        // corners: about (±a, ±b), from the side before to the side after
+                        float start = (seg / 2) * 90f, angle = (start + f * 90f) * Mathf.Deg2Rad;
+                        float cx = seg == 1 || seg == 7 ? a : -a, cz = seg == 1 || seg == 3 ? b : -b;
+                        x = cx + Mathf.Cos(angle) * r;
+                        z = cz + Mathf.Sin(angle) * r;
+                        break;
+                    }
+            }
+            return new Vector3(x, y + Mathf.Sin(turn * 3.1f) * 0.4f, z);
         }
     }
 
