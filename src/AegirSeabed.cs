@@ -40,18 +40,26 @@ namespace IslandsOfValheim
 
         // The sea floor's height at (x, z), as its mesh has it: low dunes, level along the path and where the hall
         // goes, rising at the edge into a ragged slope lost in the murk.
+        // Past the rim (not walked: you're set back if you go over it) it falls away again, out and down into the
+        // murk, so what's seen beyond is sea floor fading, not nothing (2.1.41 ended at the rim: black beyond, the
+        // user showed).
+        internal const float SeabedFar = 175f;
+
         internal static float SeabedAt(float x, float z)
         {
             float dunes = 0.9f * SNoise(x * 0.025f + 3f, z * 0.025f + 7f) + 0.35f * SNoise(x * 0.08f + 11f, z * 0.08f + 2f) + 0.08f * SNoise(x * 0.5f, z * 0.5f);
             float level = Mathf.Max(1f - Mathf.SmoothStep(0f, 1f, (FromPath(x, z) - 2.5f) / 4f), 1f - Mathf.SmoothStep(0f, 1f, FromPad(x, z) / 5f));
             float r = Mathf.Sqrt(x * x + z * z);
             float rise = Mathf.SmoothStep(0f, 1f, (r - SeabedFlat) / (SeabedRim - SeabedFlat));
-            return dunes * (1f - level) + rise * 16f * (0.8f + 0.4f * SNoise(x * 0.04f + 30f, z * 0.04f + 30f));
+            float fall = Mathf.SmoothStep(0f, 1f, (r - SeabedRim) / (SeabedFar - SeabedRim));
+            float near = dunes * (1f - level) + rise * 16f * (0.8f + 0.4f * SNoise(x * 0.04f + 30f, z * 0.04f + 30f));
+            return near * (1f - fall) - fall * 40f;
         }
 
         static void Seabed()
         {
-            const int rings = 72, segs = 180;
+            const int inside = 72, outside = 18, segs = 180;
+            int rings = inside + outside;
             int per = segs + 1;
             List<Vector3> verts = new List<Vector3>();
             List<Vector2> uvs = new List<Vector2>();
@@ -61,7 +69,7 @@ namespace IslandsOfValheim
             float span = SeabedRim * 2.1f;
             for (int ring = 0; ring <= rings; ring++)
             {
-                float r = SeabedRim * ring / rings;
+                float r = ring <= inside ? SeabedRim * ring / inside : SeabedRim + (SeabedFar - SeabedRim) * (ring - inside) / outside;
                 for (int s = 0; s < per; s++)
                 {
                     float a = s * Mathf.PI * 2f / segs;
@@ -131,34 +139,21 @@ namespace IslandsOfValheim
 
         static void SeaAbout()
         {
-            // the murk beyond the slopes (the weather's fog does the near; this is what's seen past it)
-            float far = SeabedRim * 1.6f, low = -25f, high = SurfaceUp;
-            Texture2D deep = SeaGlass.Deep();
-            Backdrop(new Vector3(0f, (low + high) * 0.5f, far), new Vector3(0f, 180f, 0f), far * 2f, high - low, deep);
-            Backdrop(new Vector3(0f, (low + high) * 0.5f, -far), Vector3.zero, far * 2f, high - low, deep);
-            Backdrop(new Vector3(far, (low + high) * 0.5f, 0f), new Vector3(0f, -90f, 0f), far * 2f, high - low, deep);
-            Backdrop(new Vector3(-far, (low + high) * 0.5f, 0f), new Vector3(0f, 90f, 0f), far * 2f, high - low, deep);
-            // the surface overhead, moving
+            // The murk beyond (the weather's fog does the near; this is what's seen past it): a round wall all about,
+            // dark below, the fog's own colour at the floor's height, lighter up to the surface, and a plain
+            // lid over it all in the surface's light. Round and seamless: 2.1.41's four walls and flat top showed
+            // their corners, the user showed. The surface itself is a disc of moving water fading out towards its
+            // edge, so it ends nowhere to be seen.
+            float far = SeabedFar + 25f, low = -70f, high = SurfaceUp + 0.6f;
+            Material murk = SeaGlass.Murk(low, high);
+            Solid("IoV_SeaMurk", Cylinder(far, low, high, 72), murk, Vector3.zero, Quaternion.identity);
+            Solid("IoV_SeaLid", Disc(far, 1, 72, false), SeaGlass.Lid(), new Vector3(0f, high, 0f), Quaternion.identity);
             GameObject surface = new GameObject("IoV_SeaSurface");
             surface.transform.SetParent(parent, false);
             surface.transform.localPosition = new Vector3(0f, SurfaceUp, 0f);
-            surface.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             for (int layer = 0; layer < 2; layer++)
-            {
-                GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                quad.name = "IoV_Water" + layer;
-                Object.DestroyImmediate(quad.GetComponent<Collider>());
-                quad.transform.SetParent(surface.transform, false);
-                quad.transform.localPosition = new Vector3(0f, 0f, layer * 0.3f);
-                quad.transform.localScale = new Vector3(far * 2f, far * 2f, 1f);
-                Renderer r = quad.GetComponent<Renderer>();
-                r.sharedMaterial = SeaGlass.Surface();
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                r.receiveShadows = false;
-            }
+                Solid("IoV_Water" + layer, Disc(far, 24, 72, true), SeaGlass.Surface(), new Vector3(0f, -layer * 0.3f, 0f), Quaternion.identity).transform.SetParent(surface.transform, false);
             SeaGlass glass = surface.AddComponent<SeaGlass>();
-            glass.width = far * 2f;
-            glass.height = far * 2f;
             glass.tile = 14f;
             // the whirlpool up there, where you came down (made as the hall's copy wakes: SeaOverhead)
             GameObject swirl = new GameObject("IoV_WhirlpoolOverhead");
@@ -175,6 +170,87 @@ namespace IslandsOfValheim
             }
             Motes();
             SeabedLight();
+        }
+
+        // A still mesh of ours in the sea, drawn as given.
+        static GameObject Solid(string name, Mesh mesh, Material material, Vector3 at, Quaternion turn)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = at;
+            go.transform.localRotation = turn;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = material;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            return go;
+        }
+
+        // A round wall from low to high (its picture's v from bottom to top).
+        static Mesh Cylinder(float radius, float low, float high, int segs)
+        {
+            List<Vector3> v = new List<Vector3>();
+            List<Vector2> uv = new List<Vector2>();
+            List<int> t = new List<int>();
+            for (int s = 0; s <= segs; s++)
+            {
+                float a = s * Mathf.PI * 2f / segs;
+                v.Add(new Vector3(Mathf.Cos(a) * radius, low, Mathf.Sin(a) * radius)); uv.Add(new Vector2((float)s / segs, 0f));
+                v.Add(new Vector3(Mathf.Cos(a) * radius, high, Mathf.Sin(a) * radius)); uv.Add(new Vector2((float)s / segs, 1f));
+            }
+            for (int s = 0; s < segs; s++)
+            {
+                int i = s * 2;
+                t.Add(i); t.Add(i + 1); t.Add(i + 2);
+                t.Add(i + 1); t.Add(i + 3); t.Add(i + 2);
+            }
+            Mesh m = new Mesh();
+            m.name = "IoV_SeaMurk";
+            m.SetVertices(v);
+            m.SetUVs(0, uv);
+            m.SetTriangles(t, 0);
+            m.RecalculateBounds();
+            return m;
+        }
+
+        // A flat disc (in rings, so its colour can fade out towards its edge, if asked).
+        static Mesh Disc(float radius, int rings, int segs, bool fade)
+        {
+            List<Vector3> v = new List<Vector3>();
+            List<Vector2> uv = new List<Vector2>();
+            List<Color> c = new List<Color>();
+            List<int> t = new List<int>();
+            int per = segs + 1;
+            for (int ring = 0; ring <= rings; ring++)
+            {
+                float r = radius * ring / rings;
+                float alpha = fade ? 1f - Mathf.SmoothStep(0f, 1f, (r / radius - 0.45f) / 0.55f) : 1f;
+                for (int s = 0; s < per; s++)
+                {
+                    float a = s * Mathf.PI * 2f / segs;
+                    v.Add(new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r));
+                    uv.Add(new Vector2(Mathf.Cos(a) * r, Mathf.Sin(a) * r));
+                    c.Add(new Color(1f, 1f, 1f, alpha));
+                }
+            }
+            for (int ring = 0; ring < rings; ring++)
+            {
+                int inner = ring * per, outer = (ring + 1) * per;
+                for (int s = 0; s < segs; s++)
+                {
+                    t.Add(inner + s); t.Add(outer + s); t.Add(inner + s + 1);
+                    t.Add(inner + s + 1); t.Add(outer + s); t.Add(outer + s + 1);
+                }
+            }
+            Mesh m = new Mesh();
+            m.name = "IoV_SeaDisc";
+            m.SetVertices(v);
+            m.SetUVs(0, uv);
+            m.SetColors(c);
+            m.SetTriangles(t, 0);
+            m.RecalculateBounds();
+            return m;
         }
 
         // A shaft of light from the surface down to the floor: two crossed sheets, bright at the top, fading out
@@ -422,14 +498,16 @@ namespace IslandsOfValheim
             {
                 Vector2 c = shoals[i % shoals.Length];
                 float reach = i % shoals.Length == 1 ? 18f : 7f + (i % 3) * 2f;
-                Swimmer(kinds[i % kinds.Length], null, 2f, reach, reach * 0.8f, 2.5f + (i * 1.1f) % 5f, (0.07f + (i % 4) * 0.02f) * (i % 2 == 0 ? 1f : -1f), i * 0.9f, 0.5f, 1f, 10f, c);
+                // (a fish's body swings quick and small)
+                Swimmer(kinds[i % kinds.Length], null, 2f, reach, reach * 0.8f, 3f + (i * 1.1f) % 5f, (0.07f + (i % 4) * 0.02f) * (i % 2 == 0 ? 1f : -1f), i * 0.9f, 0.5f, 1f, 9f, c, 1.4f, 3.6f);
             }
-            Swimmer("Serpent", null, 1f, 52f, 58f, 13f, 0.012f, 0f, 0.6f, 3f, 12f, Vector2.zero);
+            // (the great ones over the level floor, short of the rim's slope and its big rocks; slow, long swings)
+            Swimmer("Serpent", null, 1f, 45f, 50f, 14f, 0.014f, 0f, 0.6f, 3f, 5f, Vector2.zero, 4f, 0.7f);
             Swimmer("Serpent", new HafgufaLooks.Palette { who = "IoV_HallSerpentRust", dark = new Color(0.05f, 0.02f, 0.015f), mid = new Color(0.32f, 0.12f, 0.06f),
-                pale = new Color(0.85f, 0.58f, 0.36f), glow = new Color(1f, 0.55f, 0.25f), gloss = 0.5f, glowParts = false }, 1f, 44f, 40f, 18f, -0.016f, 2.2f, 0.6f, 3f, 12f, Vector2.zero);
-            Swimmer("BonemawSerpent", null, 0.9f, 66f, 62f, 10f, -0.009f, 1.1f, 0.6f, 4f, 9f, Vector2.zero);
+                pale = new Color(0.85f, 0.58f, 0.36f), glow = new Color(1f, 0.55f, 0.25f), gloss = 0.5f, glowParts = false }, 1f, 38f, 34f, 18f, -0.018f, 2.2f, 0.6f, 3f, 5f, Vector2.zero, 4f, 0.75f);
+            Swimmer("BonemawSerpent", null, 0.9f, 52f, 48f, 12f, -0.011f, 1.1f, 0.6f, 4f, 4f, Vector2.zero, 5f, 0.5f);
             Swimmer("BonemawSerpent", new HafgufaLooks.Palette { who = "IoV_HallBonemawSea", dark = new Color(0.015f, 0.07f, 0.055f), mid = new Color(0.12f, 0.38f, 0.3f),
-                pale = new Color(0.7f, 0.95f, 0.85f), glow = new Color(0.5f, 1f, 0.8f), gloss = 0.55f }, 0.9f, 58f, 70f, 24f, 0.008f, 3.4f, 0.6f, 4f, 9f, Vector2.zero);
+                pale = new Color(0.7f, 0.95f, 0.85f), glow = new Color(0.5f, 1f, 0.8f), gloss = 0.55f }, 0.9f, 46f, 55f, 22f, 0.01f, 3.4f, 0.6f, 4f, 4f, Vector2.zero, 5f, 0.45f);
         }
     }
 

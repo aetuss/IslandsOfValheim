@@ -59,7 +59,7 @@ namespace IslandsOfValheim
 
         // One of the game's creatures, still (its workings out), going round the hall on a rounded rectangle (an
         // ellipse cut the walls' corners: 2.1.37's fish swam in through them), in colours of its own if given.
-        static void Swimmer(string name, HafgufaLooks.Palette look, float scale, float rx, float rz, float y, float speed, float phase, float round, float bob, float sway, Vector2 centre)
+        static void Swimmer(string name, HafgufaLooks.Palette look, float scale, float rx, float rz, float y, float speed, float phase, float round, float bob, float sway, Vector2 centre, float clearance = 1.5f, float wiggle = 1.1f)
         {
             GameObject go = SkyProp(name, Vector3.zero, Vector3.zero);
             if (go == null) return;
@@ -85,6 +85,8 @@ namespace IslandsOfValheim
             swim.sway = sway;
             swim.cx = centre.x;
             swim.cz = centre.y;
+            swim.clearance = clearance;
+            swim.wiggle = wiggle;
         }
 
         static void Backdrop(Vector3 at, Vector3 euler, float width, float height, Texture2D texture)
@@ -389,14 +391,21 @@ namespace IslandsOfValheim
         static Material window, door;
         static Texture2D ripple, deep, bed, above;
         Mesh[] meshes;
-        readonly Vector2[] uv = new Vector2[4];
-        static readonly Vector2[] Corners = { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) };
+        Vector3[][] corners;
+        Vector2[][] uvs;
 
         void Start()
         {
             MeshFilter[] filters = GetComponentsInChildren<MeshFilter>(true);
             meshes = new Mesh[filters.Length];
-            for (int i = 0; i < filters.Length; i++) meshes[i] = filters[i].mesh; // (each its own copy)
+            corners = new Vector3[filters.Length][];
+            uvs = new Vector2[filters.Length][];
+            for (int i = 0; i < filters.Length; i++)
+            {
+                meshes[i] = filters[i].mesh; // (each its own copy)
+                corners[i] = meshes[i].vertices;
+                uvs[i] = new Vector2[corners[i].Length];
+            }
         }
 
         void Update()
@@ -406,18 +415,20 @@ namespace IslandsOfValheim
             for (int i = 0; i < meshes.Length; i++)
             {
                 Mesh m = meshes[i];
-                if (m == null || m.vertexCount != 4) continue;
+                if (m == null) continue;
                 // the back layer drifts up slowly, the front one sways across and up a little quicker, finer
                 float scale = i == 0 ? 1f : 1.6f;
                 Vector2 drift = i == 0 ? new Vector2(Mathf.Sin(t * 0.21f) * 0.08f, t * 0.06f) : new Vector2(t * 0.05f, t * 0.035f + Mathf.Sin(t * 0.33f) * 0.05f);
-                Vector3[] v = m.vertices;
-                for (int k = 0; k < 4; k++)
+                Vector3[] v = corners[i];
+                Vector2[] u = uvs[i];
+                for (int k = 0; k < v.Length; k++)
                 {
-                    // (the quad's own corners, -0.5..0.5, to metres of this pane)
-                    Vector2 c = new Vector2((v[k].x + 0.5f) * width, (v[k].y + 0.5f) * height);
-                    uv[k] = c / tile * scale + drift;
+                    // a quad's own corners (-0.5..0.5) to metres of this pane; any other mesh (the sea's surface, a
+                    // disc flat in x and z) is in metres already
+                    Vector2 c = v.Length == 4 ? new Vector2((v[k].x + 0.5f) * width, (v[k].y + 0.5f) * height) : new Vector2(v[k].x, v[k].z);
+                    u[k] = c / tile * scale + drift;
                 }
-                m.uv = uv;
+                m.uv = u;
             }
         }
 
@@ -526,6 +537,37 @@ namespace IslandsOfValheim
             return surface;
         }
 
+        // The murk all round: dark below, the fog's own colour (AegirHallWeather) at the floor's height, lighter up
+        // to the surface; and the lid over it, in the surface's light.
+        internal static readonly Color FogColour = new Color(0.025f, 0.12f, 0.14f), LidColour = new Color(0.13f, 0.4f, 0.44f);
+
+        internal static Material Murk(float low, float high)
+        {
+            Texture2D t = new Texture2D(4, 256, TextureFormat.RGBA32, false);
+            t.wrapMode = TextureWrapMode.Clamp;
+            Color dark = new Color(0.008f, 0.04f, 0.05f), top = new Color(0.12f, 0.38f, 0.42f);
+            for (int y = 0; y < 256; y++)
+            {
+                float h = Mathf.Lerp(low, high, (y + 0.5f) / 256f);
+                Color c = h < 0f ? Color.Lerp(dark, FogColour, Mathf.SmoothStep(0f, 1f, (h - low) / -low)) : Color.Lerp(FogColour, top, Mathf.Pow(h / high, 1.3f));
+                for (int x = 0; x < 4; x++) t.SetPixel(x, y, c);
+            }
+            t.Apply();
+            Material m = new Material(ValhallaClouds.Find("Sprites/Default"));
+            m.mainTexture = t;
+            m.renderQueue = 2600;
+            return m;
+        }
+
+        internal static Material Lid()
+        {
+            Material m = new Material(ValhallaClouds.Find("Sprites/Default"));
+            m.mainTexture = Texture2D.whiteTexture;
+            m.color = LidColour;
+            m.renderQueue = 2600;
+            return m;
+        }
+
         // A shaft of light: bright at its top, fading downwards, soft at both sides.
         internal static Material Shaft(float strength)
         {
@@ -569,12 +611,40 @@ namespace IslandsOfValheim
     class HallSwimmer : MonoBehaviour
     {
         public float rx, rz, y, speed, phase, round = 0.25f, bob = 0.8f, sway = 8f, cx, cz;
+        public float clearance = 1.5f, wiggle = 1.1f; // (above whatever's under it; how quick its body swings)
         Animator[] animators;
         string[] speedParams;
         bool logged;
+        float height = float.NaN, halfLength = 1f;
+        static int groundMask;
 
         void Start()
         {
+            // a body to it (2.1.41's could be walked through, the user said): one capsule along its length, as it
+            // stands now, on a layer of its own kind (not the ground's, which its own look down is for)
+            Bounds b = new Bounds(transform.position, Vector3.zero);
+            bool any = false;
+            foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is ParticleSystemRenderer) continue;
+                if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+            }
+            if (any)
+            {
+                Vector3 size = Quaternion.Inverse(transform.rotation) * b.size;
+                size = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z));
+                halfLength = Mathf.Max(0.3f, Mathf.Max(size.x, size.z) * 0.5f);
+                CapsuleCollider body = gameObject.AddComponent<CapsuleCollider>();
+                body.direction = size.z >= size.x ? 2 : 0;
+                body.height = halfLength * 2f / Mathf.Max(0.01f, transform.lossyScale.x);
+                body.radius = Mathf.Max(0.15f, Mathf.Min(size.y, Mathf.Min(size.x, size.z)) * 0.45f) / Mathf.Max(0.01f, transform.lossyScale.x);
+                body.center = transform.InverseTransformPoint(b.center);
+                Rigidbody rb = gameObject.AddComponent<Rigidbody>();
+                rb.isKinematic = true;
+                rb.useGravity = false;
+                gameObject.layer = LayerMask.NameToLayer("character");
+            }
+            if (groundMask == 0) groundMask = LayerMask.GetMask("static_solid", "Default", "piece", "terrain");
             animators = GetComponentsInChildren<Animator>(true);
             speedParams = new string[animators.Length];
             List<string> seen = new List<string>();
@@ -604,18 +674,42 @@ namespace IslandsOfValheim
             float a = phase + speed * (t + 4f * Mathf.Sin(t * 0.12f + phase));
             float pace = 1f + 0.48f * Mathf.Cos(t * 0.12f + phase);
             Vector3 at = Path(a, t), ahead = Path(a + 0.015f * Mathf.Sign(speed), t + 0.5f);
-            transform.localPosition = at;
+            // never into the floor or what stands on it (2.1.41's went through the ground and the rocks): the
+            // highest thing under its head, middle and tail, and it keeps its clearance over that, rising and
+            // sinking smoothly
             Vector3 way = ahead - at;
+            Vector3 along = new Vector3(way.x, 0f, way.z).normalized * halfLength;
+            float floor = Mathf.Max(Under(at), Mathf.Max(Under(at + along), Under(at - along))) + clearance;
+            float want = Mathf.Max(at.y, floor);
+            height = float.IsNaN(height) ? want : Mathf.Lerp(height, want, Mathf.Clamp01(Time.deltaTime * 1.2f));
+            if (height < floor - clearance * 0.4f) height = floor - clearance * 0.4f;
+            float climb = height - transform.localPosition.y;
+            at.y = height;
+            transform.localPosition = at;
+            way.y = climb / Mathf.Max(0.0001f, Time.deltaTime) * 0.5f;
             float flat = new Vector2(way.x, way.z).magnitude;
             if (flat > 0.0001f)
             {
-                float yaw = Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg + sway * Mathf.Sin(t * 1.1f + phase * 3f);
+                // (its body swinging side to side as it swims: a fish's quick, a serpent's slow)
+                float yaw = Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg + sway * Mathf.Sin(t * wiggle + phase * 3f);
                 float pitch = -Mathf.Atan2(way.y, flat) * Mathf.Rad2Deg * 0.7f;
                 transform.localRotation = Quaternion.Euler(pitch, yaw, 0f);
             }
             if (animators != null)
                 for (int i = 0; i < animators.Length; i++)
                     if (animators[i] != null && speedParams[i] != null) animators[i].SetFloat(speedParams[i], 0.6f + 0.6f * pace);
+        }
+
+        // The height (in the hall's space) of the highest solid thing under a point, or far down if none.
+        float Under(Vector3 local)
+        {
+            Transform frame = transform.parent;
+            if (frame == null) return -100f;
+            Vector3 world = frame.TransformPoint(new Vector3(local.x, 80f, local.z));
+            RaycastHit hit;
+            if (Physics.Raycast(world, Vector3.down, out hit, 200f, groundMask, QueryTriggerInteraction.Ignore))
+                return frame.InverseTransformPoint(hit.point).y;
+            return -100f;
         }
 
         // A rounded rectangle about the hall, walked at an even pace (a turn, 2π, once round): straight along the
