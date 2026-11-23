@@ -40,6 +40,11 @@ foreach ($dir in Get-ChildItem $langRoot -Directory) {
     foreach ($key in $other.Keys) { if (-not $english.ContainsKey($key)) { $problems += "$($dir.Name): $key is not in English" } }
 }
 foreach ($key in $english.Keys) { if ([string]::IsNullOrWhiteSpace($english[$key])) { $problems += "English: empty $key" } }
+# A key given twice: the later one silently wins (2.1.55's drowned lines wrote over Kolga's own words).
+foreach ($dir in Get-ChildItem $langRoot -Directory) {
+    $raw = [IO.File]::ReadAllText((Join-Path $dir.FullName "IslandsOfValheim.json"))
+    [regex]::Matches($raw, '(?m)^\s*"([^"]+)"\s*:') | ForEach-Object { $_.Groups[1].Value } | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $problems += "$($dir.Name): $($_.Name) given $($_.Count) times" }
+}
 $used = @()
 foreach ($file in Get-ChildItem (Join-Path $root "src") -Filter *.cs) {
     $code = [IO.File]::ReadAllText($file.FullName)

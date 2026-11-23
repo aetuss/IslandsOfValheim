@@ -806,7 +806,7 @@ namespace IslandsOfValheim
         {
             { "gold", new[] { "$iov_p3_gold1", "$iov_p3_gold2" } },
             { "bones", new[] { "$iov_p3_bones1", "$iov_p3_bones2" } },
-            { "kolga", new[] { "$iov_p3_kolga1", "$iov_p3_kolga2" } },
+            { "kolga", new[] { "$iov_p3_kneel1", "$iov_p3_kneel2" } }, // (not iov_p3_kolga1-2: Kólga's own words, 2.1.55 wrote over them)
             { "bloody", new[] { "$iov_p3_bloody1", "$iov_p3_bloody2" } },
             { "island", new[] { "$iov_p3_island1", "$iov_p3_island2" } },
             { "wait", new[] { "$iov_p3_wait1", "$iov_p3_wait2" } },
@@ -959,7 +959,8 @@ namespace IslandsOfValheim
                 }
             }
             if (nearest >= 9f) { Plugin.Debug("Ægir's hall: the one by the bones found nothing before it, left where it is"); return; }
-            float gap = o.act == "sit" ? 0.45f : 0.85f;
+            // (kneeling and in despair a little further back: 2.1.55's at 0.85 m were right up against them, the user said)
+            float gap = o.act == "sit" ? 0.45f : 1.5f;
             o.spot.x += dir.x * (nearest - gap);
             o.spot.y += dir.z * (nearest - gap);
             Plugin.Debug("Ægir's hall: the one by the bones (" + o.act + ") moved " + (nearest - gap).ToString("F1") + " m up to them");
