@@ -17,7 +17,7 @@ namespace IslandsOfValheim
     {
         public const string Guid = "IslandsOfValheim";
         public const string ModName = "IslandsOfValheim";
-        public const string Version = "2.1.60";
+        public const string Version = "2.1.61";
 
         internal static ConfigEntry<string> GroundStyle;
         internal static ConfigEntry<int> SeaTraderIslets;
@@ -35,6 +35,9 @@ namespace IslandsOfValheim
         {
             Log = Logger;
             Instance = this;
+#if IOV_DEV
+            AutoTour.Begin(this); // (development only: a photo tour of Ægir's hall, if asked for)
+#endif
 
             IsletTier.BindConfig(Config);
             GroundStyle = Config.Bind("1 - World generation", "GroundStyle", GroundTerrain,

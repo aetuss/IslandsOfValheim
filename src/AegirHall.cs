@@ -356,6 +356,9 @@ namespace IslandsOfValheim
         const string NamedKey = "iovp3hallnamed"; // (+ the world's id: this player has been shown its name)
 
         void OnEnable() { if (!all.Contains(this)) all.Add(this); }
+
+        // (any hall floor this client has loaded: the development photo tour's)
+        internal static Transform AnyFloor() { foreach (AegirHallHere h in all) if (h != null) return h.transform; return null; }
         void OnDisable() { all.Remove(this); }
 
         bool Within(Vector3 world, float margin)
