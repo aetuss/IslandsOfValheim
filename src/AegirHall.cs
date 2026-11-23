@@ -153,28 +153,44 @@ namespace IslandsOfValheim
             Backdrop(new Vector3(0f, high, 0f), new Vector3(90f, 0f, 0f), x * 2f, z * 2f, SeaGlass.Above());
             string[] kinds = { "Fish1", "Fish2", "Fish3", "Fish5", "Fish6", "Fish8" };
             for (int i = 0; i < 9; i++)
-                Swimmer(kinds[i % kinds.Length], 2.5f, outX + 2.5f + (i % 3) * 1.5f, outZ + 2.5f + (i % 3) * 1.5f, 1.5f + (i * 1.3f) % 8f,
-                    (0.05f + (i % 4) * 0.015f) * (i % 2 == 0 ? 1f : -1f), i * 0.7f);
-            Swimmer("Serpent", 1f, outX + 9f, outZ + 9f, 4.5f, 0.022f, 0f);
-            Swimmer("Serpent", 1f, outX + 12f, outZ + 12f, 7f, -0.018f, 2.6f);
-            Swimmer("Leviathan", 1f, outX + 24f, outZ + 24f, 2f, 0.006f, 1.2f);
+                Swimmer(kinds[i % kinds.Length], null, 2.5f, outX + 2.5f + (i % 3) * 1.5f, outZ + 2.5f + (i % 3) * 1.5f, 1.5f + (i * 1.3f) % 8f,
+                    (0.05f + (i % 4) * 0.015f) * (i % 2 == 0 ? 1f : -1f), i * 0.7f, 0.25f, 0.8f, 8f);
+            // (2.1.39, the user's: two sea serpents and two of the burning sea's bone-mawed ones, each its own look,
+            // near enough to be seen from inside, in the windows' height; 2.1.38's leviathan cut through the hall)
+            Swimmer("Serpent", null, 1f, outX + 6f, outZ + 6f, 5f, 0.03f, 0f, 0.6f, 1.5f, 12f);
+            Swimmer("Serpent", new HafgufaLooks.Palette { who = "IoV_HallSerpentRust", dark = new Color(0.05f, 0.02f, 0.015f), mid = new Color(0.32f, 0.12f, 0.06f),
+                pale = new Color(0.85f, 0.58f, 0.36f), glow = new Color(1f, 0.55f, 0.25f), gloss = 0.5f, glowParts = false }, 1f, outX + 8.5f, outZ + 8.5f, 3f, -0.026f, 2.2f, 0.6f, 1.8f, 12f);
+            Swimmer("BonemawSerpent", null, 0.8f, outX + 12f, outZ + 12f, 7f, -0.02f, 1.1f, 0.6f, 1.6f, 9f);
+            Swimmer("BonemawSerpent", new HafgufaLooks.Palette { who = "IoV_HallBonemawSea", dark = new Color(0.015f, 0.07f, 0.055f), mid = new Color(0.12f, 0.38f, 0.3f),
+                pale = new Color(0.7f, 0.95f, 0.85f), glow = new Color(0.5f, 1f, 0.8f), gloss = 0.55f }, 0.8f, outX + 16f, outZ + 16f, 2.5f, 0.017f, 3.4f, 0.6f, 2f, 9f);
         }
 
-        // One of the game's creatures, still (its workings out), going round the hall on a rounded square (an
-        // ellipse cut the walls' corners: 2.1.37's fish swam in through them).
-        static void Swimmer(string name, float scale, float rx, float rz, float y, float speed, float phase)
+        // One of the game's creatures, still (its workings out), going round the hall on a rounded rectangle (an
+        // ellipse cut the walls' corners: 2.1.37's fish swam in through them), in colours of its own if given.
+        static void Swimmer(string name, HafgufaLooks.Palette look, float scale, float rx, float rz, float y, float speed, float phase, float round, float bob, float sway)
         {
             GameObject go = SkyProp(name, Vector3.zero, Vector3.zero);
             if (go == null) return;
             go.transform.localScale *= scale;
             foreach (Collider c in go.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
             foreach (Animator a in go.GetComponentsInChildren<Animator>(true)) a.applyRootMotion = false;
+            if (look != null)
+            {
+                // (named its own first: the repaint keeps the colours by the body's name, and the sea's own serpents
+                // mustn't fall in these)
+                go.name = look.who;
+                try { HafgufaLooks.Repaint(go, look); }
+                catch (System.Exception e) { Plugin.Log.LogWarning("Ægir's hall: " + look.who + "'s colours: " + e.Message); }
+            }
             HallSwimmer swim = go.AddComponent<HallSwimmer>();
             swim.rx = rx;
             swim.rz = rz;
             swim.y = y;
             swim.speed = speed;
             swim.phase = phase;
+            swim.round = round;
+            swim.bob = bob;
+            swim.sway = sway;
         }
 
         static void Backdrop(Vector3 at, Vector3 euler, float width, float height, Texture2D texture)
@@ -545,27 +561,67 @@ namespace IslandsOfValheim
         }
     }
 
-    // A fish of the game's going round the hall outside, in the sea (its fields public: the hall's copy keeps
-    // them).
+    // A creature of the game's going round the hall outside, in the sea (its fields public: the hall's copy keeps
+    // them). Alive about it (2.1.38's serpents slid round stiff, "as if brainless", the user said): its own swimming
+    // played, its pace waxing and waning, rising and sinking slowly, its head swinging side to side and dipping
+    // as it climbs or dives.
     class HallSwimmer : MonoBehaviour
     {
-        public float rx, rz, y, speed, phase;
+        public float rx, rz, y, speed, phase, round = 0.25f, bob = 0.8f, sway = 8f;
+        Animator[] animators;
+        string[] speedParams;
+        bool logged;
+
+        void Start()
+        {
+            animators = GetComponentsInChildren<Animator>(true);
+            speedParams = new string[animators.Length];
+            List<string> seen = new List<string>();
+            for (int i = 0; i < animators.Length; i++)
+            {
+                Animator an = animators[i];
+                if (an == null || an.runtimeAnimatorController == null) continue;
+                foreach (AnimatorControllerParameter p in an.parameters)
+                {
+                    seen.Add(p.name + ":" + p.type);
+                    if (p.type == AnimatorControllerParameterType.Float && (p.name == "forward_speed" || (speedParams[i] == null && p.name.IndexOf("speed", System.StringComparison.OrdinalIgnoreCase) >= 0 && p.name.IndexOf("side", System.StringComparison.OrdinalIgnoreCase) < 0 && p.name.IndexOf("turn", System.StringComparison.OrdinalIgnoreCase) < 0)))
+                        speedParams[i] = p.name;
+                    if (p.type == AnimatorControllerParameterType.Bool && (p.name == "inWater" || p.name == "swimming")) an.SetBool(p.name, true);
+                }
+            }
+            if (!logged)
+            {
+                logged = true;
+                Plugin.Debug("Ægir's hall: " + name + " swims by " + string.Join(", ", System.Array.ConvertAll(speedParams, s => s ?? "-")) + " (its animator has " + string.Join(", ", seen.ToArray()) + ")");
+            }
+        }
 
         void Update()
         {
-            float a = phase + Time.time * speed;
-            Vector3 at = Path(a), ahead = Path(a + 0.02f * Mathf.Sign(speed));
+            float t = Time.time;
+            // (the pace: its own, sometimes half again as quick, sometimes half as slow)
+            float a = phase + speed * (t + 4f * Mathf.Sin(t * 0.12f + phase));
+            float pace = 1f + 0.48f * Mathf.Cos(t * 0.12f + phase);
+            Vector3 at = Path(a, t), ahead = Path(a + 0.015f * Mathf.Sign(speed), t + 0.5f);
             transform.localPosition = at;
             Vector3 way = ahead - at;
-            way.y = 0f;
-            if (way.sqrMagnitude > 0.000001f) transform.localRotation = Quaternion.LookRotation(way);
+            float flat = new Vector2(way.x, way.z).magnitude;
+            if (flat > 0.0001f)
+            {
+                float yaw = Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg + sway * Mathf.Sin(t * 1.1f + phase * 3f);
+                float pitch = -Mathf.Atan2(way.y, flat) * Mathf.Rad2Deg * 0.7f;
+                transform.localRotation = Quaternion.Euler(pitch, yaw, 0f);
+            }
+            if (animators != null)
+                for (int i = 0; i < animators.Length; i++)
+                    if (animators[i] != null && speedParams[i] != null) animators[i].SetFloat(speedParams[i], 0.6f + 0.6f * pace);
         }
 
         // A rounded rectangle about the hall, walked at an even pace (a turn, 2π, once round): straight along the
         // sides, a quarter circle at each corner, out past the walls' corners as along them.
-        Vector3 Path(float turn)
+        Vector3 Path(float turn, float t)
         {
-            float r = Mathf.Min(rx, rz) * 0.25f, a = rx - r, b = rz - r;
+            float r = Mathf.Min(rx, rz) * round, a = rx - r, b = rz - r;
             float[] lengths = { 2f * b, Mathf.PI * r * 0.5f, 2f * a, Mathf.PI * r * 0.5f, 2f * b, Mathf.PI * r * 0.5f, 2f * a, Mathf.PI * r * 0.5f };
             float total = 0f;
             foreach (float l in lengths) total += l;
@@ -590,7 +646,7 @@ namespace IslandsOfValheim
                         break;
                     }
             }
-            return new Vector3(x, y + Mathf.Sin(turn * 3.1f) * 0.4f, z);
+            return new Vector3(x, y + Mathf.Sin(t * 0.17f + phase * 2f) * bob + Mathf.Sin(turn * 3.1f) * 0.3f, z);
         }
     }
 
