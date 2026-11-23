@@ -445,7 +445,7 @@ namespace IslandsOfValheim
                 KelpBed(x, z, 5 + i % 4, i);
             }
             SeaBones("giant_ribs", 22f, 12f, 70f, 0.7f);
-            SeaBones("giant_skull", 25f, 3f, 160f, 0.4f);
+            SeaBones("giant_skull", 40f, -12f, 160f, 0.4f); // (15-19 m: 2.1.43 had it in the 24 m ribs, the user showed)
             SeaBones("LargeBone", 18f, 20f, 20f, 0.2f);
             SeaBones("giant_ribs", -38f, -24f, -20f, 0.8f);
             SeaBones("LargeBone_half01", -31f, 27f, 110f, 0.2f);
@@ -549,7 +549,7 @@ namespace IslandsOfValheim
                 for (int y = 0; y < 64; y++)
                 {
                     float h = y / 63f;
-                    Color c = Color.Lerp(new Color(0.07f, 0.12f, 0.05f), new Color(0.26f, 0.34f, 0.12f), Mathf.Pow(h, 0.8f));
+                    Color c = Color.Lerp(new Color(0.2f, 0.3f, 0.1f), new Color(0.5f, 0.62f, 0.24f), Mathf.Pow(h, 0.8f)); // (2.1.43's came out near black down here)
                     tex.SetPixel(0, y, c); tex.SetPixel(1, y, c);
                 }
                 tex.Apply();
@@ -560,6 +560,12 @@ namespace IslandsOfValheim
             }
             GameObject go = Solid("IoV_KelpBed", mesh, kelpMaterial, new Vector3(x, SeabedAt(x, z) - 0.1f, z), Quaternion.identity);
             go.AddComponent<KelpSway>();
+            // solid: you go round a bed, not through it (2.1.43's were walked through)
+            go.layer = LayerMask.NameToLayer("static_solid");
+            CapsuleCollider stalks = go.AddComponent<CapsuleCollider>();
+            stalks.radius = 0.75f;
+            stalks.height = 4f;
+            stalks.center = new Vector3(0f, 2f, 0f);
             built++;
         }
 

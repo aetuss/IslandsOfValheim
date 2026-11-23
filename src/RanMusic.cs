@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
 
@@ -16,6 +17,9 @@ namespace IslandsOfValheim
         // she has taken your measure; none of Hafgufa's
         internal static readonly string[] KolgaCold = { "boss_moder", "boss_frozenking", "boss_eikthyr" };
         internal static readonly string[] KolgaFierce = { "boss_frozenking", "boss_goblinking", "boss_moder" };
+        // Ægir's hall on the sea floor (2.1.44, the user's wish: music for its mood): the drowned crypt's, else the
+        // mist's eerie piece, else the swamp's; looped while you're there
+        internal static readonly string[] AegirHall = { "location_sunkencrypt", "sunkencrypt", "dungeon_sunkencrypt", "mistlands", "swamp" };
 
         static string[] wanted;
         static string playing;
@@ -28,23 +32,33 @@ namespace IslandsOfValheim
             Plugin.Debug("T3: music " + (playing ?? "the game's own"));
             // Kólga's pieces come and go softly (the game fades each piece in and the one before out by the new
             // one's own time, short for a boss's: the user asked for it soft); every other piece as the game has it
-            Soften(list == KolgaCold || list == KolgaFierce ? playing : null);
+            if (list == AegirHall && MusicMan.instance != null && MusicMan.instance.m_music != null)
+            {
+                List<string> all = new List<string>();
+                foreach (MusicMan.NamedMusic m in MusicMan.instance.m_music) if (m != null) all.Add(m.m_name);
+                Plugin.Debug("Ægir's hall: music " + (playing ?? "none") + "; the game's pieces: " + string.Join(", ", all.ToArray()));
+            }
+            Soften(list == KolgaCold || list == KolgaFierce || list == AegirHall ? playing : null, list == AegirHall);
         }
 
         const float SoftFade = 4f;
         static MusicMan.NamedMusic softened;
         static float softenedFrom;
+        static bool softenedLoop;
 
-        static void Soften(string name)
+        // (and looped, if asked: a place's piece plays on while you're there)
+        static void Soften(string name, bool loop = false)
         {
-            if (softened != null) { softened.m_fadeInTime = softenedFrom; softened = null; }
+            if (softened != null) { softened.m_fadeInTime = softenedFrom; softened.m_loop = softenedLoop; softened = null; }
             if (name == null || MusicMan.instance == null || MusicMan.instance.m_music == null) return;
             foreach (MusicMan.NamedMusic m in MusicMan.instance.m_music)
                 if (m != null && m.m_name == name)
                 {
                     softened = m;
                     softenedFrom = m.m_fadeInTime;
+                    softenedLoop = m.m_loop;
                     m.m_fadeInTime = Mathf.Max(m.m_fadeInTime, SoftFade);
+                    if (loop) m.m_loop = true;
                     return;
                 }
         }

@@ -241,14 +241,47 @@ namespace IslandsOfValheim
         }
     }
 
-    // The hall's own weather: the game's sunken crypt's (its dripping), or its clear weather's, made dark and
-    // sea-green, no wind, no music of its own.
+    // The hall's own weathers: the game's sunken crypt's (its dripping), or its clear weather's, made sea-green,
+    // no music of their own. Three, turning by the world's clock, the same for everyone there, each melting into
+    // the next over most of a minute (2.1.44, the user's wish: weathers of the hall's own):
+    // - the deep's usual murk;
+    // - a murky current: thicker, darker, the weed swaying harder;
+    // - still, clear water: thinner, brighter, the light reaching further.
     [HarmonyPatch(typeof(EnvMan), "Awake")]
     static class AegirHallWeather
     {
         internal const string Name = "IoV_AegirHall";
+        internal const string Murk = "IoV_AegirHall_Murk";
+        internal const string Clear = "IoV_AegirHall_Clear";
+
+        // (each turn's weather, and for how long, seconds: about nineteen minutes round)
+        static readonly string[] Turns = { Name, Murk, Name, Clear };
+        static readonly float[] Takes = { 360f, 240f, 240f, 300f };
+
+        internal static string Now()
+        {
+            double now = ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time;
+            float total = 0f;
+            foreach (float s in Takes) total += s;
+            float into = (float)(now % total);
+            for (int i = 0; i < Turns.Length; i++)
+            {
+                if (into < Takes[i]) return Turns[i];
+                into -= Takes[i];
+            }
+            return Name;
+        }
+
+        internal static bool Mine(string name) { return name == Name || name == Murk || name == Clear; }
 
         static void Postfix(EnvMan __instance)
+        {
+            Made(__instance, Name, 0.022f, new Color(0.15f, 0.32f, 0.33f), 0.6f, 0.1f, 0.25f);
+            Made(__instance, Murk, 0.034f, new Color(0.1f, 0.24f, 0.25f), 0.42f, 0.3f, 0.55f);
+            Made(__instance, Clear, 0.014f, new Color(0.2f, 0.4f, 0.4f), 0.8f, 0.05f, 0.15f);
+        }
+
+        static void Made(EnvMan __instance, string Name, float density, Color amb, float intensity, float windMin, float windMax)
         {
             EnvSetup from = null, clear = null;
             List<string> names = new List<string>();
@@ -267,14 +300,14 @@ namespace IslandsOfValheim
             env.m_isWet = env.m_isFreezing = env.m_isFreezingAtNight = env.m_isCold = env.m_isColdAtNight = false;
             env.m_alwaysDark = false; // (2.1.41: a sea floor you walk on, seen some way off; the box was lit by its lamps)
             env.m_snowBuildup = 0f;
-            Color amb = new Color(0.15f, 0.32f, 0.33f), fog = new Color(0.025f, 0.12f, 0.14f), light = new Color(0.45f, 0.8f, 0.8f);
+            Color fog = SeaGlass.FogColour, light = new Color(0.45f, 0.8f, 0.8f); // (one fog colour: the murk all round is painted in it)
             env.m_ambColorDay = env.m_ambColorNight = amb;
             env.m_sunColorMorning = env.m_sunColorDay = env.m_sunColorEvening = env.m_sunColorNight = light;
-            env.m_lightIntensityDay = env.m_lightIntensityNight = 0.6f;
+            env.m_lightIntensityDay = env.m_lightIntensityNight = intensity;
             env.m_fogColorMorning = env.m_fogColorDay = env.m_fogColorEvening = env.m_fogColorNight = fog;
             env.m_fogColorSunMorning = env.m_fogColorSunDay = env.m_fogColorSunEvening = env.m_fogColorSunNight = fog;
-            env.m_fogDensityMorning = env.m_fogDensityDay = env.m_fogDensityEvening = env.m_fogDensityNight = 0.022f;
-            env.m_windMin = 0.1f; env.m_windMax = 0.25f; // (a slow current: the plants sway in it)
+            env.m_fogDensityMorning = env.m_fogDensityDay = env.m_fogDensityEvening = env.m_fogDensityNight = density;
+            env.m_windMin = windMin; env.m_windMax = windMax; // (the current: the plants sway in it)
             env.m_psystems = new GameObject[0];
             env.m_envObject = null;
             env.m_rainCloudAlpha = 0f;
@@ -283,7 +316,7 @@ namespace IslandsOfValheim
             env.m_musicMorning = env.m_musicDay = env.m_musicEvening = env.m_musicNight = "";
             __instance.AppendEnvironment(env);
             Plugin.Debug("Ægir's hall: weather " + Name + " made from " + source.m_name + ", its sound " + (env.m_ambientLoop != null ? env.m_ambientLoop.name : "none") +
-                "; the game's weathers: " + string.Join(", ", names.ToArray()));
+                (Name == AegirHallWeather.Name ? "; the game's weathers: " + string.Join(", ", names.ToArray()) : ""));
         }
     }
 
@@ -359,9 +392,56 @@ namespace IslandsOfValheim
             }
         }
 
+        // While here: the hall's weather of the moment (melting slowly from one to the next once you've arrived),
+        // its music (RanMusic: the deep's own, looped, soft in and out), its name on the map. All put back on leaving.
+        internal static bool Here;
+        float arrivedAt, savedTransition = -1f;
+        bool playing;
+
         void Apply(bool on)
         {
-            if (EnvMan.instance != null) EnvMan.instance.SetForceEnvironment(on ? AegirHallWeather.Name : "");
+            EnvMan env = EnvMan.instance;
+            Here = on;
+            if (env != null)
+            {
+                if (on)
+                {
+                    if (savedTransition < 0f) { savedTransition = env.m_transitionDuration; arrivedAt = Time.time; }
+                    if (Time.time > arrivedAt + 10f) env.m_transitionDuration = 50f;
+                    env.SetForceEnvironment(AegirHallWeather.Now());
+                }
+                else
+                {
+                    env.SetForceEnvironment("");
+                    if (savedTransition >= 0f) { env.m_transitionDuration = savedTransition; savedTransition = -1f; }
+                }
+            }
+            if (on && !playing) { RanMusic.Want(RanMusic.AegirHall); playing = true; }
+            else if (!on && playing) { RanMusic.Want(null); playing = false; }
+        }
+
+        // the hall's name on the map (as Valhalla's), not the land's over it
+        [HarmonyPatch(typeof(Minimap), "UpdateBiome")]
+        static class MinimapName
+        {
+            static bool named;
+            static readonly System.Reflection.FieldInfo shown = AccessTools.Field(typeof(Minimap), "m_biome");
+
+            static void Postfix(Minimap __instance)
+            {
+                if (Here)
+                {
+                    string name = Localization.instance != null ? Localization.instance.Localize("$iov_p3_hall") : "Ægir's Hall";
+                    if (__instance.m_biomeNameSmall != null && __instance.m_biomeNameSmall.text != name) __instance.m_biomeNameSmall.text = name;
+                    if (__instance.m_biomeNameLarge != null && __instance.m_biomeNameLarge.text != name) __instance.m_biomeNameLarge.text = name;
+                    named = true;
+                }
+                else if (named)
+                {
+                    named = false;
+                    if (shown != null) shown.SetValue(__instance, shown.FieldType.IsValueType ? System.Activator.CreateInstance(shown.FieldType) : null);
+                }
+            }
         }
 
         void Catch(Player player)
