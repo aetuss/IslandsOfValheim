@@ -170,6 +170,7 @@ namespace IslandsOfValheim
             }
             Motes();
             SeabedLight();
+            parent.gameObject.AddComponent<SeaMood>();
         }
 
         // A still mesh of ours in the sea, drawn as given.
@@ -289,7 +290,7 @@ namespace IslandsOfValheim
             main.startLifetime = new ParticleSystem.MinMaxCurve(12f, 20f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.02f, 0.12f);
             main.startSize = new ParticleSystem.MinMaxCurve(0.04f, 0.11f);
-            main.maxParticles = 600;
+            main.maxParticles = 3000; // (the murky current's silt is thick: SeaMood)
             ParticleSystem.EmissionModule em = drift.emission;
             em.rateOverTime = 36f;
             ParticleSystem.ShapeModule shape = drift.shape;
@@ -413,12 +414,17 @@ namespace IslandsOfValheim
             SeaBones("giant_skull", 40f, -14f, 160f);
             // (no loose bones, no broken mast with its skulls: they stood up like sticks and looked poor, the user said)
             // what the sea has taken: wrecks, a little sunk and leaning, their riches spilled and the drowned by them
-            Vector3 w;
-            if (SeaWreck("shipwreck_vikingship_front", -24f, -8f, 40f, out w)) { SeaSpill(w, 10); SeaLaid("crypt_skeleton_laying", w, 70f); }
-            if (SeaWreck("shipwreck_karve_bow", 20f, -22f, -60f, out w)) { SeaSpill(w, 8); SeaLaid("Pickable_ForestCryptRemains01", w, 30f); }
-            if (SeaWreck("shipwreck_karve_stern", 34f, 12f, 200f, out w)) SeaLaid("Pickable_ForestCryptRemains03", w, 200f);
-            if (SeaWreck("shipwreck_karve_bottomboards", -20f, 16f, 15f, out w)) { SeaSpill(w, 6); SeaLaid("bone_stack", w, 60f); }
-            if (SeaWreck("shipwreck_karve_dragonhead", -12f, -32f, 120f, out w)) SeaLaid("Pickable_ForestCryptRemains02", w, 110f);
+            // (each wreck with one of its drowned by it, their gold by them; no dragon's head: it stood up like a
+            // post, the user had it out)
+            Vector3 w, body;
+            if (SeaWreck("shipwreck_vikingship_front", -24f, -8f, 40f, out w) && SeaLaid("crypt_skeleton_laying", w, 70f, out body)) SeaSpill(body, 10);
+            if (SeaWreck("shipwreck_karve_bow", 20f, -22f, -60f, out w) && SeaLaid("Pickable_ForestCryptRemains01", w, 30f, out body)) SeaSpill(body, 8);
+            if (SeaWreck("shipwreck_karve_stern", 34f, 12f, 200f, out w) && SeaLaid("Pickable_ForestCryptRemains03", w, 200f, out body)) SeaSpill(body, 5);
+            // odds and ends strewn about
+            System.Random dice = new System.Random(4242);
+            Strewn("shipwreck_karve_bottomboards", 2, dice);
+            Strewn("bone_stack", 3, dice);
+            Strewn("Pickable_ForestCryptRemains02", 2, dice);
             // rocks about the floor
             for (int i = 0; i < 26; i++)
             {
@@ -469,11 +475,13 @@ namespace IslandsOfValheim
 
         // The nearest spot to (x, z), spiralling out, where something reaching r is clear of the path, the hall's
         // ground, the slope, and everything set down so far (with room between); taken for it, if found.
-        static bool FreeSpot(ref float x, ref float z, float r, float room)
+        // (no further from it than reach, if given: what belongs by something stays by it)
+        static bool FreeSpot(ref float x, ref float z, float r, float room, float reach = float.MaxValue)
         {
             for (int k = 0; k < 80; k++)
             {
                 float a = k * 2.39996f, d = k == 0 ? 0f : 2f * Mathf.Sqrt(k) + r * 0.2f * Mathf.Sqrt(k);
+                if (d > reach) break;
                 float cx = x + Mathf.Cos(a) * d, cz = z + Mathf.Sin(a) * d;
                 if (FromPath(cx, cz) < r + 2.5f || FromPad(cx, cz) < r + 2f || Mathf.Sqrt(cx * cx + cz * cz) > SeabedFlat - r - 2f) continue;
                 bool clear = true;
@@ -629,14 +637,15 @@ namespace IslandsOfValheim
             return true;
         }
 
-        // Its gold and silver spilled on the sand just off it (where there's room).
-        static void SeaSpill(Vector3 wreck, int count)
+        // The gold and silver a drowned one held, spilled on the sand right by them (2.1.46's lay about on their own,
+        // far from anything: the user said put them by what makes sense of them); none if there's no room close by.
+        static void SeaSpill(Vector3 by, int count)
         {
-            float x = wreck.x + wreck.z + 1.5f, z = wreck.y;
-            if (!FreeSpot(ref x, ref z, 1.4f, 0.3f)) return;
+            float x = by.x + by.z + 0.9f, z = by.y;
+            if (!FreeSpot(ref x, ref z, 1f, 0f, 3f)) return;
             for (int i = 0; i < count; i++)
             {
-                float a = i * 2.39996f, r = 1.3f * Mathf.Sqrt((i + 0.5f) / count);
+                float a = i * 2.39996f, r = 0.95f * Mathf.Sqrt((i + 0.5f) / count);
                 float px = x + Mathf.Cos(a) * r, pz = z + Mathf.Sin(a) * r;
                 string name = Riches[i % Riches.Length];
                 if (PrefabManager.Instance.GetPrefab(name) == null) continue;
@@ -644,11 +653,30 @@ namespace IslandsOfValheim
             }
         }
 
-        // One of the drowned, lying by the wreck (on its other side from the gold).
-        static void SeaLaid(string name, Vector3 wreck, float yaw)
+        // One of the drowned, lying close by the wreck; where they lie (x, z, reach) given back.
+        static bool SeaLaid(string name, Vector3 wreck, float yaw, out Vector3 at)
         {
+            at = Vector3.zero;
             GameObject go = SkyProp(name, Vector3.zero, new Vector3(0f, yaw, 0f));
-            if (go != null && !Place(go, wreck.x - wreck.z - 1.5f, wreck.y, 0.02f, 0.3f)) Object.DestroyImmediate(go);
+            if (go == null) return false;
+            Bounds b = SkyBounds(go);
+            float r = Mathf.Max(b.extents.x, b.extents.z), x = wreck.x - wreck.z - r - 0.6f, z = wreck.y;
+            if (!FreeSpot(ref x, ref z, r, 0.2f, 5f)) { Object.DestroyImmediate(go); return false; }
+            Seat(go, x, z, 0.02f);
+            at = new Vector3(x, z, r);
+            return true;
+        }
+
+        // Odds and ends of wrecks and the drowned strewn about the floor, here and there (2.1.46 had them by one
+        // wreck each, where they made no sense, the user said: strew them).
+        static void Strewn(string name, int count, System.Random dice)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                float a = (float)dice.NextDouble() * Mathf.PI * 2f, r = 12f + 44f * Mathf.Sqrt((float)dice.NextDouble());
+                GameObject go = SkyProp(name, Vector3.zero, new Vector3(0f, (float)dice.NextDouble() * 360f, 0f));
+                if (go != null && !Place(go, Mathf.Cos(a) * r, Mathf.Sin(a) * r, 0.05f, 3f)) Object.DestroyImmediate(go);
+            }
         }
 
         // Fish in shoals about the path, the hall and a wreck; two sea serpents and two bone-mawed ones going
@@ -662,7 +690,7 @@ namespace IslandsOfValheim
                 Vector2 c = shoals[i % shoals.Length];
                 float reach = i % shoals.Length == 1 ? 18f : 7f + (i % 3) * 2f;
                 // (a fish's body swings quick and small)
-                Swimmer(kinds[i % kinds.Length], null, 2f, reach, reach * 0.8f, 3f + (i * 1.1f) % 5f, (0.07f + (i % 4) * 0.02f) * (i % 2 == 0 ? 1f : -1f), i * 0.9f, 0.5f, 1f, 9f, c, 1.4f, 3.6f);
+                Swimmer(kinds[i % kinds.Length], null, 2f, reach, reach * 0.8f, 4.5f + (i * 1.1f) % 4f, (0.07f + (i % 4) * 0.02f) * (i % 2 == 0 ? 1f : -1f), i * 0.9f, 0.5f, 0.6f, 9f, c, 3.5f, 3.6f, 1f, true);
             }
             // (the great ones over the level floor, short of the rim's slope and its big rocks; slow, long swings)
             Swimmer("Serpent", null, 1f, 45f, 50f, 14f, 0.014f, 0f, 0.6f, 3f, 5f, Vector2.zero, 4f, 0.7f);
@@ -721,6 +749,46 @@ namespace IslandsOfValheim
         }
 
         void OnDestroy() { if (mesh != null) Destroy(mesh); }
+    }
+
+    // The water itself with the weather (2.1.47: fog alone showed too little, the user said): how thick the motes
+    // drift and what colour, how strong the light from above. Eased from one to the next over half a minute.
+    class SeaMood : MonoBehaviour
+    {
+        ParticleSystem motes;
+        float rate = 36f, size = 1f, shafts = 1f, baseSize = -1f;
+        Color colour = new Color(0.55f, 0.9f, 0.85f, 0.6f);
+
+        void Start()
+        {
+            foreach (ParticleSystem p in GetComponentsInChildren<ParticleSystem>(true)) if (p.name == "IoV_SeaMotes") { motes = p; break; }
+            if (motes != null) baseSize = motes.main.startSizeMultiplier;
+        }
+
+        void Update()
+        {
+            if (!AegirHallHere.Here) return;
+            string w = AegirHallWeather.Now();
+            float wantRate = 36f, wantSize = 1f, wantShafts = 1f;
+            Color wantColour = new Color(0.55f, 0.9f, 0.85f, 0.6f);
+            if (w == AegirHallWeather.Murk) { wantRate = 170f; wantSize = 1.7f; wantShafts = 0.3f; wantColour = new Color(0.55f, 0.55f, 0.42f, 0.75f); } // (silt)
+            else if (w == AegirHallWeather.Clear) { wantRate = 12f; wantSize = 0.8f; wantShafts = 1.7f; wantColour = new Color(0.7f, 0.95f, 1f, 0.4f); }
+            else if (w == AegirHallWeather.Glow) { wantRate = 95f; wantSize = 1.6f; wantShafts = 0.12f; wantColour = new Color(0.3f, 0.95f, 1f, 1f); } // (glowing)
+            float k = Mathf.Clamp01(Time.deltaTime / 6f);
+            rate = Mathf.Lerp(rate, wantRate, k);
+            size = Mathf.Lerp(size, wantSize, k);
+            shafts = Mathf.Lerp(shafts, wantShafts, k);
+            colour = Color.Lerp(colour, wantColour, k);
+            SeaGlass.ShaftsAt(shafts);
+            if (motes == null) return;
+            ParticleSystem.EmissionModule em = motes.emission;
+            em.rateOverTime = rate;
+            ParticleSystem.MainModule main = motes.main;
+            main.startColor = colour;
+            if (baseSize > 0f) main.startSizeMultiplier = baseSize * size;
+        }
+
+        void OnDestroy() { SeaGlass.ShaftsAt(1f); }
     }
 
     // The whirlpool seen from below, turning at the surface over where you came down (made when the hall's copy

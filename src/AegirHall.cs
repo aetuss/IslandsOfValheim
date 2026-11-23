@@ -59,7 +59,7 @@ namespace IslandsOfValheim
 
         // One of the game's creatures, still (its workings out), going round the hall on a rounded rectangle (an
         // ellipse cut the walls' corners: 2.1.37's fish swam in through them), in colours of its own if given.
-        static void Swimmer(string name, HafgufaLooks.Palette look, float scale, float rx, float rz, float y, float speed, float phase, float round, float bob, float sway, Vector2 centre, float clearance = 1.5f, float wiggle = 1.1f, float animSpeed = 1f)
+        static void Swimmer(string name, HafgufaLooks.Palette look, float scale, float rx, float rz, float y, float speed, float phase, float round, float bob, float sway, Vector2 centre, float clearance = 1.5f, float wiggle = 1.1f, float animSpeed = 1f, bool overFloor = false)
         {
             GameObject go = SkyProp(name, Vector3.zero, Vector3.zero);
             if (go == null) return;
@@ -95,6 +95,7 @@ namespace IslandsOfValheim
             swim.clearance = clearance;
             swim.wiggle = wiggle;
             swim.animSpeed = animSpeed;
+            swim.overFloor = overFloor;
         }
 
         static void Backdrop(Vector3 at, Vector3 euler, float width, float height, Texture2D texture)
@@ -246,29 +247,33 @@ namespace IslandsOfValheim
     // the next over most of a minute (2.1.44, the user's wish: weathers of the hall's own):
     // - the deep's usual murk;
     // - a murky current: thicker, darker, the weed swaying harder;
-    // - still, clear water: thinner, brighter, the light reaching further.
+    // - still, clear water: thinner, brighter, the light reaching further;
+    // - the glowing dark (2.1.47): near black, the light from above all but gone, the motes in the water glowing.
+    // (2.1.47: the user saw little difference between them at first; SeaMood makes the water itself change too)
     [HarmonyPatch(typeof(EnvMan), "Awake")]
     static class AegirHallWeather
     {
         internal const string Name = "IoV_AegirHall";
         internal const string Murk = "IoV_AegirHall_Murk";
         internal const string Clear = "IoV_AegirHall_Clear";
+        internal const string Glow = "IoV_AegirHall_Glow";
 
         // (each turn's weather, and for how long, seconds: about nineteen minutes round)
-        static readonly string[] Turns = { Name, Murk, Name, Clear };
-        static readonly float[] Takes = { 360f, 240f, 240f, 300f };
+        static readonly string[] Turns = { Name, Murk, Name, Clear, Name, Glow };
+        static readonly float[] Takes = { 300f, 200f, 200f, 240f, 180f, 240f };
 
         // iov_p3 weather (development): one held, to look at, till let go (auto); with nothing, the next one in turn
         static string held;
 
         internal static void Hold(string which, Terminal context)
         {
-            string[] all = { Name, Murk, Clear };
+            string[] all = { Name, Murk, Clear, Glow };
             switch (which)
             {
                 case "usual": held = Name; break;
                 case "murk": held = Murk; break;
                 case "clear": held = Clear; break;
+                case "glow": held = Glow; break;
                 case "auto": held = null; break;
                 default: held = all[(System.Array.IndexOf(all, held ?? Now()) + 1) % all.Length]; break;
             }
@@ -290,13 +295,14 @@ namespace IslandsOfValheim
             return Name;
         }
 
-        internal static bool Mine(string name) { return name == Name || name == Murk || name == Clear; }
+        internal static bool Mine(string name) { return name == Name || name == Murk || name == Clear || name == Glow; }
 
         static void Postfix(EnvMan __instance)
         {
             Made(__instance, Name, 0.022f, new Color(0.15f, 0.32f, 0.33f), 0.6f, 0.1f, 0.25f);
-            Made(__instance, Murk, 0.034f, new Color(0.1f, 0.24f, 0.25f), 0.42f, 0.3f, 0.55f);
-            Made(__instance, Clear, 0.014f, new Color(0.2f, 0.4f, 0.4f), 0.8f, 0.05f, 0.15f);
+            Made(__instance, Murk, 0.048f, new Color(0.08f, 0.18f, 0.18f), 0.35f, 0.35f, 0.6f);
+            Made(__instance, Clear, 0.009f, new Color(0.24f, 0.46f, 0.46f), 0.95f, 0.03f, 0.1f);
+            Made(__instance, Glow, 0.03f, new Color(0.04f, 0.09f, 0.11f), 0.18f, 0.08f, 0.18f);
         }
 
         static void Made(EnvMan __instance, string Name, float density, Color amb, float intensity, float windMin, float windMax)
@@ -445,7 +451,9 @@ namespace IslandsOfValheim
             static bool named;
             static readonly System.Reflection.FieldInfo shown = AccessTools.Field(typeof(Minimap), "m_biome");
 
-            static void Postfix(Minimap __instance)
+            // (here, the game's own naming isn't run at all: the land far below changes under you as you walk, and
+            // each change set the small name pulsing, so it moved about, the user saw in 2.1.46)
+            static bool Prefix(Minimap __instance)
             {
                 if (Here)
                 {
@@ -453,12 +461,14 @@ namespace IslandsOfValheim
                     if (__instance.m_biomeNameSmall != null && __instance.m_biomeNameSmall.text != name) __instance.m_biomeNameSmall.text = name;
                     if (__instance.m_biomeNameLarge != null && __instance.m_biomeNameLarge.text != name) __instance.m_biomeNameLarge.text = name;
                     named = true;
+                    return false;
                 }
-                else if (named)
+                if (named)
                 {
                     named = false;
                     if (shown != null) shown.SetValue(__instance, shown.FieldType.IsValueType ? System.Activator.CreateInstance(shown.FieldType) : null);
                 }
+                return true;
             }
         }
 
@@ -695,6 +705,13 @@ namespace IslandsOfValheim
             return m;
         }
 
+        // Every shaft's light at a share of its own (the weather's: SeaMood).
+        internal static void ShaftsAt(float share)
+        {
+            foreach (KeyValuePair<int, Material> kv in shafts)
+                if (kv.Value != null) { Color c = kv.Value.color; c.a = kv.Key / 100f * share; kv.Value.color = c; }
+        }
+
         // A bubble: a bright rim, a clear middle, a glint.
         internal static Texture2D Bubble()
         {
@@ -719,6 +736,7 @@ namespace IslandsOfValheim
         public float rx, rz, y, speed, phase, round = 0.25f, bob = 0.8f, sway = 8f, cx, cz;
         public float clearance = 1.5f, wiggle = 1.1f; // (above whatever's under it; how quick its body swings)
         public float animSpeed = 1f;                  // (its swimming played at this speed: the game's own blends by it)
+        public bool overFloor;                        // (a small one low down: keeps over the floor's own smooth rise and fall only, not every rock and weed)
         Animator[] animators;
         string[] speedParams;
         bool logged;
@@ -830,6 +848,8 @@ namespace IslandsOfValheim
         // The height (in the hall's space) of the highest solid thing under a point, or far down if none.
         float Under(Vector3 local)
         {
+            // (2.1.46's fish bobbed up and down over every weed bed and tree they passed: the small ones go by the floor itself)
+            if (overFloor) return IsletBuilder.SeabedAt(local.x, local.z);
             Transform frame = transform.parent;
             if (frame == null) return -100f;
             Vector3 world = frame.TransformPoint(new Vector3(local.x, 80f, local.z));
