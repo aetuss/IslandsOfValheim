@@ -68,16 +68,16 @@ namespace IslandsOfValheim
 
         // (2.1.52: 2.1.50-2.1.51 stood it up as a wall, a fence the user found poor both times, the drowned in it
         // worse. Now it lies as a lost net lies on the sea floor: fallen over a rock, a wreck's boards and the dead,
-        // tented over them and sagging between, three of its floats still pulling it up in peaks, a ragged hole torn
-        // through it.)
+        // tented over them and sagging between, a ragged hole torn through it, its floats lying on the sand by its
+        // edge. (2.1.53's floats held it up in peaks; the user wanted them down on the ground.)
         const float NetA = 4.2f, NetB = 3.3f, NetGrid = 0.175f;
         static Vector3 netCentre;
         static Quaternion netTurn;
         static readonly List<Bounds> netOver = new List<Bounds>();
         static Material netMaterial;
         internal static readonly Color NetStrand = new Color(0.17f, 0.16f, 0.11f, 0.88f);
-        // where its floats still hold it up: (along, across, how high over the sand)
-        static readonly Vector3[] NetFloats = { new Vector3(-3.6f, 2.8f, 3.1f), new Vector3(3.5f, 2.5f, 2.3f), new Vector3(0.7f, -3f, 1.7f) };
+        // where its floats are tied on: (along, across), by its edge
+        static readonly Vector2[] NetFloats = { new Vector2(-3.6f, 2.8f), new Vector2(3.5f, 2.5f), new Vector2(0.7f, -3f) };
 
         static Vector3 NetAt(float a, float b) { return netCentre + netTurn * new Vector3(a, 0f, b); }
 
@@ -97,12 +97,10 @@ namespace IslandsOfValheim
             NetBody("Pickable_ForestCryptRemains03", 2.8f, 1.5f, 200f, 0.02f);
             NetBody("bone_stack", 0.3f, -2.3f, 30f, 0.05f);
 
-            // How it lies: a sheet of knots settling under its own weight onto what's under it, held up where its
-            // floats pull (each knot again and again to the middle of its neighbours, a little lower, never below
-            // what's under it).
+            // How it lies: a sheet of knots settling under its own weight onto what's under it (each knot again and
+            // again to the middle of its neighbours, a little lower, never below what's under it).
             int na = Mathf.RoundToInt(NetA * 2f / NetGrid) + 1, nb = Mathf.RoundToInt(NetB * 2f / NetGrid) + 1;
             float[,] h = new float[na, nb], under = new float[na, nb];
-            bool[,] held = new bool[na, nb];
             for (int i = 0; i < na; i++)
                 for (int k = 0; k < nb; k++)
                 {
@@ -110,18 +108,10 @@ namespace IslandsOfValheim
                     under[i, k] = NetUnder(p.x, p.z);
                     h[i, k] = under[i, k];
                 }
-            foreach (Vector3 f in NetFloats)
-            {
-                int i = Mathf.Clamp(Mathf.RoundToInt((f.x + NetA) / NetGrid), 0, na - 1), k = Mathf.Clamp(Mathf.RoundToInt((f.y + NetB) / NetGrid), 0, nb - 1);
-                Vector3 p = NetAt(-NetA + i * NetGrid, -NetB + k * NetGrid);
-                held[i, k] = true;
-                h[i, k] = SeabedAt(p.x, p.z) + f.z;
-            }
             for (int pass = 0; pass < 400; pass++)
                 for (int i = 0; i < na; i++)
                     for (int k = 0; k < nb; k++)
                     {
-                        if (held[i, k]) continue;
                         float sum = 0f;
                         int count = 0;
                         if (i > 0) { sum += h[i - 1, k]; count++; }
@@ -171,13 +161,19 @@ namespace IslandsOfValheim
                         Strand(v, uv, sway, t, a, b, n, 0.03f, colour, lifted(i, k), lifted(i + 1, k2), (i + k) * 0.37f);
                     }
                 }
-            // its floats where they hold it up, a short line from the net to each
-            foreach (Vector3 f in NetFloats)
+            // its floats lying on the sand just off its edge, each on a short slack line from the net
+            const float FloatR = 0.22f;
+            foreach (Vector2 f in NetFloats)
             {
                 int i = Mathf.Clamp(Mathf.RoundToInt((f.x + NetA) / NetGrid), 0, na - 1), k = Mathf.Clamp(Mathf.RoundToInt((f.y + NetB) / NetGrid), 0, nb - 1);
-                Vector3 top = knot(i, k), ball = top + Vector3.up * 0.55f;
-                Strand(v, uv, sway, t, top, ball, back * Vector3.right, 0.035f, PalRope, 1f, 1.1f, (i + k) * 0.37f);
-                Float(v, uv, sway, t, ball + Vector3.up * 0.2f, 0.22f, 1.15f, (i + k) * 0.37f);
+                Vector3 tie = knot(i, k);
+                Vector3 outward = new Vector3(f.x, 0f, f.y).normalized;
+                Vector3 rest = tie + outward * 0.7f;
+                Vector3 world = netCentre + netTurn * rest;
+                rest.y = NetUnder(world.x, world.z);
+                // (the line along the sand to the ball's foot; the ball a little sunk in)
+                Strand(v, uv, sway, t, tie + Vector3.up * 0.02f, rest + Vector3.up * 0.03f, Vector3.up, 0.035f, PalRope, 0f, 0f, (i + k) * 0.37f);
+                Float(v, uv, sway, t, rest + outward * FloatR + Vector3.up * (FloatR * 0.7f), FloatR, 0f, (i + k) * 0.37f);
             }
             // (both faces)
             int n0 = t.Count;
@@ -585,7 +581,7 @@ namespace IslandsOfValheim
         public float GetHoverOffset() { return 0f; }
     }
 
-    // The net moved by the current where it's lifted off what it lies on (most at its floats, its loose ends), and
+    // The net moved by the current where it's lifted off what it lies on (where it spans between what it's fallen over, its loose ends), and
     // faded into the murk with distance as the kelp is. Only while someone's near enough to see it move.
     class RansNetSway : MonoBehaviour
     {
@@ -685,6 +681,8 @@ namespace IslandsOfValheim
                 Chest = gear[0], Legs = gear[1], Helmet = woman ? "" : gear[2], Shoulder = gear[3],
                 // (their hair in its own colour, as Hafdís's: washed pale, some read as bald, the user said)
                 GhostHairColour = true,
+                // (but not so plain: their own colour stood out too much, 2.1.53; seen, and still ghostly)
+                GhostHairPale = 0.62f, GhostHairAlpha = 0.46f,
             };
         }
 

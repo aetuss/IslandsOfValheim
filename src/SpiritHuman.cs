@@ -24,6 +24,9 @@ namespace IslandsOfValheim
             internal Vector3 HairColor = new Vector3(0.6f, 0.45f, 0.3f);
             internal Vector3 SkinColor = Vector3.one;
             internal bool GhostHairColour; // (a ghost's hair in its own colour, not washed out: the echoes' Hafdís)
+            // (how much of the ghost's pale blue is in it, and how see-through: Hafdís's as she was; the drowned
+            // at the sea floor's hair and beards stood out too much so, 2.1.53: paler and fainter there)
+            internal float GhostHairPale = 0.35f, GhostHairAlpha = 0.62f;
         }
 
         internal const int Stand = 0, Sit = 1;
@@ -172,7 +175,7 @@ namespace IslandsOfValheim
                 if (pose == Sit && sitAnim.Length > 0) SetBool(sitAnim, true);
                 if (stance >= 0) { SetInt("statei", stance); SetFloat("statef", stance); }
                 SetBool("blocking", blocking || Time.time < knockUntil);
-                Emoting();
+                Emoting(first);
                 // and its getting up played through at once, unseen: told to get up, the body still sat up
                 // from the ground in front of you (1.10.111-118: the witnesses, the drowned at the ship), so it
                 // comes already in its pose (standing, or seated if it was put on a seat)
@@ -368,11 +371,10 @@ namespace IslandsOfValheim
         // plays them (Player.UpdateEmote): a lasting one by its bool, kept on; a one-time one by its trigger, played
         // again every so often.
         internal string emote = "";
-        float nextEmote;
         bool settle;
         static readonly HashSet<string> emoteMissing = new HashSet<string>();
 
-        void Emoting()
+        void Emoting(bool first)
         {
             if (string.IsNullOrEmpty(emote)) return;
             string param = "emote_" + emote;
@@ -385,13 +387,52 @@ namespace IslandsOfValheim
             settle = false;
             if (Has(param, AnimatorControllerParameterType.Trigger))
             {
-                if (emoteMissing.Add("~" + emote)) Plugin.Debug("Spirits: emote " + emote + " is a one-time one, played again now and then");
-                if (Time.time < nextEmote) return;
-                nextEmote = Time.time + Random.Range(6f, 10f);
-                animator.SetTrigger(param);
+                // A one-time one (kneel, bow, despair) played once and held in its pose: played again every few
+                // seconds, they knelt and got up in a blink now and then, near or far (2.1.53). Held by its own
+                // loop if it has one; else stopped where the pose is (a ghost, still: kneeling, bowed, head in hands).
+                if (emoteHeld) return;
+                if (emoteTime < 0f)
+                {
+                    emoteIdle = animator.GetCurrentAnimatorStateInfo(0).fullPathHash;
+                    animator.ResetTrigger("emote_stop");
+                    animator.SetTrigger(param);
+                    emoteTime = 0f;
+                    // (the first time: into the pose at once, unseen)
+                    if (first) for (int n = 0; n < 60 && !emoteHeld; n++) { animator.Update(0.1f); emoteTime += 0.1f; Holding(); }
+                    return;
+                }
+                emoteTime += Time.deltaTime;
+                Holding();
                 return;
             }
             if (emoteMissing.Add(emote)) Plugin.Debug("Spirits: the body has no emote " + emote);
+        }
+
+        float emoteTime = -1f;
+        int emoteIdle;
+        bool emoteHeld;
+        // (where in it each is held: kneeling down, the bow at its lowest, the head in the hands; guessed)
+        static float HoldAt(string emote) { return emote == "bow" ? 0.9f : 1.8f; }
+
+        void Holding()
+        {
+            if (animator.IsInTransition(0)) return;
+            AnimatorStateInfo now = animator.GetCurrentAnimatorStateInfo(0);
+            if (now.fullPathHash == emoteIdle)
+            {
+                if (emoteTime > 1.5f) emoteTime = -1f; // (never went into it: tried again)
+                return;
+            }
+            if (now.loop)
+            {
+                emoteHeld = true;
+                if (emoteMissing.Add("~" + emote)) Plugin.Debug("Spirits: emote " + emote + " held by its own loop");
+                return;
+            }
+            if (emoteTime < HoldAt(emote)) return;
+            animator.speed = 0f;
+            emoteHeld = true;
+            if (emoteMissing.Add("~" + emote)) Plugin.Debug("Spirits: emote " + emote + " held still at " + emoteTime.ToString("0.0") + " s (" + (now.normalizedTime * 100f).ToString("0") + "% in)");
         }
 
         internal void Trigger(string name)
@@ -627,8 +668,8 @@ namespace IslandsOfValheim
                             // (2.1.20's near-solid gold stood out too much from the pale ghost, the user said: a little
                             // of the ghost's pale blue in it, and more see-through)
                             Color own = new Color(look.HairColor.x * 0.88f, look.HairColor.y * 0.85f, look.HairColor.z * 0.8f);
-                            Color hair = Color.Lerp(own, new Color(Wash.r, Wash.g, Wash.b), 0.35f);
-                            ghostly.color = new Color(hair.r, hair.g, hair.b, HairAlpha);
+                            Color hair = Color.Lerp(own, new Color(Wash.r, Wash.g, Wash.b), look.GhostHairPale);
+                            ghostly.color = new Color(hair.r, hair.g, hair.b, look.GhostHairAlpha);
                             Plugin.Log.LogInfo("Ghost hair: " + r.name + " in its own colour");
                         }
                         fullAlpha[ghostly] = ghostly.color.a;
