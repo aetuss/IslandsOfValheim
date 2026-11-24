@@ -257,8 +257,11 @@ namespace IslandsOfValheim
             }
             HallLight(new Vector3(0f, top + 2.6f, back - 2.2f), Gold, 7f, 0.9f); // (and on him)
 
-            // his ale cauldron in the middle of the nave, a cold glow over the brew
+            // his ale cauldron in the middle of the nave, a cold glow over the brew; under it a fire of the sea's own,
+            // sea-green, not the warm light that was lost (2.1.69's hung over nothing: "its underside is empty", the
+            // user said)
             Vector3 potAt = new Vector3(0f, p, StaveFront + Bay * 3.8f);
+            SeaFire(SkyProp(First("fire_pit", "fire_pit_iron") ?? "fire_pit", potAt, Vector3.zero));
             GameObject pot = SkyProp("piece_cauldron", potAt, new Vector3(0f, 30f, 0f));
             if (pot != null)
             {
@@ -338,6 +341,41 @@ namespace IslandsOfValheim
             cast.hookLow = HookLow;
             cast.potZ = potAt.z;
             Plugin.Log.LogInfo("Ægir's hall: within, " + (built - before) + " pieces; the dais' top " + top.ToString("F2") + ", the seat at z " + (back - 1.1f).ToString("F1"));
+        }
+
+        // A fire of the game's made the sea's: its flames, sparks and smoke drawn in sea-green and the pale of foam
+        // (their own colours over their lives taken out, so the green is theirs from first to last, fading out as
+        // they did), its light the same.
+        static void SeaFire(GameObject fire)
+        {
+            if (fire == null) return;
+            int n = 0;
+            List<string> names = new List<string>();
+            foreach (ParticleSystem ps in fire.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                names.Add(ps.name);
+                // (its smoke left as it is: made sea-green and pale, it stood over the fire as a great bright cloud
+                // and hid Ægir behind it, 2.1.70's tour saw)
+                // (the game's own names: "smoke (1)", "smok_small")
+                bool smoke = false;
+                for (Transform t = ps.transform; t != null && t != fire.transform.parent; t = t.parent) if (t.name.ToLowerInvariant().Contains("smok")) smoke = true;
+                if (smoke) continue;
+                ParticleSystem.MainModule main = ps.main;
+                // (its flare, the soft glow about it, faint: full, it was a pale cloud over the whole fire)
+                if (ps.name.ToLowerInvariant().Contains("flare")) main.startColor = new Color(0.2f, 0.85f, 0.65f, 0.22f);
+                else main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.3f, 1f, 0.78f, 1f), new Color(0.55f, 0.95f, 1f, 1f));
+                ParticleSystem.ColorOverLifetimeModule over = ps.colorOverLifetime;
+                if (over.enabled)
+                {
+                    Gradient fade = new Gradient();
+                    fade.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                                 new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.12f), new GradientAlphaKey(0.7f, 0.6f), new GradientAlphaKey(0f, 1f) });
+                    over.color = new ParticleSystem.MinMaxGradient(fade);
+                }
+                n++;
+            }
+            foreach (Light light in fire.GetComponentsInChildren<Light>(true)) light.color = new Color(0.35f, 1f, 0.8f);
+            Plugin.Debug("Ægir's hall: the sea-fire under the cauldron, " + n + " of its particle systems made green (" + string.Join(", ", names.ToArray()) + ")");
         }
 
         // A spot for a coin or a stone about the gold: on the dais if it falls on it, else on the floor, never at its

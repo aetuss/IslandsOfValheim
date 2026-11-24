@@ -63,7 +63,7 @@ namespace IslandsOfValheim
             new Shot("37_guards_door", new Vector3(0f, 3.2f, 14f), new Vector3(0f, 1.8f, 25f)),
             // the people in it, as they are once its scene has been seen (AegirScene)
             new Shot("38_cast_from_door", new Vector3(0f, 2.7f, 27.4f), new Vector3(0f, 2.4f, 40f)),
-            new Shot("39_cast_aegir", new Vector3(1.6f, 2.5f, 30.2f), new Vector3(-1.55f, 2.3f, 34.7f)),
+            new Shot("39_cast_aegir", new Vector3(1.6f, 2.2f, 31.2f), new Vector3(0f, 1.6f, 35.4f)),
             new Shot("40_cast_hook", new Vector3(3.2f, 2.6f, 34.5f), new Vector3(0f, 2.6f, 40.4f)),
             new Shot("41_cast_hugin", new Vector3(1.4f, 4.3f, 37.6f), new Vector3(0f, 4.7f, 40.1f)),
             new Shot("42_cast_feast", new Vector3(-3.4f, 2.5f, 29.5f), new Vector3(-7.8f, 1f, 36f)),
@@ -74,10 +74,10 @@ namespace IslandsOfValheim
         static readonly float[] PlayAt = { 5f, 17f, 37f, 44f, 50f, 57f };
         static readonly Shot[] PlayShots =
         {
-            new Shot("scene_1_aegir", new Vector3(2.2f, 2.6f, 29.6f), new Vector3(-1.2f, 2.3f, 35f)),
+            new Shot("scene_1_aegir", new Vector3(2.2f, 2.6f, 29.6f), new Vector3(0f, 2.3f, 36f)),
             new Shot("scene_2_ran", new Vector3(0.5f, 2.8f, 31f), new Vector3(1.5f, 2.5f, 40.5f)),
-            new Shot("scene_3_hafdis_runs", new Vector3(3.6f, 2.8f, 28.6f), new Vector3(0.8f, 1.6f, 33f)),
-            new Shot("scene_4_ran_answers", new Vector3(-1.6f, 2.6f, 33.4f), new Vector3(1f, 2.2f, 39.5f)),
+            new Shot("scene_3_hafdis_runs", new Vector3(3.6f, 2.8f, 28.6f), new Vector3(-1f, 1.6f, 31f)),
+            new Shot("scene_4_ran_answers", new Vector3(3f, 2.6f, 30.2f), new Vector3(0f, 2.2f, 37.5f)),
             new Shot("scene_5_hugin_flies", new Vector3(2.6f, 3f, 32.5f), new Vector3(0.5f, 5.6f, 37f)),
             new Shot("scene_6_hugin_perched", new Vector3(1.6f, 4.2f, 37.4f), new Vector3(0f, 4.6f, 40.1f)),
         };
@@ -218,6 +218,7 @@ namespace IslandsOfValheim
                 }
                 yield return Wait(6f);
                 Note(taken.Count + " pictures:\n  " + string.Join("\n  ", taken.ToArray()));
+                Unseen(player);
                 Note("done");
                 Quit();
                 yield break;
@@ -237,8 +238,20 @@ namespace IslandsOfValheim
                 taken.Add(shot.name + ": from " + shot.from + " looking at " + shot.at);
             }
             Note(taken.Count + " pictures:\n  " + string.Join("\n  ", taken.ToArray()));
+            Unseen(player);
             Note("done");
             Quit();
+        }
+
+        // The hall's scene left unseen for this character, and that saved (the tour's character is the user's own
+        // test one: 2.1.69's tour left it marked seen, and the user never saw the scene play, only its people's
+        // one line each).
+        static void Unseen(Player player)
+        {
+            if (player == null || ZNet.instance == null) return;
+            RanPrice.RemoveSeen(player, AegirScene.SeenBase + ZNet.instance.GetWorldUID());
+            if (Game.instance != null) Traverse.Create(Game.instance).Method("SavePlayerProfile", new object[] { false }).GetValue();
+            Note("the hall's scene left unseen for " + player.GetPlayerName());
         }
 
         // How high the roof is over the floor along lines through the hall (straight up from the floor to the first

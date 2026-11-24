@@ -11,13 +11,15 @@ namespace IslandsOfValheim
     // Who is in Ægir's hall, and what's said there (Rán's price, step 4c; the user's pick of the sketch, 2026-11-24):
     // on each client for its own player, nothing of it saved or sent (as the drowned outside).
     //
-    // Always there while the choice is still to make: Ægir, old and big, by his ale cauldron; Rán, sea-green and
-    // see-through, beside the empty hook; Kólga, as she rose from the sea, on its other side; and the drowned at the
-    // feast down both aisles, a bite now and then. The first time a player comes in through the door, it plays:
-    // Ægir greets them, Rán tells of her light; Hafdís runs in through the door and offers herself, and Rán turns
-    // her down; then Hugin comes out of a puff of black feathers, flies down to the hook's chain and speaks for
-    // the Allfather. After that Hafdís stays where she stopped and Hugin circling the chain, till the choice (step 5).
-    // The player keeps their own control throughout; the words come over the speaker's head, one after another.
+    // Always there while the choice is still to make: Ægir, old and big, behind his ale cauldron over its sea-green
+    // fire, looking to the door; Rán beside the empty hook; Kólga by the left arcade; both in their own bodies, not
+    // shades (2.1.69's were see-through, the user asked why: this is their home); and the drowned at the feast down
+    // both aisles, a bite now and then. The first time a player comes in through the door, it plays: Ægir greets
+    // them, Rán tells of her light; Hafdís runs in through the door and offers herself, and Rán turns her down;
+    // then Hugin comes out of a puff of black feathers, flies down to the hook's chain and speaks for the Allfather.
+    // After that Hafdís stays where she stopped and Hugin circling the chain, till the choice (step 5). The player
+    // keeps their own control throughout; the words come one after another in the middle of the screen, each with
+    // who says it (as the sketch shown to the user said: 2.1.69 put them over the speakers' heads).
     class AegirScene : MonoBehaviour
     {
         // (the hall's measures, as it was built: AegirStaveHall; public, so the location's copy keeps them)
@@ -27,17 +29,18 @@ namespace IslandsOfValheim
         static readonly string[] RanTells = { "$iov_p3_hall_ran1", "$iov_p3_hall_ran2", "$iov_p3_hall_ran3", "$iov_p3_hall_ran4" };
         const float Line = 6.5f;     // (each line's time, as Hermóðr's)
         const float AegirSize = 1.35f, RanSize = 1.12f;
-        // Rán deeper and less see-through than her daughter (KolgaColour 0.5/0.86/0.82 at 0.5)
-        static readonly Color RanColour = new Color(0.3f, 0.62f, 0.66f, 0.6f);
 
-        // where each stands (the hall floor's space; the door at z 26, the seat at the far end, the cauldron in the
-        // nave's middle): Ægir at his cauldron's left as you come in, Rán right of the hook and Kólga left of it,
-        // Hafdís before the hook once she's run in (round the cauldron's right, clear of Ægir)
-        Vector2 AegirAt { get { return new Vector2(-1.55f, potZ + 0.2f); } }
-        Vector2 RanAt { get { return new Vector2(1.55f, hookZ + 0.4f); } }
-        Vector2 KolgaAt { get { return new Vector2(-2.3f, hookZ + 1.0f); } }
-        Vector2 HafdisAt { get { return new Vector2(0.25f, hookZ - 2.5f); } }
-        Vector2[] HafdisRun { get { return new[] { new Vector2(0f, 26.9f), new Vector2(1.35f, potZ - 3f), new Vector2(1.3f, potZ + 1.4f), HafdisAt }; } }
+        // where each stands, as in the sketch the user approved (the hall floor's space; the door at z 26, the seat
+        // at the far end, the cauldron in the nave's middle): Ægir behind his cauldron, Rán right of the hook, Kólga
+        // by the left arcade, Hafdís on the cauldron's near side once she's run in, between you and Rán
+        Vector2 AegirAt { get { return new Vector2(0f, potZ + 1.7f); } }
+        Vector2 RanAt { get { return new Vector2(1.6f, hookZ + 0.45f); } }
+        Vector2 KolgaAt { get { return new Vector2(-3.6f, hookZ - 2.3f); } }
+        Vector2 HafdisAt { get { return new Vector2(-1.6f, potZ - 1.8f); } }
+        // (in from the door's left leaf, wide of you as you stand inside the door: 2.1.70's ran into the player)
+        Vector2[] HafdisRun { get { return new[] { new Vector2(-1.2f, 26.9f), new Vector2(-1.7f, 29.8f), HafdisAt }; } }
+        // (each looking down the hall to the door, Kólga a little across it)
+        const float AegirYaw = 180f, RanYaw = 188f, KolgaYaw = 140f;
         Vector3 Perch { get { return new Vector3(0f, plinth + hookLow + 1.55f, hookZ - 0.06f); } }
 
         SpiritHuman aegir, ran, kolga, hafdis;
@@ -69,11 +72,13 @@ namespace IslandsOfValheim
                     StartCoroutine(Play(player));
             }
             if (!made) return;
-            Vector3 you = player != null ? transform.InverseTransformPoint(player.transform.position) : Vector3.zero;
-            bool near = player != null && new Vector2(you.x, you.z - (hookZ + potZ) * 0.5f).magnitude < 22f;
-            // Ægir and Rán turn to you while you're in the hall (Rán to Hafdís while she answers her); Hafdís to Rán
-            Face(aegir, near ? you : Ahead(aegir), 1.6f);
-            Face(ran, ranToHafdis && hafdis != null ? hafdis.transform.localPosition : near ? you : Ahead(ran), 1.6f);
+            // they keep to where they look (2.1.69's Ægir turned round after you as you went, the user saw): only Rán
+            // turns to Hafdís as she answers her, and back again; Hafdís, once she's stopped, looks to Rán
+            if (ran != null)
+            {
+                Vector3 back = ran.transform.localPosition + Quaternion.Euler(0f, RanYaw, 0f) * Vector3.forward;
+                Face(ran, ranToHafdis && hafdis != null ? hafdis.transform.localPosition : back, 2f);
+            }
             if (hafdis != null && hafdis.walking <= 0f) Face(hafdis, ran != null ? ran.transform.localPosition : Ahead(hafdis), 3f);
             // Hugin, once there, circling the chain slowly on his wings (the game's crow has no way to sit: 2.1.69's
             // hung on the chain with its wings spread)
@@ -124,19 +129,22 @@ namespace IslandsOfValheim
                 Model = 0, Hair = "Hair6", Beard = "Beard10", HairColor = new Vector3(0.82f, 0.84f, 0.84f),
                 Chest = Own("ArmorTrollLeatherChest", "ArmorLeatherChest"), Legs = Own("ArmorTrollLeatherLegs", "ArmorLeatherLegs"), Shoulder = Own("CapeLox", "CapeTrollHide"),
             };
-            aegir = Person(look, AegirAt, 180f, SpiritHuman.Solid, null, Own("Tankard", ""));
+            aegir = Person(look, AegirAt, AegirYaw, SpiritHuman.Solid, null, Own("Tankard", ""));
             if (aegir != null) aegir.transform.localScale = Vector3.one * AegirSize;
-            // Rán: a tall woman of the sea, darker than her daughter, in a long dress and a cloak, her hair loose
-            // (her hair in its own dark sea colour: washed pale, 2.1.69's read as bald, like her daughter's)
+            // Rán: a tall woman of the sea, her skin the pale of the deep, her hair dark sea-green, in a long dress and
+            // a cloak; herself, not a shade
             ran = Person(new SpiritHuman.Look
             {
-                Model = 1, Hair = "Hair28", HairColor = new Vector3(0.16f, 0.36f, 0.34f), GhostHairColour = true, GhostHairPale = 0.2f, GhostHairAlpha = 0.8f,
+                Model = 1, Hair = "Hair28", HairColor = new Vector3(0.16f, 0.36f, 0.34f), SkinColor = new Vector3(0.82f, 0.93f, 0.95f),
                 Chest = Own("ArmorDress2", "ArmorDress1"), Shoulder = Own("CapeLinen", ""),
-            }, RanAt, 180f, SpiritHuman.GhostSoft, RanColour);
+            }, RanAt, RanYaw, SpiritHuman.Solid, null);
             if (ran != null) ran.transform.localScale = Vector3.one * RanSize;
-            // Kólga as she rose from the sea beside your ship, looking down the hall
-            kolga = Person(RanPrice.KolgaLook(), KolgaAt, 165f, SpiritHuman.GhostSoft, RanPrice.KolgaColour);
-            if (seen) { Hafdis(HafdisAt, 1f); Hugin(Perch, false); Speakers(); }
+            // Kólga in the dress she rose from the sea in, her hair the pale of ice (the ice-cold one); herself too
+            SpiritHuman.Look hers = RanPrice.KolgaLook();
+            hers.HairColor = new Vector3(0.84f, 0.92f, 0.95f);
+            hers.SkinColor = new Vector3(0.86f, 0.95f, 1f);
+            kolga = Person(hers, KolgaAt, KolgaYaw, SpiritHuman.Solid, null);
+            if (seen) { Hafdis(HafdisAt); Hugin(Perch, false); Speakers(); }
             Feast();
             Plugin.Debug("Ægir's hall: the people in it (" + feast.Count + " at the feast" + (seen ? ", Hafdís and Hugin" : "") + ")");
         }
@@ -166,16 +174,15 @@ namespace IslandsOfValheim
             return new Vector3(at.x, y, at.y);
         }
 
-        // Hafdís as she was in the echo of her shore: the shield-maiden's look, her hair in its own pale gold.
-        void Hafdis(Vector2 at, float fade)
+        // Hafdís as she is in Valhalla, come from there in her own body: the shield-maiden's look, her pale gold hair.
+        void Hafdis(Vector2 at)
         {
             SpiritHuman.Look look = new SpiritHuman.Look
             {
-                Model = 1, Hair = "Hair20", HairColor = ValhallaDuel.HafdisHair, GhostHairColour = true,
+                Model = 1, Hair = "Hair20", HairColor = ValhallaDuel.HafdisHair,
                 Chest = "ArmorCarapaceChest", Legs = "ArmorCarapaceLegs", Shoulder = "CapeFeather",
             };
-            hafdis = Person(look, at, 0f, SpiritHuman.GhostSoft, null, "SpearElderbark", "ShieldSerpentscale");
-            if (hafdis != null) hafdis.Fade(fade);
+            hafdis = Person(look, at, 0f, SpiritHuman.Solid, null, "SpearElderbark", "ShieldSerpentscale");
         }
 
         // Hugin, the Allfather's raven: perched on the hook's chain, or (coming) on the wing.
@@ -201,28 +208,20 @@ namespace IslandsOfValheim
             }
         }
 
-        // Once it's been seen: Ægir and Rán can be spoken to (his welcome; what she asks).
+        // Once it's been seen: Ægir and Rán can be spoken to (his welcome; Rán, by turns, what was lost and what she
+        // asks). (Their bodies are their own: solid ones have one to point at.)
         void Speakers()
         {
-            Speaks(aegir, "Ægir", "$iov_p3_hall_aegir", 2.2f * AegirSize, false);
-            Speaks(ran, "Rán", "$iov_p3_hall_ran4", 2.2f * RanSize, true);
+            Speaks(aegir, "Ægir", new[] { "$iov_p3_hall_aegir" }, 2.2f * AegirSize);
+            Speaks(ran, "Rán", new[] { "$iov_p3_hall_ran2", "$iov_p3_hall_ran3", "$iov_p3_hall_ran4" }, 2.2f * RanSize);
         }
 
-        static void Speaks(SpiritHuman who, string name, string line, float height, bool body)
+        static void Speaks(SpiritHuman who, string name, string[] lines, float height)
         {
             if (who == null || who.GetComponent<ValhallaSpeaker>() != null) return;
-            if (body)
-            {
-                // (a shade has none of its own to point at)
-                CapsuleCollider c = who.gameObject.AddComponent<CapsuleCollider>();
-                c.center = new Vector3(0f, 0.95f, 0f);
-                c.height = 1.9f;
-                c.radius = 0.35f;
-                who.gameObject.layer = LayerMask.NameToLayer("character");
-            }
             ValhallaSpeaker speaker = who.gameObject.AddComponent<ValhallaSpeaker>();
             speaker.who = ValhallaSpeaker.Drowned;
-            speaker.lines = new[] { line };
+            speaker.lines = lines;
             speaker.title = name;
             speaker.height = height;
         }
@@ -284,9 +283,10 @@ namespace IslandsOfValheim
 
         // ---- the scene ----
 
-        static void Say(Component who, string line, float seconds, float height)
+        // A line in the middle of the screen, who says it first (RanVoice: one after another, none over another).
+        static void Say(Player player, string who, string line)
         {
-            if (who != null && Chat.instance != null) Chat.instance.SetNpcText(who.gameObject, Vector3.up * height, 40f, seconds, "", line, false);
+            RanVoice.Say(player, "<color=#9FE8DC>" + who + "</color>: " + line, Line - 0.3f);
         }
 
         IEnumerator Play(Player player)
@@ -295,17 +295,17 @@ namespace IslandsOfValheim
             Plugin.Log.LogInfo("Rán's price: the scene in Ægir's hall begins");
             yield return new WaitForSeconds(1.2f);
             // Ægir greets you; Rán tells of her light
-            Say(aegir, "$iov_p3_hall_aegir", Line + 0.4f, 2.2f * AegirSize + 0.3f);
+            Say(player, "Ægir", "$iov_p3_hall_aegir");
             yield return new WaitForSeconds(Line);
             foreach (string line in RanTells)
             {
-                Say(ran, line, Line + 0.4f, 2.2f * RanSize + 0.2f);
+                Say(player, "Rán", line);
                 yield return new WaitForSeconds(Line);
             }
-            // Hafdís runs in through the door, coming into sight as she comes, and stops before the hook
+            // Hafdís runs in through the door, and stops on the cauldron's near side, between you and Rán
             Vector2[] run = HafdisRun;
-            Hafdis(run[0], 0f);
-            Say(hafdis, "$iov_p3_hall_hafdis", Line + 0.4f, 2.4f);
+            Hafdis(run[0]);
+            Say(player, "$iov_hafdis", "$iov_p3_hall_hafdis");
             const float Pace = 3.4f;
             float shown = 0f;
             for (int leg = 0; leg + 1 < run.Length && hafdis != null; leg++)
@@ -322,21 +322,20 @@ namespace IslandsOfValheim
                     if (way.sqrMagnitude > 0.01f) hafdis.transform.localRotation = Quaternion.Slerp(hafdis.transform.localRotation, Quaternion.LookRotation(way.normalized), Time.deltaTime * 8f);
                     hafdis.walking = Pace;
                     shown += Time.deltaTime;
-                    hafdis.Fade(Mathf.SmoothStep(0f, 1f, shown / 1.2f));
                     yield return null;
                 }
             }
-            if (hafdis != null) { hafdis.walking = 0f; hafdis.transform.localPosition = Floor(HafdisAt); hafdis.Fade(1f); }
+            if (hafdis != null) { hafdis.walking = 0f; hafdis.transform.localPosition = Floor(HafdisAt); }
             yield return new WaitForSeconds(Mathf.Max(1.5f, Line - shown));
             // Rán turns to her, and answers
             ranToHafdis = true;
-            Say(ran, "$iov_p3_hall_ran5", Line + 0.4f, 2.2f * RanSize + 0.2f);
+            Say(player, "Rán", "$iov_p3_hall_ran5");
             yield return new WaitForSeconds(Line);
             ranToHafdis = false;
-            // Hugin: out of a puff of black smoke and feathers high in the hall, down onto the hook's chain
+            // Hugin: out of a puff of black smoke and feathers high in the hall, down to the hook's chain
             yield return StartCoroutine(HuginComes());
-            Say(hugin != null ? hugin.transform : null, "$iov_p3_hall_hugin", Line + 1.4f, 0.8f);
-            yield return new WaitForSeconds(Line + 1f);
+            Say(player, "Hugin", "$iov_p3_hall_hugin");
+            yield return new WaitForSeconds(Line + 0.5f);
             if (player != null && player == Player.m_localPlayer) RanPrice.See(player, SeenBase);
             Speakers();
             Plugin.Log.LogInfo("Rán's price: the scene in Ægir's hall told");
