@@ -171,6 +171,7 @@ namespace IslandsOfValheim
             foreach (float x in new[] { -3.5f, 3.5f }) HallLight(new Vector3(x, p + 1f, StaveFront - 2.2f), new Color(0.3f, 0.8f, 0.85f), 10f, 1.2f);
             // the empty hook on its chain from the ridge, before where Ægir's seat will be
             Hook(new Vector3(0f, p, zEnd - 6f), ridge - 1.2f - p);
+            StaveInside(p, zEnd);
             Plugin.Log.LogInfo("Ægir's hall: the stave hall, " + (built - before) + " pieces; plinth " + p.ToString("F2") + ", aisles' eaves " + aisleEave.ToString("F1") +
                 ", nave's eaves " + naveTop.ToString("F1") + ", ridge " + ridge.ToString("F1") + "; z " + StaveFront + ".." + zEnd.ToString("F1"));
         }
@@ -196,6 +197,123 @@ namespace IslandsOfValheim
             FaceInside(go, at, inside);
             Soaked(go, Ash);
             return y + row;
+        }
+
+        // Within (the user's pick of the sketch, 2.1.64): Ægir's stone seat on a dais of the grey stone at the far
+        // end, with steps up; his gold heaped about it, the hall's only warm light (in the tale his hall is lit by
+        // shining gold, not fire); his ale cauldron in the nave, as large as a man's, a cold glow in it and no fire
+        // under; the drowned's feast down both aisles, long carved tables and benches with the sea's food on them;
+        // blue banners on the arcade's posts. Of the game's pieces none of Valhalla's (its oak tables, benches,
+        // hearths, raven throne, marble).
+        static readonly Color Gold = new Color(1f, 0.78f, 0.38f);
+        static readonly string[] SeaFood = { "FishCooked", "SerpentMeatCooked", "FishWraps", "SerpentStew", "FishAndBread" };
+
+        static void StaveInside(float p, float zEnd)
+        {
+            int before = built;
+            float back = zEnd - 0.25f; // (the back wall's inside face)
+            // the dais: one slab of the grey stone, lower than made, from the back wall forward, and its step
+            Vector3 daisAt = new Vector3(0f, p - 0.2f, back - 1.75f);
+            GameObject dais = SkyProp("Piece_grausten_floor_4x4", daisAt, Vector3.zero);
+            float top = p;
+            if (dais != null)
+            {
+                Bounds db = SkyBounds(dais);
+                dais.transform.localScale = Vector3.Scale(dais.transform.localScale, new Vector3(6f / db.size.x, 0.65f / db.size.y, 3.5f / db.size.z));
+                Put(dais, daisAt, false);
+                Soaked(dais, Grey);
+                top = SkyBounds(dais).max.y;
+            }
+            float front = back - 3.5f;
+            Vector3 stepAt = new Vector3(0f, p - 0.02f, front - 0.55f);
+            GameObject step = SkyProp("piece_grausten_stonestair", stepAt, new Vector3(0f, 180f, 0f));
+            if (step != null)
+            {
+                Bounds sb = SkyBounds(step);
+                step.transform.localScale = Vector3.Scale(step.transform.localScale, new Vector3(2.6f / sb.size.x, (top - p + 0.02f) / sb.size.y, 1.1f / sb.size.z));
+                Put(step, stepAt, false);
+                Soaked(step, Grey);
+            }
+            // his seat, looking down the hall to the door
+            GameObject seat = SkySeat(First("piece_throne02", "piece_bone_throne") ?? "piece_throne02", new Vector3(0f, top, back - 1.1f), Vector3.back);
+            Soaked(seat, Grey);
+            // his gold: stacks of it on the dais either side of the seat and on the floor before it, coins and
+            // stones spilled about them, each lit warm from within
+            int k = 0;
+            foreach (Vector3 at in new[] { new Vector3(-2.1f, top, back - 1.0f), new Vector3(2.1f, top, back - 1.0f), new Vector3(-3.6f, p, front + 0.3f), new Vector3(3.6f, p, front + 0.3f) })
+            {
+                SkyProp("bar_gold_stack", at, new Vector3(0f, 20f + k * 70f, 0f));
+                for (int n = 0; n < 7; n++)
+                {
+                    float a = (k * 7 + n) * 2.39996f, r = 0.75f + 0.45f * Mathf.Sqrt((n + 0.5f) / 7f);
+                    Vector3 spot = at + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r * 0.6f);
+                    if (spot.z > back - 0.2f) spot.z = back - 0.2f;
+                    SkyProp(Riches[(k * 7 + n) % Riches.Length], spot, new Vector3(0f, n * 47f, 0f));
+                }
+                HallLight(at + new Vector3(0f, 1.3f, -0.4f), Gold, 6f, 1.5f);
+                k++;
+            }
+            HallLight(new Vector3(0f, top + 2.6f, back - 2.2f), Gold, 7f, 0.9f); // (and on him)
+
+            // his ale cauldron in the middle of the nave, a cold glow over the brew
+            Vector3 potAt = new Vector3(0f, p, StaveFront + Bay * 3.8f);
+            GameObject pot = SkyProp("piece_cauldron", potAt, new Vector3(0f, 30f, 0f));
+            if (pot != null)
+            {
+                HallLight(new Vector3(0f, SkyBounds(pot).max.y - 0.6f, potAt.z), new Color(0.45f, 1f, 0.75f), 4f, 1.1f);
+                Plugin.Debug("Ægir's hall: the cauldron " + SkyBounds(pot).size.ToString("F1") + " at " + SkyBounds(pot).center.ToString("F1"));
+            }
+
+            // the feast down both aisles: three long tables in each, a bench either side of each table's two halves
+            string table = First("piece_table_runed", "piece_table");
+            string bench = First("piece_bench_runed", "piece_logbench01");
+            float aisle = (NaveHalf + AisleOut) * 0.5f;
+            int dish = 0;
+            foreach (float side in new[] { -1f, 1f })
+                for (int t = 0; t < 3; t++)
+                {
+                    float z = StaveFront + 3.2f + t * 6.6f;
+                    Vector3 at = new Vector3(side * aisle, p, z);
+                    if (table == null) break;
+                    GameObject board = SkyProp(table, at, Vector3.zero);
+                    if (board == null) continue;
+                    AlongZ(board, at);
+                    Soaked(board, Ash);
+                    Bounds tb = SkyBounds(board);
+                    float surface = SkySolid(board).max.y, half = tb.size.x * 0.5f;
+                    foreach (float across in new[] { -1f, 1f })
+                        foreach (float along in new[] { -1.07f, 1.07f })
+                        {
+                            if (bench == null) break;
+                            GameObject b = SkySeat(bench, new Vector3(at.x + across * (half + 0.55f), p, z + along), new Vector3(-across, 0f, 0f));
+                            Soaked(b, Ash);
+                        }
+                    // the sea's food down the middle, a tankard by each place
+                    foreach (float along in new[] { -1.4f, 0f, 1.4f })
+                    {
+                        string food = First(SeaFood[dish % SeaFood.Length], "FishCooked");
+                        dish++;
+                        if (food != null) SkyProp(food, new Vector3(at.x, surface, z + along), new Vector3(0f, dish * 53f, 0f));
+                        foreach (float across in new[] { -1f, 1f })
+                            SkyProp("Tankard", new Vector3(at.x + across * (half - 0.25f), surface, z + along + across * 0.35f), new Vector3(0f, dish * 31f, 0f));
+                    }
+                }
+
+            // blue banners on the arcade's posts, facing into the nave, narrower than made so the bays stay open
+            int banner = 0;
+            foreach (float side in new[] { -1f, 1f })
+                for (int post = 2; post < Bays; post += 2)
+                {
+                    float z = StaveFront + Bay * post;
+                    Vector3 at = new Vector3(side * (NaveHalf - 0.32f), p + AisleHigh - 0.45f, z);
+                    GameObject cloth = SkyProp(First(banner % 2 == 0 ? "piece_banner06" : "piece_banner07", "piece_banner02") ?? "piece_banner02", at, Vector3.zero, true);
+                    banner++;
+                    if (cloth == null) continue;
+                    AlongZ(cloth, at);
+                    cloth.transform.localScale = Vector3.Scale(cloth.transform.localScale, new Vector3(0.6f, 0.8f, 0.6f));
+                    Put(cloth, at, true);
+                }
+            Plugin.Log.LogInfo("Ægir's hall: within, " + (built - before) + " pieces; the dais' top " + top.ToString("F2") + ", the seat at z " + (back - 1.1f).ToString("F1"));
         }
 
         // The hall's door (the user's: two leaves, symmetric, like the game's arched gates but not one of them): two

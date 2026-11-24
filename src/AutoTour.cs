@@ -50,6 +50,9 @@ namespace IslandsOfValheim
             new Shot("25_back_close", new Vector3(0f, 4f, 59f), new Vector3(0f, 7.5f, 46f)),
             new Shot("26_in_up_aisle_left", new Vector3(-8f, 2.5f, 36f), new Vector3(-5.6f, 8.5f, 36.5f)),
             new Shot("27_in_up_gable", new Vector3(0f, 4f, 40f), new Vector3(0f, 15f, 27f)),
+            new Shot("31_in_feast_left", new Vector3(-3f, 2.4f, 27.5f), new Vector3(-7.8f, 0.8f, 38f)),
+            new Shot("32_in_gold_right", new Vector3(1.5f, 2.2f, 38.5f), new Vector3(3.2f, 0.9f, 44.5f)),
+            new Shot("33_in_cauldron", new Vector3(2.5f, 2.6f, 30.5f), new Vector3(0f, 1.2f, 34.5f)),
             new Shot("28_door_shut_in", new Vector3(0f, 2.6f, 33f), new Vector3(0f, 2.4f, 26f)),
             // (from here on, the door open)
             new Shot("29_door_open_out", new Vector3(0f, 1.9f, 19f), new Vector3(0f, 2.4f, 30f)),
