@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using HarmonyLib;
 using Jotunn.Managers;
 using UnityEngine;
 
@@ -373,7 +372,7 @@ namespace IslandsOfValheim
                     g.transform.localScale = new Vector3(s.x * LeafWide / 2.01f * (side < 0f ? -1f : 1f), s.y * LeafHigh / 3.01f, s.z);
                 });
                 if (leaf == null) continue;
-                LeafOnly(leaf, made, n == 0);
+                LeafOnly(leaf, n == 0);
                 Soaked(leaf, Ash);
                 // Fitted by the leaf itself (the piece's size was its frame's): from the middle, where the two meet, to
                 // the post, and so tall its arched top's shoulders are up behind the beams over the opening. (Fitted by
@@ -424,21 +423,16 @@ namespace IslandsOfValheim
             }
         }
 
-        // The door without its own frame: what swings (the game's door turns its leaf, m_doorObject, by its animator)
-        // kept, the rest (its arched frame) not drawn or solid. Two doors side by side, their frames met in the
+        // The door without its own frame: what swings (the game's door turns its leaf by its animator) kept, the rest
+        // (its arched frame) not drawn or solid. Two doors side by side, their frames met in the
         // middle as a post, and their arches let the sea show at the corners above, the user saw; our posts and
         // beams are its frame. (say: the parts written to the log, once)
-        static void LeafOnly(GameObject door, GameObject made, bool say)
+        static void LeafOnly(GameObject door, bool say)
         {
-            Door own = made != null ? made.GetComponent<Door>() : null;
-            GameObject swings = own != null ? Traverse.Create(own).Field("m_doorObject").GetValue<GameObject>() : null;
-            Transform keep = swings != null ? Find(door.transform, Path(swings.transform, made.transform)) : null;
-            if (keep == null)
-            {
-                // (else what the animator moves: the first child with something drawn under it that isn't named a frame)
-                foreach (Transform child in door.GetComponentsInChildren<Transform>(true))
-                    if (child != door.transform && child.name.ToLowerInvariant().Contains("door") && child.GetComponentInChildren<Renderer>(true) != null) { keep = child; break; }
-            }
+            // (what the animator turns: its child named door; beside it Frame, Worn and the pieces it breaks into)
+            Transform keep = null;
+            foreach (Transform child in door.GetComponentsInChildren<Transform>(true))
+                if (child != door.transform && child.name.ToLowerInvariant().Contains("door") && !child.name.ToLowerInvariant().Contains("destruction") && child.GetComponentInChildren<Renderer>(true) != null) { keep = child; break; }
             int gone = 0;
             foreach (Renderer r in door.GetComponentsInChildren<Renderer>(true))
             {
@@ -478,8 +472,6 @@ namespace IslandsOfValheim
             for (; t != null && t != top; t = t.parent) path = path.Length == 0 ? t.name : t.name + "/" + path;
             return path;
         }
-
-        static Transform Find(Transform top, string path) { return path.Length == 0 ? top : top.Find(path); }
 
         // Turned half round if its own forward looks away from inside; says whether it was.
         static bool FaceInside(GameObject go, Vector3 at, Vector3 inside)
