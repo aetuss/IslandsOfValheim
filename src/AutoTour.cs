@@ -182,7 +182,7 @@ namespace IslandsOfValheim
                 Traverse.Create(EnvMan.instance).Field("m_debugTime").SetValue(0.5f);
             }
             // the people in the hall as they are once its scene's been seen; or, to watch it play, not yet seen
-            bool play = only == "scene_play";
+            bool play = only == "scene_play", choice = only == "give_play" || only == "keep_play";
             if (play) RanPrice.RemoveSeen(player, AegirScene.SeenBase + ZNet.instance.GetWorldUID());
             else RanPrice.See(player, AegirScene.SeenBase);
             if (AegirScene.Instance != null) AegirScene.Instance.Again();
@@ -192,7 +192,7 @@ namespace IslandsOfValheim
 
             // the pictures: the game's camera stilled, no HUD
             // (but for the scene as it plays, kept: its speech bubbles are drawn with it, and 2.1.69's pictures showed none)
-            if (Hud.instance != null && !play)
+            if (Hud.instance != null && !play && !choice)
             {
                 Traverse.Create(Hud.instance).Field("m_userHidden").SetValue(true);
                 GameObject root = Traverse.Create(Hud.instance).Field("m_rootObject").GetValue<GameObject>();
@@ -240,6 +240,15 @@ namespace IslandsOfValheim
                 Quit();
                 yield break;
             }
+            if ((only == "give_play" || only == "keep_play") && cam != null && floor != null && player != null && AegirScene.Instance != null)
+            {
+                yield return Choice(dir, floor, cam, player, only == "give_play", taken);
+                Note(taken.Count + " pictures:\n  " + string.Join("\n  ", taken.ToArray()));
+                Unseen(player);
+                Note("done");
+                Quit();
+                yield break;
+            }
             foreach (Shot shot in Shots)
             {
                 if (only != "" && !shot.name.Contains(only)) continue;
@@ -258,6 +267,69 @@ namespace IslandsOfValheim
             Unseen(player);
             Note("done");
             Quit();
+        }
+
+        // (only "give_play" / "keep_play") One end of the choice played, without the asking, and pictures of it;
+        // then all of it undone (the world's key, the Heart as it was), so the user's world is as it was.
+        static IEnumerator Choice(string dir, Transform floor, Camera cam, Player player, bool give, List<string> taken)
+        {
+            AegirScene scene = AegirScene.Instance;
+            AegirScene.stayDown = true;
+            bool had = Story.Has(player, Story.BrimHeart);
+            if (!had) Story.Give(player, Story.BrimHeart);
+            ItemDrop.ItemData item = Story.Item(player, Story.BrimHeart);
+            if (item != null && !item.m_equipped) player.EquipItem(item, true);
+            float hookZ = scene.hookZ, p = scene.plinth, low = scene.hookLow;
+            // at the hook, looking at it; or at the sea door, looking up the path to the hall
+            Vector3 stand = give ? new Vector3(1.4f, p + 0.3f, hookZ - 2.4f) : IsletBuilder.AegirArrival + Vector3.up * 0.3f;
+            Vector3 look = give ? new Vector3(0f, 0f, hookZ) - stand : Vector3.forward;
+            look.y = 0f;
+            player.transform.SetPositionAndRotation(floor.TransformPoint(stand), floor.rotation * Quaternion.LookRotation(look.normalized));
+            Rigidbody body = player.GetComponent<Rigidbody>();
+            if (body != null) { body.position = player.transform.position; body.velocity = Vector3.zero; }
+            yield return Wait(2.5f);
+            Note((give ? "given" : "kept") + " at " + Time.time.ToString("F1"));
+            if (give) { Story.Take(player, Story.BrimHeart); Story.Set(RanPrice.GaveKey); scene.Gave(player); }
+            else { Story.Set(RanPrice.KeptKey); Story.AwakenHeart(); scene.Kept(player); }
+            Vector3 ran = stand + look.normalized * 2.6f;
+            Shot[] shots = give ? new[]
+            {
+                new Shot("give_1_heart", new Vector3(2.4f, p + 1.6f, hookZ - 2.6f), new Vector3(0.15f, p + low, hookZ)),
+                new Shot("give_2_gold", new Vector3(0f, p + 2.6f, 27.6f), new Vector3(0f, p + 2.4f, hookZ + 2f)),
+                new Shot("give_3_ran", new Vector3(3.4f, p + 1.9f, hookZ - 3.5f), new Vector3(1.6f, p + 1.7f, hookZ + 0.45f)),
+                new Shot("give_4_gone", new Vector3(3.4f, p + 1.9f, hookZ - 6.5f), new Vector3(-1f, p + 1.4f, hookZ - 4f)),
+            } : new[]
+            {
+                new Shot("keep_1_ran_comes", stand + new Vector3(-2.2f, 1.9f, -2.4f), ran + Vector3.up * 1.4f),
+                new Shot("keep_2_ran_says", stand + new Vector3(2f, 1.8f, -1.2f), ran + Vector3.up * 1.6f),
+                new Shot("keep_3_heart_awake", ran + Vector3.up * 1.6f, stand + Vector3.up * 1.1f),
+            };
+            float[] at = give ? new[] { 1.5f, 4.5f, 8.5f, 13.5f } : new[] { 1.5f, 5f, 10f };
+            float start = Time.realtimeSinceStartup;
+            for (int i = 0; i < shots.Length; i++)
+            {
+                while (Time.realtimeSinceStartup - start < at[i]) yield return null;
+                Vector3 from = floor.TransformPoint(shots[i].from), to = floor.TransformPoint(shots[i].at);
+                cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(to - from));
+                yield return Wait(0.4f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, shots[i].name + ".png"));
+                yield return Wait(0.4f);
+                taken.Add(shots[i].name + " at " + at[i] + " s");
+            }
+            SEMan effects = player.GetSEMan();
+            StatusEffect worn = effects != null ? effects.GetStatusEffect(Story.HeartEffect) : null;
+            Note("the Heart worn: " + (worn != null) + (worn is SE_Stats ? ", swim " + ((SE_Stats)worn).m_swimSpeedModifier.ToString("F2") : "") + "; its light: " + (player.transform.Find("IoV_HeartLight") != null));
+            yield return Wait(4f);
+            // all of it undone
+            ZoneSystem.instance.RemoveGlobalKey(RanPrice.GaveKey);
+            ZoneSystem.instance.RemoveGlobalKey(RanPrice.KeptKey);
+            RanChoice.Tick(player);
+            bool has = Story.Has(player, Story.BrimHeart);
+            if (had && !has) Story.Give(player, Story.BrimHeart);
+            if (!had && has) Story.Take(player, Story.BrimHeart);
+            AegirScene.stayDown = false;
+            scene.Again();
+            Note("the choice undone: given " + Story.Key(RanPrice.GaveKey) + ", kept " + Story.Key(RanPrice.KeptKey) + ", the Heart " + Story.Has(player, Story.BrimHeart) + " (had it: " + had + ")");
         }
 
         // The hall's scene left unseen for this character, and that saved (the tour's character is the user's own

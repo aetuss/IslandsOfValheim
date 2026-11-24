@@ -49,6 +49,7 @@ namespace IslandsOfValheim
             // step 3: Kólga, once Hermóðr has sent you; and where she went down, the whirlpool (and its page)
             Kolga.Watch(player, ship, openSea && !calling);
             Pool(player);
+            RanChoice.Tick(player); // (step 5: the Heart awake where it was kept)
             if (!devNow && (!Story.Key(ValhallaPeople.DoneKey) || player.HaveSeenTutorial(CallSeenKey))) return;
             if (!devNow && env.GetDay() <= HomeDay(zones, env)) return;
             if (!openSea) return;
@@ -694,6 +695,14 @@ namespace IslandsOfValheim
                         context.AddString("Down into Ægir's hall.");
                     }
                     return;
+                case "unchoose":
+                    // the choice undone: nothing given, nothing kept, the Heart in your hands again
+                    zones.RemoveGlobalKey(GaveKey);
+                    zones.RemoveGlobalKey(KeptKey);
+                    if (player != null && !Story.Has(player, Story.BrimHeart)) Story.Give(player, Story.BrimHeart);
+                    if (AegirScene.Instance != null) AegirScene.Instance.Again();
+                    context.AddString("Rán's price: the choice undone (the Heart given back if you hadn't it).");
+                    return;
                 case "scene":
                     // the scene in Ægir's hall to play again, the next time you come in through its door
                     if (player != null) RemoveSeen(player, AegirScene.SeenBase + World);
@@ -701,7 +710,7 @@ namespace IslandsOfValheim
                     context.AddString("The scene in Ægir's hall plays when you next come in through its door (iov_p3 hall to go down).");
                     return;
                 default:
-                    context.AddString("iov_p3 call | reset | state | hermod | echo1 | echo2 | kolga | pool | hall | scene | looks");
+                    context.AddString("iov_p3 call | reset | state | hermod | echo1 | echo2 | kolga | pool | hall | scene | unchoose | looks");
                     return;
             }
             context.AddString("Rán's price: folk home " + Story.Key(ValhallaPeople.DoneKey) + ", called " + Called + " (you: " + (player != null && player.HaveSeenTutorial(CallSeenKey)) +

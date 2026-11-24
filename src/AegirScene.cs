@@ -67,6 +67,7 @@ namespace IslandsOfValheim
         readonly List<SpiritHuman> feast = new List<SpiritHuman>();
         readonly List<long> bites = new List<long>();
         bool made, playing, ranToHafdis, perched, seated; // (perched: Hugin there, circling the chain; seated: Ægir on his seat)
+        bool ending, ranAway; // (the choice made, its end playing; Rán gone to the sea door to you)
         float circlingSince;
         const float CircleR = 1.1f, CircleSpeed = 0.9f;
         float nextCheck, nextDetail;
@@ -76,7 +77,8 @@ namespace IslandsOfValheim
 
         void OnDisable() { Clear(); if (Instance == this) Instance = null; }
 
-        static bool Due { get { return Kolga.Done && !RanPrice.Chosen; } }
+        // (its people there whenever the hall is: before the choice, and after it, as the choice left them)
+        static bool Due { get { return Kolga.Done; } }
 
         void Update()
         {
@@ -87,14 +89,14 @@ namespace IslandsOfValheim
                 bool want = player != null && AegirHallHere.Here && Due;
                 if (want && !made) Make(player);
                 else if (!want && made) Clear();
-                if (made && !playing && player != null && !player.IsTeleporting() && !player.IsDead() && !RanPrice.Seen(player, SeenBase) && Inside(player))
+                if (made && !playing && !ending && player != null && !RanPrice.Chosen && !player.IsTeleporting() && !player.IsDead() && !RanPrice.Seen(player, SeenBase) && Inside(player))
                     StartCoroutine(Play(player));
             }
             if (!made) return;
-            if (playing) KeepBubble();
+            if (playing || ending) KeepBubble();
             // they keep to where they look (2.1.69's Ægir turned round after you as you went, the user saw): only Rán
             // turns to Hafdís as she answers her, and back again; Hafdís, once she's stopped, looks to Rán
-            if (ran != null)
+            if (ran != null && !ranAway)
             {
                 Vector3 back = ran.transform.localPosition + Quaternion.Euler(0f, RanYaw, 0f) * Vector3.forward;
                 Face(ran, ranToHafdis && hafdis != null ? hafdis.transform.localPosition : back, 2f);
@@ -153,7 +155,8 @@ namespace IslandsOfValheim
             // the first time, standing behind his cauldron; once you've seen it all and come down again, on his seat
             // at the hall's end (the user's, 2.1.71)
             HallThrone throne = transform.parent != null ? transform.parent.GetComponentInChildren<HallThrone>(true) : null;
-            seated = seen && throne != null;
+            bool chosen = RanPrice.Chosen;
+            seated = (seen || chosen) && throne != null;
             aegir = seated ? SpiritHuman.SitOn(look, throne.transform, 0f, SpiritHuman.Solid, transform) : Person(look, AegirAt, AegirYaw, SpiritHuman.Solid, null);
             if (aegir != null) aegir.transform.localScale = Vector3.one * AegirSize;
             // Rán: a tall woman of the sea, her skin the pale of the deep, her hair dark sea-green, in a long dress and
@@ -169,7 +172,11 @@ namespace IslandsOfValheim
             hers.HairColor = new Vector3(0.84f, 0.92f, 0.95f);
             hers.SkinColor = new Vector3(0.86f, 0.95f, 1f);
             kolga = Person(hers, KolgaAt, KolgaYaw, SpiritHuman.Solid, null);
-            if (seen) { Hafdis(HafdisAt); Hugin(Perch, false); Speakers(); }
+            // (Hafdís and Hugin till the choice: then they've gone, back to Valhalla and the Allfather)
+            if (seen && !chosen) { Hafdis(HafdisAt); Hugin(Perch, false); }
+            if (seen || chosen) Speakers();
+            // given: the Heart on its hook, the hall in its gold light again
+            if (Story.Key(RanPrice.GaveKey)) { HangHeart(); Lit(1f); }
             Feast();
             Plugin.Debug("Ægir's hall: the people in it (" + feast.Count + " at the feast" + (seen ? ", Hafdís and Hugin" : "") + ") at " + Time.time.ToString("F1"));
         }
@@ -243,7 +250,10 @@ namespace IslandsOfValheim
         void Speakers()
         {
             Speaks(aegir, "Ægir", AegirTalk, (seated ? 1.7f : 2.2f) * AegirSize);
-            Speaks(ran, "Rán", new[] { "$iov_p3_hall_ran2", "$iov_p3_hall_ran3", "$iov_p3_hall_ran4" }, 2.2f * RanSize);
+            // (Rán, once it's chosen: her word on it)
+            string[] hers = Story.Key(RanPrice.GaveKey) ? new[] { "$iov_p3_hall_ran_give" } : Story.Key(RanPrice.KeptKey) ? new[] { "$iov_p3_hall_ran_keep" } :
+                new[] { "$iov_p3_hall_ran2", "$iov_p3_hall_ran3", "$iov_p3_hall_ran4" };
+            Speaks(ran, "Rán", hers, 2.2f * RanSize);
             Speaks(kolga, "Kólga", KolgaTalk, 2.2f);
             Speaks(hafdis, "$iov_hafdis", HafdisTalk, 2.2f);
         }
@@ -297,6 +307,13 @@ namespace IslandsOfValheim
             hugin = null;
             perched = false;
             seated = false;
+            ending = false;
+            ranAway = false;
+            if (heart != null) Destroy(heart);
+            heart = null;
+            foreach (Light light in gold) if (light != null) Destroy(light.gameObject);
+            gold.Clear();
+            goldFull.Clear();
             ShutBehind();
             feast.Clear();
             bites.Clear();
@@ -305,6 +322,164 @@ namespace IslandsOfValheim
 
         // (development: iov_p3 scene) everything made again, to play from the start the next time you come in
         internal void Again() { Clear(); nextCheck = 0f; }
+
+        // ---- the choice's end (RanChoice) ----
+
+        GameObject heart;
+        readonly List<Light> gold = new List<Light>();
+        readonly List<float> goldFull = new List<float>();
+
+        // The Heart of the Sea on the hook's point, a little bigger than it's carried, glowing.
+        void HangHeart()
+        {
+            if (heart != null) return;
+            GameObject prefab = ObjectDB.instance != null ? ObjectDB.instance.GetItemPrefab(Story.BrimHeart) : null;
+            if (prefab == null) { Plugin.Log.LogWarning("Ægir's hall: no Heart of the Sea to hang"); return; }
+            ZNetView.m_forceDisableInit = true;
+            try { heart = Instantiate(prefab, transform, false); }
+            finally { ZNetView.m_forceDisableInit = false; }
+            heart.name = "IoV_HungHeart";
+            // (only how it looks: nothing that makes it an item lying about)
+            for (int pass = 0; pass < 6; pass++)
+            {
+                bool any = false;
+                MonoBehaviour[] scripts = heart.GetComponentsInChildren<MonoBehaviour>(true);
+                for (int i = scripts.Length - 1; i >= 0; i--) { DestroyImmediate(scripts[i]); any = true; }
+                if (!any) break;
+            }
+            foreach (Rigidbody body in heart.GetComponentsInChildren<Rigidbody>(true)) DestroyImmediate(body);
+            foreach (Collider c in heart.GetComponentsInChildren<Collider>(true)) DestroyImmediate(c);
+            heart.transform.localScale = prefab.transform.localScale * 1.8f;
+            // (a ring, it lay flat under the hook, 2.1.73's tour saw: stood up on edge, hung from the hook's point)
+            heart.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            heart.transform.localPosition = new Vector3(0.17f, plinth + hookLow + 0.12f, hookZ);
+            Bounds drawn = new Bounds();
+            bool seen = false;
+            foreach (Renderer r in heart.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is ParticleSystemRenderer) continue;
+                if (!seen) { drawn = r.bounds; seen = true; } else drawn.Encapsulate(r.bounds);
+            }
+            // (its top at the hook's point, 0.13 over the hook's low end)
+            if (seen) heart.transform.position += transform.up * (transform.TransformPoint(new Vector3(0f, plinth + hookLow + 0.16f, 0f)).y - drawn.max.y);
+            Light glow = new GameObject("IoV_HungHeartLight").AddComponent<Light>();
+            glow.transform.SetParent(heart.transform, false);
+            glow.type = LightType.Point;
+            glow.color = new Color(1f, 0.82f, 0.45f);
+            glow.range = 6f;
+            glow.intensity = 2.2f;
+            glow.shadows = LightShadows.None;
+        }
+
+        // The hall in its gold light again, by k (0 dark as it was, 1 lit): about the hook, and down the nave and aisles.
+        void Lit(float k)
+        {
+            if (gold.Count == 0)
+            {
+                Gold(new Vector3(0f, plinth + 5f, hookZ), 26f, 2.4f);
+                for (int i = 0; i < 4; i++)
+                {
+                    float z = 28f + i * 5.2f;
+                    Gold(new Vector3(0f, plinth + 6.5f, z), 16f, 1.4f);
+                    foreach (float side in new[] { -1f, 1f }) Gold(new Vector3(side * 7.8f, plinth + 3f, z), 9f, 1f);
+                }
+            }
+            for (int i = 0; i < gold.Count; i++) if (gold[i] != null) gold[i].intensity = goldFull[i] * k;
+        }
+
+        void Gold(Vector3 at, float range, float intensity)
+        {
+            Light light = new GameObject("IoV_HallGold").AddComponent<Light>();
+            light.transform.SetParent(transform, false);
+            light.transform.localPosition = at;
+            light.type = LightType.Point;
+            light.color = new Color(1f, 0.8f, 0.45f);
+            light.range = range;
+            light.intensity = 0f;
+            light.shadows = LightShadows.None;
+            gold.Add(light);
+            goldFull.Add(intensity);
+        }
+
+        void RanSays(string[] lines)
+        {
+            ValhallaSpeaker speaker = ran != null ? ran.GetComponent<ValhallaSpeaker>() : null;
+            if (speaker != null) speaker.lines = lines;
+        }
+
+#if IOV_DEV
+        internal static bool stayDown; // (the photo tour's: the choice's end played without going up after it)
+#endif
+
+        void Up(Player player)
+        {
+            if (player == null || player != Player.m_localPlayer) return;
+#if IOV_DEV
+            if (stayDown) return;
+#endif
+            Vector3 pool;
+            if (!Kolga.PoolAt(out pool)) pool = new Vector3(transform.position.x, ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : 30f, transform.position.z);
+            AegirWay.Surface(player, pool);
+        }
+
+        // Given: the Heart on its hook; the hall's gold light comes back; Rán's word; Hafdís and Hugin called home
+        // by the Allfather, gone in his ravens' puff of feathers; and you go up.
+        internal void Gave(Player player) { StartCoroutine(Giving(player)); }
+
+        IEnumerator Giving(Player player)
+        {
+            ending = true;
+            HangHeart();
+            if (heart != null) RanPrice.LocalFx("fx_guardstone_activate", heart.transform.position);
+            for (float t = 0f; t < 3f; t += Time.deltaTime) { Lit(Mathf.SmoothStep(0f, 1f, t / 3f)); yield return null; }
+            Lit(1f);
+            RanSays(new[] { "$iov_p3_hall_ran_give" });
+            Say(ran, "$iov_p3_hall_ran_give", 2.2f * RanSize + 0.2f);
+            yield return new WaitForSeconds(Line);
+            foreach (Component gone in new Component[] { hafdis, hugin != null ? hugin.transform : null })
+            {
+                if (gone == null) continue;
+                Vector3 at = gone.transform.position + Vector3.up * 1f;
+                RanPrice.LocalFx("fx_raven_despawn", at);
+                RanPrice.LocalFx("vfx_raven_feathers", at);
+                RanPrice.LocalFx("sfx_raven_kaw", at);
+                Destroy(gone.gameObject);
+                yield return new WaitForSeconds(0.6f);
+            }
+            hafdis = null;
+            hugin = null;
+            perched = false;
+            yield return new WaitForSeconds(3f);
+            ending = false;
+            Up(player);
+        }
+
+        // Kept: at the sea door Rán comes to you, out of the sand, and says so be it; and you go up, the Heart awake.
+        internal void Kept(Player player) { StartCoroutine(Keeping(player)); }
+
+        IEnumerator Keeping(Player player)
+        {
+            ending = true;
+            RanSays(new[] { "$iov_p3_hall_ran_keep" });
+            if (ran != null && player != null)
+            {
+                ranAway = true;
+                Vector3 you = transform.InverseTransformPoint(player.transform.position);
+                Vector3 ahead = transform.InverseTransformDirection(player.transform.forward);
+                ahead.y = 0f;
+                ahead = ahead.sqrMagnitude > 0.01f ? ahead.normalized : Vector3.forward;
+                Vector3 at = you + ahead * 2.6f;
+                at.y = IsletBuilder.SeabedAt(at.x, at.z);
+                ran.transform.localPosition = at;
+                ran.transform.localRotation = Quaternion.LookRotation(-ahead);
+                RanPrice.LocalFx("vfx_WaterImpact_Karve", transform.TransformPoint(at));
+            }
+            yield return new WaitForSeconds(0.8f);
+            Say(ran, "$iov_p3_hall_ran_keep", 2.2f * RanSize + 0.2f);
+            yield return new WaitForSeconds(Line + 0.3f);
+            ending = false;
+            Up(player);
+        }
 
         // ---- turning ----
 

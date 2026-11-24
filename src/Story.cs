@@ -253,6 +253,7 @@ namespace IslandsOfValheim
                 heart.m_icon = trinket.ItemDrop.m_itemData.GetIcon();
             }
             heartEffect = heart.NameHash();
+            heartTemplate = heart;
 
             RegisterKetill();
             RegisterOrmrChest();
@@ -471,6 +472,45 @@ namespace IslandsOfValheim
         internal static bool Has(Player player, string prefab)
         {
             return Find(player, prefab) != null;
+        }
+
+        internal static ItemDrop.ItemData Item(Player player, string prefab) { return player != null ? Find(player, prefab) : null; }
+
+        // Taken from the player for good (worn or not): Rán's price, the Heart hung back on its hook.
+        internal static bool Take(Player player, string prefab)
+        {
+            ItemDrop.ItemData item = Find(player, prefab);
+            if (item == null) return false;
+            if (item.m_equipped) player.UnequipItem(item, false);
+            return player.GetInventory().RemoveItem(item);
+        }
+
+        // ---- the Heart awake (Rán's price kept: the world's key RanPrice.KeptKey) ----
+        // The same Heart, its effect grown: swimming half again as fast and half as tiring, and a light about whoever
+        // wears it in the dark (HeartLight). The serpents' half bite stays (SerpentWarded: the same effect).
+        static SE_Stats heartTemplate;
+        static bool awake;
+        internal static bool HeartAwake { get { return awake; } }
+        internal static int HeartEffect { get { return heartEffect; } }
+
+        internal static void AwakenHeart()
+        {
+            if (awake || heartTemplate == null) return;
+            awake = true;
+            heartTemplate.m_swimSpeedModifier = 0.5f;
+            heartTemplate.m_swimStaminaUseModifier = -0.5f;
+            heartTemplate.m_tooltip = "$iov_se_brimheart_awake_tooltip";
+            Plugin.Log.LogInfo("Rán's price: the Heart of the Sea awake");
+        }
+
+        // (as it was: another world, where it wasn't kept, played next in the same run of the game)
+        internal static void SleepHeart()
+        {
+            if (!awake || heartTemplate == null) return;
+            awake = false;
+            heartTemplate.m_swimSpeedModifier = 0.3f;
+            heartTemplate.m_swimStaminaUseModifier = -0.3f;
+            heartTemplate.m_tooltip = "$iov_se_brimheart_tooltip";
         }
 
         static ItemDrop.ItemData Find(Player player, string prefab)
