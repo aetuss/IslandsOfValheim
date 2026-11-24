@@ -414,7 +414,10 @@ namespace IslandsOfValheim
             drowned.Clear();
             drownedActs.Clear();
             drownedTalk.Clear();
+            drownedBeats.Clear();
             wrecksAt.Clear();
+            // Ægir's guards first, so nothing else is set down where they stand (AegirSeabedLore)
+            HallGuards();
             // the nine wave-daughters standing in a ring across the way (AegirSeabedLore)
             SeaDaughters();
             // the bones of great sea beasts

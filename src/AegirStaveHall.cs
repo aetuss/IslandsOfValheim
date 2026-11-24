@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using HarmonyLib;
 using Jotunn.Managers;
 using UnityEngine;
 
@@ -372,7 +373,22 @@ namespace IslandsOfValheim
                     g.transform.localScale = new Vector3(s.x * LeafWide / 2.01f * (side < 0f ? -1f : 1f), s.y * LeafHigh / 3.01f, s.z);
                 });
                 if (leaf == null) continue;
+                LeafOnly(leaf, made, n == 0);
                 Soaked(leaf, Ash);
+                // Fitted by the leaf itself (the piece's size was its frame's): from the middle, where the two meet, to
+                // the post, and so tall its arched top's shoulders are up behind the beams over the opening. (Fitted by
+                // the frame, a hand's gap showed between them; and, arched, the sea showed above at its corners, the
+                // user saw.) Its arch, behind the beams, is only seen as it swings.
+                Bounds kb = KeptBounds(leaf);
+                if (kb.size.x > 0.1f && kb.size.y > 0.1f)
+                {
+                    Vector3 s = leaf.transform.localScale;
+                    leaf.transform.localScale = new Vector3(s.x * (LeafWide + 0.03f) / kb.size.x, s.y * (LeafHigh + 0.06f + LeafWide * 0.5f) / kb.size.y, s.z);
+                    kb = KeptBounds(leaf);
+                    float inner = side > 0f ? kb.min.x + 0.015f : kb.max.x - 0.015f;
+                    leaf.transform.localPosition += new Vector3(-inner, p - kb.min.y, 0f);
+                    if (n == 0) Plugin.Debug("Ægir's hall: a door leaf " + KeptBounds(leaf).size.ToString("F2") + " from " + KeptBounds(leaf).min.ToString("F2"));
+                }
                 HallDoor door = leaf.AddComponent<HallDoor>();
                 door.title = piece != null ? piece.m_name : "$piece_door";
                 if (asMade != null) { door.openFx = asMade.m_openEffects; door.closeFx = asMade.m_closeEffects; }
@@ -408,6 +424,63 @@ namespace IslandsOfValheim
             }
         }
 
+        // The door without its own frame: what swings (the game's door turns its leaf, m_doorObject, by its animator)
+        // kept, the rest (its arched frame) not drawn or solid. Two doors side by side, their frames met in the
+        // middle as a post, and their arches let the sea show at the corners above, the user saw; our posts and
+        // beams are its frame. (say: the parts written to the log, once)
+        static void LeafOnly(GameObject door, GameObject made, bool say)
+        {
+            Door own = made != null ? made.GetComponent<Door>() : null;
+            GameObject swings = own != null ? Traverse.Create(own).Field("m_doorObject").GetValue<GameObject>() : null;
+            Transform keep = swings != null ? Find(door.transform, Path(swings.transform, made.transform)) : null;
+            if (keep == null)
+            {
+                // (else what the animator moves: the first child with something drawn under it that isn't named a frame)
+                foreach (Transform child in door.GetComponentsInChildren<Transform>(true))
+                    if (child != door.transform && child.name.ToLowerInvariant().Contains("door") && child.GetComponentInChildren<Renderer>(true) != null) { keep = child; break; }
+            }
+            int gone = 0;
+            foreach (Renderer r in door.GetComponentsInChildren<Renderer>(true))
+            {
+                bool frame = keep != null ? !r.transform.IsChildOf(keep) : r.name.ToLowerInvariant().Contains("frame");
+                if (say) Plugin.Debug("Ægir's hall: the door's " + Path(r.transform, door.transform) + (frame ? " (frame: left out)" : " (kept)"));
+                if (frame) { r.enabled = false; gone++; }
+            }
+            foreach (Collider c in door.GetComponentsInChildren<Collider>(true))
+                if (keep != null ? !c.transform.IsChildOf(keep) : c.name.ToLowerInvariant().Contains("frame")) c.enabled = false;
+            if (say) Plugin.Debug("Ægir's hall: the door leaf " + (keep != null ? keep.name : "(none found)") + ", " + gone + " of its frame's parts left out");
+        }
+
+        // The bounds (the floor's space) of what's still drawn of it.
+        static Bounds KeptBounds(GameObject go)
+        {
+            bool any = false;
+            Bounds result = new Bounds();
+            foreach (MeshFilter filter in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                Renderer r = filter.GetComponent<Renderer>();
+                if (filter.sharedMesh == null || r == null || !r.enabled || !filter.gameObject.activeSelf) continue;
+                Bounds mb = filter.sharedMesh.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 corner = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                    Vector3 p = parent.InverseTransformPoint(filter.transform.TransformPoint(corner));
+                    if (!any) { result = new Bounds(p, Vector3.zero); any = true; }
+                    else result.Encapsulate(p);
+                }
+            }
+            return result;
+        }
+
+        static string Path(Transform t, Transform top)
+        {
+            string path = "";
+            for (; t != null && t != top; t = t.parent) path = path.Length == 0 ? t.name : t.name + "/" + path;
+            return path;
+        }
+
+        static Transform Find(Transform top, string path) { return path.Length == 0 ? top : top.Find(path); }
+
         // Turned half round if its own forward looks away from inside; says whether it was.
         static bool FaceInside(GameObject go, Vector3 at, Vector3 inside)
         {
@@ -441,11 +514,19 @@ namespace IslandsOfValheim
             float k = run / (rows * across);
             across *= k; rise *= k; width *= k;
             Vector3 mid = Mid(snaps, true) * k;
+            // (as many along as reach past both gables by the same, set from the middle out, each by where it's drawn:
+            // laid from the front on, the back's ended short of its gable, no eave over it as the front had, the user saw)
+            const float over = 0.9f;
+            int count = Mathf.CeilToInt((end - start + 2f * over) / width);
+            float first = (start + end) * 0.5f - (count - 1) * width * 0.5f;
             for (int r = 0; r < rows; r++)
-                for (float z = start - 1f + width * 0.5f; z < end + 1f; z += width)
+                for (int n = 0; n < count; n++)
                 {
+                    float z = first + n * width;
                     Vector3 edge = new Vector3(side * outer, eave, z) + new Vector3(-side * across, rise, 0f) * r;
                     GameObject go = SkyPivot(shingle, edge - turn * mid, turn, g => g.transform.localScale *= k);
+                    if (go == null) continue;
+                    go.transform.localPosition += new Vector3(0f, 0f, z - SkyBounds(go).center.z);
                     Soaked(go, Grey);
                 }
         }
@@ -526,30 +607,33 @@ namespace IslandsOfValheim
             return Localization.instance.Localize(title + "\n[<color=yellow><b>$KEY_Use</b></color>] " + (open ? "$piece_door_close" : "$piece_door_open"));
         }
 
+        // (away from who opens it, as the game's doors: from outside into the hall, from inside out; it always went
+        // in, the user said. Its forward is the hall's inside, both leaves' alike: the left one is mirrored across.)
         public bool Interact(Humanoid user, bool hold, bool alt)
         {
             if (hold) return false;
-            Set(!open, true);
-            if (other != null) other.Set(open, false);
+            int way = user != null && Vector3.Dot(transform.forward, user.transform.position - transform.position) > 0f ? -1 : 1;
+            Set(!open, true, way);
+            if (other != null) other.Set(open, false, way);
             return true;
         }
 
         public bool UseItem(Humanoid user, ItemDrop.ItemData item) { return false; }
 
-        // (state 1 swings it into the hall, as the game's door does away from someone outside it)
-        void Set(bool to, bool sound)
+        // (state 1 swings it into the hall, -1 out of it; 0 shut)
+        void Set(bool to, bool sound, int way = 1)
         {
             open = to;
-            if (animator != null) animator.SetInteger("state", to ? 1 : 0);
+            if (animator != null) animator.SetInteger("state", to ? way : 0);
             EffectList fx = to ? openFx : closeFx;
             if (sound && fx != null) fx.Create(transform.position, transform.rotation);
         }
 
 #if IOV_DEV
         // (the photo tour's: every door of the hall open)
-        internal static void OpenAll()
+        internal static void OpenAll(int way)
         {
-            foreach (HallDoor door in all.ToArray()) door.Set(true, false);
+            foreach (HallDoor door in all.ToArray()) door.Set(true, false, way);
         }
 #endif
     }

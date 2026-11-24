@@ -325,11 +325,14 @@ namespace IslandsOfValheim
         static float Yaw(Vector3 dir) { return Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg; }
 
         // (talk: which of SeaDrowned.Talks it has to say, if it can be spoken to)
-        static void AddDrowned(float x, float z, float yaw, int kind, string act = "", string talk = "")
+        static readonly List<Vector3> drownedBeats = new List<Vector3>();
+
+        static void AddDrowned(float x, float z, float yaw, int kind, string act = "", string talk = "", Vector3 beat = default(Vector3))
         {
             drowned.Add(new Vector4(x, z, yaw, kind));
             drownedActs.Add(act ?? "");
             drownedTalk.Add(talk ?? "");
+            drownedBeats.Add(beat);
             // (kept clear: no kelp or tree grown up through one: 2.1.50-2.1.51 had one standing in a bed of kelp)
             if (kind != SeaDrowned.Walking && kind != SeaDrowned.Searching) taken.Add(new Vector3(x, z, 0.8f));
         }
@@ -366,6 +369,26 @@ namespace IslandsOfValheim
             AddDrowned(x, z, Yaw(new Vector3(-toward.x, 0f, -toward.y)), SeaDrowned.ByBones, act, act == "sit" ? "wait" : act == "despair" ? "island" : "");
         }
 
+        // Ægir's guards (2.1.66, where the user marked them): two walking the plinth's edge down the hall's long sides
+        // and back, two either side of the top of its steps, eight along the path in from the way down, between its
+        // stones, facing it. Kept off the ring walkers' round (the last pair before the ring a step short of where
+        // they were marked: there the round crosses the path); set down before anything else on the sea floor
+        // takes its place, and before the one looking's way is found, so all keep off them.
+        const float PlinthEdgeX = 10.92f;
+
+        static void HallGuards()
+        {
+            foreach (float side in new[] { -1f, 1f })
+            {
+                AddDrowned(side * PlinthEdgeX, 25.2f, 0f, SeaDrowned.Patrol, "", "", new Vector3(side * PlinthEdgeX, 45.5f, side < 0f ? 0f : 0.5f));
+                AddDrowned(side * 2.75f, 24.6f, 180f, SeaDrowned.Guard);
+                float last = -13f; // (the path's last stones before the ring, ExitAt + 8 and every 9 m)
+                foreach (float z in new[] { -35.5f, -26.5f, -17.5f, last + 2.2f })
+                    if (!InRing(side * 2.9f, z) && new Vector2(side * 2.9f - RingAt.x, z - RingAt.y).magnitude > RingWalk + 1.2f)
+                        AddDrowned(side * 2.9f, z, side < 0f ? 90f : -90f, SeaDrowned.Guard);
+            }
+        }
+
         static void SeaDrownedHere()
         {
             // three walking slowly round the daughters' ring, outside it, a third of the way apart
@@ -387,6 +410,7 @@ namespace IslandsOfValheim
             souls.spots = drowned.ToArray();
             souls.acts = drownedActs.ToArray();
             souls.talks = drownedTalk.ToArray();
+            souls.beats = drownedBeats.ToArray();
             souls.route = SearchRoute();
             Plugin.Debug("Ægir's hall: " + drowned.Count + " of the drowned; the one looking walks by " + souls.route.Length + " points");
         }
@@ -799,13 +823,14 @@ namespace IslandsOfValheim
     // world's clock, one from wreck to wreck; one, by the net, can be spoken to.
     class SeaDrowned : MonoBehaviour
     {
-        internal const int Standing = 0, Brother = 1, Walking = 2, Acting = 3, Searching = 4, ByBones = 5;
+        internal const int Standing = 0, Brother = 1, Walking = 2, Acting = 3, Searching = 4, ByBones = 5, Guard = 6, Patrol = 7;
         // (drawn with the see-through things of the sea floor that hide them, each in order of how far it is: the
         // kelp, the net. 2.1.51 hid them by depth, which didn't take here: one still showed through the kelp.)
         internal const int Queue = 3501;
         public Vector4[] spots; // x, z, yaw (a ring walker's: where round the ring), kind (the floor's space)
         public string[] acts;   // what each is doing (an emote), if anything
         public Vector3[] route; // the wrecks, for the one looking
+        public Vector3[] beats; // a patrolling guard's other end (x, z) and where in its round it starts (0..1)
 
         static readonly Color Tint = new Color(0.62f, 0.86f, 0.9f, 0.42f);
         public string[] talks;  // which of Talks each has to say, if it can be spoken to
@@ -821,7 +846,68 @@ namespace IslandsOfValheim
             { "wait", new[] { "$iov_p3_wait1", "$iov_p3_wait2" } },
         };
 
-        class One { internal SpiritHuman who; internal Vector4 spot; internal int index; internal string act = ""; internal Quaternion facing = Quaternion.identity; }
+        class One { internal SpiritHuman who; internal Vector4 spot; internal int index; internal string act = ""; internal Quaternion facing = Quaternion.identity; internal float lift; }
+
+        // Ægir's guards, the drowned who went down armed: mail and helmets, a spear and a shield each.
+        static readonly string[][] GuardGear =
+        {
+            new[] { "ArmorIronChest", "ArmorIronLegs", "HelmetIron", "CapeLinen", "SpearElderbark", "ShieldIronBuckler" },
+            new[] { "ArmorBronzeChest", "ArmorBronzeLegs", "HelmetBronze", "CapeTrollHide", "SpearBronze", "ShieldBronzeBuckler" },
+            new[] { "ArmorIronChest", "ArmorIronLegs", "HelmetDrake", "CapeWolf", "SpearWolfFang", "ShieldIronTower" },
+        };
+
+        static SpiritHuman.Look GuardDressed(int i, out string spear, out string shield)
+        {
+            string[] gear = GuardGear[i % GuardGear.Length];
+            spear = First(gear[4], "SpearBronze");
+            shield = First(gear[5], "ShieldWood");
+            return new SpiritHuman.Look
+            {
+                Model = 0,
+                Hair = MenHair[(i * 3 + 1) % MenHair.Length],
+                Beard = Beards[(i * 7 + 2) % 8], // (all bearded)
+                HairColor = HairColours[(i * 5 + 1) % HairColours.Length],
+                Chest = First(gear[0], "ArmorBronzeChest"), Legs = First(gear[1], "ArmorBronzeLegs"), Helmet = First(gear[2], "HelmetBronze"), Shoulder = First(gear[3], ""),
+                GhostHairColour = true, GhostHairPale = 0.62f, GhostHairAlpha = 0.46f,
+            };
+        }
+
+        static string First(string name, string otherwise)
+        {
+            return name.Length > 0 && PrefabManager.Instance.GetPrefab(name) != null ? name : otherwise;
+        }
+
+        // Where one stands on whatever's under it (the sand, or the hall's plinth for those by it): the highest solid
+        // thing below a little over the sand there.
+        float Footing(float x, float z)
+        {
+            float sand = IsletBuilder.SeabedAt(x, z);
+            Vector3 from = transform.TransformPoint(new Vector3(x, sand + 2.5f, z));
+            int mask = LayerMask.GetMask("Default", "static_solid", "piece", "terrain");
+            RaycastHit hit;
+            if (Physics.Raycast(from, -transform.up, out hit, 3.5f, mask, QueryTriggerInteraction.Ignore))
+                return Mathf.Max(sand, transform.InverseTransformPoint(hit.point).y);
+            return sand;
+        }
+
+        // A patrolling guard: from its spot to its beat's end and back by the world's clock, a while at each end.
+        const float BeatSpeed = 0.6f, BeatRest = 5f;
+
+        // (face: the way it looks, on the way or, at an end, the way it goes next; moving: walking now)
+        Vector3 OnBeat(One o, double now, out Vector3 face, out bool moving)
+        {
+            Vector3 a = new Vector3(o.spot.x, 0f, o.spot.y), b = new Vector3(beats[o.index].x, 0f, beats[o.index].y);
+            float walk = Mathf.Max(0.1f, Vector3.Distance(a, b) / BeatSpeed), cycle = 2f * (walk + BeatRest);
+            float clock = (float)((now + beats[o.index].z * cycle) % cycle);
+            Vector3 there = (b - a).normalized, back = -there, at;
+            moving = false;
+            if (clock < BeatRest) { at = a; face = there; }
+            else if (clock < BeatRest + walk) { at = Vector3.Lerp(a, b, (clock - BeatRest) / walk); face = there; moving = true; }
+            else if (clock < 2f * BeatRest + walk) { at = b; face = back; }
+            else { at = Vector3.Lerp(b, a, (clock - 2f * BeatRest - walk) / walk); face = back; moving = true; }
+            at.y = o.lift;
+            return at;
+        }
         readonly List<One> made = new List<One>();
         float nextCheck, nextDetail;
 
@@ -899,6 +985,21 @@ namespace IslandsOfValheim
                     if (heading != Vector3.zero) o.facing = Quaternion.Slerp(o.facing, Quaternion.LookRotation(heading), Time.deltaTime * 3f);
                     turn = o.facing;
                     o.who.walking = heading != Vector3.zero ? SearchSpeed : 0f;
+                }
+                else if (kind == Patrol && beats != null && o.index < beats.Length)
+                {
+                    Vector3 face;
+                    bool moving;
+                    at = OnBeat(o, now, out face, out moving);
+                    if (face != Vector3.zero) o.facing = Quaternion.Slerp(o.facing, Quaternion.LookRotation(face), Time.deltaTime * 2.5f);
+                    turn = o.facing;
+                    o.who.walking = moving ? BeatSpeed : 0f;
+                }
+                else if (kind == Guard || kind == Patrol)
+                {
+                    // on watch: still, on its feet (not drifting as the others do)
+                    at = new Vector3(x, o.lift, z);
+                    turn = Quaternion.Euler(0f, o.spot.z, 0f);
                 }
                 else if (kind == Acting || kind == Brother || kind == ByBones)
                 {
@@ -987,15 +1088,21 @@ namespace IslandsOfValheim
         void Make()
         {
             if (spots == null) return;
+            int guards = 0;
             for (int i = 0; i < spots.Length; i++)
             {
                 Vector4 s = spots[i];
                 int kind = (int)s.w;
-                // the brother one of the Brim Folk, as the mourner at their memorial is (a man)
-                SpiritHuman.Look look = kind == Brother ? ValhallaPeople.BrimFolk(40) : Dressed(i);
+                // the brother one of the Brim Folk, as the mourner at their memorial is (a man); a guard armed
+                bool guard = kind == Guard || kind == Patrol;
+                string spear = "", shield = "";
+                // (the others counted without the guards, set down first since 2.1.66: each dressed as it was before)
+                SpiritHuman.Look look = kind == Brother ? ValhallaPeople.BrimFolk(40) : guard ? GuardDressed(i, out spear, out shield) : Dressed(i - guards);
+                if (guard) guards++;
+                float lift = guard ? Footing(s.x, s.y) : IsletBuilder.SeabedAt(s.x, s.y);
                 SpiritHuman.NextTint = Tint;
                 SpiritHuman who = SpiritHuman.MakeLocal(look, SpiritHuman.Stand, "", SpiritHuman.GhostSoft, transform,
-                    transform.TransformPoint(new Vector3(s.x, IsletBuilder.SeabedAt(s.x, s.y), s.y)), transform.rotation * Quaternion.Euler(0f, s.z, 0f));
+                    transform.TransformPoint(new Vector3(s.x, lift, s.y)), transform.rotation * Quaternion.Euler(0f, s.z, 0f), spear, shield);
                 SpiritHuman.NextTint = null;
                 if (who == null) continue;
                 // (those at something kept moving further off too: an animator stilled and woken again starts from
@@ -1007,7 +1114,7 @@ namespace IslandsOfValheim
                 if (kind == Brother) Speaks(who, BrotherTalk, "$iov_p3_brother", 0.65f);
                 else if (!string.IsNullOrEmpty(talk) && Talks.TryGetValue(talk, out says))
                     Speaks(who, says, "$iov_p3_drowned", acts != null && i < acts.Length && acts[i] == "sit" ? 0.5f : acts != null && i < acts.Length && acts[i] == "bow" ? 0.85f : 0.65f);
-                One one = new One { who = who, spot = s, index = i, act = acts != null && i < acts.Length ? acts[i] ?? "" : "", facing = Quaternion.Euler(0f, s.z, 0f) };
+                One one = new One { who = who, spot = s, index = i, act = acts != null && i < acts.Length ? acts[i] ?? "" : "", facing = Quaternion.Euler(0f, s.z, 0f), lift = lift };
                 if (kind == ByBones) UpToBones(one);
                 made.Add(one);
             }

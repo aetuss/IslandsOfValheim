@@ -57,6 +57,10 @@ namespace IslandsOfValheim
             // (from here on, the door open)
             new Shot("29_door_open_out", new Vector3(0f, 1.9f, 19f), new Vector3(0f, 2.4f, 30f)),
             new Shot("30_door_open_in", new Vector3(0f, 2.6f, 33f), new Vector3(0f, 2.4f, 26f)),
+            new Shot("34_door_outward", new Vector3(-4f, 3f, 19f), new Vector3(0f, 2.2f, 26f)),
+            new Shot("35_guards_path", new Vector3(14f, 13f, -24f), new Vector3(0f, 0f, -22f)),
+            new Shot("36_guards_side", new Vector3(18f, 6f, 20f), new Vector3(10.9f, 1.5f, 36f)),
+            new Shot("37_guards_door", new Vector3(0f, 3.2f, 14f), new Vector3(0f, 1.8f, 25f)),
         };
 
         static string Flag { get { return Path.Combine(Paths.ConfigPath, "IoV_autotour.txt"); } }
@@ -173,7 +177,8 @@ namespace IslandsOfValheim
             {
                 if (only != "" && !shot.name.Contains(only)) continue;
                 if (cam == null || floor == null) break;
-                if (shot.name.Contains("door_open")) HallDoor.OpenAll();
+                if (shot.name.Contains("door_open")) HallDoor.OpenAll(1);
+                if (shot.name.Contains("door_outward")) HallDoor.OpenAll(-1);
                 Vector3 from = floor.TransformPoint(shot.from), at = floor.TransformPoint(shot.at);
                 cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from));
                 yield return Wait(1.5f);
