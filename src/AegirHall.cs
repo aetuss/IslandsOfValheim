@@ -916,9 +916,6 @@ namespace IslandsOfValheim
         {
             Player player = user as Player;
             if (hold || player == null || player != Player.m_localPlayer || player.IsTeleporting()) return false;
-            // (once the hall's scene is seen, with the Heart on you: will you take it with you? Rán's price, the
-            // keeping: RanChoice; answered no, you stay)
-            if (RanChoice.AskKeep(player)) return true;
             Vector3 pool;
             if (!Kolga.PoolAt(out pool)) pool = new Vector3(transform.position.x, ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : 30f, transform.position.z);
             AegirWay.Surface(player, pool);

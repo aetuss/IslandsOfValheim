@@ -654,6 +654,9 @@ namespace IslandsOfValheim
         {
             if (hold) return false;
             int way = user != null && Vector3.Dot(transform.forward, user.transform.position - transform.position) > 0f ? -1 : 1;
+            // (going out, from inside, once the hall's scene is seen and with the Heart on you: will you take it with
+            // you? Rán's price, the keeping: RanChoice, the user's place for it; answered no, it stays shut)
+            if (!open && way < 0 && RanChoice.AskKeep(user as Player)) return true;
             Set(!open, true, way);
             if (other != null) other.Set(open, false, way);
             return true;

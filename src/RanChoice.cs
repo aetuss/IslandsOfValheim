@@ -3,7 +3,7 @@ using UnityEngine;
 namespace IslandsOfValheim
 {
     // Rán's price, step 5a: the choice, in Ægir's hall, once its scene is seen and with the Heart of the Sea on you
-    // (the user's picks, 2026-11-24): hang it on the empty hook (give), or, going out by the sea door, take it
+    // (the user's picks, 2026-11-24): hang it on the empty hook (give), or, opening the hall's door to go out, take it
     // with you (keep). Each asks first, the game's own yes/no, and says it can't be undone. The world's keys
     // RanPrice.GaveKey / KeptKey hold what was chosen.
     static class RanChoice
@@ -36,11 +36,11 @@ namespace IslandsOfValheim
             });
         }
 
-        // At the sea door: will you take it with you? (no: you stay; yes: are you sure? then it's yours)
-        // Whether it asked (else the door takes you up as ever).
+        // At the hall's door, opening it from inside: will you take it with you? (no: it stays shut; yes: are you
+        // sure? then it's yours) Whether it asked (else the door opens as ever).
         internal static bool AskKeep(Player player)
         {
-            if (!CanChoose(player)) return false;
+            if (!CanChoose(player) || AegirScene.Instance.Busy) return false;
             Ask("$iov_p3_keep_ask", () => Ask("$iov_p3_keep_confirm", () =>
             {
                 if (!CanChoose(player)) return;
@@ -108,10 +108,12 @@ namespace IslandsOfValheim
                 go.transform.localPosition = new Vector3(0f, 1.3f, 0.2f);
                 Light light = go.AddComponent<Light>();
                 light.type = LightType.Point;
-                light.color = new Color(0.7f, 1f, 0.82f);
-                light.range = 9f;
-                light.intensity = 1.1f;
+                // (2.1.73's, range 9 at 1.1, couldn't be felt at all, the user said)
+                light.color = new Color(0.78f, 1f, 0.86f);
+                light.range = 16f;
+                light.intensity = 2.6f;
                 light.shadows = LightShadows.None;
+                light.renderMode = LightRenderMode.ForcePixel; // (not dropped among brighter lights)
                 go.AddComponent<HeartLight>();
             }
             else if (!on && have != null) Object.Destroy(have.gameObject);

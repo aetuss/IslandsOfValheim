@@ -280,9 +280,9 @@ namespace IslandsOfValheim
             ItemDrop.ItemData item = Story.Item(player, Story.BrimHeart);
             if (item != null && !item.m_equipped) player.EquipItem(item, true);
             float hookZ = scene.hookZ, p = scene.plinth, low = scene.hookLow;
-            // at the hook, looking at it; or at the sea door, looking up the path to the hall
-            Vector3 stand = give ? new Vector3(1.4f, p + 0.3f, hookZ - 2.4f) : IsletBuilder.AegirArrival + Vector3.up * 0.3f;
-            Vector3 look = give ? new Vector3(0f, 0f, hookZ) - stand : Vector3.forward;
+            // at the hook, looking at it; or inside the hall's door, turned to it to go out
+            Vector3 stand = give ? new Vector3(1.4f, p + 0.3f, hookZ - 2.4f) : new Vector3(0f, p + 0.3f, 29f);
+            Vector3 look = give ? new Vector3(0f, 0f, hookZ) - stand : Vector3.back;
             look.y = 0f;
             player.transform.SetPositionAndRotation(floor.TransformPoint(stand), floor.rotation * Quaternion.LookRotation(look.normalized));
             Rigidbody body = player.GetComponent<Rigidbody>();
@@ -291,7 +291,7 @@ namespace IslandsOfValheim
             Note((give ? "given" : "kept") + " at " + Time.time.ToString("F1"));
             if (give) { Story.Take(player, Story.BrimHeart); Story.Set(RanPrice.GaveKey); scene.Gave(player); }
             else { Story.Set(RanPrice.KeptKey); Story.AwakenHeart(); scene.Kept(player); }
-            Vector3 ran = stand + look.normalized * 2.6f;
+            Vector3 ran = new Vector3(1.6f, p, hookZ + 0.45f);
             Shot[] shots = give ? new[]
             {
                 new Shot("give_1_heart", new Vector3(2.4f, p + 1.6f, hookZ - 2.6f), new Vector3(0.15f, p + low, hookZ)),
@@ -300,11 +300,12 @@ namespace IslandsOfValheim
                 new Shot("give_4_gone", new Vector3(3.4f, p + 1.9f, hookZ - 6.5f), new Vector3(-1f, p + 1.4f, hookZ - 4f)),
             } : new[]
             {
-                new Shot("keep_1_ran_comes", stand + new Vector3(-2.2f, 1.9f, -2.4f), ran + Vector3.up * 1.4f),
-                new Shot("keep_2_ran_says", stand + new Vector3(2f, 1.8f, -1.2f), ran + Vector3.up * 1.6f),
-                new Shot("keep_3_heart_awake", ran + Vector3.up * 1.6f, stand + Vector3.up * 1.1f),
+                new Shot("keep_1_ran_turns", stand + new Vector3(-1.4f, 1.6f, -1.6f), ran + Vector3.up * 1.6f),
+                new Shot("keep_2_ran_says", stand + new Vector3(1.2f, 1.6f, -1.4f), ran + Vector3.up * 1.6f),
+                new Shot("keep_3_heart_awake", stand + new Vector3(0f, 1.7f, -2.4f), stand + Vector3.up * 0.9f),
+                new Shot("keep_4_door_opens", stand + new Vector3(2.4f, 1.8f, 1.6f), new Vector3(0f, p + 1.5f, 26f)),
             };
-            float[] at = give ? new[] { 1.5f, 4.5f, 8.5f, 13.5f } : new[] { 1.5f, 5f, 10f };
+            float[] at = give ? new[] { 1.5f, 4.5f, 8.5f, 13.5f } : new[] { 1.5f, 5f, 7f, 10.5f };
             float start = Time.realtimeSinceStartup;
             for (int i = 0; i < shots.Length; i++)
             {

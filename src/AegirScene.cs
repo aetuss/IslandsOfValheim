@@ -67,11 +67,12 @@ namespace IslandsOfValheim
         readonly List<SpiritHuman> feast = new List<SpiritHuman>();
         readonly List<long> bites = new List<long>();
         bool made, playing, ranToHafdis, perched, seated; // (perched: Hugin there, circling the chain; seated: Ægir on his seat)
-        bool ending, ranAway; // (the choice made, its end playing; Rán gone to the sea door to you)
+        bool ending, ranToYou; // (the choice made, its end playing; Rán turned to you as she answers it)
         float circlingSince;
         const float CircleR = 1.1f, CircleSpeed = 0.9f;
         float nextCheck, nextDetail;
         internal static AegirScene Instance;
+        internal bool Busy { get { return playing || ending; } } // (its scene, or the choice's end, playing)
 
         void OnEnable() { Instance = this; }
 
@@ -96,10 +97,11 @@ namespace IslandsOfValheim
             if (playing || ending) KeepBubble();
             // they keep to where they look (2.1.69's Ægir turned round after you as you went, the user saw): only Rán
             // turns to Hafdís as she answers her, and back again; Hafdís, once she's stopped, looks to Rán
-            if (ran != null && !ranAway)
+            if (ran != null)
             {
                 Vector3 back = ran.transform.localPosition + Quaternion.Euler(0f, RanYaw, 0f) * Vector3.forward;
-                Face(ran, ranToHafdis && hafdis != null ? hafdis.transform.localPosition : back, 2f);
+                Vector3 you = player != null ? transform.InverseTransformPoint(player.transform.position) : back;
+                Face(ran, ranToYou ? you : ranToHafdis && hafdis != null ? hafdis.transform.localPosition : back, 2f);
             }
             if (hafdis != null && hafdis.walking <= 0f) Face(hafdis, ran != null ? ran.transform.localPosition : Ahead(hafdis), 3f);
             // Hugin, once there, circling the chain slowly on his wings (the game's crow has no way to sit: 2.1.69's
@@ -308,7 +310,7 @@ namespace IslandsOfValheim
             perched = false;
             seated = false;
             ending = false;
-            ranAway = false;
+            ranToYou = false;
             if (heart != null) Destroy(heart);
             heart = null;
             foreach (Light light in gold) if (light != null) Destroy(light.gameObject);
@@ -349,19 +351,45 @@ namespace IslandsOfValheim
             }
             foreach (Rigidbody body in heart.GetComponentsInChildren<Rigidbody>(true)) DestroyImmediate(body);
             foreach (Collider c in heart.GetComponentsInChildren<Collider>(true)) DestroyImmediate(c);
-            heart.transform.localScale = prefab.transform.localScale * 1.8f;
-            // (a ring, it lay flat under the hook, 2.1.73's tour saw: stood up on edge, hung from the hook's point)
-            heart.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            heart.transform.localPosition = new Vector3(0.17f, plinth + hookLow + 0.12f, hookZ);
-            Bounds drawn = new Bounds();
-            bool seen = false;
-            foreach (Renderer r in heart.GetComponentsInChildren<Renderer>(true))
+            // (and without the glint of a thing lying to be picked up: 2.1.73's sparkled so, the user saw)
+            foreach (ParticleSystem shine in heart.GetComponentsInChildren<ParticleSystem>(true))
             {
-                if (r is ParticleSystemRenderer) continue;
-                if (!seen) { drawn = r.bounds; seen = true; } else drawn.Encapsulate(r.bounds);
+                if (shine.gameObject != heart) { shine.gameObject.SetActive(false); continue; }
+                ParticleSystem.EmissionModule emission = shine.emission;
+                emission.enabled = false;
+                shine.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                ParticleSystemRenderer drawnBy = shine.GetComponent<ParticleSystemRenderer>();
+                if (drawnBy != null) drawnBy.enabled = false;
             }
-            // (its top at the hook's point, 0.13 over the hook's low end)
-            if (seen) heart.transform.position += transform.up * (transform.TransformPoint(new Vector3(0f, plinth + hookLow + 0.16f, 0f)).y - drawn.max.y);
+            heart.transform.localScale = prefab.transform.localScale * 1.8f;
+            // Hung as a ring hangs on a hook (2.1.73's stood beside the hook's end, in its plane, the user saw): stood
+            // up across the hook, the hook through it at the bottom of its bend, its stone hanging under. Which way
+            // round puts the stone down is found by turning it about and looking: the tallest it stands, with its
+            // weight (its vertices' middle) lowest.
+            Quaternion across = Quaternion.Euler(0f, 0f, 90f);
+            Quaternion best = across;
+            float bestScore = float.MinValue;
+            for (int a = 0; a < 360; a += 15)
+            {
+                Quaternion turn = Quaternion.AngleAxis(a, Vector3.right) * across;
+                heart.transform.localRotation = turn;
+                Bounds b;
+                Vector3 middle;
+                if (!Drawn(heart, out b, out middle)) break;
+                float score = b.size.y * 10f + (b.center.y - middle.y);
+                if (score > bestScore) { bestScore = score; best = turn; }
+            }
+            heart.transform.localRotation = best;
+            heart.transform.localPosition = new Vector3(0.17f, plinth + hookLow, hookZ);
+            Bounds drawn;
+            Vector3 mid;
+            if (Drawn(heart, out drawn, out mid))
+            {
+                // (its top just over the hook's low point, 0.13 above the hook's end; its middle, its own pivot,
+                // under the hook: 2.1.74 put its drawn bounds' middle there, and it hung a metre and more aside)
+                Vector3 want = transform.TransformPoint(new Vector3(0.17f, plinth + hookLow + 0.2f, hookZ));
+                heart.transform.position += transform.up * (want.y - drawn.max.y);
+            }
             Light glow = new GameObject("IoV_HungHeartLight").AddComponent<Light>();
             glow.transform.SetParent(heart.transform, false);
             glow.type = LightType.Point;
@@ -369,6 +397,32 @@ namespace IslandsOfValheim
             glow.range = 6f;
             glow.intensity = 2.2f;
             glow.shadows = LightShadows.None;
+        }
+
+        // A thing's drawn bounds (world) and the middle of its meshes' points.
+        static bool Drawn(GameObject go, out Bounds bounds, out Vector3 middle)
+        {
+            bounds = new Bounds();
+            middle = Vector3.zero;
+            bool any = false;
+            foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is ParticleSystemRenderer || !r.enabled) continue;
+                if (!any) { bounds = r.bounds; any = true; } else bounds.Encapsulate(r.bounds);
+            }
+            int n = 0;
+            foreach (MeshFilter f in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (f.sharedMesh == null || !f.sharedMesh.isReadable) continue;
+                foreach (Vector3 v in f.sharedMesh.vertices) { middle += f.transform.TransformPoint(v); n++; }
+            }
+            foreach (SkinnedMeshRenderer s in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (s.sharedMesh == null || !s.sharedMesh.isReadable) continue;
+                foreach (Vector3 v in s.sharedMesh.vertices) { middle += s.transform.TransformPoint(v); n++; }
+            }
+            middle = n > 0 ? middle / n : bounds.center;
+            return any;
         }
 
         // The hall in its gold light again, by k (0 dark as it was, 1 lit): about the hook, and down the nave and aisles.
@@ -454,31 +508,34 @@ namespace IslandsOfValheim
             Up(player);
         }
 
-        // Kept: at the sea door Rán comes to you, out of the sand, and says so be it; and you go up, the Heart awake.
+        // Kept (asked as you went to open the hall's door from inside, the user's: 2.1.73 asked at the sea door
+        // far down the path): Rán turns to you where she stands and says so be it, the Heart awake; then the door
+        // opens for you, and you go your way (not sent up).
         internal void Kept(Player player) { StartCoroutine(Keeping(player)); }
 
         IEnumerator Keeping(Player player)
         {
             ending = true;
             RanSays(new[] { "$iov_p3_hall_ran_keep" });
-            if (ran != null && player != null)
-            {
-                ranAway = true;
-                Vector3 you = transform.InverseTransformPoint(player.transform.position);
-                Vector3 ahead = transform.InverseTransformDirection(player.transform.forward);
-                ahead.y = 0f;
-                ahead = ahead.sqrMagnitude > 0.01f ? ahead.normalized : Vector3.forward;
-                Vector3 at = you + ahead * 2.6f;
-                at.y = IsletBuilder.SeabedAt(at.x, at.z);
-                ran.transform.localPosition = at;
-                ran.transform.localRotation = Quaternion.LookRotation(-ahead);
-                RanPrice.LocalFx("vfx_WaterImpact_Karve", transform.TransformPoint(at));
-            }
+            ranToYou = true;
             yield return new WaitForSeconds(0.8f);
             Say(ran, "$iov_p3_hall_ran_keep", 2.2f * RanSize + 0.2f);
             yield return new WaitForSeconds(Line + 0.3f);
+            ranToYou = false;
+            bool first = true;
+            if (transform.parent != null)
+                foreach (HallDoor door in transform.parent.GetComponentsInChildren<HallDoor>(true))
+                    if (!door.IsOpen) { door.Swing(true, first, -1); first = false; }
             ending = false;
-            Up(player);
+        }
+
+        // The hall's door shut (as the scene begins: you came in through it, and Hafdís is still to).
+        void ShutTheDoor()
+        {
+            bool first = true;
+            if (transform.parent != null)
+                foreach (HallDoor door in transform.parent.GetComponentsInChildren<HallDoor>(true))
+                    if (door.IsOpen) { door.Swing(false, first); first = false; }
         }
 
         // ---- turning ----
@@ -561,6 +618,7 @@ namespace IslandsOfValheim
             playing = true;
             Plugin.Log.LogInfo("Rán's price: the scene in Ægir's hall begins");
             yield return new WaitForSeconds(1.2f);
+            ShutTheDoor(); // (the door shut while it plays, the user's: you're in, and Hafdís will open it again)
             // Ægir greets you; Rán tells of her light
             Say(aegir, "$iov_p3_hall_aegir", 2.2f * AegirSize + 0.3f);
             yield return new WaitForSeconds(Line);
