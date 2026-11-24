@@ -188,7 +188,8 @@ namespace IslandsOfValheim
             Measure(floor);
 
             // the pictures: the game's camera stilled, no HUD
-            if (Hud.instance != null)
+            // (but for the scene as it plays, kept: its speech bubbles are drawn with it, and 2.1.69's pictures showed none)
+            if (Hud.instance != null && !play)
             {
                 Traverse.Create(Hud.instance).Field("m_userHidden").SetValue(true);
                 GameObject root = Traverse.Create(Hud.instance).Field("m_rootObject").GetValue<GameObject>();

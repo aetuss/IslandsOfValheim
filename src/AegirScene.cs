@@ -18,8 +18,7 @@ namespace IslandsOfValheim
     // them, Rán tells of her light; Hafdís runs in through the door and offers herself, and Rán turns her down;
     // then Hugin comes out of a puff of black feathers, flies down to the hook's chain and speaks for the Allfather.
     // After that Hafdís stays where she stopped and Hugin circling the chain, till the choice (step 5). The player
-    // keeps their own control throughout; the words come one after another in the middle of the screen, each with
-    // who says it (as the sketch shown to the user said: 2.1.69 put them over the speakers' heads).
+    // keeps their own control throughout; the words come one after another in speech bubbles over the speakers.
     class AegirScene : MonoBehaviour
     {
         // (the hall's measures, as it was built: AegirStaveHall; public, so the location's copy keeps them)
@@ -283,10 +282,11 @@ namespace IslandsOfValheim
 
         // ---- the scene ----
 
-        // A line in the middle of the screen, who says it first (RanVoice: one after another, none over another).
-        static void Say(Player player, string who, string line)
+        // A line in a speech bubble over the one saying it, as everyone's in the tale (2.1.70 put them in the middle of
+        // the screen: the user wants the bubbles).
+        static void Say(Component who, string line, float height)
         {
-            RanVoice.Say(player, "<color=#9FE8DC>" + who + "</color>: " + line, Line - 0.3f);
+            if (who != null && Chat.instance != null) Chat.instance.SetNpcText(who.gameObject, Vector3.up * height, 40f, Line + 0.4f, "", line, false);
         }
 
         IEnumerator Play(Player player)
@@ -295,17 +295,17 @@ namespace IslandsOfValheim
             Plugin.Log.LogInfo("Rán's price: the scene in Ægir's hall begins");
             yield return new WaitForSeconds(1.2f);
             // Ægir greets you; Rán tells of her light
-            Say(player, "Ægir", "$iov_p3_hall_aegir");
+            Say(aegir, "$iov_p3_hall_aegir", 2.2f * AegirSize + 0.3f);
             yield return new WaitForSeconds(Line);
             foreach (string line in RanTells)
             {
-                Say(player, "Rán", line);
+                Say(ran, line, 2.2f * RanSize + 0.2f);
                 yield return new WaitForSeconds(Line);
             }
             // Hafdís runs in through the door, and stops on the cauldron's near side, between you and Rán
             Vector2[] run = HafdisRun;
             Hafdis(run[0]);
-            Say(player, "$iov_hafdis", "$iov_p3_hall_hafdis");
+            Say(hafdis, "$iov_p3_hall_hafdis", 2.4f);
             const float Pace = 3.4f;
             float shown = 0f;
             for (int leg = 0; leg + 1 < run.Length && hafdis != null; leg++)
@@ -329,12 +329,12 @@ namespace IslandsOfValheim
             yield return new WaitForSeconds(Mathf.Max(1.5f, Line - shown));
             // Rán turns to her, and answers
             ranToHafdis = true;
-            Say(player, "Rán", "$iov_p3_hall_ran5");
+            Say(ran, "$iov_p3_hall_ran5", 2.2f * RanSize + 0.2f);
             yield return new WaitForSeconds(Line);
             ranToHafdis = false;
             // Hugin: out of a puff of black smoke and feathers high in the hall, down to the hook's chain
             yield return StartCoroutine(HuginComes());
-            Say(player, "Hugin", "$iov_p3_hall_hugin");
+            Say(hugin != null ? hugin.transform : null, "$iov_p3_hall_hugin", 0.8f);
             yield return new WaitForSeconds(Line + 0.5f);
             if (player != null && player == Player.m_localPlayer) RanPrice.See(player, SeenBase);
             Speakers();
