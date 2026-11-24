@@ -17,7 +17,9 @@ namespace IslandsOfValheim
         // ---- the wave-daughters' ring ----
 
         internal static readonly Vector2 RingAt = new Vector2(0f, 4f);
-        internal const float RingR = 11f, RingWalk = RingR + 2.8f; // (and the drowned walk round it at RingWalk)
+        // (and the drowned walk round it at RingWalk: a little nearer the stones since 2.1.67, further from the path's
+        // guards, the user asked)
+        internal const float RingR = 11f, RingWalk = RingR + 2.3f;
         internal static readonly string[] DaughterNames = { "Himinglæva", "Dúfa", "Blóðughadda", "Hefring", "Uðr", "Hrönn", "Bylgja", "Dröfn", "Kólga" };
         // where each stands round the ring (degrees from north, clockwise): a gap where the path comes in and goes
         // on (nine can't stand evenly with both), Kólga in the middle of the western five
@@ -369,18 +371,19 @@ namespace IslandsOfValheim
             AddDrowned(x, z, Yaw(new Vector3(-toward.x, 0f, -toward.y)), SeaDrowned.ByBones, act, act == "sit" ? "wait" : act == "despair" ? "island" : "");
         }
 
-        // Ægir's guards (2.1.66, where the user marked them): two walking the plinth's edge down the hall's long sides
-        // and back, two either side of the top of its steps, eight along the path in from the way down, between its
+        // Ægir's guards (2.1.66, where the user marked them): two walking the paving beside the plinth down the hall's
+        // long sides and back (2.1.66 walked them on the plinth's own edge: the lines were drawn on the paving), two either side of the top of its steps, eight along the path in from the way down, between its
         // stones, facing it. Kept off the ring walkers' round (the last pair before the ring a step short of where
         // they were marked: there the round crosses the path); set down before anything else on the sea floor
         // takes its place, and before the one looking's way is found, so all keep off them.
-        const float PlinthEdgeX = 10.92f;
+        // (midway across the paving: from the plinth's edge, 11.6, to the hall's ground's, HallPadX 14)
+        const float BeatX = 12.8f;
 
         static void HallGuards()
         {
             foreach (float side in new[] { -1f, 1f })
             {
-                AddDrowned(side * PlinthEdgeX, 25.2f, 0f, SeaDrowned.Patrol, "", "", new Vector3(side * PlinthEdgeX, 45.5f, side < 0f ? 0f : 0.5f));
+                AddDrowned(side * BeatX, 24f, 0f, SeaDrowned.Patrol, "", "", new Vector3(side * BeatX, 46.5f, side < 0f ? 0f : 0.5f));
                 AddDrowned(side * 2.75f, 24.6f, 180f, SeaDrowned.Guard);
                 float last = -13f; // (the path's last stones before the ring, ExitAt + 8 and every 9 m)
                 foreach (float z in new[] { -35.5f, -26.5f, -17.5f, last + 2.2f })
@@ -848,17 +851,19 @@ namespace IslandsOfValheim
 
         class One { internal SpiritHuman who; internal Vector4 spot; internal int index; internal string act = ""; internal Quaternion facing = Quaternion.identity; internal float lift; }
 
-        // Ægir's guards, the drowned who went down armed: mail and helmets, a spear and a shield each.
+        // Ægir's guards: mail and helmets, a spear and a shield each, all alike (each its own way, they read as a
+        // crowd, the user wanted them as one guard): those at the hall in iron under a drake helm and a tower
+        // shield, those along the path in bronze.
         static readonly string[][] GuardGear =
         {
-            new[] { "ArmorIronChest", "ArmorIronLegs", "HelmetIron", "CapeLinen", "SpearElderbark", "ShieldIronBuckler" },
-            new[] { "ArmorBronzeChest", "ArmorBronzeLegs", "HelmetBronze", "CapeTrollHide", "SpearBronze", "ShieldBronzeBuckler" },
             new[] { "ArmorIronChest", "ArmorIronLegs", "HelmetDrake", "CapeWolf", "SpearWolfFang", "ShieldIronTower" },
+            new[] { "ArmorBronzeChest", "ArmorBronzeLegs", "HelmetBronze", "CapeTrollHide", "SpearBronze", "ShieldBronzeBuckler" },
         };
 
-        static SpiritHuman.Look GuardDressed(int i, out string spear, out string shield)
+        // (atHall: the four by the hall, else the path's eight)
+        static SpiritHuman.Look GuardDressed(int i, bool atHall, out string spear, out string shield)
         {
-            string[] gear = GuardGear[i % GuardGear.Length];
+            string[] gear = GuardGear[atHall ? 0 : 1];
             spear = First(gear[4], "SpearBronze");
             shield = First(gear[5], "ShieldWood");
             return new SpiritHuman.Look
@@ -1097,11 +1102,13 @@ namespace IslandsOfValheim
                 bool guard = kind == Guard || kind == Patrol;
                 string spear = "", shield = "";
                 // (the others counted without the guards, set down first since 2.1.66: each dressed as it was before)
-                SpiritHuman.Look look = kind == Brother ? ValhallaPeople.BrimFolk(40) : guard ? GuardDressed(i, out spear, out shield) : Dressed(i - guards);
+                SpiritHuman.Look look = kind == Brother ? ValhallaPeople.BrimFolk(40) : guard ? GuardDressed(i, s.y > 15f, out spear, out shield) : Dressed(i - guards);
                 if (guard) guards++;
                 float lift = guard ? Footing(s.x, s.y) : IsletBuilder.SeabedAt(s.x, s.y);
-                SpiritHuman.NextTint = Tint;
-                SpiritHuman who = SpiritHuman.MakeLocal(look, SpiritHuman.Stand, "", SpiritHuman.GhostSoft, transform,
+                // (the guards solid, in their own colours: Ægir's living men-at-arms, not shades of the drowned; seen
+                // through like the drowned, the user asked why)
+                SpiritHuman.NextTint = guard ? (Color?)null : Tint;
+                SpiritHuman who = SpiritHuman.MakeLocal(look, SpiritHuman.Stand, "", guard ? SpiritHuman.Solid : SpiritHuman.GhostSoft, transform,
                     transform.TransformPoint(new Vector3(s.x, lift, s.y)), transform.rotation * Quaternion.Euler(0f, s.z, 0f), spear, shield);
                 SpiritHuman.NextTint = null;
                 if (who == null) continue;
