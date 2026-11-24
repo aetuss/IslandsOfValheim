@@ -206,7 +206,10 @@ namespace IslandsOfValheim
         // blue banners on the arcade's posts. Of the game's pieces none of Valhalla's (its oak tables, benches,
         // hearths, raven throne, marble).
         static readonly Color Gold = new Color(1f, 0.78f, 0.38f);
-        static readonly string[] SeaFood = { "FishCooked", "SerpentMeatCooked", "FishWraps", "SerpentStew", "FishAndBread" };
+        // (the sea's catch and what's made of it, and some bread and drink; whole fish laid out as caught. Five
+        // kinds over and over looked the same on every table, the user saw)
+        static readonly string[] SeaFood = { "FishCooked", "Fish1", "SerpentStew", "Fish6", "FishWraps", "Bread", "SerpentMeatCooked", "Fish2",
+            "FishAndBread", "Fish8", "MeatPlatter", "Fish5", "Honey", "Fish3", "CookedEgg", "Fish9", "Salad", "Fish12", "QueensJam", "Fish4_cave" };
 
         static void StaveInside(float p, float zEnd)
         {
@@ -219,7 +222,7 @@ namespace IslandsOfValheim
             if (dais != null)
             {
                 Bounds db = SkyBounds(dais);
-                dais.transform.localScale = Vector3.Scale(dais.transform.localScale, new Vector3(6f / db.size.x, 0.65f / db.size.y, 3.5f / db.size.z));
+                dais.transform.localScale = Vector3.Scale(dais.transform.localScale, new Vector3(DaisHalf * 2f / db.size.x, 0.65f / db.size.y, 3.5f / db.size.z));
                 Put(dais, daisAt, false);
                 Soaked(dais, Grey);
                 top = SkyBounds(dais).max.y;
@@ -246,8 +249,7 @@ namespace IslandsOfValheim
                 for (int n = 0; n < 7; n++)
                 {
                     float a = (k * 7 + n) * 2.39996f, r = 0.75f + 0.45f * Mathf.Sqrt((n + 0.5f) / 7f);
-                    Vector3 spot = at + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r * 0.6f);
-                    if (spot.z > back - 0.2f) spot.z = back - 0.2f;
+                    Vector3 spot = OnDaisOrFloor(at + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r * 0.6f), p, top, front, back);
                     SkyProp(Riches[(k * 7 + n) % Riches.Length], spot, new Vector3(0f, n * 47f, 0f));
                 }
                 HallLight(at + new Vector3(0f, 1.3f, -0.4f), Gold, 6f, 1.5f);
@@ -268,6 +270,9 @@ namespace IslandsOfValheim
             string table = First("piece_table_runed", "piece_table");
             string bench = First("piece_bench_runed", "piece_logbench01");
             float aisle = (NaveHalf + AisleOut) * 0.5f;
+            List<string> foods = new List<string>();
+            foreach (string food in SeaFood) if (PrefabManager.Instance.GetPrefab(food) != null) foods.Add(food);
+            Plugin.Debug("Ægir's hall: on the tables " + string.Join(", ", foods.ToArray()));
             int dish = 0;
             foreach (float side in new[] { -1f, 1f })
                 for (int t = 0; t < 3; t++)
@@ -288,15 +293,24 @@ namespace IslandsOfValheim
                             GameObject b = SkySeat(bench, new Vector3(at.x + across * (half + 0.55f), p, z + along), new Vector3(-across, 0f, 0f));
                             Soaked(b, Ash);
                         }
-                    // the sea's food down the middle, a tankard by each place
-                    foreach (float along in new[] { -1.4f, 0f, 1.4f })
+                    // the sea's food down the middle, zigzag, six dishes each other than the rest on the table (the
+                    // list's next six, on round from the last table), a tankard by each place
+                    for (int n = 0; n < 6; n++)
                     {
-                        string food = First(SeaFood[dish % SeaFood.Length], "FishCooked");
+                        float along = -1.6f + n * 0.64f, across = (n % 2 == 0 ? -1f : 1f) * 0.16f;
+                        Vector3 on = new Vector3(at.x + across, surface, z + along);
+                        // (a long one, a whole fish, laid along the table: turned any way, it hung over the edge)
+                        GameObject meal = foods.Count > 0 ? SkyProp(foods[dish % foods.Count], on, new Vector3(0f, (dish % 2) * 180f + (n % 3 - 1) * 12f, 0f)) : null;
+                        if (meal != null)
+                        {
+                            Bounds mb = SkyBounds(meal);
+                            if (Mathf.Max(mb.size.x, mb.size.z) > 0.45f) AlongZ(meal, on);
+                        }
                         dish++;
-                        if (food != null) SkyProp(food, new Vector3(at.x, surface, z + along), new Vector3(0f, dish * 53f, 0f));
-                        foreach (float across in new[] { -1f, 1f })
-                            SkyProp("Tankard", new Vector3(at.x + across * (half - 0.25f), surface, z + along + across * 0.35f), new Vector3(0f, dish * 31f, 0f));
                     }
+                    foreach (float along in new[] { -1.4f, 0f, 1.4f })
+                        foreach (float across in new[] { -1f, 1f })
+                            SkyProp("Tankard", new Vector3(at.x + across * (half - 0.22f), surface, z + along + across * 0.35f), new Vector3(0f, dish * 31f + along * 40f, 0f));
                 }
 
             // blue banners on the arcade's posts, facing into the nave, narrower than made so the bays stay open
@@ -314,6 +328,28 @@ namespace IslandsOfValheim
                     Put(cloth, at, true);
                 }
             Plugin.Log.LogInfo("Ægir's hall: within, " + (built - before) + " pieces; the dais' top " + top.ToString("F2") + ", the seat at z " + (back - 1.1f).ToString("F1"));
+        }
+
+        // A spot for a coin or a stone about the gold: on the dais if it falls on it, else on the floor, never at its
+        // edge or in its step (spilled at the height of the stack they're about, those off the dais hung in the air
+        // at its height, the user saw).
+        const float DaisHalf = 3f;
+        static Vector3 OnDaisOrFloor(Vector3 spot, float floor, float top, float front, float back)
+        {
+            spot.z = Mathf.Min(spot.z, back - 0.2f);
+            float side = spot.x < 0f ? -1f : 1f;
+            if (Mathf.Abs(spot.x) <= DaisHalf && spot.z >= front)
+            {
+                spot.x = side * Mathf.Min(Mathf.Abs(spot.x), DaisHalf - 0.25f);
+                spot.z = Mathf.Max(spot.z, front + 0.25f);
+                spot.y = top;
+                return spot;
+            }
+            if (Mathf.Abs(spot.x) > DaisHalf && Mathf.Abs(spot.x) < DaisHalf + 0.25f && spot.z > front - 0.25f) spot.x = side * (DaisHalf + 0.25f); // (beside it)
+            else if (Mathf.Abs(spot.x) <= DaisHalf && spot.z > front - 0.25f) spot.z = front - 0.25f; // (before it)
+            if (Mathf.Abs(spot.x) < 1.6f && spot.z > front - 1.35f) spot.z = front - 1.35f; // (not in the step)
+            spot.y = floor;
+            return spot;
         }
 
         // The hall's door (the user's: two leaves, symmetric, like the game's arched gates but not one of them): two
