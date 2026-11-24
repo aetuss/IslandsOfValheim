@@ -183,6 +183,9 @@ namespace IslandsOfValheim
                     return true;
                 }
                 player.AddKnownText("$iov_t5_page", "$iov_t5_page_text");
+                // (Rán's price chosen: her word on it, the first time after)
+                string after = RanPrice.AfterChoice(player, "hafdis");
+                if (after != null) { Say(after); return true; }
                 if (ValhallaDuel.RingTaken()) { Say("$iov_ringmaster_busy"); return true; }
                 Say("$iov_t5_challenge");
                 ValhallaDuel.Current.BeginHafdis();

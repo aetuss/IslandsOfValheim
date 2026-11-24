@@ -72,12 +72,16 @@ namespace IslandsOfValheim
 
         // (only "scene_play": the scene itself as it plays, the player put inside the door; seconds after they're
         // put there, where from, what at)
-        static readonly float[] PlayAt = { 3.5f, 6f, 17f, 34.3f, 37f, 44f, 50f, 57f };
+        // (the player walked up to Rán at PlayCloser s: the scene waits for it, 2.1.75)
+        const float PlayCloser = 25f;
+        static readonly float[] PlayAt = { 3.5f, 10f, 16.5f, 23f, 31f, 54.8f, 57.5f, 64f, 69.5f, 75f };
         static readonly Shot[] PlayShots =
         {
-            new Shot("scene_0_aegir_early", new Vector3(2.2f, 2.6f, 29.6f), new Vector3(0f, 2.3f, 36f)),
-            new Shot("scene_1_aegir", new Vector3(2.2f, 2.6f, 29.6f), new Vector3(0f, 2.3f, 36f)),
-            new Shot("scene_2_ran", new Vector3(0.5f, 2.8f, 31f), new Vector3(1.5f, 2.5f, 40.5f)),
+            new Shot("scene_0_aegir", new Vector3(2.2f, 2.6f, 29.6f), new Vector3(0f, 2.3f, 36f)),
+            new Shot("scene_1_aegir2", new Vector3(2.2f, 2.6f, 29.6f), new Vector3(0f, 2.3f, 36f)),
+            new Shot("scene_1b_kolga", new Vector3(-1.2f, 2.4f, 32.5f), new Vector3(-3.6f, 1.8f, 37.9f)),
+            new Shot("scene_1c_ran_come", new Vector3(0.5f, 2.8f, 31f), new Vector3(1.5f, 2.5f, 40.5f)),
+            new Shot("scene_2_ran", new Vector3(3.6f, 2.6f, 34.5f), new Vector3(1.5f, 2.5f, 40.5f)),
             new Shot("scene_2b_door_opens", new Vector3(2.6f, 2.6f, 30.5f), new Vector3(0f, 1.8f, 25.3f)),
             new Shot("scene_3_hafdis_runs", new Vector3(3.6f, 2.8f, 28.6f), new Vector3(-1f, 1.6f, 31f)),
             new Shot("scene_4_ran_answers", new Vector3(3f, 2.6f, 30.2f), new Vector3(0f, 2.2f, 37.5f)),
@@ -210,9 +214,22 @@ namespace IslandsOfValheim
                 Rigidbody body = player.GetComponent<Rigidbody>();
                 if (body != null) { body.position = inside; body.velocity = Vector3.zero; }
                 float start = Time.realtimeSinceStartup;
+                bool closer = false;
                 for (int i = 0; i < PlayShots.Length; i++)
                 {
-                    while (Time.realtimeSinceStartup - start < PlayAt[i]) yield return null;
+                    while (Time.realtimeSinceStartup - start < PlayAt[i])
+                    {
+                        if (!closer && Time.realtimeSinceStartup - start >= PlayCloser && AegirScene.Instance != null)
+                        {
+                            closer = true;
+                            Vector3 near = floor.TransformPoint(new Vector3(1.8f, AegirScene.Instance.plinth + 0.3f, AegirScene.Instance.hookZ - 4f));
+                            player.transform.position = near;
+                            Rigidbody moved = player.GetComponent<Rigidbody>();
+                            if (moved != null) { moved.position = near; moved.velocity = Vector3.zero; }
+                            Note("the player walked up to Rán at " + Time.time.ToString("F1"));
+                        }
+                        yield return null;
+                    }
                     Shot shot = PlayShots[i];
                     Vector3 from = floor.TransformPoint(shot.from), at = floor.TransformPoint(shot.at);
                     cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from));

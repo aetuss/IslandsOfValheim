@@ -251,13 +251,45 @@ namespace IslandsOfValheim
 
         void Speakers()
         {
-            Speaks(aegir, "Ægir", AegirTalk, (seated ? 1.7f : 2.2f) * AegirSize);
-            // (Rán, once it's chosen: her word on it)
-            string[] hers = Story.Key(RanPrice.GaveKey) ? new[] { "$iov_p3_hall_ran_give" } : Story.Key(RanPrice.KeptKey) ? new[] { "$iov_p3_hall_ran_keep" } :
-                new[] { "$iov_p3_hall_ran2", "$iov_p3_hall_ran3", "$iov_p3_hall_ran4" };
-            Speaks(ran, "Rán", hers, 2.2f * RanSize);
-            Speaks(kolga, "Kólga", KolgaTalk, 2.2f);
+            Speaks(aegir, "Ægir", AegirLines(), (seated ? 1.7f : 2.2f) * AegirSize);
+            Speaks(ran, "Rán", RanLines(), 2.2f * RanSize);
+            Speaks(kolga, "Kólga", KolgaLines(), 2.2f);
             Speaks(hafdis, "$iov_hafdis", HafdisTalk, 2.2f);
+        }
+
+        // Once it's chosen, each their word on it first, then their own that still hold (the user's, 2.1.74: those
+        // of the tale to speak of what was chosen). (Ægir's "even my gold looks dull" not once it's lit; Kólga's
+        // "mother still holds it against me" not once it's given.)
+        static string[] AegirLines()
+        {
+            if (Story.Key(RanPrice.GaveKey)) return new[] { "$iov_p3_aegir_gave", "$iov_p3_hall_aegir_talk1", "$iov_p3_hall_aegir_talk2" };
+            if (Story.Key(RanPrice.KeptKey)) return new[] { "$iov_p3_aegir_kept", "$iov_p3_hall_aegir_talk1", "$iov_p3_hall_aegir_talk2", "$iov_p3_hall_aegir_talk3" };
+            return AegirTalk;
+        }
+
+        static string[] KolgaLines()
+        {
+            if (Story.Key(RanPrice.GaveKey)) return new[] { "$iov_p3_kolga_gave", "$iov_p3_hall_kolga_talk2", "$iov_p3_hall_kolga_talk3" };
+            if (Story.Key(RanPrice.KeptKey)) return new[] { "$iov_p3_kolga_kept", "$iov_p3_hall_kolga_talk1", "$iov_p3_hall_kolga_talk2", "$iov_p3_hall_kolga_talk3" };
+            return KolgaTalk;
+        }
+
+        // (Rán, once it's chosen: her word on it)
+        static string[] RanLines()
+        {
+            if (Story.Key(RanPrice.GaveKey)) return new[] { "$iov_p3_hall_ran_give" };
+            if (Story.Key(RanPrice.KeptKey)) return new[] { "$iov_p3_hall_ran_keep" };
+            return new[] { "$iov_p3_hall_ran2", "$iov_p3_hall_ran3", "$iov_p3_hall_ran4" };
+        }
+
+        // (as the choice is made: everyone's words anew)
+        void Relines()
+        {
+            foreach (KeyValuePair<SpiritHuman, string[]> p in new[] { new KeyValuePair<SpiritHuman, string[]>(aegir, AegirLines()), new KeyValuePair<SpiritHuman, string[]>(ran, RanLines()), new KeyValuePair<SpiritHuman, string[]>(kolga, KolgaLines()) })
+            {
+                ValhallaSpeaker speaker = p.Key != null ? p.Key.GetComponent<ValhallaSpeaker>() : null;
+                if (speaker != null) speaker.lines = p.Value;
+            }
         }
 
         static void Speaks(SpiritHuman who, string name, string[] lines, float height)
@@ -455,12 +487,6 @@ namespace IslandsOfValheim
             goldFull.Add(intensity);
         }
 
-        void RanSays(string[] lines)
-        {
-            ValhallaSpeaker speaker = ran != null ? ran.GetComponent<ValhallaSpeaker>() : null;
-            if (speaker != null) speaker.lines = lines;
-        }
-
 #if IOV_DEV
         internal static bool stayDown; // (the photo tour's: the choice's end played without going up after it)
 #endif
@@ -487,7 +513,7 @@ namespace IslandsOfValheim
             if (heart != null) RanPrice.LocalFx("fx_guardstone_activate", heart.transform.position);
             for (float t = 0f; t < 3f; t += Time.deltaTime) { Lit(Mathf.SmoothStep(0f, 1f, t / 3f)); yield return null; }
             Lit(1f);
-            RanSays(new[] { "$iov_p3_hall_ran_give" });
+            Relines();
             Say(ran, "$iov_p3_hall_ran_give", 2.2f * RanSize + 0.2f);
             yield return new WaitForSeconds(Line);
             foreach (Component gone in new Component[] { hafdis, hugin != null ? hugin.transform : null })
@@ -516,7 +542,7 @@ namespace IslandsOfValheim
         IEnumerator Keeping(Player player)
         {
             ending = true;
-            RanSays(new[] { "$iov_p3_hall_ran_keep" });
+            Relines();
             ranToYou = true;
             yield return new WaitForSeconds(0.8f);
             Say(ran, "$iov_p3_hall_ran_keep", 2.2f * RanSize + 0.2f);
@@ -619,9 +645,25 @@ namespace IslandsOfValheim
             Plugin.Log.LogInfo("Rán's price: the scene in Ægir's hall begins");
             yield return new WaitForSeconds(1.2f);
             ShutTheDoor(); // (the door shut while it plays, the user's: you're in, and Hafdís will open it again)
-            // Ægir greets you; Rán tells of her light
+            // Ægir greets you, and says it wasn't he who called you; Kólga tells her mother who you are; Rán bids you
+            // come closer, and waits till you do; then she tells of her light (2.1.72 went from his welcome straight
+            // into the light, too quickly, the user said)
             Say(aegir, "$iov_p3_hall_aegir", 2.2f * AegirSize + 0.3f);
             yield return new WaitForSeconds(Line);
+            Say(aegir, "$iov_p3_hall_aegir2", 2.2f * AegirSize + 0.3f);
+            yield return new WaitForSeconds(Line);
+            Say(kolga, "$iov_p3_hall_kolga_call", 2.4f);
+            yield return new WaitForSeconds(Line);
+            Say(ran, "$iov_p3_hall_ran_come", 2.2f * RanSize + 0.2f);
+            yield return new WaitForSeconds(Line);
+            // (till you come within some steps of her: no hurry)
+            while (player != null && ran != null)
+            {
+                Vector3 you = transform.InverseTransformPoint(player.transform.position), her = ran.transform.localPosition;
+                if (new Vector2(you.x - her.x, you.z - her.z).magnitude < 6.5f) break;
+                yield return new WaitForSeconds(0.25f);
+            }
+            yield return new WaitForSeconds(0.6f);
             foreach (string line in RanTells)
             {
                 Say(ran, line, 2.2f * RanSize + 0.2f);

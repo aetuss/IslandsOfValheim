@@ -357,6 +357,8 @@ namespace IslandsOfValheim
             if (!Seen(player, Echo1Base)) { him.Say("$iov_p3_hermod4"); return; }
             if (!Seen(player, Echo2Base)) { him.Say("$iov_p3_hermod_next"); return; }
             if (!Seen(player, ToldBase)) { Plugin.Instance.StartCoroutine(HermodSays(player, him, HermodTells, ToldBase)); return; }
+            string after = AfterChoice(player, "hermod");
+            if (after != null) { him.Say(after); return; }
             // (now and then where to go, while Kólga still waits at sea)
             him.Say(idleTurn % 3 == 2 && !Kolga.Done ? "$iov_p3_hermod_after3" : HermodIdle[idleTurn % HermodIdle.Length]);
             idleTurn++;
@@ -611,7 +613,8 @@ namespace IslandsOfValheim
         // Null: his own words. (Not in Valhalla: no shore there for the waves to bring it to.)
         internal static string SaevarTalk(Player player, bool inValhalla)
         {
-            if (player == null || inValhalla || !Called || Chosen) return null;
+            if (player == null || inValhalla || !Called) return null;
+            if (Chosen) return AfterChoice(player, "saevar"); // (once it's chosen: his word on it, the first time)
             if (!Story.Has(player, Story.BrimHeart))
             {
                 Story.Give(player, Story.BrimHeart);
@@ -620,6 +623,17 @@ namespace IslandsOfValheim
             }
             WritePage(player); // (a page lost is found again)
             return "$iov_p3_saevar";
+        }
+
+        // Once it's chosen, those of the tale (Hafdís in Valhalla, Hermóðr, Sævar; the user's, 2.1.74) say their word
+        // on what was chosen, given or kept, the first time each is spoken to after it; then their own words again.
+        // (who: their part of the line's name, iov_p3_<who>_gave / _kept; null: said already, or nothing chosen)
+        const string AfterBase = "iovp3after"; // + who + the world's id
+        internal static string AfterChoice(Player player, string who)
+        {
+            if (player == null || !Chosen || Seen(player, AfterBase + who)) return null;
+            See(player, AfterBase + who);
+            return "$iov_p3_" + who + (Story.Key(GaveKey) ? "_gave" : "_kept");
         }
 
         // ---- development ----
@@ -700,6 +714,7 @@ namespace IslandsOfValheim
                     zones.RemoveGlobalKey(GaveKey);
                     zones.RemoveGlobalKey(KeptKey);
                     if (player != null && !Story.Has(player, Story.BrimHeart)) Story.Give(player, Story.BrimHeart);
+                    if (player != null) foreach (string who in new[] { "hafdis", "hermod", "saevar" }) RemoveSeen(player, AfterBase + who + World);
                     if (AegirScene.Instance != null) AegirScene.Instance.Again();
                     context.AddString("Rán's price: the choice undone (the Heart given back if you hadn't it).");
                     return;
