@@ -105,18 +105,19 @@ namespace IslandsOfValheim
                     y = AshWall("ashwood_decowall_tree", side * NaveHalf, y, z, true, inside);
                     naveTop = Mathf.Max(naveTop, y);
                 }
-            // The ends: the nave's front and back walls up to its eaves (the door in the front's middle bay, two walls
-            // high, posts either side of it and an arch over it), the aisles' ends up to their eaves.
+            // The ends: the nave's front and back walls up to its eaves (the door in the front's middle, under the
+            // aisles' eaves: its own walls, HallDoors), the aisles' ends up to their eaves.
             foreach (float z in new[] { StaveFront, zEnd })
             {
                 bool front = z == StaveFront;
                 Vector3 inside = new Vector3(0f, 0f, front ? 1f : -1f);
+                if (front) HallDoors(p, z, inside);
                 for (int i = -2; i <= 2; i++)
                 {
                     float x = i * Bay, y = p;
                     while (y < naveTop - 0.05f)
                     {
-                        bool door = front && i == 0 && y < p + AisleHigh - 0.2f;
+                        bool door = front && Mathf.Abs(i) <= 1 && y < p + AisleHigh - 0.2f;
                         if (door) { y += 2.04f; continue; }
                         // (the last row stretched to the nave's eaves exactly: a row short, a slit showed under the
                         // gable, the user saw)
@@ -132,7 +133,7 @@ namespace IslandsOfValheim
 
             // The roofs: the aisles' lean-tos from their walls' tops up to the nave's walls, the nave's steep roof.
             float aisleEave = p + AisleHigh;
-            foreach (float side in new[] { -1f, 1f }) LeanTo("piece_grausten_roof_45", side, AisleOut + 0.25f, aisleEave, 2f * Bay, StaveFront, zEnd);
+            foreach (float side in new[] { -1f, 1f }) LeanTo("piece_grausten_roof_45", side, AisleOut + 0.25f, aisleEave, AisleOut + 0.25f - NaveHalf - 0.05f, StaveFront, zEnd);
             float ridge = Roof(naveTop, NaveHalf + 0.25f, StaveFront, zEnd, "piece_grausten_roof_45", "darkwood_roof_top_45", 0f);
             if (float.IsNaN(ridge)) ridge = naveTop + NaveHalf;
             // the gables: the nave's above its eaves, the aisles' above theirs, ash wood
@@ -143,12 +144,18 @@ namespace IslandsOfValheim
                 foreach (float side in new[] { -1f, 1f }) StaveGable(z, aisleEave - 0.08f, Bay * 2f, side * (NaveHalf + Bay), (int)side);
             }
             // carved dragons at the nave's gable peaks, looking out
-            foreach (float z in new[] { StaveFront - 0.7f, zEnd + 0.7f })
-                {
-                    // (twice their size: as made they were a speck on the ridge from the path)
-                    GameObject dragon = SkyProp("wood_dragon1", new Vector3(0f, ridge - 2.2f, z), new Vector3(0f, z < StaveFront ? 180f : 0f, 0f));
-                    if (dragon != null) { dragon.transform.localScale *= 2.2f; Put(dragon, new Vector3(0f, ridge - 2.6f, z), false); Soaked(dragon, Ash); Plugin.Debug("Ægir's hall: a dragon " + SkyBounds(dragon).size.ToString("F1") + " at " + SkyBounds(dragon).center.ToString("F1")); }
-                }
+            foreach (bool front in new[] { true, false })
+            {
+                // (larger than made: as made they were a speck on the ridge from the path; all of it outside the
+                // gable, from the wall out: set into the ridge, a third of it showed in the nave's roof, the user saw)
+                GameObject dragon = SkyProp("wood_dragon1", new Vector3(0f, ridge, front ? StaveFront - 3f : zEnd + 3f), new Vector3(0f, front ? 180f : 0f, 0f));
+                if (dragon == null) continue;
+                dragon.transform.localScale *= 1.6f;
+                float length = SkyBounds(dragon).size.z;
+                Put(dragon, new Vector3(0f, ridge - 1.4f, front ? StaveFront - 0.2f - length * 0.5f : zEnd + 0.2f + length * 0.5f), false);
+                Soaked(dragon, Ash);
+                Plugin.Debug("Ægir's hall: a dragon " + SkyBounds(dragon).size.ToString("F1") + " at " + SkyBounds(dragon).center.ToString("F1"));
+            }
 
             // dim cold light down the nave and the aisles (no fire: the hall's light is what was lost)
             for (int k = 1; k < Bays; k += 3)
@@ -173,19 +180,78 @@ namespace IslandsOfValheim
         // joint, the tour saw; and, in a gable, as tall as a bay, so its rows climb as a 45° roof does)
         // Its braced face (the X of crossed boards; its own forward) turned to inside, the hall's: every wall alike, X
         // within, plain planks without (as it came, half the walls showed the X inside and half the plain side).
-        static float AshWall(string name, float x, float y, float z, bool alongZ, Vector3 inside, float tall = 0f)
+        // (and a little taller than its row, from a little below it: row on row edge to edge, a slit showed at every
+        // row's joint all round the hall, the user saw; it gives back its row's top, not its own, so rows overlap)
+        // `width` other than a bay's: the door's sides and the wall over it.
+        static float AshWall(string name, float x, float y, float z, bool alongZ, Vector3 inside, float tall = 0f, float width = 0f)
         {
-            Vector3 at = new Vector3(x, y, z);
+            Vector3 at = new Vector3(x, y - 0.05f, z);
             GameObject go = SkyProp(name, at, Vector3.zero);
             if (go == null) return y + 2.04f;
             Bounds own = SkyBounds(go);
-            float wide = Mathf.Max(own.size.x, own.size.z);
-            go.transform.localScale = Vector3.Scale(go.transform.localScale, new Vector3(Bay * 1.07f / Mathf.Max(0.1f, wide), tall > 0f ? tall / Mathf.Max(0.1f, own.size.y) : 1f, 1f));
+            float wide = Mathf.Max(own.size.x, own.size.z), row = tall > 0f ? tall : own.size.y;
+            go.transform.localScale = Vector3.Scale(go.transform.localScale, new Vector3((width > 0f ? width : Bay * 1.07f) / Mathf.Max(0.1f, wide), (row + 0.1f) / Mathf.Max(0.1f, own.size.y), 1f));
             Put(go, at, false);
             if (alongZ) AlongZ(go, at); else AlongX(go, at);
             FaceInside(go, at, inside);
             Soaked(go, Ash);
-            return SkyBounds(go).max.y;
+            return y + row;
+        }
+
+        // The hall's door (the user's: two leaves, symmetric, like the game's arched gates but not one of them): two
+        // ash-wood doors as a pair, the left one the right one mirrored, in a frame of posts and a beam; walls of their
+        // own either side and over it, up to where the front's rows go on, at the aisles' eaves.
+        const float LeafWide = 1.7f, LeafHigh = 3.3f;
+        static void HallDoors(float p, float z, Vector3 inside)
+        {
+            GameObject made = PrefabManager.Instance.GetPrefab("ashwood_door");
+            Door asMade = made != null ? made.GetComponent<Door>() : null;
+            Piece piece = made != null ? made.GetComponent<Piece>() : null;
+            HallDoor[] pair = new HallDoor[2];
+            for (int n = 0; n < 2; n++)
+            {
+                float side = n == 0 ? -1f : 1f;
+                // (its hinge is its own origin, the leaf running from it toward −x; the left one mirrored, so they meet in the middle)
+                GameObject leaf = SkyPivot("ashwood_door", new Vector3(side * LeafWide, p, z), Quaternion.identity, g =>
+                {
+                    Vector3 s = g.transform.localScale;
+                    g.transform.localScale = new Vector3(s.x * LeafWide / 2.01f * (side < 0f ? -1f : 1f), s.y * LeafHigh / 3.01f, s.z);
+                });
+                if (leaf == null) continue;
+                Soaked(leaf, Ash);
+                HallDoor door = leaf.AddComponent<HallDoor>();
+                door.title = piece != null ? piece.m_name : "$piece_door";
+                if (asMade != null) { door.openFx = asMade.m_openEffects; door.closeFx = asMade.m_closeEffects; }
+                door.animator = leaf.GetComponentInChildren<Animator>(true);
+                pair[n] = door;
+                // its frame's post
+                GameObject post = SkyProp("ashwood_pole_2m", new Vector3(side * (LeafWide + 0.12f), p, z), Vector3.zero);
+                if (post != null)
+                {
+                    Bounds pb = SkyBounds(post);
+                    post.transform.localScale = Vector3.Scale(post.transform.localScale, new Vector3(1.25f, (LeafHigh + 0.2f) / Mathf.Max(0.1f, pb.size.y), 1.25f));
+                    Put(post, new Vector3(side * (LeafWide + 0.12f), p, z), false);
+                    Soaked(post, Ash);
+                }
+                // the wall from the post out to the front's next bay, two rows
+                float from = LeafWide - 0.05f, to = Bay * 1.5f + 0.04f;
+                for (int row = 0; row < 2; row++)
+                    AshWall("ashwood_wall_2x2", side * (from + to) * 0.5f, p + row * 2.04f, z, false, inside, 0f, to - from);
+            }
+            if (pair[0] != null && pair[1] != null) { pair[0].other = pair[1]; pair[1].other = pair[0]; }
+            // beams over it, one on another, up to the front's rows (a wall squashed into that strip showed its
+            // crossed boards inside as a sagging V, the tour saw)
+            for (float y = p + LeafHigh; y < p + AisleHigh - 0.02f; )
+            {
+                Vector3 at = new Vector3(0f, y, z);
+                GameObject beam = SkyProp("ashwood_beam_2m", at, Vector3.zero);
+                if (beam == null) break;
+                Bounds bb = SkyBounds(beam);
+                beam.transform.localScale = Vector3.Scale(beam.transform.localScale, new Vector3((LeafWide + 0.4f) * 2f / Mathf.Max(0.1f, bb.size.x), 1.05f, 1.2f));
+                Put(beam, at, false);
+                Soaked(beam, Ash);
+                y += Mathf.Max(0.2f, bb.size.y);
+            }
         }
 
         // Turned half round if its own forward looks away from inside; says whether it was.
@@ -215,12 +281,17 @@ namespace IslandsOfValheim
             Vector3 step = upper - lower;
             float across = Mathf.Abs(step.x), rise = step.y;
             if (across < 0.2f || rise < 0.2f || width < 0.2f) return;
+            // (the shingles scaled so their rows end exactly at run, into the wall they lean on: as made, two rows
+            // stopped short of the nave's wall and from inside the sea showed between, the user saw)
             int rows = Mathf.Max(1, Mathf.RoundToInt(run / across));
-            for (int k = 0; k < rows; k++)
+            float k = run / (rows * across);
+            across *= k; rise *= k; width *= k;
+            Vector3 mid = Mid(snaps, true) * k;
+            for (int r = 0; r < rows; r++)
                 for (float z = start - 1f + width * 0.5f; z < end + 1f; z += width)
                 {
-                    Vector3 edge = new Vector3(side * outer, eave, z) + new Vector3(-side * across, rise, 0f) * k;
-                    GameObject go = SkyPivot(shingle, edge - turn * Mid(snaps, true), turn);
+                    Vector3 edge = new Vector3(side * outer, eave, z) + new Vector3(-side * across, rise, 0f) * r;
+                    GameObject go = SkyPivot(shingle, edge - turn * mid, turn, g => g.transform.localScale *= k);
                     Soaked(go, Grey);
                 }
         }
@@ -276,5 +347,56 @@ namespace IslandsOfValheim
             if (now != toward) { tri.transform.localScale = new Vector3(-tri.transform.localScale.x, tri.transform.localScale.y, tri.transform.localScale.z); Put(tri, at, false); }
             Soaked(tri, Ash);
         }
+    }
+
+    // A leaf of the hall's door, opened and shut as the game's doors are (its own swing, played by the door's
+    // animator; the game's Door can't be kept: it lives on the world's network, the hall's pieces don't), and its
+    // pair with it. Each player's own: the hall is built on each machine alike, and a door open on one stays shut on
+    // another, which only matters to who walks through it. (Public fields: the hall is a prefab, copied as such.)
+    public class HallDoor : MonoBehaviour, Hoverable, Interactable
+    {
+        public HallDoor other;
+        public string title;
+        public Animator animator;
+        public EffectList openFx, closeFx;
+        bool open;
+        static readonly List<HallDoor> all = new List<HallDoor>();
+
+        void OnEnable() { all.Add(this); }
+        void OnDisable() { all.Remove(this); }
+
+        public string GetHoverName() { return Localization.instance.Localize(title); }
+        public float GetHoverOffset() { return 0f; }
+        public string GetHoverText()
+        {
+            return Localization.instance.Localize(title + "\n[<color=yellow><b>$KEY_Use</b></color>] " + (open ? "$piece_door_close" : "$piece_door_open"));
+        }
+
+        public bool Interact(Humanoid user, bool hold, bool alt)
+        {
+            if (hold) return false;
+            Set(!open, true);
+            if (other != null) other.Set(open, false);
+            return true;
+        }
+
+        public bool UseItem(Humanoid user, ItemDrop.ItemData item) { return false; }
+
+        // (state 1 swings it into the hall, as the game's door does away from someone outside it)
+        void Set(bool to, bool sound)
+        {
+            open = to;
+            if (animator != null) animator.SetInteger("state", to ? 1 : 0);
+            EffectList fx = to ? openFx : closeFx;
+            if (sound && fx != null) fx.Create(transform.position, transform.rotation);
+        }
+
+#if IOV_DEV
+        // (the photo tour's: every door of the hall open)
+        internal static void OpenAll()
+        {
+            foreach (HallDoor door in all.ToArray()) door.Set(true, false);
+        }
+#endif
     }
 }

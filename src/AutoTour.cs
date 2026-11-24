@@ -48,6 +48,12 @@ namespace IslandsOfValheim
             new Shot("23_front_close", new Vector3(0f, 4f, 13f), new Vector3(0f, 7.5f, 26f)),
             new Shot("24_arcade", new Vector3(1.5f, 3f, 29f), new Vector3(-5.6f, 3.2f, 37f)),
             new Shot("25_back_close", new Vector3(0f, 4f, 59f), new Vector3(0f, 7.5f, 46f)),
+            new Shot("26_in_up_aisle_left", new Vector3(-8f, 2.5f, 36f), new Vector3(-5.6f, 8.5f, 36.5f)),
+            new Shot("27_in_up_gable", new Vector3(0f, 4f, 40f), new Vector3(0f, 15f, 27f)),
+            new Shot("28_door_shut_in", new Vector3(0f, 2.6f, 33f), new Vector3(0f, 2.4f, 26f)),
+            // (from here on, the door open)
+            new Shot("29_door_open_out", new Vector3(0f, 1.9f, 19f), new Vector3(0f, 2.4f, 30f)),
+            new Shot("30_door_open_in", new Vector3(0f, 2.6f, 33f), new Vector3(0f, 2.4f, 26f)),
         };
 
         static string Flag { get { return Path.Combine(Paths.ConfigPath, "IoV_autotour.txt"); } }
@@ -164,6 +170,7 @@ namespace IslandsOfValheim
             {
                 if (only != "" && !shot.name.Contains(only)) continue;
                 if (cam == null || floor == null) break;
+                if (shot.name.Contains("door_open")) HallDoor.OpenAll();
                 Vector3 from = floor.TransformPoint(shot.from), at = floor.TransformPoint(shot.at);
                 cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from));
                 yield return Wait(1.5f);
