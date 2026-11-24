@@ -733,10 +733,14 @@ namespace IslandsOfValheim
                 Swimmer(kinds[i % kinds.Length], null, 2f, reach, reach * 0.8f, 4.5f + (i * 1.1f) % 4f, (0.07f + (i % 4) * 0.02f) * (i % 2 == 0 ? 1f : -1f), i * 0.9f, 0.5f, 0.6f, 9f, c, 3.5f, 3.6f, 1f, true);
             }
             // (the great ones over the level floor, short of the rim's slope and its big rocks; slow, long swings)
-            // (those whose round went over the longhouse's north end kept further out, clear of its roof: 2.1.58)
+            // (those whose round went over the longhouse's north end kept further out, clear of its roof: 2.1.58.
+            // A body is 30-35 m long and stiff, lying along its way, so at a corner it reaches far past the round:
+            // each round either goes all about the hall or stays wholly in front of it, at least 5 m clear even so.
+            // The rust one's went straight over the stave hall and the user saw it through the roof, 2.1.67: it
+            // goes over the stones and the path now, 8 m short of the hall's front.)
             Swimmer("Serpent", null, 1f, 45f, 56f, 14f, 0.014f, 0f, 0.6f, 3f, 5f, Vector2.zero, 4f, 0.7f);
             Swimmer("Serpent", new HafgufaLooks.Palette { who = "IoV_HallSerpentRust", dark = new Color(0.05f, 0.02f, 0.015f), mid = new Color(0.32f, 0.12f, 0.06f),
-                pale = new Color(0.85f, 0.58f, 0.36f), glow = new Color(1f, 0.55f, 0.25f), gloss = 0.5f, glowParts = false }, 1f, 38f, 34f, 18f, -0.018f, 2.2f, 0.6f, 3f, 5f, Vector2.zero, 4f, 0.75f);
+                pale = new Color(0.85f, 0.58f, 0.36f), glow = new Color(1f, 0.55f, 0.25f), gloss = 0.5f, glowParts = false }, 1f, 40f, 28f, 18f, -0.018f, 2.2f, 0.6f, 3f, 5f, new Vector2(0f, -20f), 4f, 0.75f);
             Swimmer("BonemawSerpent", null, 0.9f, 52f, 56f, 13f, -0.02f, 1.1f, 0.6f, 3f, 3f, Vector2.zero, 3f, 0.5f, 6f); // (quicker, their swimming played as quick: slow, they stood tossing their heads)
             Swimmer("BonemawSerpent", new HafgufaLooks.Palette { who = "IoV_HallBonemawSea", dark = new Color(0.015f, 0.07f, 0.055f), mid = new Color(0.12f, 0.38f, 0.3f),
                 pale = new Color(0.7f, 0.95f, 0.85f), glow = new Color(0.5f, 1f, 0.8f), gloss = 0.55f }, 0.9f, 46f, 55f, 22f, 0.018f, 3.4f, 0.6f, 3f, 3f, Vector2.zero, 3f, 0.45f, 6f);
