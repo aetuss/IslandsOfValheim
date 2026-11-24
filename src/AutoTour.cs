@@ -61,6 +61,25 @@ namespace IslandsOfValheim
             new Shot("35_guards_path", new Vector3(14f, 13f, -24f), new Vector3(0f, 0f, -22f)),
             new Shot("36_guards_side", new Vector3(18f, 6f, 20f), new Vector3(10.9f, 1.5f, 36f)),
             new Shot("37_guards_door", new Vector3(0f, 3.2f, 14f), new Vector3(0f, 1.8f, 25f)),
+            // the people in it, as they are once its scene has been seen (AegirScene)
+            new Shot("38_cast_from_door", new Vector3(0f, 2.7f, 27.4f), new Vector3(0f, 2.4f, 40f)),
+            new Shot("39_cast_aegir", new Vector3(1.6f, 2.5f, 30.2f), new Vector3(-1.55f, 2.3f, 34.7f)),
+            new Shot("40_cast_hook", new Vector3(3.2f, 2.6f, 34.5f), new Vector3(0f, 2.6f, 40.4f)),
+            new Shot("41_cast_hugin", new Vector3(1.4f, 4.3f, 37.6f), new Vector3(0f, 4.7f, 40.1f)),
+            new Shot("42_cast_feast", new Vector3(-3.4f, 2.5f, 29.5f), new Vector3(-7.8f, 1f, 36f)),
+        };
+
+        // (only "scene_play": the scene itself as it plays, the player put inside the door; seconds after they're
+        // put there, where from, what at)
+        static readonly float[] PlayAt = { 5f, 17f, 37f, 44f, 50f, 57f };
+        static readonly Shot[] PlayShots =
+        {
+            new Shot("scene_1_aegir", new Vector3(2.2f, 2.6f, 29.6f), new Vector3(-1.2f, 2.3f, 35f)),
+            new Shot("scene_2_ran", new Vector3(0.5f, 2.8f, 31f), new Vector3(1.5f, 2.5f, 40.5f)),
+            new Shot("scene_3_hafdis_runs", new Vector3(3.6f, 2.8f, 28.6f), new Vector3(0.8f, 1.6f, 33f)),
+            new Shot("scene_4_ran_answers", new Vector3(-1.6f, 2.6f, 33.4f), new Vector3(1f, 2.2f, 39.5f)),
+            new Shot("scene_5_hugin_flies", new Vector3(2.6f, 3f, 32.5f), new Vector3(0.5f, 5.6f, 37f)),
+            new Shot("scene_6_hugin_perched", new Vector3(1.6f, 4.2f, 37.4f), new Vector3(0f, 4.6f, 40.1f)),
         };
 
         static string Flag { get { return Path.Combine(Paths.ConfigPath, "IoV_autotour.txt"); } }
@@ -159,6 +178,11 @@ namespace IslandsOfValheim
                 Traverse.Create(EnvMan.instance).Field("m_debugTimeOfDay").SetValue(true);
                 Traverse.Create(EnvMan.instance).Field("m_debugTime").SetValue(0.5f);
             }
+            // the people in the hall as they are once its scene's been seen; or, to watch it play, not yet seen
+            bool play = only == "scene_play";
+            if (play) RanPrice.RemoveSeen(player, AegirScene.SeenBase + ZNet.instance.GetWorldUID());
+            else RanPrice.See(player, AegirScene.SeenBase);
+            if (AegirScene.Instance != null) AegirScene.Instance.Again();
             yield return Wait(20f); // (everything there settled: the drowned made, the lights)
             Transform floor = AegirHallHere.AnyFloor();
             Measure(floor);
@@ -173,6 +197,31 @@ namespace IslandsOfValheim
             if (GameCamera.instance != null) GameCamera.instance.enabled = false;
             Camera cam = Utils.GetMainCamera();
             List<string> taken = new List<string>();
+            if (play && cam != null && floor != null && player != null)
+            {
+                // in through the door, looking up the hall: the scene begins
+                Vector3 inside = floor.TransformPoint(new Vector3(0f, 1.1f, 28.4f));
+                player.transform.SetPositionAndRotation(inside, floor.rotation);
+                Rigidbody body = player.GetComponent<Rigidbody>();
+                if (body != null) { body.position = inside; body.velocity = Vector3.zero; }
+                float start = Time.realtimeSinceStartup;
+                for (int i = 0; i < PlayShots.Length; i++)
+                {
+                    while (Time.realtimeSinceStartup - start < PlayAt[i]) yield return null;
+                    Shot shot = PlayShots[i];
+                    Vector3 from = floor.TransformPoint(shot.from), at = floor.TransformPoint(shot.at);
+                    cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from));
+                    yield return Wait(0.4f);
+                    ScreenCapture.CaptureScreenshot(Path.Combine(dir, shot.name + ".png"));
+                    yield return Wait(0.4f);
+                    taken.Add(shot.name + " at " + PlayAt[i] + " s: from " + shot.from + " looking at " + shot.at + "; the player at " + floor.InverseTransformPoint(player.transform.position).ToString("F1"));
+                }
+                yield return Wait(6f);
+                Note(taken.Count + " pictures:\n  " + string.Join("\n  ", taken.ToArray()));
+                Note("done");
+                Quit();
+                yield break;
+            }
             foreach (Shot shot in Shots)
             {
                 if (only != "" && !shot.name.Contains(only)) continue;

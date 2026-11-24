@@ -158,7 +158,7 @@ namespace IslandsOfValheim
         // sea-green, see-through (2.1.10's 0.5/0.95/0.88 at 0.42 came out a bright, near-solid cyan: the user's photos)
         // (2.1.12, a pale shape only, read as a man to the user: now her face, hair and dress show, washed in the
         // sea's colour; KolgaColour's alpha is how see-through she is)
-        static readonly Color KolgaColour = new Color(0.5f, 0.86f, 0.82f, 0.5f);
+        internal static readonly Color KolgaColour =new Color(0.5f, 0.86f, 0.82f, 0.5f);
         const float Rise = 2.6f, Hold = 6f, LineTime = 5.5f;
         // her going (2.1.11's burst of splashes and straight sinking looked poor, the user said, and had no sound
         // of its own): she turns to the open sea and walks off over the water, her steps splashing, wading lower
@@ -641,7 +641,7 @@ namespace IslandsOfValheim
                         if (key.StartsWith(DayKey)) zones.RemoveGlobalKey(key);
                     foreach (string key in new[] { CalledKey, GaveKey, KeptKey, ToldKey, Kolga.DoneKey }) zones.RemoveGlobalKey(key);
                     Kolga.ClearPool();
-                    if (player != null) foreach (string k in new[] { CallSeenBase, MetBase, Echo1Base, Echo2Base, ToldBase, KolgaBase }) RemoveSeen(player, k + World);
+                    if (player != null) foreach (string k in new[] { CallSeenBase, MetBase, Echo1Base, Echo2Base, ToldBase, KolgaBase, AegirScene.SeenBase }) RemoveSeen(player, k + World);
                     context.AddString("Rán's price undone: no call yet, the Brim ship free, nothing chosen.");
                     return;
                 case "state":
@@ -694,8 +694,14 @@ namespace IslandsOfValheim
                         context.AddString("Down into Ægir's hall.");
                     }
                     return;
+                case "scene":
+                    // the scene in Ægir's hall to play again, the next time you come in through its door
+                    if (player != null) RemoveSeen(player, AegirScene.SeenBase + World);
+                    if (AegirScene.Instance != null) AegirScene.Instance.Again();
+                    context.AddString("The scene in Ægir's hall plays when you next come in through its door (iov_p3 hall to go down).");
+                    return;
                 default:
-                    context.AddString("iov_p3 call | reset | state | hermod | echo1 | echo2 | kolga | pool | hall | looks");
+                    context.AddString("iov_p3 call | reset | state | hermod | echo1 | echo2 | kolga | pool | hall | scene | looks");
                     return;
             }
             context.AddString("Rán's price: folk home " + Story.Key(ValhallaPeople.DoneKey) + ", called " + Called + " (you: " + (player != null && player.HaveSeenTutorial(CallSeenKey)) +
@@ -757,7 +763,7 @@ namespace IslandsOfValheim
             foreach (SpiritHuman her in shown) if (her != null) Destroy(her.gameObject);
         }
 
-        static void RemoveSeen(Player player, string key)
+        internal static void RemoveSeen(Player player, string key)
         {
             HashSet<string> seen = HarmonyLib.Traverse.Create(player).Field("m_shownTutorials").GetValue<HashSet<string>>();
             if (seen != null) seen.Remove(key);

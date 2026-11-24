@@ -292,6 +292,7 @@ namespace IslandsOfValheim
                             if (bench == null) break;
                             GameObject b = SkySeat(bench, new Vector3(at.x + across * (half + 0.55f), p, z + along), new Vector3(-across, 0f, 0f));
                             Soaked(b, Ash);
+                            if (b != null) b.AddComponent<FeastBench>(); // (where the drowned sit at the feast: AegirScene)
                         }
                     // the sea's food down the middle, zigzag, six dishes each other than the rest on the table (the
                     // list's next six, on round from the last table), a tankard by each place
@@ -327,6 +328,15 @@ namespace IslandsOfValheim
                     cloth.transform.localScale = Vector3.Scale(cloth.transform.localScale, new Vector3(0.6f, 0.8f, 0.6f));
                     Put(cloth, at, true);
                 }
+
+            // who is in it, and what's said there (each client its own: AegirScene)
+            GameObject scene = new GameObject("IoV_AegirScene");
+            scene.transform.SetParent(parent, false);
+            AegirScene cast = scene.AddComponent<AegirScene>();
+            cast.plinth = p;
+            cast.hookZ = zEnd - 6f; // (as StaveHall hangs it)
+            cast.hookLow = HookLow;
+            cast.potZ = potAt.z;
             Plugin.Log.LogInfo("Ægir's hall: within, " + (built - before) + " pieces; the dais' top " + top.ToString("F2") + ", the seat at z " + (back - 1.1f).ToString("F1"));
         }
 

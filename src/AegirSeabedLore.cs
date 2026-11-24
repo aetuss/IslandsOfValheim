@@ -835,7 +835,7 @@ namespace IslandsOfValheim
         public Vector3[] route; // the wrecks, for the one looking
         public Vector3[] beats; // a patrolling guard's other end (x, z) and where in its round it starts (0..1)
 
-        static readonly Color Tint = new Color(0.62f, 0.86f, 0.9f, 0.42f);
+        internal static readonly Color Tint = new Color(0.62f, 0.86f, 0.9f, 0.42f); // (and the feast's in the hall: AegirScene)
         public string[] talks;  // which of Talks each has to say, if it can be spoken to
         static readonly string[] BrotherTalk = { "$iov_p3_brother1", "$iov_p3_brother2", "$iov_p3_brother3" };
         // (some of those still at something say a word too: 2.1.55, the user wanted it)
@@ -933,7 +933,7 @@ namespace IslandsOfValheim
             new[] { "ArmorRagsChest", "ArmorLeatherLegs", "", "CapeLinen" },
         };
 
-        static SpiritHuman.Look Dressed(int i)
+        internal static SpiritHuman.Look Dressed(int i)
         {
             bool woman = i % 3 == 2;
             string[] gear = Gear[(i * 5 + 1) % Gear.Length];
