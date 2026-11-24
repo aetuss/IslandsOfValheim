@@ -8,6 +8,9 @@ namespace IslandsOfValheim
     // A bench of the drowned's feast in Ægir's hall (AegirStaveHall marks each; AegirScene seats one on it).
     class FeastBench : MonoBehaviour { }
 
+    // Ægir's seat at the hall's far end (AegirStaveHall marks it; he sits on it once his hall's scene is past).
+    class HallThrone : MonoBehaviour { }
+
     // Who is in Ægir's hall, and what's said there (Rán's price, step 4c; the user's pick of the sketch, 2026-11-24):
     // on each client for its own player, nothing of it saved or sent (as the drowned outside).
     //
@@ -36,8 +39,25 @@ namespace IslandsOfValheim
         Vector2 RanAt { get { return new Vector2(1.6f, hookZ + 0.45f); } }
         Vector2 KolgaAt { get { return new Vector2(-3.6f, hookZ - 2.3f); } }
         Vector2 HafdisAt { get { return new Vector2(-1.6f, potZ - 1.8f); } }
-        // (in from the door's left leaf, wide of you as you stand inside the door: 2.1.70's ran into the player)
-        Vector2[] HafdisRun { get { return new[] { new Vector2(-1.2f, 26.9f), new Vector2(-1.7f, 29.8f), HafdisAt }; } }
+        // (from before the door, outside: she opens it and comes in through it, 2.1.70's came through it shut, the
+        // user saw; on through it and off to the left, her body let through while she runs, so she doesn't shove you
+        // as you stand inside: 2.1.70's did)
+        Vector2[] HafdisRun { get { return new[] { new Vector2(0f, 24.3f), new Vector2(0f, 27.9f), new Vector2(-1.7f, 30.2f), HafdisAt }; } }
+        readonly List<HallDoor> openedForHer = new List<HallDoor>();
+
+        // (the door she opened, shut again behind her, as it was)
+        void ShutBehind()
+        {
+            bool first = true;
+            foreach (HallDoor door in openedForHer) if (door != null && door.IsOpen) { door.Swing(false, first); first = false; }
+            openedForHer.Clear();
+        }
+
+        IEnumerator ShutLater(float after)
+        {
+            yield return new WaitForSeconds(after);
+            ShutBehind();
+        }
         // (each looking down the hall to the door, Kólga a little across it)
         const float AegirYaw = 180f, RanYaw = 188f, KolgaYaw = 140f;
         Vector3 Perch { get { return new Vector3(0f, plinth + hookLow + 1.55f, hookZ - 0.06f); } }
@@ -46,7 +66,7 @@ namespace IslandsOfValheim
         GameObject hugin;
         readonly List<SpiritHuman> feast = new List<SpiritHuman>();
         readonly List<long> bites = new List<long>();
-        bool made, playing, ranToHafdis, perched; // (perched: Hugin there, circling the chain)
+        bool made, playing, ranToHafdis, perched, seated; // (perched: Hugin there, circling the chain; seated: Ægir on his seat)
         float circlingSince;
         const float CircleR = 1.1f, CircleSpeed = 0.9f;
         float nextCheck, nextDetail;
@@ -71,6 +91,7 @@ namespace IslandsOfValheim
                     StartCoroutine(Play(player));
             }
             if (!made) return;
+            if (playing) KeepBubble();
             // they keep to where they look (2.1.69's Ægir turned round after you as you went, the user saw): only Rán
             // turns to Hafdís as she answers her, and back again; Hafdís, once she's stopped, looks to Rán
             if (ran != null)
@@ -128,7 +149,12 @@ namespace IslandsOfValheim
                 Model = 0, Hair = "Hair6", Beard = "Beard10", HairColor = new Vector3(0.82f, 0.84f, 0.84f),
                 Chest = Own("ArmorTrollLeatherChest", "ArmorLeatherChest"), Legs = Own("ArmorTrollLeatherLegs", "ArmorLeatherLegs"), Shoulder = Own("CapeLox", "CapeTrollHide"),
             };
-            aegir = Person(look, AegirAt, AegirYaw, SpiritHuman.Solid, null, Own("Tankard", ""));
+            // (his hands empty: 2.1.69's stood holding up a cup, which looked poor, the user said)
+            // the first time, standing behind his cauldron; once you've seen it all and come down again, on his seat
+            // at the hall's end (the user's, 2.1.71)
+            HallThrone throne = transform.parent != null ? transform.parent.GetComponentInChildren<HallThrone>(true) : null;
+            seated = seen && throne != null;
+            aegir = seated ? SpiritHuman.SitOn(look, throne.transform, 0f, SpiritHuman.Solid, transform) : Person(look, AegirAt, AegirYaw, SpiritHuman.Solid, null);
             if (aegir != null) aegir.transform.localScale = Vector3.one * AegirSize;
             // Rán: a tall woman of the sea, her skin the pale of the deep, her hair dark sea-green, in a long dress and
             // a cloak; herself, not a shade
@@ -145,7 +171,7 @@ namespace IslandsOfValheim
             kolga = Person(hers, KolgaAt, KolgaYaw, SpiritHuman.Solid, null);
             if (seen) { Hafdis(HafdisAt); Hugin(Perch, false); Speakers(); }
             Feast();
-            Plugin.Debug("Ægir's hall: the people in it (" + feast.Count + " at the feast" + (seen ? ", Hafdís and Hugin" : "") + ")");
+            Plugin.Debug("Ægir's hall: the people in it (" + feast.Count + " at the feast" + (seen ? ", Hafdís and Hugin" : "") + ") at " + Time.time.ToString("F1"));
         }
 
         static string Own(string name, string otherwise)
@@ -207,12 +233,19 @@ namespace IslandsOfValheim
             }
         }
 
-        // Once it's been seen: Ægir and Rán can be spoken to (his welcome; Rán, by turns, what was lost and what she
-        // asks). (Their bodies are their own: solid ones have one to point at.)
+        // Once it's been seen, each can be spoken to, their words by turns (the user's, 2.1.71: Ægir's own of his
+        // hall and his brewing, Kólga's and Hafdís's as they are now; Rán what was lost and what she asks). (Their
+        // bodies are their own: solid ones have one to point at.)
+        static readonly string[] AegirTalk = { "$iov_p3_hall_aegir_talk1", "$iov_p3_hall_aegir_talk2", "$iov_p3_hall_aegir_talk3" };
+        static readonly string[] KolgaTalk = { "$iov_p3_hall_kolga_talk1", "$iov_p3_hall_kolga_talk2", "$iov_p3_hall_kolga_talk3" };
+        static readonly string[] HafdisTalk = { "$iov_p3_hall_hafdis_talk1", "$iov_p3_hall_hafdis_talk2", "$iov_p3_hall_hafdis_talk3" };
+
         void Speakers()
         {
-            Speaks(aegir, "Ægir", new[] { "$iov_p3_hall_aegir" }, 2.2f * AegirSize);
+            Speaks(aegir, "Ægir", AegirTalk, (seated ? 1.7f : 2.2f) * AegirSize);
             Speaks(ran, "Rán", new[] { "$iov_p3_hall_ran2", "$iov_p3_hall_ran3", "$iov_p3_hall_ran4" }, 2.2f * RanSize);
+            Speaks(kolga, "Kólga", KolgaTalk, 2.2f);
+            Speaks(hafdis, "$iov_hafdis", HafdisTalk, 2.2f);
         }
 
         static void Speaks(SpiritHuman who, string name, string[] lines, float height)
@@ -250,6 +283,10 @@ namespace IslandsOfValheim
 
         void Clear()
         {
+#if IOV_DEV
+            if (made) Plugin.Debug("Ægir's hall: the people in it cleared at " + Time.time.ToString("F1") + (playing ? ", mid-scene" : "") + " (Here " + AegirHallHere.Here + ", Kólga done " + Kolga.Done +
+                ", chosen " + RanPrice.Chosen + ", " + gameObject.activeInHierarchy + "/" + enabled + "):\n" + System.Environment.StackTrace);
+#endif
             StopAllCoroutines();
             playing = false;
             ranToHafdis = false;
@@ -259,6 +296,8 @@ namespace IslandsOfValheim
             aegir = ran = kolga = hafdis = null;
             hugin = null;
             perched = false;
+            seated = false;
+            ShutBehind();
             feast.Clear();
             bites.Clear();
             made = false;
@@ -284,10 +323,63 @@ namespace IslandsOfValheim
 
         // A line in a speech bubble over the one saying it, as everyone's in the tale (2.1.70 put them in the middle of
         // the screen: the user wants the bubbles).
+        // (what's being said now, and until when: the game drops a bubble whose speaker is out of sight as it's
+        // said, for good, 2.1.72's tour found; Hafdís says hers behind you at the door. So it's put up again, while
+        // its time lasts, whenever it's gone: it shows as soon as you turn to them.)
+        static Component saying;
+        static string said;
+        static float sayHeight, sayUntil;
+        float nextBubbleCheck;
+        static readonly System.Reflection.FieldInfo npcTexts = HarmonyLib.AccessTools.Field(typeof(Chat), "m_npcTexts");
+
+        static bool HasBubble(Component who)
+        {
+            IList texts = npcTexts != null && Chat.instance != null ? npcTexts.GetValue(Chat.instance) as IList : null;
+            if (texts == null) return true; // (can't tell: left as it is)
+            foreach (object t in texts)
+                if (HarmonyLib.Traverse.Create(t).Field("m_go").GetValue() as GameObject == who.gameObject) return true;
+            return false;
+        }
+
+        void KeepBubble()
+        {
+            if (saying == null || Time.time >= sayUntil - 0.3f || Time.time < nextBubbleCheck || Chat.instance == null) return;
+            nextBubbleCheck = Time.time + 0.4f;
+            if (!HasBubble(saying)) Chat.instance.SetNpcText(saying.gameObject, Vector3.up * sayHeight, 40f, sayUntil - Time.time, "", said, false);
+        }
+
         static void Say(Component who, string line, float height)
         {
+            saying = who;
+            said = line;
+            sayHeight = height;
+            sayUntil = Time.time + Line + 0.4f;
             if (who != null && Chat.instance != null) Chat.instance.SetNpcText(who.gameObject, Vector3.up * height, 40f, Line + 0.4f, "", line, false);
+            // (2.1.71's tour showed every line's bubble but Ægir's first)
+            Plugin.Debug("Ægir's hall: at " + Time.time.ToString("F1") + " " + line + (who == null ? " (no one to say it)" : Chat.instance == null ? " (no chat)" : " over " + who.name + " at " + who.transform.position.ToString("F1")));
+#if IOV_DEV
+            if (Plugin.Instance != null) Plugin.Instance.StartCoroutine(Bubbles(line));
+#endif
         }
+
+#if IOV_DEV
+        // (development: the game's own bubbles a moment later, whose each is and whether it's showing)
+        static IEnumerator Bubbles(string line)
+        {
+            yield return new WaitForSeconds(1.5f);
+            if (Chat.instance == null) yield break;
+            IList texts = HarmonyLib.Traverse.Create(Chat.instance).Field("m_npcTexts").GetValue() as IList;
+            if (texts == null) { Plugin.Debug("Ægir's hall: (no bubble list)"); yield break; }
+            List<string> seen = new List<string>();
+            foreach (object t in texts)
+            {
+                HarmonyLib.Traverse it = HarmonyLib.Traverse.Create(t);
+                GameObject go = it.Field("m_go").GetValue() as GameObject, gui = it.Field("m_gui").GetValue() as GameObject;
+                seen.Add((go != null ? go.name + "@" + go.transform.position.ToString("F1") : "none") + (gui != null ? (gui.activeInHierarchy ? " shown" : " hidden") : " no gui"));
+            }
+            Plugin.Debug("Ægir's hall: after " + line + ", bubbles: " + string.Join("; ", seen.ToArray()));
+        }
+#endif
 
         IEnumerator Play(Player player)
         {
@@ -302,10 +394,18 @@ namespace IslandsOfValheim
                 Say(ran, line, 2.2f * RanSize + 0.2f);
                 yield return new WaitForSeconds(Line);
             }
-            // Hafdís runs in through the door, and stops on the cauldron's near side, between you and Rán
+            // Hafdís, before the door outside: she opens it, runs in through it, and stops on the cauldron's near
+            // side, between you and Rán; the door shut again behind her if it was shut
             Vector2[] run = HafdisRun;
             Hafdis(run[0]);
+            Collider herBody = hafdis != null ? hafdis.GetComponent<Collider>() : null;
+            if (herBody != null) herBody.enabled = false;
             Say(hafdis, "$iov_p3_hall_hafdis", 2.4f);
+            bool first = true;
+            if (transform.parent != null)
+                foreach (HallDoor door in transform.parent.GetComponentsInChildren<HallDoor>(true))
+                    if (!door.IsOpen) { door.Swing(true, first); first = false; openedForHer.Add(door); }
+            if (openedForHer.Count > 0) yield return new WaitForSeconds(0.7f); // (the leaves swinging back first)
             const float Pace = 3.4f;
             float shown = 0f;
             for (int leg = 0; leg + 1 < run.Length && hafdis != null; leg++)
@@ -326,6 +426,8 @@ namespace IslandsOfValheim
                 }
             }
             if (hafdis != null) { hafdis.walking = 0f; hafdis.transform.localPosition = Floor(HafdisAt); }
+            if (herBody != null) herBody.enabled = true;
+            StartCoroutine(ShutLater(1.2f));
             yield return new WaitForSeconds(Mathf.Max(1.5f, Line - shown));
             // Rán turns to her, and answers
             ranToHafdis = true;

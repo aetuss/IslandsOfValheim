@@ -67,15 +67,18 @@ namespace IslandsOfValheim
             new Shot("40_cast_hook", new Vector3(3.2f, 2.6f, 34.5f), new Vector3(0f, 2.6f, 40.4f)),
             new Shot("41_cast_hugin", new Vector3(1.4f, 4.3f, 37.6f), new Vector3(0f, 4.7f, 40.1f)),
             new Shot("42_cast_feast", new Vector3(-3.4f, 2.5f, 29.5f), new Vector3(-7.8f, 1f, 36f)),
+            new Shot("43_cast_throne", new Vector3(1.2f, 2.8f, 38.5f), new Vector3(0f, 2.2f, 44.8f)),
         };
 
         // (only "scene_play": the scene itself as it plays, the player put inside the door; seconds after they're
         // put there, where from, what at)
-        static readonly float[] PlayAt = { 5f, 17f, 37f, 44f, 50f, 57f };
+        static readonly float[] PlayAt = { 3.5f, 6f, 17f, 34.3f, 37f, 44f, 50f, 57f };
         static readonly Shot[] PlayShots =
         {
+            new Shot("scene_0_aegir_early", new Vector3(2.2f, 2.6f, 29.6f), new Vector3(0f, 2.3f, 36f)),
             new Shot("scene_1_aegir", new Vector3(2.2f, 2.6f, 29.6f), new Vector3(0f, 2.3f, 36f)),
             new Shot("scene_2_ran", new Vector3(0.5f, 2.8f, 31f), new Vector3(1.5f, 2.5f, 40.5f)),
+            new Shot("scene_2b_door_opens", new Vector3(2.6f, 2.6f, 30.5f), new Vector3(0f, 1.8f, 25.3f)),
             new Shot("scene_3_hafdis_runs", new Vector3(3.6f, 2.8f, 28.6f), new Vector3(-1f, 1.6f, 31f)),
             new Shot("scene_4_ran_answers", new Vector3(3f, 2.6f, 30.2f), new Vector3(0f, 2.2f, 37.5f)),
             new Shot("scene_5_hugin_flies", new Vector3(2.6f, 3f, 32.5f), new Vector3(0.5f, 5.6f, 37f)),
@@ -201,6 +204,7 @@ namespace IslandsOfValheim
             if (play && cam != null && floor != null && player != null)
             {
                 // in through the door, looking up the hall: the scene begins
+                Note("the player put inside the door at " + Time.time.ToString("F1"));
                 Vector3 inside = floor.TransformPoint(new Vector3(0f, 1.1f, 28.4f));
                 player.transform.SetPositionAndRotation(inside, floor.rotation);
                 Rigidbody body = player.GetComponent<Rigidbody>();
@@ -218,6 +222,18 @@ namespace IslandsOfValheim
                     taken.Add(shot.name + " at " + PlayAt[i] + " s: from " + shot.from + " looking at " + shot.at + "; the player at " + floor.InverseTransformPoint(player.transform.position).ToString("F1"));
                 }
                 yield return Wait(6f);
+                // and as it is when you come down again after it: Ægir on his seat
+                if (AegirScene.Instance != null) AegirScene.Instance.Again();
+                yield return Wait(4f);
+                {
+                    Shot seat = new Shot("scene_7_after_throne", new Vector3(1.2f, 2.8f, 38.5f), new Vector3(0f, 2.2f, 44.8f));
+                    Vector3 from = floor.TransformPoint(seat.from), at = floor.TransformPoint(seat.at);
+                    cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from));
+                    yield return Wait(1f);
+                    ScreenCapture.CaptureScreenshot(Path.Combine(dir, seat.name + ".png"));
+                    yield return Wait(0.6f);
+                    taken.Add(seat.name);
+                }
                 Note(taken.Count + " pictures:\n  " + string.Join("\n  ", taken.ToArray()));
                 Unseen(player);
                 Note("done");
@@ -251,6 +267,16 @@ namespace IslandsOfValheim
         {
             if (player == null || ZNet.instance == null) return;
             RanPrice.RemoveSeen(player, AegirScene.SeenBase + ZNet.instance.GetWorldUID());
+            // (and left out on the path where you come down, not inside the hall's door where the scene put it: the
+            // character logs in again where it was, and 2.1.72's next tour found it inside, the scene playing at once)
+            Transform floor = AegirHallHere.AnyFloor();
+            if (floor != null)
+            {
+                Vector3 path = floor.TransformPoint(IsletBuilder.AegirArrival);
+                player.transform.position = path;
+                Rigidbody body = player.GetComponent<Rigidbody>();
+                if (body != null) { body.position = path; body.velocity = Vector3.zero; }
+            }
             if (Game.instance != null) Traverse.Create(Game.instance).Method("SavePlayerProfile", new object[] { false }).GetValue();
             Note("the hall's scene left unseen for " + player.GetPlayerName());
         }

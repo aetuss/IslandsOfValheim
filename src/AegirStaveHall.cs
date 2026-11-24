@@ -240,6 +240,7 @@ namespace IslandsOfValheim
             // his seat, looking down the hall to the door
             GameObject seat = SkySeat(First("piece_throne02", "piece_bone_throne") ?? "piece_throne02", new Vector3(0f, top, back - 1.1f), Vector3.back);
             Soaked(seat, Grey);
+            if (seat != null) seat.AddComponent<HallThrone>(); // (where Ægir sits, once his hall's scene is past: AegirScene)
             // his gold: stacks of it on the dais either side of the seat and on the floor before it, coins and
             // stones spilled about them, each lit warm from within
             int k = 0;
@@ -659,6 +660,15 @@ namespace IslandsOfValheim
         }
 
         public bool UseItem(Humanoid user, ItemDrop.ItemData item) { return false; }
+
+        internal bool IsOpen { get { return open; } }
+
+        // (Hafdís, coming in at the scene, opens it as anyone would: AegirScene; and shuts it again behind her)
+        internal void Swing(bool to, bool sound, int way = 1)
+        {
+            Set(to, sound, way);
+            if (other != null) other.Set(to, false, way);
+        }
 
         // (state 1 swings it into the hall, -1 out of it; 0 shut)
         void Set(bool to, bool sound, int way = 1)
