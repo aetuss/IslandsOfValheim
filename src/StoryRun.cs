@@ -442,6 +442,497 @@ namespace IslandsOfValheim
             Finish();
         }
 
+        // ---- part 3: Rán's price (both its ends: given, then undone and kept) ----
+
+        internal static IEnumerator Part3(string into, System.Action<string> notes)
+        {
+            dir = into;
+            note = notes;
+            passed = failed = 0;
+            report.Clear();
+            Player player = Me;
+            for (float t = 0f; player != null && player.InIntro() && t < 120f; t += 1f) yield return Wait(1f);
+            player = Me;
+            if (player == null) { note("no player"); yield break; }
+            player.SetGodMode(true);
+            Fly(true);
+            if (EnvMan.instance != null) { Traverse.Create(EnvMan.instance).Field("m_debugTimeOfDay").SetValue(true); Traverse.Create(EnvMan.instance).Field("m_debugTime").SetValue(0.5f); }
+            Check("part 2 done in this world", Story.Key(ValhallaPeople.DoneKey));
+            if (RanPrice.Called || RanPrice.Gave || RanPrice.Kept)
+            {
+                // (an earlier run's: part 3 begun again, as the dev commands undo it)
+                RanPrice.Dev("reset", Console.instance);
+                RanPrice.Dev("unchoose", Console.instance);
+                RanPrice.WritePage(Me);
+                note("  (part 3 undone from an earlier run)");
+                yield return Wait(3f);
+            }
+            Check("the Heart of the Sea in hand", Story.Has(Me, Story.BrimHeart));
+
+            // 1. Kólga's call: a day after the folk came home, under way on the open sea
+            for (float t = 0f; !AnyKey("iovp3day") && t < 10f; t += 1f) yield return Wait(1f);
+            Check("the folk's homecoming day noted", AnyKey("iovp3day"));
+            ZNet.instance.SetNetTime(ZNet.instance.GetTimeSeconds() + EnvMan.instance.m_dayLengthSec);
+            yield return Wait(2f);
+            Vector3 harbour;
+            Location(IsletBuilder.HarbourName, out harbour);
+            // (the world's height doesn't know the mod's own islets on the game's terrain: 2.1.86's first run put
+            // its ship on the Brim village. So far from every location, and the ground as it is, looked at there.)
+            Vector3 sea = Vector3.zero;
+            foreach (Vector3 c in OpenSea(harbour))
+            {
+                yield return Teleport(c + Vector3.up * 3f, 6f);
+                if (ReallyDeep(c)) { sea = c; break; }
+                note("  (not open sea after all at " + c.ToString("F0") + ")");
+            }
+            Check("open sea found near the harbour", sea != Vector3.zero, sea.ToString("F0"));
+            Ship ship = null;
+            yield return Aboard(sea, s => ship = s);
+            Check("aboard a ship of our own", ship != null && Ship.GetLocalShip() == ship);
+            yield return Sail(ship, () => RanPrice.Called, 30f);
+            Check("Kólga calls (under way)", RanPrice.Called);
+            Check("the Brim ship held (until the choice)", RanPrice.ShipHeld);
+            yield return Wait(4f);
+            bool kolgaSeen = false;
+            foreach (SpiritHuman s in Object.FindObjectsOfType<SpiritHuman>()) if (Vector3.Distance(s.transform.position, Me.transform.position) < 20f) kolgaSeen = true;
+            Check("her shade by the ship", kolgaSeen);
+            yield return Shot("41_kolga_calls");
+            yield return Wait(26f);
+            Check("her call heard to its end", Me.HaveSeenTutorial(RanPrice.CallSeenKey));
+            Check("the page: Rán's price", Knows("$iov_p3_page"));
+            Close();
+            Fly(true);
+
+            // 2. Hermóðr in Valhalla
+            yield return ToValhalla();
+            ValhallaSpeaker hermod = Speaker(ValhallaSpeaker.Hermod);
+            Check("Hermóðr in Valhalla", hermod != null);
+            yield return TalkTo(hermod);
+            yield return Wait(26f);
+            Close();
+            Check("Hermóðr met", RanPrice.Seen(Me, "iovp3met"));
+            Check("the page: his word", PageHas("$iov_p3_page", "$iov_p3_page_hermod"));
+            if (hermod != null)
+            {
+                hermod.Interact(Me, false, true);
+                yield return Wait(1.5f);
+                Check("his store (alt)", StoreGui.IsVisible());
+                yield return Shot("42_hermod_store");
+                Close();
+            }
+            yield return FromValhalla();
+
+            // 3. the two echoes, with the Heart
+            yield return Echo(Story.AshIslet, 1, "iovp3echo1", "$iov_p3_page_echo1", "43_echo_hafdis");
+            yield return Echo(Story.DvergrHold, 2, "iovp3echo2", "$iov_p3_page_echo2", "44_echo_ormr");
+
+            // 4. Hermóðr again: where she is
+            yield return ToValhalla();
+            yield return TalkTo(Speaker(ValhallaSpeaker.Hermod));
+            yield return Wait(20f);
+            Check("Hermóðr tells where she waits", Story.Key(RanPrice.ToldKey));
+            yield return FromValhalla();
+
+            // 5. Kólga: out on the sea again; struck down, she draws back, and the whirlpool opens
+            yield return Teleport(sea + Vector3.up * 3f, 6f);
+            yield return Aboard(sea, s => ship = s);
+            Character kolga = null;
+            yield return Sail(ship, () => (kolga = Find("IoV_Kolga")) != null, 40f);
+            Check("Kólga comes up ahead", kolga != null);
+            if (kolga != null)
+            {
+                yield return Wait(4f);
+                yield return Shot("45_kolga");
+                yield return Strike(kolga, 0.55f);
+                yield return Wait(4f);
+                yield return Strike(kolga, 0.35f);
+                for (float t = 0f; !Kolga.Done && t < 25f; t += 1f) yield return Wait(1f);
+            }
+            Vector3 pool;
+            Check("she draws back (her fight done)", Kolga.Done);
+            Check("the whirlpool where she went down", Kolga.PoolAt(out pool));
+            yield return Wait(3f);
+            Check("its water turning", GameObject.Find("IoV_Whirlpool") != null);
+            yield return Wait(16f);
+            Close();
+            Check("the page: Kólga", PageHas("$iov_p3_page", "$iov_p3_page_kolga"));
+            yield return Shot("46_whirlpool");
+
+            // 6. down to Ægir's hall: thrown back without Rán's Blessing; with it, down
+            Vector3 hall;
+            for (float t = 0f; !IsletBuilder.FindAegirHall(pool, out hall) && t < 40f; t += 1f) yield return Wait(1f);
+            Check("Ægir's hall placed under it", IsletBuilder.FindAegirHall(pool, out hall));
+            yield return Dive(pool, false);
+            Check("thrown back without Rán's Blessing", !AegirHallHere.Here);
+            yield return Dive(pool, true);
+            Check("down into Ægir's hall", AegirHallHere.Here);
+            yield return Wait(6f);
+            yield return Shot("47_seabed");
+            ValhallaSpeaker brother = null;
+            foreach (ValhallaSpeaker s in Object.FindObjectsOfType<ValhallaSpeaker>()) if (s.who == ValhallaSpeaker.Drowned && s.title == "$iov_p3_brother") brother = s;
+            Check("the brother by Rán's net", brother != null);
+
+            // 7. the scene in the hall
+            AegirScene scene = AegirScene.Instance;
+            Check("the hall's scene ready", scene != null);
+            if (scene != null)
+            {
+                Hop(scene.transform.TransformPoint(new Vector3(0f, scene.plinth + 0.3f, 28.4f)));
+                yield return Wait(30f);
+                Hop(scene.transform.TransformPoint(new Vector3(1.8f, scene.plinth + 0.3f, scene.hookZ - 4f)));
+                for (float t = 0f; !RanPrice.Seen(Me, AegirScene.SeenBase) && t < 100f; t += 1f)
+                {
+                    if (t == 40f) yield return Shot("48_scene");
+                    yield return Wait(1f);
+                }
+                Check("the scene plays to its end", RanPrice.Seen(Me, AegirScene.SeenBase));
+                Check("Hafdís and Hugin there", scene.HafdisNow != null);
+            }
+
+            // 8. GIVEN
+            ValhallaSpeaker ran = null;
+            foreach (ValhallaSpeaker s in Object.FindObjectsOfType<ValhallaSpeaker>()) if (s.altCan != null) ran = s;
+            Check("Rán, to give it to", ran != null);
+            if (ran != null)
+            {
+                yield return Beside(ran.transform.position, 2.6f, ran.transform.forward);
+                ran.Interact(Me, false, true);
+                yield return Wait(0.5f);
+                Check("asked: give it?", Yes());
+                yield return Wait(10f);
+                yield return Shot("49_given");
+                yield return Wait(9f);
+            }
+            Check("given", RanPrice.Gave && Story.Key(RanPrice.GaveKey));
+            Check("the Heart out of your hands", !Story.Has(Me, Story.BrimHeart));
+            Check("the Heart on the hall's wall", GameObject.Find("IoV_HungHeart") != null);
+            int life = 0, lifeOn = 0;
+            // (the hall's own: the location's copy in memory has its own, never shown)
+            if (scene != null && scene.transform.parent != null)
+                foreach (HallLife h in scene.transform.parent.GetComponentsInChildren<HallLife>(true)) { life++; if (h.gameObject.activeSelf) lifeOn++; }
+            Check("the hall alive", life > 0 && lifeOn == life, lifeOn + "/" + life);
+            Check("Hafdís called home", scene == null || scene.HafdisNow == null);
+            Check("the doors open (not sent up)", AllDoorsOpen());
+            yield return Wait(3f);
+            Check("the page: given", PageHas("$iov_p3_page", "$iov_p3_page_gave"));
+            bool brotherStill = false;
+            foreach (ValhallaSpeaker s in Object.FindObjectsOfType<ValhallaSpeaker>()) if (s.who == ValhallaSpeaker.Drowned && s.title == "$iov_p3_brother") brotherStill = true;
+            Check("the brother gone from the sea floor", !brotherStill);
+            yield return Shot("50_hall_alive");
+            yield return Surface();
+
+            // the drowned's debt, twice a day now, in full
+            yield return Debt(2, true);
+            Check("the debt's page: given", PageHas("$iov_debt_page", "gave"));
+
+            // the Brim village
+            yield return ToLocation(IsletBuilder.SpiritsName, 9f);
+            yield return Wait(8f);
+            BrimShip brim = Object.FindObjectOfType<BrimShip>();
+            Check("the Brim ship under way", brim != null && brim.Round > 0f, brim != null ? brim.Round.ToString("F0") + " m" : "");
+            if (brim != null)
+            {
+                int crew = 0;
+                foreach (SpiritHuman s in brim.GetComponentsInChildren<SpiritHuman>()) crew++;
+                Check("four of the folk aboard", crew == 4, crew + "");
+            }
+            int rafts = 0;
+            foreach (Transform t in Object.FindObjectsOfType<Transform>()) if (t.name == "IoV_BrimRaft") rafts++;
+            Check("three rafts at anchor", rafts == 3, rafts + "");
+            int solid = 0, ghosts = 0;
+            BrimSouls souls = null;
+            foreach (BrimSouls s in Object.FindObjectsOfType<BrimSouls>()) if (s.village) souls = s;
+            if (souls != null) foreach (SpiritHuman s in souls.GetComponentsInChildren<SpiritHuman>()) { if (Traverse.Create(s).Field("ghost").GetValue<int>() == SpiritHuman.Solid) solid++; else ghosts++; }
+            Check("the village's folk whole again", solid > 0 && ghosts == 0, solid + " whole, " + ghosts + " pale");
+            ValhallaSpeaker mourner = Mourner();
+            Check("the mourner's word: given", mourner != null && mourner.lines != null && mourner.lines.Length > 0 && mourner.lines[0] == "$iov_brimsoul_mourner_gave");
+            SoulSpot home = null;
+            foreach (SoulSpot s in Object.FindObjectsOfType<SoulSpot>()) if (s.home == SoulSpot.Brother) home = s;
+            if (home != null)
+            {
+                yield return Beside(home.transform.position, 12f, home.transform.forward);
+                yield return Wait(2f);
+                Check("the brother rises by the memorial", RanPrice.Seen(Me, RanPrice.RoseBase));
+                yield return Shot("51_brother_home");
+                foreach (ValhallaSpeaker sp in Object.FindObjectsOfType<ValhallaSpeaker>())
+                    if (sp.talked != null) { sp.Interact(Me, false, false); yield return Wait(1f); }
+                Check("spoken to both: to the table", Story.Key(RanPrice.TableKey));
+                yield return Wait(90f);
+                bool seated = false;
+                foreach (ValhallaSpeaker sp in Object.FindObjectsOfType<ValhallaSpeaker>()) if (sp.lines != null && sp.lines.Length > 0 && sp.lines[0] == "$iov_brimsoul_mourner_table") seated = true;
+                Check("the two at their places at the hall's table", seated);
+            }
+            else Check("the brother's place by the memorial", false);
+
+            // in Valhalla
+            yield return ToValhalla();
+            yield return TalkTo(Speaker(ValhallaSpeaker.Bragi));
+            Check("Bragi's word on it (given)", RanPrice.Seen(Me, RanPrice.AfterBase + "bragi"));
+            Check("Valhalla's Brim Folk whole again", ValhallaPeople.Current != null && Traverse.Create(ValhallaPeople.Current).Field("soulsGave").GetValue<bool>());
+            yield return TalkTo(Speaker(ValhallaSpeaker.Hermod));
+            Check("Hermóðr's word on it (given)", RanPrice.Seen(Me, RanPrice.AfterBase + "hermod"));
+            yield return Shot("52_valhalla_given");
+            yield return FromValhalla();
+
+            // 9. undone, and KEPT
+            RanPrice.Dev("unchoose", Console.instance);
+            RanPrice.WritePage(Me);
+            yield return Wait(3f);
+            Check("undone (the Heart back)", !RanPrice.Gave && !RanPrice.Kept && Story.Has(Me, Story.BrimHeart));
+            yield return Teleport(new Vector3(pool.x, ZoneSystem.instance.m_waterLevel + 3f, pool.z), 6f);
+            yield return Dive(pool, true);
+            Check("down again", AegirHallHere.Here);
+            yield return Wait(8f);
+            scene = AegirScene.Instance;
+            if (scene != null)
+            {
+                Hop(scene.transform.TransformPoint(new Vector3(0f, scene.plinth + 0.3f, 28f)));
+                yield return Wait(2f);
+                HallDoor door = null;
+                float best = float.MaxValue;
+                foreach (HallDoor d in Object.FindObjectsOfType<HallDoor>()) { float dd = Vector3.Distance(d.transform.position, Me.transform.position); if (dd < best) { best = dd; door = d; } }
+                Check("the hall's door", door != null);
+                if (door != null)
+                {
+                    if (door.IsOpen) { door.Interact(Me, false, false); yield return Wait(2.5f); }
+                    door.Interact(Me, false, false);
+                    yield return Wait(0.5f);
+                    Check("asked: keep it?", Yes());
+                    yield return Wait(0.5f);
+                    Check("asked again: sure?", Yes());
+                    yield return Wait(6f);
+                    yield return Shot("53_kept");
+                    yield return Wait(8f);
+                }
+            }
+            Check("kept", RanPrice.Kept && Story.Key(RanPrice.KeptKey));
+            Check("the Heart awake", Story.HeartAwake);
+            ItemDrop.ItemData heart = Story.Item(Me, Story.BrimHeart);
+            if (heart != null && !heart.m_equipped) Me.EquipItem(heart, true);
+            yield return Wait(3f);
+            SE_Stats worn = Me.GetSEMan().GetStatusEffect(Story.HeartEffect) as SE_Stats;
+            Check("worn, it swims faster", worn != null && Mathf.Approximately(worn.m_swimSpeedModifier, 0.5f), worn != null ? worn.m_swimSpeedModifier.ToString("F2") : "not worn");
+            Check("worn, a light about you", Me.transform.Find("IoV_HeartLight") != null);
+            Check("the page: kept", PageHas("$iov_p3_page", "$iov_p3_page_kept"));
+            yield return Surface();
+            yield return ToValhalla();
+            yield return TalkTo(Speaker(ValhallaSpeaker.Odin));
+            Check("Odin's word on it (kept)", RanPrice.Seen(Me, RanPrice.AfterBase + "odin"));
+            yield return TalkTo(Speaker(ValhallaSpeaker.Bragi));
+            Check("Bragi's word on it (kept)", RanPrice.Seen(Me, RanPrice.AfterBase + "bragi"));
+            Check("Valhalla's Brim Folk pale again", ValhallaPeople.Current != null && !Traverse.Create(ValhallaPeople.Current).Field("soulsGave").GetValue<bool>());
+            yield return FromValhalla();
+            yield return ToLocation(IsletBuilder.SpiritsName, 9f);
+            yield return Wait(8f);
+            mourner = Mourner();
+            Check("the mourner's word: kept", mourner != null && mourner.lines != null && mourner.lines.Length > 0 && mourner.lines[0] == "$iov_brimsoul_mourner_kept");
+            Check("the Brim ship held at its pier", RanPrice.ShipHeld);
+            rafts = 0;
+            foreach (Transform t in Object.FindObjectsOfType<Transform>()) if (t.name == "IoV_BrimRaft") rafts++;
+            Check("no rafts", rafts == 0, rafts + "");
+            solid = ghosts = 0;
+            souls = null;
+            foreach (BrimSouls s in Object.FindObjectsOfType<BrimSouls>()) if (s.village) souls = s;
+            if (souls != null) foreach (SpiritHuman s in souls.GetComponentsInChildren<SpiritHuman>()) { if (Traverse.Create(s).Field("ghost").GetValue<int>() == SpiritHuman.Solid) solid++; else ghosts++; }
+            Check("the village's folk still pale", ghosts > 0 && solid == 0, solid + " whole, " + ghosts + " pale");
+            yield return Shot("54_village_kept");
+            Check("in the compendium: $iov_p3_page", Knows("$iov_p3_page"));
+            Finish();
+        }
+
+        static void Fly(bool on) { if (Me != null) Traverse.Create(Me).Field("m_debugFly").SetValue(on); }
+
+        // Deep open sea near a place: the ocean, deep under it and all round it (as Kólga's call wants).
+        static IEnumerable<Vector3> OpenSea(Vector3 near)
+        {
+            float water = ZoneSystem.instance.m_waterLevel;
+            int tried = 0;
+            for (float r = 500f; r <= 3000f && tried < 6; r += 150f)
+                for (int i = 0; i < 16 && tried < 6; i++)
+                {
+                    float a = i * Mathf.PI * 2f / 16f;
+                    Vector3 p = near + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r;
+                    if (WorldGenerator.instance.GetBiome(p) != Heightmap.Biome.Ocean || WorldGenerator.instance.GetHeight(p.x, p.z) > water - 16f) continue;
+                    bool deep = true;
+                    for (int k = 0; k < 8 && deep; k++)
+                    {
+                        float b = k * Mathf.PI / 4f;
+                        Vector3 q = p + new Vector3(Mathf.Cos(b), 0f, Mathf.Sin(b)) * 90f;
+                        deep = WorldGenerator.instance.GetHeight(q.x, q.z) < water - 14f;
+                    }
+                    if (!deep) continue;
+                    bool clear = true;
+                    foreach (ZoneSystem.LocationInstance l in ZoneSystem.instance.GetLocationList())
+                        if (Utils.DistanceXZ(l.m_position, p) < 350f) { clear = false; break; }
+                    if (!clear) continue;
+                    tried++;
+                    yield return new Vector3(p.x, water, p.z);
+                }
+        }
+
+        // Deep there as the ground really is (loaded), all round it.
+        static bool ReallyDeep(Vector3 p)
+        {
+            float water = ZoneSystem.instance.m_waterLevel, h;
+            for (int k = -1; k < 8; k++)
+            {
+                Vector3 q = k < 0 ? p : p + new Vector3(Mathf.Cos(k * Mathf.PI / 4f), 0f, Mathf.Sin(k * Mathf.PI / 4f)) * 70f;
+                if (ZoneSystem.instance.GetGroundHeight(new Vector3(q.x, 1000f, q.z), out h) && h > water - 10f) return false;
+            }
+            return true;
+        }
+
+        // A ship of our own there (the nearest, or a new karve), and you on its deck.
+        static IEnumerator Aboard(Vector3 at, System.Action<Ship> got)
+        {
+            Ship ship = null;
+            foreach (Ship s in Object.FindObjectsByType<Ship>(FindObjectsSortMode.None)) if (Vector3.Distance(s.transform.position, Me.transform.position) < 60f) ship = s;
+            if (ship == null)
+            {
+                GameObject go = Object.Instantiate(ZNetScene.instance.GetPrefab("Karve"), new Vector3(Me.transform.position.x, ZoneSystem.instance.m_waterLevel, Me.transform.position.z) + Vector3.forward * 4f, Quaternion.identity);
+                ship = go.GetComponent<Ship>();
+                yield return Wait(3f);
+            }
+            Fly(false);
+            Hop(ship.transform.position + Vector3.up * 2f);
+            yield return Wait(3f);
+            if (Ship.GetLocalShip() != ship) { Hop(ship.transform.position + Vector3.up * 1.5f); yield return Wait(3f); }
+            if (Ship.GetLocalShip() != ship) note("  (not aboard: ship at " + ship.transform.position.ToString("F1") + ", you at " + Me.transform.position.ToString("F1") + ", swimming " + Me.IsSwimming() + ")");
+            got(ship);
+        }
+
+        // Under way (pushed along, 4 m/s ahead) till it's so, or time's up.
+        static IEnumerator Sail(Ship ship, System.Func<bool> until, float within)
+        {
+            if (ship == null) yield break;
+            Rigidbody body = ship.GetComponent<Rigidbody>();
+            for (float t = 0f; t < within && !until(); t += Time.fixedDeltaTime)
+            {
+                if (body != null) { Vector3 v = body.linearVelocity, f = ship.transform.forward * 4f; body.linearVelocity = new Vector3(f.x, v.y, f.z); }
+                yield return new WaitForFixedUpdate();
+            }
+        }
+
+        static IEnumerator Strike(Character c, float share)
+        {
+            if (c == null) yield break;
+            HitData hit = new HitData();
+            hit.m_damage.m_damage = c.GetMaxHealth() * share;
+            hit.m_point = c.transform.position + Vector3.up;
+            hit.SetAttacker(Me);
+            c.Damage(hit);
+            yield return Wait(0.5f);
+        }
+
+        static IEnumerator Echo(string islet, int which, string seen, string paragraph, string shot)
+        {
+            yield return ToLocation(islet, 8f);
+            EchoSpot spot = null;
+            for (float t = 0f; spot == null && t < 10f; t += 1f)
+            {
+                foreach (EchoSpot e in Object.FindObjectsOfType<EchoSpot>()) if (e.which == which) spot = e;
+                if (spot == null) yield return Wait(1f);
+            }
+            Check("echo " + which + "'s place", spot != null);
+            if (spot == null) yield break;
+            yield return Beside(spot.transform.position, 3f);
+            yield return Wait(12f);
+            yield return Shot(shot);
+            for (float t = 0f; !RanPrice.Seen(Me, seen) && t < 40f; t += 1f) yield return Wait(1f);
+            Close();
+            Check("echo " + which + " seen", RanPrice.Seen(Me, seen));
+            Check("the page: echo " + which, PageHas("$iov_p3_page", paragraph));
+        }
+
+        // Into the whirlpool, swimming (with Rán's Blessing drunk first, or not).
+        static IEnumerator Dive(Vector3 pool, bool blessed)
+        {
+            if (blessed)
+            {
+                Give(SeafarerGear.RansBlessing, 1);
+                ItemDrop.ItemData mead = Story.Item(Me, SeafarerGear.RansBlessing);
+                if (mead != null) Me.ConsumeItem(Me.GetInventory(), mead, false);
+                yield return Wait(1f);
+                Check("Rán's Blessing drunk", Me.GetSEMan().HaveStatusEffect("IoV_SE_RansBlessing".GetStableHashCode()));
+            }
+            Fly(false);
+            float water = ZoneSystem.instance.m_waterLevel;
+            Hop(new Vector3(pool.x, water - 0.6f, pool.z));
+            for (float t = 0f; !Me.IsTeleporting() && !AegirHallHere.Here && t < 8f; t += 0.5f) { if (!blessed && Me.IsSwimming() && Utils.DistanceXZ(Me.transform.position, pool) > 6f) break; yield return Wait(0.5f); }
+            for (float t = 0f; blessed && (Me.IsTeleporting() || !AegirHallHere.Here) && t < 40f; t += 1f) yield return Wait(1f);
+            yield return Wait(2f);
+            Fly(true);
+        }
+
+        static IEnumerator Surface()
+        {
+            AegirExit exit = Object.FindObjectOfType<AegirExit>();
+            Check("the way up", exit != null);
+            if (exit == null) yield break;
+            exit.Interact(Me, false, false);
+            yield return Wait(2f);
+            for (float t = 0f; (Me.IsTeleporting() || AegirHallHere.Here) && t < 40f; t += 1f) yield return Wait(1f);
+            yield return Wait(3f);
+            Check("back up at the surface", !AegirHallHere.Here);
+        }
+
+        // The drowned's debt: a ship of yours sinking (below a quarter), mended by them, so many times today.
+        static IEnumerator Debt(int times, bool full)
+        {
+            yield return Aboard(Me.transform.position, s => { });
+            Ship ship = Ship.GetLocalShip();
+            Check("aboard, for the debt", ship != null);
+            if (ship == null) { Fly(true); yield break; }
+            WearNTear hull = ship.GetComponent<WearNTear>();
+            ZNetView nv = ship.GetComponent<ZNetView>();
+            for (int n = 1; n <= times + 1; n++)
+            {
+                nv.GetZDO().Set(ZDOVars.s_health, hull.m_health * 0.2f);
+                yield return Wait(10f);
+                float now = nv.GetZDO().GetFloat(ZDOVars.s_health, hull.m_health);
+                if (n <= times) Check("the drowned mend your ship (" + n + ")", now >= hull.m_health * (full ? 0.99f : 0.49f), (now / hull.m_health * 100f).ToString("F0") + "%");
+                else Check("not a " + n + ". time today", now < hull.m_health * 0.3f, (now / hull.m_health * 100f).ToString("F0") + "%");
+                if (n == 1) yield return Shot("55_debt");
+                yield return Wait(4f);
+            }
+            Fly(true);
+        }
+
+        static ValhallaSpeaker Mourner()
+        {
+            foreach (ValhallaSpeaker s in Object.FindObjectsOfType<ValhallaSpeaker>())
+                if (s.talked != null && s.lines != null && System.Array.IndexOf(s.lines, "$iov_brimsoul_mourner1") >= 0) return s;
+            return null;
+        }
+
+        static bool AllDoorsOpen()
+        {
+            int n = 0;
+            foreach (HallDoor d in Object.FindObjectsOfType<HallDoor>()) { n++; if (!d.IsOpen) return false; }
+            return n > 0;
+        }
+
+        static bool PageHas(string label, string part)
+        {
+            foreach (KeyValuePair<string, string> k in Me.GetKnownTexts())
+                if (k.Key.Replace("\u0016", "") == label) return k.Value.Contains(part) || Localization.instance.Localize(k.Value).Contains(Localization.instance.Localize(part));
+            return false;
+        }
+
+        // The game's yes/no asked: answered yes.
+        static bool Yes()
+        {
+            object up = Traverse.Create(typeof(UnifiedPopup)).Field("instance").GetValue();
+            System.Collections.IEnumerable stack = up != null ? Traverse.Create(up).Field("popupStack").GetValue() as System.Collections.IEnumerable : null;
+            if (stack == null) return false;
+            foreach (object p in stack)
+            {
+                System.Delegate yes = p != null ? Traverse.Create(p).Field("yesCallback").GetValue() as System.Delegate : null;
+                if (yes != null) { yes.DynamicInvoke(); return true; }
+            }
+            return false;
+        }
+
         // Valhalla's floor, its own space to the world (its ground there, and so far above it).
         static Vector3 Sky(float x, float z, float above)
         {
