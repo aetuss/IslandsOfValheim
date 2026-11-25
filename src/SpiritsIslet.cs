@@ -540,7 +540,10 @@ namespace IslandsOfValheim
         // time (its ZDO: the stage worked for, and till when), so everyone near sees the same work. ----
 
         const string WorkRpc = "IoV_T4Work", WorkStage = "IoV_T4WorkStage", WorkUntil = "IoV_T4WorkUntil";
-        const float WorkTime = 30f;
+        // (2.1.88's: 30 s, by turns, a crack and dust at every blow, coming and going in a puff; the user found it too long
+        // and too loud, and wanted it as the drowned's debt is: each in a thin soft column of light, coming and going
+        // softly, together. So: up out of the light together, at work together, a blow on the beat, back into it.)
+        const float Come = 2f, Labour = 8f, Leave = 2f, WorkTime = Come + Labour + Leave, Beat = 0.8f;
 
         static double Now { get { return ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time; } }
 
@@ -563,7 +566,7 @@ namespace IslandsOfValheim
             Plugin.Debug("Brim village: the spirits at work for stage " + stage);
         }
 
-        // (the owner's, from Furnish) The work done: the stage's key.
+        // (the owner's) The work done: the stage's key at once, and what the stage brings (Furnish).
         void Finished()
         {
             long until = view.GetZDO().GetLong(WorkUntil, 0L);
@@ -573,37 +576,54 @@ namespace IslandsOfValheim
             view.GetZDO().Set(WorkStage, 0);
             if (stage == 1) Story.Set(SpiritsIslet.Stage1Key);
             else if (stage == 2) Story.Set(SpiritsIslet.Stage2Key);
+            Furnish();
         }
 
         readonly List<SpiritHuman> workers = new List<SpiritHuman>();
         readonly List<Vector3> workAt = new List<Vector3>();
         int workingFor;
-        float nextWorkLook, nextSwing;
-        int swing;
+        double workStart;
+        float nextWorkLook;
+        long lastBeat = -1;
 
         void Update()
         {
             if (Time.time >= nextWorkLook)
             {
-                nextWorkLook = Time.time + 0.5f;
+                nextWorkLook = Time.time + 0.25f;
+                if (view != null && view.IsValid() && view.IsOwner()) Finished();
                 int working = Working;
                 Player player = Player.m_localPlayer;
                 bool near = player != null && Utils.DistanceXZ(player.transform.position, transform.position) < 110f;
                 if (working > 0 && near && workers.Count == 0) Workers(working);
                 else if ((working == 0 || !near) && workers.Count > 0) WorkDone(working == 0 && near);
             }
-            if (workers.Count == 0 || Time.time < nextSwing) return;
-            // (each by turns, a beat apart: four swings and a breath, as the village's smith works)
-            nextSwing = Time.time + 0.32f;
-            int i = swing++ % workers.Count;
-            if (workers[i] == null || (swing / workers.Count) % 5 == 4) return;
-            workers[i].Strike(swing, null);
-            Vector3 hit = workAt[i];
-            BossKit.Effect(workingFor == 1 ? "sfx_wood_break" : "sfx_build_hammer_wood", hit);
-            BossKit.Effect(workingFor == 1 ? "vfx_RockDestroyed" : "vfx_SawDust", hit);
+            if (workers.Count == 0) return;
+            // all as one, by the work's own clock (the same on every client): out of the light, at work, back in
+            float t = (float)(Now - workStart);
+            float k = t < Come ? t / Come : t > Come + Labour ? 1f - (t - Come - Labour) / Leave : 1f;
+            k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(k));
+            foreach (SpiritHuman w in workers) if (w != null) w.Fade(k);
+            if (t < Come || t > Come + Labour) return;
+            long beat = (long)((t - Come) / Beat);
+            if (beat == lastBeat) return;
+            lastBeat = beat;
+            if (beat % 5 == 4) return; // (four blows and a breath)
+            foreach (SpiritHuman w in workers) if (w != null) w.Strike((int)beat, null);
+            // one blow heard for them all, from the nearest (2.1.88's, each its own crack, was too much)
+            Camera cam = Utils.GetMainCamera();
+            int nearest = -1;
+            float best = float.MaxValue;
+            for (int i = 0; i < workAt.Count; i++)
+            {
+                float d = cam != null ? Vector3.Distance(cam.transform.position, workAt[i]) : i;
+                if (d < best) { best = d; nearest = i; }
+            }
+            if (nearest >= 0 && best < 40f) BossKit.Effect("sfx_build_hammer_wood", workAt[nearest]);
         }
 
-        // The spirits come (pale: they're not home yet), each at a house's front with a hammer.
+        // The spirits come (pale: they're not home yet), each at a house's front with a hammer, in a thin soft column
+        // of light that stands as long as they're there.
         void Workers(int stage)
         {
             SpiritStages stages = null;
@@ -616,6 +636,9 @@ namespace IslandsOfValheim
             Transform root = stages != null ? stages.transform.parent : null;
             if (root == null) return;
             workingFor = stage;
+            workStart = view.GetZDO().GetLong(WorkUntil, 0L) / 1000.0 - WorkTime;
+            lastBeat = -1;
+            float left = Mathf.Max(0.5f, (float)(workStart + WorkTime - Now));
             int terrain = LayerMask.GetMask("terrain");
             for (int i = 0; i < IsletBuilder.WorkSpots.Count; i++)
             {
@@ -626,30 +649,28 @@ namespace IslandsOfValheim
                 Vector3 face = root.TransformDirection(new Vector3(w.z, 0f, w.w));
                 SpiritHuman who = SpiritHuman.MakeLocal(ValhallaPeople.BrimFolk(70 + i), SpiritHuman.Stand, "", SpiritHuman.GhostSoft, null, at, Quaternion.LookRotation(face), "Hammer");
                 if (who == null) continue;
-                RanPrice.LocalFx("vfx_ghost_spawn", at + Vector3.up);
+                who.Fade(0f); // (out of the light: faded in by Update)
+                LightBeam.Over(at, left, 0.55f, 0.9f, 1.2f, true);
                 workers.Add(who);
                 workAt.Add(at + face * 0.9f + Vector3.up * 1.1f);
             }
             Plugin.Debug("Brim village: " + workers.Count + " spirits at work");
         }
 
-        // The work done (or left): each place's dust as it changes, and they go; the word of it, if you're there.
+        // The work done (or left): they've gone back into the light (faded by now), and the village is as the stage
+        // has it at that moment, here (not when its key comes, a moment later); the word of it, if you're there.
         void WorkDone(bool done)
         {
-            for (int i = 0; i < workers.Count; i++)
-            {
-                if (workers[i] == null) continue;
-                if (done)
-                {
-                    RanPrice.LocalFx(workingFor == 1 ? "vfx_stone_wall_ruin_destroyed" : "vfx_Place_wood_wall", workAt[i]);
-                    RanPrice.LocalFx("vfx_ghost_death", workers[i].transform.position + Vector3.up);
-                }
-                Destroy(workers[i].gameObject);
-            }
+            foreach (SpiritHuman w in workers) if (w != null) Destroy(w.gameObject);
             workers.Clear();
             workAt.Clear();
-            Player player = Player.m_localPlayer;
-            if (done && player != null) player.Message(MessageHud.MessageType.Center, workingFor == 1 ? "$iov_t4_stage1" : "$iov_t4_stage2");
+            if (done)
+            {
+                SpiritStages.Ahead = workingFor;
+                foreach (SpiritStages s in Object.FindObjectsByType<SpiritStages>(FindObjectsSortMode.None)) s.Refresh();
+                Player player = Player.m_localPlayer;
+                if (player != null) player.Message(MessageHud.MessageType.Center, workingFor == 1 ? "$iov_t4_stage1" : "$iov_t4_stage2");
+            }
             workingFor = 0;
         }
 
@@ -770,10 +791,16 @@ namespace IslandsOfValheim
 
         bool near;
 
+        // (a stage shown here as the spirits' work ends, ahead of its key: WorkDone)
+        internal static int Ahead;
+
+        internal void Refresh() { Check(); }
+
         void Check()
         {
             KeepAltar();
-            int stage = SpiritsIslet.Stage;
+            if (Ahead <= SpiritsIslet.Stage) Ahead = 0;
+            int stage = Mathf.Max(SpiritsIslet.Stage, Ahead);
             // its music while the player is in it
             Player player = Player.m_localPlayer;
             bool inside = player != null && Utils.DistanceXZ(player.transform.position, transform.parent.position) < VillageMusic.Reach;

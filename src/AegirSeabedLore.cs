@@ -1107,7 +1107,9 @@ namespace IslandsOfValheim
         // Gone from here for you: the Heart given, and you've seen him go.
         static bool BrotherHome(Player player) { return RanPrice.Gave && player != null && RanPrice.Seen(player, RanPrice.LeftBase); }
 
-        // Before you as you come out: a light about him, his word, then up into it, gone.
+        // Where he stands (the user's, 2026-11-26: 2.1.88 brought him before you, in a burst, and that wasn't it): a thin
+        // soft column of light comes down on him, as on the drowned who mend your ship; his word; then he goes up
+        // a little in it, fading as it does, and is gone.
         System.Collections.IEnumerator GoesHome(Player player)
         {
             leaving = true;
@@ -1118,44 +1120,21 @@ namespace IslandsOfValheim
             goingHome = o;
             SpiritHuman him = o.who;
             foreach (Collider c in him.GetComponentsInChildren<Collider>()) c.enabled = false;
-            Vector3 fwd = player.transform.forward;
-            fwd.y = 0f;
-            fwd = fwd.sqrMagnitude > 0.01f ? fwd.normalized : -(transform.rotation * Vector3.forward);
-            Vector3 local = transform.InverseTransformPoint(player.transform.position + fwd * 5.5f);
-            local.y = Footing(local.x, local.z);
-            Vector3 at = transform.TransformPoint(local);
-            him.walking = 0f;
-            him.transform.SetPositionAndRotation(at, Quaternion.LookRotation(-fwd));
-            RanPrice.LocalFx("vfx_ghost_spawn", at + Vector3.up * 1f);
-            GameObject shine = new GameObject("IoV_BrotherGoing");
-            shine.transform.SetParent(him.transform, false);
-            shine.transform.localPosition = new Vector3(0f, 1.3f, 0f);
-            Light light = shine.AddComponent<Light>();
-            light.type = LightType.Point;
-            light.color = new Color(1f, 0.85f, 0.55f);
-            light.range = 8f;
-            light.shadows = LightShadows.None;
-            for (float t = 0f; t < 1f && him != null; t += Time.deltaTime) { light.intensity = 2.5f * t; yield return null; }
-            ValhallaSpeaker says = him != null ? him.GetComponent<ValhallaSpeaker>() : null;
+            Vector3 at = him.transform.position;
+            const float Glow = 2.5f, Rise = 3.5f;
+            LightBeam.Over(at, Glow + Rise, 0.55f, 0.9f, 1.4f, true);
+            ValhallaSpeaker says = him.GetComponent<ValhallaSpeaker>();
             if (says != null) says.Say("$iov_brimsoul_brother_home", 6f);
             Plugin.Debug("Ægir's hall: the brother goes home");
-            yield return new WaitForSeconds(4.5f);
-            const float Rise = 3f;
+            yield return new WaitForSeconds(Glow);
             for (float t = 0f; t < Rise && him != null; t += Time.deltaTime)
             {
                 float k = Mathf.SmoothStep(0f, 1f, t / Rise);
-                him.transform.position = at + Vector3.up * (5f * k);
+                him.transform.position = at + Vector3.up * (1.2f * k);
                 him.Fade(1f - k);
-                light.intensity = 2.5f + 3.5f * k;
                 yield return null;
             }
-            if (him != null)
-            {
-                Vector3 top = him.transform.position + Vector3.up * 1f;
-                RanPrice.LocalFx("vfx_StaminaUpgrade", top);
-                RanPrice.LocalFx("fx_ItemSparkles", top);
-                Destroy(him.gameObject);
-            }
+            if (him != null) Destroy(him.gameObject);
             made.Remove(o);
             goingHome = null;
             leaving = false;
