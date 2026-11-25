@@ -492,9 +492,11 @@ namespace IslandsOfValheim
             if (steamFrom == null) return;
             GameObject go = Object.Instantiate(steamFrom.gameObject, parent, false);
             go.name = "IoV_Steam";
-            go.AddComponent<HallLife>(); // (steaming only once the Heart is given: AegirScene.Lively)
             for (int i = go.transform.childCount - 1; i >= 0; i--) Object.DestroyImmediate(go.transform.GetChild(i).gameObject);
             Strip(go);
+            // (steaming only once the Heart is given: AegirScene.Lively; marked after Strip, which takes every script
+            // off: 2.1.81 marked it before, and the steam rose in the dead hall, the user saw)
+            go.AddComponent<HallLife>();
             go.SetActive(true);
             go.transform.localPosition = at;
             go.transform.localRotation = Quaternion.identity;
