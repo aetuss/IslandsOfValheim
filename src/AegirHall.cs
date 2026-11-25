@@ -36,7 +36,7 @@ namespace IslandsOfValheim
             built = 0;
             missing = 0;
             floorHeight = HallHeight;
-            try { Seabed(); SeaAbout(); SeabedThings(); AegirLonghouse(); SeaLife(); }
+            try { Seabed(); SeaAbout(); SeabedThings(); StaveHall(); SeaLife(); }
             finally { floorHeight = SkyHeight; }
             floor.AddComponent<AegirHallHere>();
 
@@ -120,84 +120,9 @@ namespace IslandsOfValheim
             r.receiveShadows = false;
         }
 
-        internal static Vector3 HookAt = new Vector3(0f, 0f, 2f); // (where it hangs: set as the hall's built, AegirLonghouse)
         const float HookLow = 2.7f; // (the hook's bottom, above the floor: within reach)
         // The ships' gold and silver, spilled on the floor about a spot (AegirSeabed.Spill).
         static readonly string[] Riches = { "Coins", "Coins", "Coins", "Ruby", "AmberPearl", "Coins", "SilverNecklace", "Coins", "Amber", "Coins", "Ruby" };
-
-        // The empty hook where the light hung: a chain of iron links from the roof, a hook at its end within reach,
-        // and a cold light falling on it from above. Made of shapes (links and the hook's curve), in the iron of
-        // one of the game's pieces. (Made for 2.1.40's box; hung in the longhouse since 2.1.58.)
-        // (at: its foot on the floor; roof: how high over it the chain starts)
-        static void Hook(Vector3 at, float roof)
-        {
-            HookAt = at;
-            GameObject hook = new GameObject("IoV_Hook");
-            hook.transform.SetParent(parent, false);
-            hook.transform.localPosition = HookAt;
-            Material iron = null;
-            foreach (string source in new[] { "iron_grate", "piece_cauldron" })
-            {
-                GameObject prefab = PrefabManager.Instance.GetPrefab(source);
-                Renderer r = prefab != null ? prefab.GetComponentInChildren<Renderer>(true) : null;
-                if (r != null && r.sharedMaterial != null) { iron = r.sharedMaterial; break; }
-            }
-            // the links, from the roof down, each turned across the one before
-            float end = HookLow + 0.75f;
-            int n = 0;
-            for (float y = roof - 0.08f; y > end; y -= 0.15f, n++)
-                Shape(hook.transform, PrimitiveType.Capsule, new Vector3(0f, y, 0f), Quaternion.Euler(0f, n % 2 == 0 ? 0f : 90f, 0f), new Vector3(0.075f, 0.095f, 0.03f), iron);
-            // the hook: a shank, then a curve round and up to its point
-            Vector3 shankTop = new Vector3(0f, end, 0f), shankFoot = new Vector3(0f, HookLow + 0.3f, 0f);
-            Segment(hook.transform, shankTop, shankFoot, 0.07f, iron);
-            Vector3 centre = shankFoot + new Vector3(0.17f, 0f, 0f);
-            Vector3 last = shankFoot;
-            for (int i = 1; i <= 8; i++)
-            {
-                float a = (180f + i * 25f) * Mathf.Deg2Rad;
-                Vector3 p = centre + new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * 0.17f;
-                Segment(hook.transform, last, p, i < 8 ? 0.065f : 0.045f, iron);
-                last = p;
-            }
-            // something to point at about its foot, and hang the Heart on (Rán's price: HallHook; walked through)
-            BoxCollider grip = hook.AddComponent<BoxCollider>();
-            grip.center = new Vector3(0.1f, HookLow + 0.45f, 0f);
-            grip.size = new Vector3(0.8f, 1.3f, 0.8f);
-            hook.layer = LayerMask.NameToLayer("piece_nonsolid");
-            hook.AddComponent<HallHook>();
-            // the light on it
-            GameObject spot = new GameObject("IoV_HookLight");
-            spot.transform.SetParent(hook.transform, false);
-            spot.transform.localPosition = new Vector3(0f, roof - 0.5f, 0f);
-            spot.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            Light light = spot.AddComponent<Light>();
-            light.type = LightType.Spot;
-            light.spotAngle = 32f;
-            light.range = 14f;
-            light.intensity = 2.4f;
-            light.color = new Color(0.75f, 0.95f, 1f);
-            light.shadows = LightShadows.None;
-            Plugin.Debug("Ægir's hall: the hook on " + n + " links, in " + (iron != null ? iron.name : "plain white (no iron found)"));
-        }
-
-        static void Segment(Transform under, Vector3 from, Vector3 to, float thick, Material material)
-        {
-            Vector3 d = to - from;
-            Shape(under, PrimitiveType.Capsule, (from + to) * 0.5f, Quaternion.FromToRotation(Vector3.up, d), new Vector3(thick, d.magnitude * 0.5f + thick * 0.25f, thick), material);
-        }
-
-        static void Shape(Transform under, PrimitiveType kind, Vector3 at, Quaternion turn, Vector3 scale, Material material)
-        {
-            GameObject go = GameObject.CreatePrimitive(kind);
-            Object.DestroyImmediate(go.GetComponent<Collider>());
-            go.transform.SetParent(under, false);
-            go.transform.localPosition = at;
-            go.transform.localRotation = turn;
-            go.transform.localScale = scale;
-            Renderer r = go.GetComponent<Renderer>();
-            if (material != null) r.sharedMaterial = material;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        }
 
         static void HallLight(Vector3 at, Color colour, float range, float intensity)
         {

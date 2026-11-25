@@ -75,28 +75,6 @@ namespace IslandsOfValheim
         }
     }
 
-    // The empty hook in Ægir's hall (AegirHall.Hook puts it on it): while you can choose, hang the Heart on it.
-    public class HallHook : MonoBehaviour, Hoverable, Interactable
-    {
-        public string GetHoverName() { return Localization.instance.Localize("$iov_p3_hook"); }
-        public float GetHoverOffset() { return 0f; }
-
-        public string GetHoverText()
-        {
-            return RanChoice.CanChoose(Player.m_localPlayer) ? Localization.instance.Localize("[<color=yellow><b>$KEY_Use</b></color>] $iov_p3_hook") : "";
-        }
-
-        public bool Interact(Humanoid user, bool hold, bool alt)
-        {
-            Player player = user as Player;
-            if (hold || player == null || !RanChoice.CanChoose(player)) return false;
-            RanChoice.Give(player);
-            return true;
-        }
-
-        public bool UseItem(Humanoid user, ItemDrop.ItemData item) { return false; }
-    }
-
     // The awake Heart's light about whoever wears it (this client's own player): soft, sea-green and gold.
     class HeartLight : MonoBehaviour
     {
