@@ -31,6 +31,7 @@ namespace IslandsOfValheim
                 if (!CanChoose(player)) return;
                 Story.Take(player, Story.BrimHeart);
                 Story.Set(RanPrice.GaveKey);
+                RanPrice.ChoseHere(true);
                 Plugin.Log.LogInfo("Rán's price: the Heart of the Sea hung back on its hook (given)");
                 AegirScene.Instance.Gave(player);
             });
@@ -45,6 +46,7 @@ namespace IslandsOfValheim
             {
                 if (!CanChoose(player)) return;
                 Story.Set(RanPrice.KeptKey);
+                RanPrice.ChoseHere(false);
                 Story.AwakenHeart();
                 Plugin.Log.LogInfo("Rán's price: the Heart of the Sea kept");
                 AegirScene.Instance.Kept(player);
@@ -56,7 +58,7 @@ namespace IslandsOfValheim
         // the one you wear made anew so it's the awake one; its light about you.
         internal static void Tick(Player player)
         {
-            bool kept = Story.Key(RanPrice.KeptKey);
+            bool kept = RanPrice.Kept; // (given wins, and this client's own choice before its key comes back)
             if (kept) Story.AwakenHeart(); else Story.SleepHeart();
             if (player == null) return;
             SEMan effects = player.GetSEMan();

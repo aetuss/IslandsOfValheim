@@ -312,8 +312,8 @@ namespace IslandsOfValheim
             if (body != null) { body.position = player.transform.position; body.velocity = Vector3.zero; }
             yield return Wait(2.5f);
             Note((give ? "given" : "kept") + " at " + Time.time.ToString("F1"));
-            if (give) { Story.Take(player, Story.BrimHeart); Story.Set(RanPrice.GaveKey); scene.Gave(player); }
-            else { Story.Set(RanPrice.KeptKey); Story.AwakenHeart(); scene.Kept(player); }
+            if (give) { Story.Take(player, Story.BrimHeart); Story.Set(RanPrice.GaveKey); RanPrice.ChoseHere(true); scene.Gave(player); }
+            else { Story.Set(RanPrice.KeptKey); RanPrice.ChoseHere(false); Story.AwakenHeart(); scene.Kept(player); }
             Vector3 ran = new Vector3(1.6f, p, hookZ + 0.45f);
             Shot[] shots = give ? new[]
             {
@@ -347,6 +347,7 @@ namespace IslandsOfValheim
             // all of it undone
             ZoneSystem.instance.RemoveGlobalKey(RanPrice.GaveKey);
             ZoneSystem.instance.RemoveGlobalKey(RanPrice.KeptKey);
+            RanPrice.ForgetChoice();
             RanChoice.Tick(player);
             bool has = Story.Has(player, Story.BrimHeart);
             if (had && !has) Story.Give(player, Story.BrimHeart);

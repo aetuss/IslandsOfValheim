@@ -25,8 +25,18 @@ namespace IslandsOfValheim
         internal static string CallSeenKey { get { return CallSeenBase + World; } }
 
         internal static bool Called { get { return Story.Key(CalledKey); } }
-        internal static bool Chosen { get { return Story.Key(GaveKey) || Story.Key(KeptKey); } }
-        internal static bool ShipHeld { get { return Called && !Story.Key(GaveKey); } }
+        // What was chosen: the world's keys, or what this client chose a moment ago, till its key comes back from the
+        // server (on a client a key set isn't there at once: kept there, everyone kept their unchosen words, the
+        // Fable review of 2026-11-25 found). Given wins over kept (two choosing at once could set both).
+        static int choseHere; // (1 given, 2 kept; in the world choseIn)
+        static string choseIn = "";
+        internal static void ChoseHere(bool gave) { choseHere = gave ? 1 : 2; choseIn = World; }
+        internal static void ForgetChoice() { choseHere = 0; } // (development: the choice undone)
+        static int Here { get { return choseHere != 0 && choseIn == World ? choseHere : 0; } }
+        internal static bool Gave { get { return Story.Key(GaveKey) || Here == 1; } }
+        internal static bool Kept { get { return !Gave && (Story.Key(KeptKey) || Here == 2); } }
+        internal static bool Chosen { get { return Gave || Kept; } }
+        internal static bool ShipHeld { get { return Called && !Gave; } }
 
         internal static bool devNow; // iov_p3 call: at the next open sea, tale or not, day or not
         internal static RanPrice Instance;
@@ -634,7 +644,7 @@ namespace IslandsOfValheim
         {
             if (player == null || !Chosen || Seen(player, AfterBase + who)) return null;
             See(player, AfterBase + who);
-            return "$iov_p3_" + who + (Story.Key(GaveKey) ? "_gave" : "_kept");
+            return "$iov_p3_" + who + (Gave ? "_gave" : "_kept");
         }
 
         // ---- development ----
@@ -714,6 +724,7 @@ namespace IslandsOfValheim
                     // the choice undone: nothing given, nothing kept, the Heart in your hands again
                     zones.RemoveGlobalKey(GaveKey);
                     zones.RemoveGlobalKey(KeptKey);
+                    choseHere = 0;
                     if (player != null && !Story.Has(player, Story.BrimHeart)) Story.Give(player, Story.BrimHeart);
                     if (player != null) foreach (string who in new[] { "hermod", "saevar" }) RemoveSeen(player, AfterBase + who + World);
                     if (AegirScene.Instance != null) AegirScene.Instance.Again();

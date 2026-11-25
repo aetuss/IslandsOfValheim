@@ -95,6 +95,12 @@ namespace IslandsOfValheim
         // (its people there whenever the hall is: before the choice, and after it, as the choice left them)
         static bool Due { get { return Kolga.Done; } }
 
+        // What's chosen (0 nothing, 1 given, 2 kept), and what the hall was made for: chosen by another meanwhile
+        // (or undone), it's made again as that leaves it (2.1.81 only brought its life in, without the Heart, the
+        // gold or anyone's new words: the Fable review of 2026-11-25)
+        static int Choice { get { return RanPrice.Gave ? 1 : RanPrice.Kept ? 2 : 0; } }
+        int madeFor;
+
         void Update()
         {
             Player player = Player.m_localPlayer;
@@ -104,8 +110,8 @@ namespace IslandsOfValheim
                 bool want = player != null && AegirHallHere.Here && Due;
                 if (want && !made) Make(player);
                 else if (!want && made) Clear();
-                // (given by another, or undone: the hall's life as the world's key says)
-                if (made && !ending && Story.Key(RanPrice.GaveKey) != lively) Lively(Story.Key(RanPrice.GaveKey), false);
+                // (chosen by another, or undone: made again as that leaves it)
+                if (made && !ending && player != null && Choice != madeFor) { Clear(); Make(player); }
                 if (made && !playing && !ending && player != null && !RanPrice.Chosen && !player.IsTeleporting() && !player.IsDead() && !RanPrice.Seen(player, SeenBase) && Inside(player))
                     StartCoroutine(Play(player));
             }
@@ -162,6 +168,7 @@ namespace IslandsOfValheim
         void Make(Player player)
         {
             made = true;
+            madeFor = Choice;
             bool seen = RanPrice.Seen(player, SeenBase), chosen = RanPrice.Chosen;
             // Ægir: a giant, old, white-bearded, in the sea-blue of troll leather and a heavy fur, his cup in his hand;
             // himself, not a shade
@@ -175,7 +182,10 @@ namespace IslandsOfValheim
             // cauldron, in the nave)
             HallThrone throne = transform.parent != null ? transform.parent.GetComponentInChildren<HallThrone>(true) : null;
             seated = throne != null;
-            aegir = seated ? SpiritHuman.SitOn(look, throne.transform, 0f, SpiritHuman.Solid, transform) : Person(look, AegirAt, AegirYaw, SpiritHuman.Solid, null);
+            aegir = seated ? SpiritHuman.SitOn(look, throne.transform, 0f, SpiritHuman.Solid, transform) : null;
+            // (a seat that can't be sat on, the fallback throne's: standing before it, not missing, the Fable review of
+            // 2026-11-25)
+            if (aegir == null) { seated = false; aegir = Person(look, throne != null ? new Vector2(0f, seatZ - 4.2f) : AegirAt, AegirYaw, SpiritHuman.Solid, null); }
             if (aegir != null) aegir.transform.localScale = Vector3.one * AegirSize;
             // Rán: a tall woman of the sea, her skin the pale of the deep, her hair dark sea-green, in a long dress and
             // a cloak; herself, not a shade
@@ -194,11 +204,11 @@ namespace IslandsOfValheim
             if (seen && !chosen) { Hafdis(HafdisAt); Hugin(Perch, false); }
             if (seen || chosen) Speakers();
             // given: the Heart on its hook, the hall in its gold light again
-            if (Story.Key(RanPrice.GaveKey)) { HangHeart(); Lit(1f); }
+            if (RanPrice.Gave) { HangHeart(); Lit(1f); }
             // its life (the drowned at the feast, the hearth's fire, the steam over the pots and the dishes, the
             // fermenter at work) only once the Heart is given: till then, and if it's kept, the hall lies dead (the
             // user's, 2.1.81)
-            Lively(Story.Key(RanPrice.GaveKey), false);
+            Lively(RanPrice.Gave, false);
             Plugin.Debug("Ægir's hall: the people in it (" + feast.Count + " at the feast" + (seen ? ", Hafdís and Hugin" : "") + ") at " + Time.time.ToString("F1"));
         }
 
@@ -284,23 +294,23 @@ namespace IslandsOfValheim
         // "mother still holds it against me" not once it's given.)
         static string[] AegirLines()
         {
-            if (Story.Key(RanPrice.GaveKey)) return new[] { "$iov_p3_aegir_gave", "$iov_p3_hall_aegir_talk1", "$iov_p3_hall_aegir_talk2" };
-            if (Story.Key(RanPrice.KeptKey)) return new[] { "$iov_p3_aegir_kept", "$iov_p3_hall_aegir_talk1", "$iov_p3_hall_aegir_talk2", "$iov_p3_hall_aegir_talk3" };
+            if (RanPrice.Gave) return new[] { "$iov_p3_aegir_gave", "$iov_p3_hall_aegir_talk1", "$iov_p3_hall_aegir_talk2" };
+            if (RanPrice.Kept) return new[] { "$iov_p3_aegir_kept", "$iov_p3_hall_aegir_talk1", "$iov_p3_hall_aegir_talk2", "$iov_p3_hall_aegir_talk3" };
             return AegirTalk;
         }
 
         static string[] KolgaLines()
         {
-            if (Story.Key(RanPrice.GaveKey)) return new[] { "$iov_p3_kolga_gave", "$iov_p3_hall_kolga_talk2", "$iov_p3_hall_kolga_talk3" };
-            if (Story.Key(RanPrice.KeptKey)) return new[] { "$iov_p3_kolga_kept", "$iov_p3_hall_kolga_talk1", "$iov_p3_hall_kolga_talk2", "$iov_p3_hall_kolga_talk3" };
+            if (RanPrice.Gave) return new[] { "$iov_p3_kolga_gave", "$iov_p3_hall_kolga_talk2", "$iov_p3_hall_kolga_talk3" };
+            if (RanPrice.Kept) return new[] { "$iov_p3_kolga_kept", "$iov_p3_hall_kolga_talk1", "$iov_p3_hall_kolga_talk2", "$iov_p3_hall_kolga_talk3" };
             return KolgaTalk;
         }
 
         // (Rán, once it's chosen: her word on it)
         static string[] RanLines()
         {
-            if (Story.Key(RanPrice.GaveKey)) return new[] { "$iov_p3_hall_ran_give" };
-            if (Story.Key(RanPrice.KeptKey)) return new[] { "$iov_p3_hall_ran_keep" };
+            if (RanPrice.Gave) return new[] { "$iov_p3_hall_ran_give" };
+            if (RanPrice.Kept) return new[] { "$iov_p3_hall_ran_keep" };
             return new[] { "$iov_p3_hall_ran2", "$iov_p3_hall_ran3", "$iov_p3_hall_ran4" };
         }
 
@@ -478,7 +488,9 @@ namespace IslandsOfValheim
             glow.range = 9f;
             glow.intensity = 2.6f;
             glow.shadows = LightShadows.None;
+            heartGlow = glow;
         }
+        Light heartGlow; // (its own: the item's small glow is the first light in it, which 2.1.77-2.1.82 made breathe)
 
         // Where the Heart rests once given: on the back wall high over Ægir's seat, still, its face to the door, where
         // the user marked (2.1.77; 2.1.76's hung in the air before the wall, turning; till then on a hook). Its light
@@ -494,8 +506,7 @@ namespace IslandsOfValheim
             if (heart == null || heartRising) return;
             heart.transform.localPosition = HeartSpot;
             heart.transform.localRotation = heartTurn;
-            Light glow = heart.GetComponentInChildren<Light>();
-            if (glow != null) glow.intensity = 2.6f + 0.5f * Mathf.Sin(Time.time * 1.1f);
+            if (heartGlow != null) heartGlow.intensity = 2.6f + 0.5f * Mathf.Sin(Time.time * 1.1f);
         }
 
         // A thing's drawn bounds (world) and the middle of its meshes' points.
@@ -577,6 +588,7 @@ namespace IslandsOfValheim
         IEnumerator Giving(Player player)
         {
             ending = true;
+            madeFor = Choice; // (its own end plays it out: not made again)
             ranToYou = true;
             HangHeart();
             // the hall comes alive as the light comes back: the drowned at the feast faded in with it, the fire and
@@ -614,19 +626,7 @@ namespace IslandsOfValheim
             Relines();
             Say(ran, "$iov_p3_hall_ran_give", 2.2f * RanSize + 0.2f);
             yield return new WaitForSeconds(Line);
-            foreach (Component gone in new Component[] { hafdis, hugin != null ? hugin.transform : null })
-            {
-                if (gone == null) continue;
-                Vector3 at = gone.transform.position + Vector3.up * 1f;
-                RanPrice.LocalFx("fx_raven_despawn", at);
-                RanPrice.LocalFx("vfx_raven_feathers", at);
-                RanPrice.LocalFx("sfx_raven_kaw", at);
-                Destroy(gone.gameObject);
-                yield return new WaitForSeconds(0.6f);
-            }
-            hafdis = null;
-            hugin = null;
-            perched = false;
+            yield return StartCoroutine(CalledHome());
             yield return new WaitForSeconds(3f);
             ending = false;
             Up(player);
@@ -640,17 +640,39 @@ namespace IslandsOfValheim
         IEnumerator Keeping(Player player)
         {
             ending = true;
+            madeFor = Choice; // (its own end plays it out: not made again)
             Relines();
             ranToYou = true;
             yield return new WaitForSeconds(0.8f);
             Say(ran, "$iov_p3_hall_ran_keep", 2.2f * RanSize + 0.2f);
             yield return new WaitForSeconds(Line + 0.3f);
             ranToYou = false;
+            // Hafdís and Hugin called home here too (2.1.73-2.1.82 left them standing after it, Hafdís still saying
+            // the choice was yours: the Fable review of 2026-11-25)
+            yield return StartCoroutine(CalledHome());
             bool first = true;
             if (transform.parent != null)
                 foreach (HallDoor door in transform.parent.GetComponentsInChildren<HallDoor>(true))
                     if (!door.IsOpen) { door.Swing(true, first, -1); first = false; }
             ending = false;
+        }
+
+        // Hafdís and Hugin, the choice made, called home by the Allfather: gone in his ravens' puff of feathers.
+        IEnumerator CalledHome()
+        {
+            foreach (Component gone in new Component[] { hafdis, hugin != null ? hugin.transform : null })
+            {
+                if (gone == null) continue;
+                Vector3 at = gone.transform.position + Vector3.up * 1f;
+                RanPrice.LocalFx("fx_raven_despawn", at);
+                RanPrice.LocalFx("vfx_raven_feathers", at);
+                RanPrice.LocalFx("sfx_raven_kaw", at);
+                Destroy(gone.gameObject);
+                yield return new WaitForSeconds(0.6f);
+            }
+            hafdis = null;
+            hugin = null;
+            perched = false;
         }
 
         // The hall's door shut (as the scene begins: you came in through it, and Hafdís is still to).

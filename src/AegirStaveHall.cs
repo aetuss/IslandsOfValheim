@@ -533,16 +533,29 @@ namespace IslandsOfValheim
         // the pot on its legs at the door's end and the cauldron on its tripod at the seat's, both steaming.
         static readonly string[] RackMeat = { "RawMeat", "FishRaw" }; // (2.1.78's first, lox meat, hung as a great slab)
 
+        // Whether a part is on as far up as the thing it's in (the hall's container itself is off while it's built).
+        static bool OnBelow(Transform part, Transform top)
+        {
+            for (Transform t = part; t != null; t = t.parent)
+            {
+                if (!t.gameObject.activeSelf) return false;
+                if (t == top) return true;
+            }
+            return true;
+        }
+
         // A thing's living parts (its particles and its lights, not the thing itself) marked as the hall's life, on
         // only once the Heart is given (HallLife, AegirScene.Lively).
         static void Living(GameObject go)
         {
             if (go == null) return;
             int n = 0;
+            // (only those on as built: one off by design, the fermenter's "ready", would have come on with the rest,
+            // the Fable review of 2026-11-25)
             foreach (ParticleSystem ps in go.GetComponentsInChildren<ParticleSystem>(true))
-                if (ps.gameObject != go && ps.GetComponent<HallLife>() == null) { ps.gameObject.AddComponent<HallLife>(); n++; }
+                if (ps.gameObject != go && OnBelow(ps.transform, go.transform) && ps.GetComponent<HallLife>() == null) { ps.gameObject.AddComponent<HallLife>(); n++; }
             foreach (Light light in go.GetComponentsInChildren<Light>(true))
-                if (light.gameObject != go && light.GetComponent<HallLife>() == null) { light.gameObject.AddComponent<HallLife>(); n++; }
+                if (light.gameObject != go && OnBelow(light.transform, go.transform) && light.GetComponent<HallLife>() == null) { light.gameObject.AddComponent<HallLife>(); n++; }
             Plugin.Debug("Ægir's hall: " + go.name + "'s " + n + " living parts");
         }
 
