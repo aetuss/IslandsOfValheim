@@ -267,7 +267,7 @@ namespace IslandsOfValheim
             Vector3 mBench = transform.InverseTransformPoint(mSeat.transform.position), bBench = transform.InverseTransformPoint(bSeat.transform.position);
             float middle = (mBench.x + bBench.x) * 0.5f;
             Vector3[] route = mournerSpot.route;
-            Vector3 door = route[route.Length - 1], inside = door + new Vector3(0f, 0f, 3f);
+            Vector3 door = route[route.Length - 1], inside = door + new Vector3(0f, 0f, 1.5f); // (its last: the doorway)
             mWay = new List<Vector3> { transform.InverseTransformPoint(m.transform.position) };
             bWay = new List<Vector3> { transform.InverseTransformPoint(b.transform.position) };
             foreach (Vector3 p in route) { mWay.Add(p); bWay.Add(p); }

@@ -1536,6 +1536,21 @@ namespace IslandsOfValheim
             memorialAside = aside.normalized;
         }
 
+        // A way kept `by` metres to the right of a lane (each point moved out along its corner's mitre).
+        static List<Vector2> Beside(List<Vector2> lane, float by)
+        {
+            List<Vector2> moved = new List<Vector2>();
+            for (int i = 0; i < lane.Count; i++)
+            {
+                Vector2 inDir = i > 0 ? (lane[i] - lane[i - 1]).normalized : Vector2.zero, outDir = i < lane.Count - 1 ? (lane[i + 1] - lane[i]).normalized : Vector2.zero;
+                Vector2 dir = (inDir + outDir).sqrMagnitude > 0.0001f ? (inDir + outDir).normalized : (outDir != Vector2.zero ? outDir : inDir);
+                Vector2 right = new Vector2(dir.y, -dir.x);
+                float mitre = inDir != Vector2.zero && outDir != Vector2.zero ? 1f / Mathf.Max(0.5f, Vector2.Dot(right, new Vector2(inDir.y, -inDir.x))) : 1f;
+                moved.Add(lane[i] + right * by * mitre);
+            }
+            return moved;
+        }
+
         static SoulSpot memorialMourner;
         static Vector2 memorialAt, memorialAside;
 
@@ -1545,23 +1560,26 @@ namespace IslandsOfValheim
         static void HomeWay(Vector2 se, Vector2 hallDoor)
         {
             if (memorialMourner == null) return;
+            // (kept off the ways the village's walkers go, the user's, 2026-11-25: on the right of the lanes they
+            // share, the memorial's and the hall door's, a step aside of where those rest; round the square outside
+            // the one who goes round it, 7.2 m out, and the lanes' ends where the others rest, 7.6 m)
+            const float Aside = 0.9f, Edge = 8.9f; // (an earth lane's fence is 1.65 m out from its middle)
             Vector2 at = memorialAt, toPath = (se - at).normalized;
-            List<Vector2> way = new List<Vector2>
-            {
-                at + memorialAside * 2.2f,
-                at + toPath * 3.9f,
-                at + toPath * 5.5f,
-                se,
-            };
-            const float edge = 7.6f;
+            List<Vector2> lane = new List<Vector2> { at + toPath * 3.9f, at + toPath * 5.5f, se, se.normalized * Edge };
+            List<Vector2> way = new List<Vector2> { at + memorialAside * 2.2f };
+            way.AddRange(Beside(lane, Aside));
             float a0 = Mathf.Atan2(se.y, se.x), a1 = Mathf.Atan2(hallDoor.y, hallDoor.x), turn = Mathf.DeltaAngle(a0 * Mathf.Rad2Deg, a1 * Mathf.Rad2Deg) * Mathf.Deg2Rad;
-            int steps = Mathf.Max(2, Mathf.CeilToInt(Mathf.Abs(turn) / (25f * Mathf.Deg2Rad)));
-            for (int i = 0; i <= steps; i++)
+            int steps = Mathf.Max(2, Mathf.CeilToInt(Mathf.Abs(turn) / (20f * Mathf.Deg2Rad)));
+            for (int i = 1; i < steps; i++)
             {
                 float a = a0 + turn * i / steps;
-                way.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * edge);
+                way.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Edge);
             }
-            way.Add(hallDoor);
+            // the hall door's lane on its right, and in at the door (its walker rests just outside it)
+            List<Vector2> toDoor = Beside(new List<Vector2> { hallDoor.normalized * Edge, hallDoor }, Aside);
+            way.AddRange(toDoor);
+            // (and last, the doorway itself: 1.5 m in from just outside it; BrimSouls goes on in from there)
+            way.Add(hallDoor + hallDoor.normalized * 1.5f);
             memorialMourner.route = new Vector3[way.Count];
             for (int i = 0; i < way.Count; i++) memorialMourner.route[i] = new Vector3(way[i].x, Height(way[i].x, way[i].y), way[i].y);
         }

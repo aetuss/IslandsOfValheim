@@ -895,6 +895,7 @@ namespace IslandsOfValheim
                 // (undone: at its pier again, alone)
                 if (transform.position != pier) transform.SetPositionAndRotation(pier, pierTurn);
                 Crewless();
+                Unmoored(false);
                 return;
             }
             // (measured again while some of the ground round it wasn't there to measure: further off than its zones)
@@ -910,6 +911,7 @@ namespace IslandsOfValheim
             Quaternion want = Quaternion.LookRotation(heading) * Quaternion.Inverse(Quaternion.LookRotation(bow));
             transform.SetPositionAndRotation(at, firstSail ? want : Quaternion.RotateTowards(transform.rotation, want, TurnSpeed * Time.deltaTime));
             firstSail = false;
+            Unmoored(true);
             Crewed();
             Rafts(now);
         }
@@ -963,7 +965,7 @@ namespace IslandsOfValheim
                 noRoute = false;
                 if (reRoutes == 0) reRoute = Time.time + 20f;
                 if (same) return;
-                if (rafts.Count > 0) { foreach (GameObject raft in rafts) if (raft != null) Destroy(raft); rafts.Clear(); raftRadii = null; } // (their rounds by its own)
+                if (rafts.Count > 0) { foreach (GameObject raft in rafts) if (raft != null) Destroy(raft); rafts.Clear(); raftSpots = null; } // (their places by its round)
                 Plugin.Log.LogInfo("Rán's price: the Brim ship sails round its islet " + r.ToString("F0") + " m out, once every " + (2f * Mathf.PI * r / Speed / 60f).ToString("F1") + " min" +
                     (missed > 0 ? " (" + missed + " points of its round not yet loaded: measured again later)" : ""));
                 return;
@@ -990,7 +992,7 @@ namespace IslandsOfValheim
 
         readonly List<SpiritHuman> crew = new List<SpiritHuman>();
         readonly List<GameObject> rafts = new List<GameObject>();
-        float[] raftRadii;
+        Vector3[] raftSpots;
         bool crewed, noRafts;
 
         void Crewed()
@@ -1045,66 +1047,115 @@ namespace IslandsOfValheim
         }
 
         const int RaftCount = 3;
-        const float RaftSpeed = 1.3f;
 
+        // (2.1.85 had them go round, nearer in than the ship: their rounds ran over the islet's shallows, and they
+        // could be walked through; the user's, 2026-11-25: each at anchor where it fishes, solid)
         void Rafts(double now)
         {
             if (rafts.Count == 0 && !noRafts)
             {
-                raftRadii = RaftRadii();
+                raftSpots = RaftSpots();
                 GameObject prefab = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab("Raft") : null;
                 if (prefab == null) { noRafts = true; Plugin.Log.LogWarning("Brim ship: no Raft"); return; }
                 for (int i = 0; i < RaftCount; i++)
                 {
                     GameObject raft = Bare(prefab, transform.parent);
                     if (raft == null) continue;
+                    foreach (Renderer r in Stray(raft.transform, false, default(Bounds))) r.enabled = false; // (its water mask)
+                    Vector3 spot = raftSpots[i];
+                    Vector3 out_ = spot - centre;
+                    out_.y = 0f;
+                    raft.transform.SetPositionAndRotation(new Vector3(spot.x, Water - 0.35f, spot.z), Quaternion.LookRotation(Vector3.Cross(Vector3.up, out_.normalized)));
+                    Physics.SyncTransforms();
                     rafts.Add(raft);
                     float deck = Deck(raft.transform, Vector3.zero, 4f, 0.5f);
-                    foreach (Collider c in raft.GetComponentsInChildren<Collider>(true)) Destroy(c); // (measured on: not in anyone's way)
+                    // (the one fishing on it looks out to sea)
                     SpiritHuman who = SpiritHuman.MakeLocal(ValhallaPeople.BrimFolk(60 + i), SpiritHuman.Stand, "", SpiritHuman.Solid, raft.transform,
-                        raft.transform.TransformPoint(new Vector3(0f, deck, 0f)), raft.transform.rotation * Quaternion.LookRotation(Vector3.right), "FishingRod");
+                        raft.transform.TransformPoint(new Vector3(0f, deck, 0f)), Quaternion.LookRotation(out_.normalized), "FishingRod");
                     if (who != null) foreach (Collider c in who.GetComponentsInChildren<Collider>()) Destroy(c);
                 }
-                Plugin.Debug("Brim ship: " + rafts.Count + " rafts round the islet, " + raftRadii[0].ToString("F0") + "-" + raftRadii[RaftCount - 1].ToString("F0") + " m out");
+                Plugin.Debug("Brim ship: " + rafts.Count + " rafts at anchor round the islet");
             }
-            if (raftRadii == null) return;
-            float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : pier.y;
+            if (raftSpots == null) return;
             for (int i = 0; i < rafts.Count; i++)
             {
                 if (rafts[i] == null) continue;
-                // (the other way round from the ship, a third of the round apart, each on its own round)
-                float r = raftRadii[i];
-                float a = start + Mathf.PI * 0.3f - (float)(now * RaftSpeed / r % (Mathf.PI * 2.0)) + i * Mathf.PI * 2f / RaftCount;
-                Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                Vector3 at = centre + dir * r;
-                at.y = water - 0.35f + 0.08f * Mathf.Sin(Time.time * 1.1f + i);
-                Quaternion turn = Quaternion.LookRotation(new Vector3(dir.z, 0f, -dir.x)) * Quaternion.Euler(1.5f * Mathf.Sin(Time.time * 0.8f + i * 2f), 0f, 2f * Mathf.Sin(Time.time * 0.7f + i));
-                rafts[i].transform.SetPositionAndRotation(at, turn);
+                // (riding the swell where they lie)
+                Vector3 p = rafts[i].transform.position;
+                p.y = Water - 0.35f + 0.08f * Mathf.Sin(Time.time * 1.1f + i);
+                Vector3 out_ = raftSpots[i] - centre;
+                out_.y = 0f;
+                Quaternion turn = Quaternion.LookRotation(Vector3.Cross(Vector3.up, out_.normalized)) * Quaternion.Euler(1.5f * Mathf.Sin(Time.time * 0.8f + i * 2f), 0f, 2f * Mathf.Sin(Time.time * 0.7f + i));
+                rafts[i].transform.SetPositionAndRotation(p, turn);
             }
         }
 
-        // The rafts' rounds: inside the ship's, well clear of it (2.1.85's outermost raft went round in its way),
-        // each the next clear one in from the last (shallower water will do for a raft).
-        float[] RaftRadii()
+        float Water { get { return ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : pier.y; } }
+
+        // What isn't to be seen of a thing under way (the user's, 2026-11-25): its water mask (what keeps the sea out
+        // of its hull: it cut a hole in the sea, its edge straight, near the islet), and, a ship's, its ropes that
+        // go out past its hull or down into the sea (made fast to the pier, and to the sail taken down: they hung
+        // from its mast into the water ahead of it).
+        static List<Renderer> Stray(Transform root, bool ropes, Bounds hull)
         {
-            float water = ZoneSystem.instance.m_waterLevel;
-            float[] radii = new float[RaftCount];
-            int n = 0, missed = 0;
-            for (float r = round - 14f; r > from && n < RaftCount; r -= 4f)
+            List<Renderer> stray = new List<Renderer>();
+            foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
             {
-                int steps = Mathf.CeilToInt(2f * Mathf.PI * r / 4f);
-                bool clear = true;
-                for (int i = 0; i < steps && clear; i++)
+                if (r == null || r is ParticleSystemRenderer) continue;
+                string name = r.name.ToLowerInvariant();
+                foreach (Material m in r.sharedMaterials) if (m != null) name += " " + m.name.ToLowerInvariant() + " " + (m.shader != null ? m.shader.name.ToLowerInvariant() : "");
+                if (name.Contains("mask") || name.Contains("water")) { stray.Add(r); continue; }
+                if (!ropes || !(r is LineRenderer || name.Contains("rope"))) continue;
+                Bounds w = r.bounds;
+                bool out_ = false;
+                for (int i = 0; i < 8 && !out_; i++)
                 {
-                    float a = i * Mathf.PI * 2f / steps;
-                    Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                    foreach (float w in new[] { -2f, 2f })
-                        if (clear) clear = Deep(centre + dir * (r + w), water - 1.2f, ref missed);
+                    Vector3 c = root.InverseTransformPoint(w.center + Vector3.Scale(w.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f)));
+                    out_ = c.y < hull.min.y + 0.4f || Mathf.Abs(c.x - hull.center.x) > hull.extents.x + 0.8f || Mathf.Abs(c.z - hull.center.z) > hull.extents.z + 1f;
                 }
-                if (clear) radii[n++] = r;
+                if (out_) stray.Add(r);
             }
-            for (int i = n; i < RaftCount; i++) radii[i] = (n > 0 ? radii[n - 1] : round - 10f) - 4f * (i - n + 1);
-            return radii;
+            return stray;
+        }
+
+        List<Renderer> stray;
+        bool strayHidden;
+
+        void Unmoored(bool sailing)
+        {
+            if (sailing == strayHidden) return;
+            if (stray == null)
+            {
+                stray = Stray(transform, true, b);
+                Plugin.Debug("Brim ship: " + stray.Count + " parts not shown under way (" + string.Join(", ", stray.ConvertAll(r => r.name).ToArray()) + ")");
+            }
+            foreach (Renderer r in stray) if (r != null) r.enabled = !sailing;
+            strayHidden = sailing;
+        }
+
+        // Where each lies at anchor: a third of the way round from each other (and from the pier), the first water
+        // out from the shore deep enough all round it for a raft, short of the ship's round.
+        Vector3[] RaftSpots()
+        {
+            float water = Water;
+            Vector3[] spots = new Vector3[RaftCount];
+            int missed = 0;
+            for (int i = 0; i < RaftCount; i++)
+            {
+                float a = start + Mathf.PI / RaftCount + i * Mathf.PI * 2f / RaftCount;
+                Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)), side = Vector3.Cross(Vector3.up, dir);
+                float at = round - 14f;
+                for (float r = Mathf.Max(10f, from * 0.5f); r <= round - 14f; r += 2f)
+                {
+                    Vector3 p = centre + dir * r;
+                    bool clear = true;
+                    foreach (Vector3 off in new[] { Vector3.zero, dir * 4f, -dir * 4f, side * 4f, -side * 4f })
+                        if (clear) clear = Deep(p + off, water - 1.5f, ref missed);
+                    if (clear) { at = Mathf.Min(r + 6f, round - 14f); break; } // (a little further out than just afloat)
+                }
+                spots[i] = centre + dir * at;
+            }
+            return spots;
         }
 
         // A thing of the game's as it looks only: made unwoken, its workings, body and colliders taken out.
