@@ -574,8 +574,10 @@ namespace IslandsOfValheim
                 Mount(new[] { "TrophySerpent" }, new Vector3(s * 2.8f, p + 7.2f, back), 0.55f);
                 // (the shield beside it, outward: over it, the head's crest hid it, the tour saw)
                 Mount(new[] { "ShieldSerpentscale", "ShieldBronzeBuckler" }, new Vector3(s * 4.85f, p + 7.4f, back), 1.4f); // (at 4.5 the head's fins covered its edge)
-                Mount(s < 0f ? new[] { "Fish3", "Fish8", "Fish1" } : new[] { "Fish9", "Fish6", "Fish1" }, new Vector3(s * 1.9f, p + 5.5f, back), 1.7f);
-                Mount(s < 0f ? new[] { "Fish8", "Fish3", "Fish1" } : new[] { "Fish6", "Fish9", "Fish1" }, new Vector3(s * 3.7f, p + 5.5f, back), 1.7f);
+                // two fish under them, each right under the head and the shield, every one as long as the others
+                // though no two alike (the user's, 2.1.79: 2.1.78's hung between them, and one side's were longer)
+                Mount(s < 0f ? new[] { "Fish3", "Fish1" } : new[] { "Fish6", "Fish1" }, new Vector3(s * 2.8f, p + 5.6f, back), 1.7f, FishLong);
+                Mount(s < 0f ? new[] { "Fish8", "Fish1" } : new[] { "Fish10", "Fish9", "Fish1" }, new Vector3(s * 4.85f, p + 5.6f, back), 1.7f, FishLong);
                 // (a cold light on them, so they're seen from below in the dark hall)
                 HallLight(new Vector3(s * 2.8f, p + 7f, back - 2.2f), new Color(0.55f, 0.8f, 0.9f), 6f, 0.9f);
             }
@@ -584,7 +586,9 @@ namespace IslandsOfValheim
         // A wall item stand, its middle at (at.x, at.y), its back to the back wall (at.z, the wall's inside face),
         // `scale` as large as made, with the first of `names` the game will show on one, the way the game's own stand
         // shows it (the item's "attach" part on the stand's attach point).
-        static void Mount(string[] names, Vector3 at, float scale)
+        // (`tall`, if given: made that tall, whatever it is, so things side by side match)
+        const float FishLong = 1.1f;
+        static void Mount(string[] names, Vector3 at, float scale, float tall = 0f)
         {
             Transform look = null;
             string kind = "";
@@ -629,6 +633,11 @@ namespace IslandsOfValheim
             foreach (ParticleSystem shine in trophy.GetComponentsInChildren<ParticleSystem>(true))
                 if (shine.gameObject != trophy) shine.gameObject.SetActive(false);
             trophy.name = "IoV_HallTrophy:" + kind;
+            if (tall > 0f)
+            {
+                Bounds own = SkyBounds(stand);
+                if (own.size.y > 0.01f) stand.transform.localScale *= tall / own.size.y;
+            }
             // its middle where it's wanted, its back at the wall
             Bounds tb = SkyBounds(stand);
             if (tb.size.sqrMagnitude > 0.0001f) stand.transform.localPosition += new Vector3(at.x - tb.center.x, at.y - tb.center.y, at.z - 0.04f - tb.max.z);
