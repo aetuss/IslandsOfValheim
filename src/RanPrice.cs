@@ -159,9 +159,24 @@ namespace IslandsOfValheim
             {
                 float a = i * Mathf.PI / 4f;
                 Vector3 q = p + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * 60f;
-                if (WorldGenerator.instance.GetHeight(q.x, q.z) > water - 10f) return false;
+                if (SeaFloor(q.x, q.z) > water - 10f) return false;
             }
-            return WorldGenerator.instance.GetHeight(p.x, p.z) < water - 12f;
+            return SeaFloor(p.x, p.z) < water - 12f;
+        }
+
+        // The ground under the sea there: the world's, or higher where something stands on it that the world's
+        // height doesn't know (the mod's own islets, on the game's terrain or built: the user's, 2026-11-25: Kólga
+        // could have come up by the Brim village's shore).
+        static int floorMask;
+
+        internal static float SeaFloor(float x, float z)
+        {
+            float ground = WorldGenerator.instance.GetHeight(x, z);
+            if (floorMask == 0) floorMask = LayerMask.GetMask("terrain", "static_solid");
+            RaycastHit hit;
+            if (Physics.Raycast(new Vector3(x, ZoneSystem.instance.m_waterLevel + 400f, z), Vector3.down, out hit, 1000f, floorMask, QueryTriggerInteraction.Ignore))
+                ground = Mathf.Max(ground, hit.point.y);
+            return ground;
         }
 
         // ---- the call ----

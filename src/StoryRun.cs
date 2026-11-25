@@ -740,6 +740,33 @@ namespace IslandsOfValheim
             Finish();
         }
 
+        // (development) Into Valhalla, and the colliders there whose shapes can't be read (the ring's fighters' path
+        // finding skips them, with a Unity error each time): which they are.
+        internal static IEnumerator NavProbe(string into, System.Action<string> notes)
+        {
+            dir = into;
+            note = notes;
+            Player player = Me;
+            if (player == null) yield break;
+            player.SetGodMode(true);
+            Fly(true);
+            yield return ToValhalla();
+            yield return Wait(5f);
+            Dictionary<string, int> seen = new Dictionary<string, int>();
+            foreach (MeshCollider c in Object.FindObjectsByType<MeshCollider>(FindObjectsSortMode.None))
+            {
+                if (c.sharedMesh == null || c.sharedMesh.isReadable) continue;
+                if (Vector3.Distance(c.transform.position, Me.transform.position) > 400f) continue;
+                Transform root = c.transform;
+                while (root.parent != null && root.parent.GetComponent<ValhallaSky>() == null && root.parent.parent != null) root = root.parent;
+                string key = root.name + " > " + c.name + " (mesh " + c.sharedMesh.name + ", layer " + LayerMask.LayerToName(c.gameObject.layer) + ")";
+                int n;
+                seen[key] = seen.TryGetValue(key, out n) ? n + 1 : 1;
+            }
+            foreach (KeyValuePair<string, int> k in seen) note("unreadable collider: " + k.Value + "x " + k.Key);
+            note(seen.Count + " kinds");
+        }
+
         static void Fly(bool on) { if (Me != null) Traverse.Create(Me).Field("m_debugFly").SetValue(on); }
 
         // Deep open sea near a place: the ocean, deep under it and all round it (as Kólga's call wants).
@@ -1151,7 +1178,7 @@ namespace IslandsOfValheim
             Me.UseItem(Me.GetInventory(), item, false);
             yield return Wait(3f);
             Check("reading " + map + " marks the map", Pins() > pins, pins + " -> " + Pins() + " pins");
-            Check(map + " kept after reading", Story.Has(Me, map));
+            Check(map + " used up once read", !Story.Has(Me, map) && Story.MapRead(Me, map));
             Close();
         }
 

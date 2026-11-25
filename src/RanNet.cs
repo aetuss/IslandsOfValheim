@@ -265,7 +265,7 @@ namespace IslandsOfValheim
                 return "$iov_valsaevar_t3";
             }
             player.AddKnownText("$iov_t3_page", "$iov_t3_page_text");
-            if (!Story.Has(player, Map)) Story.Give(player, Map);
+            if (Story.NeedsMap(player, Map)) Story.Give(player, Map);
             return "$iov_valsaevar_t3remind";
         }
 

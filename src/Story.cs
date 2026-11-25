@@ -566,7 +566,7 @@ namespace IslandsOfValheim
                     Give(player, Map2);
                     return true;
                 }
-                if (!Has(player, Map1))
+                if (NeedsMap(player, Map1))
                 {
                     npc.Say("$iov_story_q1_give");
                     Give(player, Map1);
@@ -598,7 +598,7 @@ namespace IslandsOfValheim
                     else Tell(player, "$" + step.Lore, "$" + step.Lore + "_text");
                     return true;
                 }
-                if (!Has(player, step.Map))
+                if (NeedsMap(player, step.Map))
                 {
                     npc.Say("$" + step.Lines + "give");
                     Give(player, step.Map);
@@ -860,9 +860,20 @@ namespace IslandsOfValheim
             foreach (string[] m in Maps) if (m[0] == mapName) pin = m[2];
             if (!SeaChart.HasPin(where)) Minimap.instance.DiscoverLocation(where, Minimap.PinType.Icon3, pin, false);
             player.Message(MessageHud.MessageType.Center, "$iov_story_mapped", 0, null, false);
+            // read, it's done with: its place is on your map now (the user's, 2026-11-25: seven torn maps carried to the
+            // tale's end). One lost unread (died with, dropped) is given again by whoever gave it (NeedsMap).
+            if (Take(player, mapName)) player.SetSeenTutorial(ReadKey(mapName));
             if (InventoryGui.IsVisible()) InventoryGui.instance.Hide();
             Plugin.Instance.StartCoroutine(ShowLater(where));
         }
+
+        // Each player's own, in this world: that map read (and so used up).
+        static string ReadKey(string map) { return "iovmapread_" + map.ToLowerInvariant() + (ZNet.instance != null ? ZNet.instance.GetWorldUID().ToString() : ""); }
+
+        internal static bool MapRead(Player player, string map) { return player != null && player.HaveSeenTutorial(ReadKey(map)); }
+
+        // A map to give: not carried, and not read already (a read one is on the player's map).
+        internal static bool NeedsMap(Player player, string map) { return !Has(player, map) && !MapRead(player, map); }
 
         static System.Collections.IEnumerator ShowLater(Vector3 where)
         {

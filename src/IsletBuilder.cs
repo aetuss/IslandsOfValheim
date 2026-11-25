@@ -538,6 +538,28 @@ namespace IslandsOfValheim
                 if (gone == 0) break;
             }
             foreach (Rigidbody body in go.GetComponentsInChildren<Rigidbody>(true)) Object.DestroyImmediate(body);
+            Readable(go);
+        }
+
+        // The game's items set down as things (tankards on the tables, shields on the walls) collide by their own
+        // meshes, which can't be read: the path finding of anyone walking near (the ring's fighters) skipped each
+        // with a Unity error, 27 a bout (2.1.86's story run found them). A box the mesh's size in its place.
+        internal static void Readable(GameObject go)
+        {
+            foreach (MeshCollider mesh in go.GetComponentsInChildren<MeshCollider>(true))
+            {
+                if (mesh.sharedMesh == null || mesh.sharedMesh.isReadable) continue;
+                Bounds b = mesh.sharedMesh.bounds;
+                GameObject on = mesh.gameObject;
+                bool trigger = mesh.isTrigger;
+                PhysicsMaterial stuff = mesh.sharedMaterial;
+                Object.DestroyImmediate(mesh);
+                BoxCollider box = on.AddComponent<BoxCollider>();
+                box.center = b.center;
+                box.size = b.size;
+                box.isTrigger = trigger;
+                box.sharedMaterial = stuff;
+            }
         }
 
         // Bounds in the location's space of the meshes that would be visible (Renderer.bounds is empty
