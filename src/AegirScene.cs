@@ -710,25 +710,26 @@ namespace IslandsOfValheim
             gold.intensity = 0f;
             gold.shadows = LightShadows.None;
             foreach (Collider c in her.GetComponentsInChildren<Collider>()) c.enabled = false; // (no more to be spoken to)
-            // (the game's stamina burst, gold: 2.1.85's health one came out a red cloud)
-            RanPrice.LocalFx("vfx_StaminaUpgrade", t.position + Vector3.up * 0.2f);
+            // (2.1.85-89 went in a burst of gold and sparks, the sparks left glittering where she'd been after she was
+            // gone, the user said: now a soft column of light comes down on her, as on the drowned who mend your
+            // ship; she's lifted up into it, and goes with it as it fades)
+            const float Glow = 0.9f, Rise = 2.2f, Fade = 1.3f;
+            LightBeam.Over(t.position, Glow + Rise + Fade * 0.5f, 0.9f, Glow, Fade, true);
             RanPrice.LocalFx("sfx_valkyrie_flapwing", t.position + Vector3.up * 1.5f);
-            for (float s = 0f; s < 0.8f && her != null; s += Time.deltaTime) { gold.intensity = 3f * s / 0.8f; yield return null; }
-            const float Rise = 1.8f;
+            for (float s = 0f; s < Glow && her != null; s += Time.deltaTime) { gold.intensity = 3f * s / Glow; yield return null; }
             for (float s = 0f; s < Rise && her != null; s += Time.deltaTime)
             {
                 float k = Mathf.SmoothStep(0f, 1f, s / Rise);
                 t.localPosition = from + Vector3.up * (3.2f * k);
-                gold.intensity = 3f + 3f * k;
+                gold.intensity = 3f + 2f * k;
                 yield return null;
             }
             if (her == null) yield break;
-            Vector3 at = t.position + Vector3.up * 1f;
-            RanPrice.LocalFx("vfx_StaminaUpgrade", at);
-            RanPrice.LocalFx("fx_ItemSparkles", at);
-            RanPrice.LocalFx("sfx_valkyrie_flapwing", at);
+            // (gone at the light's brightest, high in it; the light lingers a moment and fades where she was)
+            shine.transform.SetParent(transform, true);
             Destroy(her.gameObject);
-            yield return new WaitForSeconds(0.6f);
+            for (float s = 0f; s < Fade && gold != null; s += Time.deltaTime) { gold.intensity = 5f * (1f - s / Fade); yield return null; }
+            if (shine != null) Destroy(shine);
         }
 
         // The hall's door shut (as the scene begins: you came in through it, and Hafdís is still to).
