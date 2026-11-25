@@ -321,6 +321,8 @@ namespace IslandsOfValheim
             if (Seen(player, Echo1Base)) text += "\n\n$iov_p3_page_echo1";
             if (Seen(player, Echo2Base)) text += "\n\n$iov_p3_page_echo2";
             if (Seen(player, KolgaBase)) text += "\n\n$iov_p3_page_kolga";
+            // (the choice, as it was made: the user's, 2026-11-22)
+            if (Chosen) text += Gave ? "\n\n$iov_p3_page_gave" : "\n\n$iov_p3_page_kept";
             return text;
         }
 
@@ -328,7 +330,8 @@ namespace IslandsOfValheim
         {
             string text = PageText(player);
             Dictionary<string, string> known = knownTexts != null ? knownTexts.GetValue(player) as Dictionary<string, string> : null;
-            if (known != null && known.ContainsKey("$iov_p3_page")) known["$iov_p3_page"] = text;
+            string had;
+            if (known != null && known.TryGetValue("$iov_p3_page", out had)) { if (had != text) known["$iov_p3_page"] = text; }
             else player.AddKnownText("$iov_p3_page", text);
         }
 
@@ -639,7 +642,7 @@ namespace IslandsOfValheim
         // part's end, she isn't in Valhalla to say it, the user said) say their word
         // on what was chosen, given or kept, the first time each is spoken to after it; then their own words again.
         // (who: their part of the line's name, iov_p3_<who>_gave / _kept; null: said already, or nothing chosen)
-        const string AfterBase = "iovp3after"; // + who + the world's id
+        internal const string AfterBase = "iovp3after"; // + who + the world's id
         internal static string AfterChoice(Player player, string who)
         {
             if (player == null || !Chosen || Seen(player, AfterBase + who)) return null;
@@ -843,6 +846,7 @@ namespace IslandsOfValheim
 
         void Update()
         {
+            Sails();
             if (Time.time < next) return;
             next = Time.time + Random.Range(3.5f, 6.5f);
             if (!RanPrice.ShipHeld || ZoneSystem.instance == null) return;
@@ -863,6 +867,97 @@ namespace IslandsOfValheim
                 Vector3 p = transform.TransformPoint(local);
                 BossKit.Effect("vfx_WaterImpact_Karve", new Vector3(p.x, water, p.z));
             }
+        }
+
+        // ---- the Heart given back: it sails (the user's, 2026-11-22) ----
+        // By the world's clock, the same on every client: a while at its pier, then out from it, once round the
+        // islet in water deep enough all the way, and back to its pier. Found on the first frame it's wanted: the
+        // islet's middle (its location's), the round's radius (the nearest round clear of land and shallows).
+        internal const float AtPier = 240f, Speed = 5f, TurnSpeed = 30f;
+        internal static float devPhase = -1f, devSince; // (the photo tour: its round from this far in, not the clock's)
+        internal float Round { get { return routed ? round : -1f; } }
+        internal float Leg { get { return routed ? round - from : -1f; } }
+        bool routed, noRoute;
+        Vector3 pier, centre, outward, bow;
+        Quaternion pierTurn;
+        float from, round, cycle;
+
+        void Sails()
+        {
+            if (!routed && !noRoute) { if (!RanPrice.Gave) return; Route(); }
+            if (!routed) return;
+            if (!RanPrice.Gave)
+            {
+                // (undone: at its pier again)
+                if (transform.position != pier) transform.SetPositionAndRotation(pier, pierTurn);
+                return;
+            }
+            double now = ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time;
+            float t = devPhase >= 0f ? Mathf.Min(devPhase + Time.time - devSince, cycle - 0.01f) : (float)(now % cycle), leg = round - from, s;
+            Vector3 at, heading;
+            if (t < AtPier) { at = pier; heading = Vector3.zero; }
+            else if ((s = (t - AtPier) * Speed) < leg) { at = pier + outward * s; heading = outward; }
+            else if ((s -= leg) < 2f * Mathf.PI * round)
+            {
+                float a = Mathf.Atan2(outward.z, outward.x) + s / round;
+                Vector3 r = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                at = centre + r * round;
+                at.y = pier.y;
+                heading = new Vector3(-r.z, 0f, r.x);
+            }
+            else
+            {
+                s -= 2f * Mathf.PI * round;
+                at = pier + outward * Mathf.Max(0f, leg - s);
+                heading = -outward;
+            }
+            // a little rise and fall under way
+            if (heading != Vector3.zero) at.y += 0.12f * Mathf.Sin(Time.time * 0.9f);
+            Quaternion want = heading == Vector3.zero ? pierTurn : Quaternion.LookRotation(heading) * Quaternion.Inverse(Quaternion.LookRotation(bow));
+            transform.SetPositionAndRotation(at, Quaternion.RotateTowards(transform.rotation, want, TurnSpeed * Time.deltaTime));
+        }
+
+        void Route()
+        {
+            Location home = GetComponentInParent<Location>();
+            if (home == null || WorldGenerator.instance == null || ZoneSystem.instance == null) { noRoute = true; return; }
+            pier = transform.position;
+            pierTurn = transform.rotation;
+            centre = home.transform.position;
+            Vector3 off = pier - centre;
+            off.y = 0f;
+            from = off.magnitude;
+            if (from < 1f) { noRoute = true; return; }
+            outward = off / from;
+            if (!measured) { measured = true; b = Measure(); }
+            // its bow: the end of its length that looks out from the pier
+            Vector3 along = b.size.x > b.size.z ? Vector3.right : Vector3.forward;
+            bow = Vector3.Dot(transform.TransformDirection(along), outward) >= 0f ? along : -along;
+            float water = ZoneSystem.instance.m_waterLevel;
+            for (float r = from + 20f; r <= from + 90f; r += 5f)
+            {
+                bool clear = true;
+                for (float d = from + 4f; d < r && clear; d += 3f) clear = Deep(pier + outward * (d - from), water);
+                for (int i = 0; i < 72 && clear; i++)
+                {
+                    float a = i * Mathf.PI * 2f / 72f;
+                    clear = Deep(centre + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r, water);
+                }
+                if (!clear) continue;
+                round = r;
+                cycle = AtPier + (2f * (r - from) + 2f * Mathf.PI * r) / Speed;
+                routed = true;
+                Plugin.Log.LogInfo("Rán's price: the Brim ship sails, round its islet " + r.ToString("F0") + " m out, every " + (cycle / 60f).ToString("F1") + " min");
+                return;
+            }
+            noRoute = true;
+            Plugin.Log.LogWarning("Rán's price: no deep water round the Brim islet for its ship; it stays at its pier");
+        }
+
+        // Deep enough for it (its keel 3 m under the water, as far as the world's own ground goes there).
+        static bool Deep(Vector3 p, float water)
+        {
+            return WorldGenerator.instance.GetHeight(p.x, p.z) < water - 3.5f;
         }
 
         // Its size in its own space (its meshes).

@@ -959,8 +959,9 @@ namespace IslandsOfValheim
                 Player player = Player.m_localPlayer;
                 bool want = player != null && AegirHallHere.Here && Vector3.Distance(player.transform.position, transform.position) < 250f;
                 // (made once while you're here: if none could be made, not tried again every second)
-                if (want && !tried) { tried = true; Make(); }
+                if (want && !tried) { tried = true; madeGiven = RanPrice.Gave; Make(); }
                 else if (!want && tried) Clear();
+                else if (tried && madeGiven != RanPrice.Gave) Clear(); // (the Heart given meanwhile: made again, the brother gone home)
             }
             if (made.Count == 0) return;
             double now = ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time;
@@ -1098,6 +1099,8 @@ namespace IslandsOfValheim
             {
                 Vector4 s = spots[i];
                 int kind = (int)s.w;
+                // (the Heart given back to Rán: the brother gone home, to the mourner at the village's memorial: BrimSouls)
+                if (kind == Brother && RanPrice.Gave) continue;
                 // the brother one of the Brim Folk, as the mourner at their memorial is (a man); a guard armed
                 bool guard = kind == Guard || kind == Patrol;
                 string spear = "", shield = "";
@@ -1149,7 +1152,7 @@ namespace IslandsOfValheim
             tried = false;
         }
 
-        bool tried;
+        bool tried, madeGiven;
 
         void OnDisable() { Clear(); }
     }

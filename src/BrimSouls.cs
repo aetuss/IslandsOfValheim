@@ -21,6 +21,11 @@ namespace IslandsOfValheim
         public Vector3[] route;      // Walk: in BrimSouls' space, there and back (or round, loop)
         public bool loop;
         public float speed = 1f, rest = 4f;
+        // Rán's price: there only once the Heart is given back (the mourner's brother, home); what they say as it was
+        // chosen (choice: their lines, given and kept, put first, each replacing the line of theirs at `replaces`)
+        public bool onlyGiven;
+        public string gave = "", kept = "";
+        public int replaces = -1;
     }
 
     // The Brim Folk at home: once the tale is done (the world's key ValhallaPeople.DoneKey), on each client while
@@ -69,13 +74,19 @@ namespace IslandsOfValheim
             float d = player != null ? Utils.DistanceXZ(player.transform.position, transform.position) : float.MaxValue;
             if (!here && want && d < Near) Make(player);
             else if (here && (!want || d > Far)) Clear();
+            else if (here && Choice != madeFor) Clear(); // (Rán's price chosen meanwhile: made again as it leaves them)
         }
+
+        static int Choice { get { return RanPrice.Gave ? 1 : RanPrice.Kept ? 2 : 0; } }
+        int madeFor;
 
         void Make(Player player)
         {
             here = true;
+            madeFor = Choice;
             foreach (SoulSpot spot in transform.parent.GetComponentsInChildren<SoulSpot>(true))
             {
+                if (spot.onlyGiven && !RanPrice.Gave) continue;
                 SpiritHuman person = Make(spot);
                 if (person == null) continue;
                 made.Add(person.gameObject);
@@ -142,9 +153,19 @@ namespace IslandsOfValheim
                 speaker.who = spot.who == SoulSpot.Saevar ? (village ? ValhallaSpeaker.SaevarVillage : ValhallaSpeaker.SaevarHarbour)
                     : spot.who == SoulSpot.Elder ? ValhallaSpeaker.BrimElder : ValhallaSpeaker.BrimSoul;
                 speaker.height = seated ? 1.7f : 2.2f;
-                if (spot.lines != null && spot.lines.Length > 0) speaker.lines = spot.lines;
+                if (spot.lines != null && spot.lines.Length > 0) speaker.lines = Said(spot);
             }
             return person;
+        }
+
+        // A soul's lines as Rán's price was chosen: its word on it first, in place of the line of theirs it replaces.
+        static string[] Said(SoulSpot spot)
+        {
+            string word = RanPrice.Gave ? spot.gave : RanPrice.Kept ? spot.kept : "";
+            if (string.IsNullOrEmpty(word)) return spot.lines;
+            List<string> lines = new List<string> { word };
+            for (int i = 0; i < spot.lines.Length; i++) if (i != spot.replaces) lines.Add(spot.lines[i]);
+            return lines.ToArray();
         }
 
         // The village's elder, on the hall's high seat: grey, in a linen cape over the folk's vest.

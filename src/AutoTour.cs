@@ -160,6 +160,7 @@ namespace IslandsOfValheim
             }
             yield return Wait(15f);
             if (only == "pieces") { Pieces(dir); Note("done"); Quit(); yield break; }
+            if (only == "village_give") { yield return Village(dir); Note("done"); Quit(); yield break; }
             Player player = Player.m_localPlayer;
             Vector3 pool, hall;
             if (!Kolga.PoolAt(out pool))
@@ -348,6 +349,7 @@ namespace IslandsOfValheim
             ZoneSystem.instance.RemoveGlobalKey(RanPrice.GaveKey);
             ZoneSystem.instance.RemoveGlobalKey(RanPrice.KeptKey);
             RanPrice.ForgetChoice();
+            RanPrice.WritePage(player); // (the page as it was: without the choice's paragraph Tick wrote)
             RanChoice.Tick(player);
             bool has = Story.Has(player, Story.BrimHeart);
             if (had && !has) Story.Give(player, Story.BrimHeart);
@@ -355,6 +357,94 @@ namespace IslandsOfValheim
             AegirScene.stayDown = false;
             scene.Again();
             Note("the choice undone: given " + Story.Key(RanPrice.GaveKey) + ", kept " + Story.Key(RanPrice.KeptKey) + ", the Heart " + Story.Has(player, Story.BrimHeart) + " (had it: " + had + ")");
+        }
+
+        // (only "village_give") The Brim village as the Heart given back leaves it: the mourner's brother home by the
+        // memorial, the ship out of its pier and round the islet; then all of it undone, the character back where it
+        // was and saved.
+        static IEnumerator Village(string dir)
+        {
+            Player player = Player.m_localPlayer;
+            Vector3 village = Vector3.zero;
+            bool found = false;
+            foreach (ZoneSystem.LocationInstance instance in ZoneSystem.instance.GetLocationList())
+                if (instance.m_location != null && instance.m_location.m_prefabName == IsletBuilder.SpiritsName) { village = instance.m_position; found = true; break; }
+            if (!found || player == null) { Note("no Brim village in this world"); yield break; }
+            Vector3 start = player.transform.position;
+            Quaternion startTurn = player.transform.rotation;
+            Note("the village at " + village.ToString("F0") + "; the character from " + start.ToString("F0"));
+            Traverse.Create(player).Field("m_debugFly").SetValue(true);
+            player.TeleportTo(village + new Vector3(0f, 40f, -30f), Quaternion.identity, true);
+            yield return Wait(25f);
+            if (EnvMan.instance != null)
+            {
+                Traverse.Create(EnvMan.instance).Field("m_debugTimeOfDay").SetValue(true);
+                Traverse.Create(EnvMan.instance).Field("m_debugTime").SetValue(0.5f);
+            }
+            bool had = Story.Key(RanPrice.GaveKey);
+            Story.Set(RanPrice.GaveKey);
+            RanPrice.ChoseHere(true);
+            BrimShip.devPhase = 0f;
+            BrimShip.devSince = Time.time;
+            yield return Wait(8f); // (the souls made again: BrimSouls checks every 2 s)
+            if (Hud.instance != null)
+            {
+                Traverse.Create(Hud.instance).Field("m_userHidden").SetValue(true);
+                GameObject root = Traverse.Create(Hud.instance).Field("m_rootObject").GetValue<GameObject>();
+                if (root != null) root.SetActive(false);
+            }
+            if (GameCamera.instance != null) GameCamera.instance.enabled = false;
+            Camera cam = Utils.GetMainCamera();
+            List<string> taken = new List<string>();
+            System.Func<string, Vector3, Vector3, IEnumerator> shoot = (name, from, at) => ShootAt(dir, cam, name, from, at, taken);
+            SoulSpot brother = null;
+            foreach (SoulSpot s in Object.FindObjectsOfType<SoulSpot>()) if (s.onlyGiven) brother = s;
+            if (brother != null)
+            {
+                Vector3 b = brother.transform.position, f = brother.transform.forward;
+                yield return shoot("village_1_brother", b + f * 4f + Vector3.up * 1.8f + brother.transform.right * 1.5f, b + Vector3.up * 1f);
+                yield return shoot("village_2_memorial_wide", b + f * 9f + Vector3.up * 5f, b + Vector3.up * 0.5f);
+            }
+            else Note("no brother's spot found");
+            BrimShip ship = null;
+            foreach (BrimShip s in Object.FindObjectsOfType<BrimShip>()) ship = s;
+            if (ship != null && cam != null)
+            {
+                Note("the ship's round " + ship.Round.ToString("F0") + " m, its way out " + ship.Leg.ToString("F0") + " m");
+                yield return shoot("village_3_ship_at_pier", ship.transform.position + new Vector3(18f, 10f, -18f), ship.transform.position);
+                foreach (KeyValuePair<string, float> phase in new[] { new KeyValuePair<string, float>("village_4_ship_leaving", BrimShip.AtPier + 4f),
+                    new KeyValuePair<string, float>("village_5_ship_round", BrimShip.AtPier + Mathf.Max(0f, ship.Leg) / BrimShip.Speed + 60f) })
+                {
+                    BrimShip.devPhase = phase.Value;
+                    BrimShip.devSince = Time.time;
+                    yield return Wait(7f); // (turned to its way)
+                    Vector3 p = ship.transform.position;
+                    yield return shoot(phase.Key, p + (p - village).normalized * 30f + Vector3.up * 14f, p);
+                }
+                yield return shoot("village_6_islet_above", village + new Vector3(0f, 140f, -90f), village);
+            }
+            else Note("no Brim ship found");
+            Note(taken.Count + " pictures:\n  " + string.Join("\n  ", taken.ToArray()));
+            // all of it undone
+            if (!had) ZoneSystem.instance.RemoveGlobalKey(RanPrice.GaveKey);
+            RanPrice.ForgetChoice();
+            BrimShip.devPhase = -1f;
+            RanPrice.WritePage(player);
+            Traverse.Create(player).Field("m_debugFly").SetValue(false);
+            player.TeleportTo(start, startTurn, true);
+            yield return Wait(15f);
+            if (Game.instance != null) Traverse.Create(Game.instance).Method("SavePlayerProfile", new object[] { false }).GetValue();
+            Note("undone: given " + Story.Key(RanPrice.GaveKey) + "; the character back at " + player.transform.position.ToString("F0") + " and saved");
+        }
+
+        static IEnumerator ShootAt(string dir, Camera cam, string name, Vector3 from, Vector3 at, List<string> taken)
+        {
+            if (cam == null) yield break;
+            cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from));
+            yield return Wait(1.5f);
+            ScreenCapture.CaptureScreenshot(Path.Combine(dir, name + ".png"));
+            yield return Wait(0.8f);
+            taken.Add(name);
         }
 
         // The hall's scene left unseen for this character, and that saved (the tour's character is the user's own

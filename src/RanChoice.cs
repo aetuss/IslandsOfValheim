@@ -61,6 +61,8 @@ namespace IslandsOfValheim
             bool kept = RanPrice.Kept; // (given wins, and this client's own choice before its key comes back)
             if (kept) Story.AwakenHeart(); else Story.SleepHeart();
             if (player == null) return;
+            // (the page with the choice's own paragraph, whoever chose it and wherever you are)
+            if (RanPrice.Chosen) RanPrice.WritePage(player);
             SEMan effects = player.GetSEMan();
             StatusEffect worn = effects != null && Story.HeartEffect != 0 ? effects.GetStatusEffect(Story.HeartEffect) : null;
             SE_Stats stats = worn as SE_Stats;

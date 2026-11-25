@@ -129,6 +129,8 @@ namespace IslandsOfValheim
                 // a word of welcome
                 if (!player.HaveSeenTutorial(OdinSpokeKey)) { player.SetSeenTutorial(OdinSpokeKey); Say("$iov_odin_done"); }
                 else if (!OdinBlessing.Has(player)) OdinBlessing.Give(player, this); // (then, his blessing)
+                // (the Heart kept: his word on it, the first time after; the user's, 2026-11-22)
+                else if (RanPrice.Kept && !RanPrice.Seen(player, RanPrice.AfterBase + "odin")) Say(RanPrice.AfterChoice(player, "odin"));
                 else Say(Random.value < 0.3f ? "$iov_odin_done" : OdinTalk[Random.Range(0, OdinTalk.Length)]);
                 return true;
             }
@@ -239,6 +241,11 @@ namespace IslandsOfValheim
                     greeted = true;
                     return true;
                 }
+                // Rán's price chosen: the verse that lacked its ending ends as it was chosen, the first time, then now
+                // and then again (the user's, 2026-11-22)
+                string verse = Welcomed ? RanPrice.AfterChoice(player, "bragi") : null;
+                if (verse == null && Welcomed && RanPrice.Chosen && Random.value < 0.25f) verse = RanPrice.Gave ? "$iov_p3_bragi_gave" : "$iov_p3_bragi_kept";
+                if (verse != null) { Say(verse); greeted = true; return true; }
                 // (once the einherjar have taken you in, now and then he sings of it)
                 bool won = Story.Key(ValhallaDuel.WonKey);
                 Say(!Welcomed ? "$iov_bragi_greet" : won && Random.value < 0.5f ? "$iov_bragi_won" : BragiTalk[Random.Range(0, BragiTalk.Length)]);

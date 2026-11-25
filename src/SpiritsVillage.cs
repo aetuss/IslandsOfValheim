@@ -1498,8 +1498,19 @@ namespace IslandsOfValheim
             // the path's side: the user marked the far side)
             parent = stageGroups[2];
             Vector2 by = at - (from - at).normalized * 2.3f;
-            Talks(SoulAt(new Vector3(by.x, Height(by.x, by.y), by.y), new Vector3(at.x - by.x, 0f, at.y - by.y)),
-                "$iov_brimsoul_mourner1", "$iov_brimsoul_mourner2", "$iov_brimsoul_mourner3");
+            SoulSpot mourner = SoulAt(new Vector3(by.x, Height(by.x, by.y), by.y), new Vector3(at.x - by.x, 0f, at.y - by.y));
+            Talks(mourner, "$iov_brimsoul_mourner1", "$iov_brimsoul_mourner2", "$iov_brimsoul_mourner3");
+            // (Rán's price chosen: their word on it, in place of not knowing where the brother is; the user's, 2026-11-22)
+            mourner.gave = "$iov_brimsoul_mourner_gave";
+            mourner.kept = "$iov_brimsoul_mourner_kept";
+            mourner.replaces = 1;
+            // and, the Heart given back, the brother home beside them (dressed as he stood by Rán's net: SeaDrowned)
+            Vector2 aside = new Vector2(-(at.y - by.y), at.x - by.x).normalized * 1.1f, home = by + aside;
+            SoulSpot brother = SoulAt(new Vector3(home.x, Height(home.x, home.y), home.y), new Vector3(at.x - home.x, 0f, at.y - home.y));
+            Talks(brother, "$iov_brimsoul_brother_home");
+            brother.onlyGiven = true;
+            brother.index = 40;
+            soulCount--; // (his own look: the count left as it was, so every soul after him looks as before)
         }
 
         // (No well, cart or evening fire about the village: the user had the well taken away in 1.10.99, the

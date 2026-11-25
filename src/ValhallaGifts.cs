@@ -61,7 +61,7 @@ namespace IslandsOfValheim
             if (player == null || player.IsDead() || EnvMan.instance == null || ZNet.instance == null) return;
             bool oath = Story.Key(ValhallaDuel.WonKey), debt = RanNet.Done;
             Told(player, OathTold, oath, "$iov_oath_given", "$iov_oath_page", 9f, ref oathSeen);
-            Told(player, DebtTold, debt, "$iov_drowned_given", "$iov_debt_page", 16f, ref debtSeen); // (after Rán's last words)
+            Told(player, DebtTold, debt, "$iov_drowned_given", "$iov_debt_page", 16f, ref debtSeen, RanPrice.Gave ? "$iov_debt_page_text_gave" : null); // (after Rán's last words)
             OdinBlessing.Remind(player);
             Oath(player);
             Debt(player);
@@ -77,15 +77,27 @@ namespace IslandsOfValheim
 
         // (and written in the compendium, with what it does: the user looked for the rewards there, 1.10.124;
         // given again if it's lost, as the tale's pages are)
-        static void Told(Player player, string key, bool have, string line, string page, float after, ref float seen)
+        // (text: the page's words, if not its own "_text": the debt's grown once the Heart is given back to Rán,
+        // and its page says so, written over the old)
+        static void Told(Player player, string key, bool have, string line, string page, float after, ref float seen, string text = null)
         {
-            if (have && player.HaveSeenTutorial(key)) { player.AddKnownText(page, page + "_text"); seen = -1f; return; }
+            if (have && player.HaveSeenTutorial(key)) { Write(player, page, text ?? page + "_text"); seen = -1f; return; }
             if (!have) { seen = -1f; return; }
             if (seen < 0f) { seen = Time.time; return; }
             if (Time.time - seen < after || ValhallaDuel.Active) return;
             player.SetSeenTutorial(key);
             player.Message(MessageHud.MessageType.Center, line);
-            player.AddKnownText(page, page + "_text");
+            Write(player, page, text ?? page + "_text");
+        }
+
+        static readonly System.Reflection.FieldInfo knownTexts = HarmonyLib.AccessTools.Field(typeof(Player), "m_knownTexts");
+
+        static void Write(Player player, string page, string text)
+        {
+            Dictionary<string, string> known = knownTexts != null ? knownTexts.GetValue(player) as Dictionary<string, string> : null;
+            string had;
+            if (known != null && known.TryGetValue(page, out had)) { if (had != text) known[page] = text; }
+            else player.AddKnownText(page, text);
         }
 
         // ---- once a day ----
@@ -215,12 +227,34 @@ namespace IslandsOfValheim
         bool mending;
         float askedAt = -10f;
 
+        // Once a day; twice, once the Heart is given back to Rán (the user's, 2026-11-22: the debt grows). Kept as
+        // "day" or "day#n" (n the times today).
+        static int DebtTimes { get { return RanPrice.Gave ? 2 : 1; } }
+
+        static int DebtUsed(Player player)
+        {
+            string v;
+            if (!player.m_customData.TryGetValue(DebtDay, out v) || string.IsNullOrEmpty(v)) return 0;
+            string[] parts = v.Split('#');
+            if (parts[0] != Today().ToString()) return 0;
+            int n;
+            return parts.Length > 1 && int.TryParse(parts[1], out n) ? n : 1;
+        }
+
+        static bool DebtSpent(Player player) { return DebtUsed(player) >= DebtTimes; }
+
+        static void DebtUse(Player player)
+        {
+            int n = DebtUsed(player) + 1;
+            player.m_customData[DebtDay] = Today().ToString() + (n > 1 ? "#" + n : "");
+        }
+
         // One gift answers for a ship: whoever's aboard asks her owner, and only the first asker in a while is told
         // yes (AskRpc), so one passenger's day is spent, not everyone's (up to 2.1.3 every passenger's went at once
         // for a single mend, the Fable review of 2026-11-22 found).
         void Debt(Player player)
         {
-            if (!RanNet.Done || mending || UsedToday(player, DebtDay) || Time.time - askedAt < 3f) return;
+            if (!RanNet.Done || mending || DebtSpent(player) || Time.time - askedAt < 3f) return;
             Ship ship = Ship.GetLocalShip();
             if (ship == null) return;
             WearNTear hull = ship.GetComponent<WearNTear>();
@@ -236,10 +270,10 @@ namespace IslandsOfValheim
         internal void Granted(Ship ship)
         {
             Player player = Player.m_localPlayer;
-            if (player == null || player.IsDead() || mending || UsedToday(player, DebtDay) || ship == null || Ship.GetLocalShip() != ship) return;
+            if (player == null || player.IsDead() || mending || DebtSpent(player) || ship == null || Ship.GetLocalShip() != ship) return;
             ZNetView nview = ship.GetComponent<ZNetView>();
             if (nview == null || !nview.IsValid()) return;
-            Use(player, DebtDay);
+            DebtUse(player);
             StartCoroutine(Mend(player, ship, nview));
         }
 
@@ -365,7 +399,8 @@ namespace IslandsOfValheim
                 {
                     if (!nview.IsValid() || !nview.IsOwner()) return;
                     float now = nview.GetZDO().GetFloat(ZDOVars.s_health, hull.m_health);
-                    float want = Mathf.Max(now, hull.m_health * 0.5f);
+                    // (to half; whole once the Heart is given back to Rán: the debt grown, the user's 2026-11-22)
+                    float want = Mathf.Max(now, hull.m_health * (RanPrice.Gave ? 1f : 0.5f));
                     nview.GetZDO().Set(ZDOVars.s_health, want);
                     nview.InvokeRPC(ZNetView.Everybody, "RPC_HealthChanged", want);
                 });
