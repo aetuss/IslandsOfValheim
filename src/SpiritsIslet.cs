@@ -604,12 +604,21 @@ namespace IslandsOfValheim
             float k = t < Come ? t / Come : t > Come + Labour ? 1f - (t - Come - Labour) / Leave : 1f;
             k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(k));
             foreach (SpiritHuman w in workers) if (w != null) w.Fade(k);
+            // (the light only as they come and as they go, the user's after 2.1.89, where it stood over them all
+            // through the work: back as they begin to fade)
+            if (!leaveLit && t >= Come + Labour - LeaveLight)
+            {
+                leaveLit = true;
+                Beams(Mathf.Max(0.5f, Come + Labour + Leave - t + 0.4f));
+            }
             if (t < Come || t > Come + Labour) return;
             long beat = (long)((t - Come) / Beat);
             if (beat == lastBeat) return;
             lastBeat = beat;
             if (beat % 5 == 4) return; // (four blows and a breath)
             foreach (SpiritHuman w in workers) if (w != null) w.Strike((int)beat, null);
+            // a little dust off the wood at each blow (to see, not to hear: one blow heard, below)
+            foreach (Vector3 at in workAt) RanPrice.LocalFx("vfx_SawDust", at);
             // one blow heard for them all, from the nearest (2.1.88's, each its own crack, was too much)
             Camera cam = Utils.GetMainCamera();
             int nearest = -1;
@@ -622,8 +631,18 @@ namespace IslandsOfValheim
             if (nearest >= 0 && best < 40f) BossKit.Effect("sfx_build_hammer_wood", workAt[nearest]);
         }
 
-        // The spirits come (pale: they're not home yet), each at a house's front with a hammer, in a thin soft column
-        // of light that stands as long as they're there.
+        // A thin soft column of light over each of them, for so long (as they come, and as they go).
+        const float LeaveLight = 0.6f;
+        bool leaveLit;
+        readonly List<Vector3> workFeet = new List<Vector3>();
+
+        void Beams(float seconds)
+        {
+            foreach (Vector3 at in workFeet) LightBeam.Over(at, seconds, 0.55f, Mathf.Min(0.9f, seconds * 0.4f), 1f, true);
+        }
+
+        // The spirits come (pale: they're not home yet), each at a house's front with a hammer, out of a thin soft
+        // column of light that fades as they're there.
         void Workers(int stage)
         {
             SpiritStages stages = null;
@@ -638,7 +657,9 @@ namespace IslandsOfValheim
             workingFor = stage;
             workStart = view.GetZDO().GetLong(WorkUntil, 0L) / 1000.0 - WorkTime;
             lastBeat = -1;
-            float left = Mathf.Max(0.5f, (float)(workStart + WorkTime - Now));
+            float into = (float)(Now - workStart);
+            leaveLit = into >= Come + Labour - LeaveLight; // (come late, as they go: lit below, for what's left)
+            workFeet.Clear();
             int terrain = LayerMask.GetMask("terrain");
             for (int i = 0; i < IsletBuilder.WorkSpots.Count; i++)
             {
@@ -650,10 +671,14 @@ namespace IslandsOfValheim
                 SpiritHuman who = SpiritHuman.MakeLocal(ValhallaPeople.BrimFolk(70 + i), SpiritHuman.Stand, "", SpiritHuman.GhostSoft, null, at, Quaternion.LookRotation(face), "Hammer");
                 if (who == null) continue;
                 who.Fade(0f); // (out of the light: faded in by Update)
-                LightBeam.Over(at, left, 0.55f, 0.9f, 1.2f, true);
                 workers.Add(who);
+                workFeet.Add(at);
                 workAt.Add(at + face * 0.9f + Vector3.up * 1.1f);
             }
+            // the light as they come (till they're all there, and a moment more), or, come late as they go, for
+            // what's left of it; none in between
+            if (into < Come + 0.3f) Beams(Mathf.Max(0.5f, Come - into + 1.2f));
+            else if (leaveLit) Beams(Mathf.Max(0.5f, WorkTime - into + 0.4f));
             Plugin.Debug("Brim village: " + workers.Count + " spirits at work");
         }
 
@@ -664,6 +689,7 @@ namespace IslandsOfValheim
             foreach (SpiritHuman w in workers) if (w != null) Destroy(w.gameObject);
             workers.Clear();
             workAt.Clear();
+            workFeet.Clear();
             if (done)
             {
                 SpiritStages.Ahead = workingFor;

@@ -451,8 +451,9 @@ namespace IslandsOfValheim
                     if (savedTransition >= 0f) { env.m_transitionDuration = savedTransition; savedTransition = -1f; }
                 }
             }
-            if (on && !playing) { RanMusic.Want(RanMusic.AegirHall); playing = true; }
-            else if (!on && playing) { RanMusic.Want(null); playing = false; }
+            // (the hall's own till the choice is made there; then the end's, RanMusic: Want does nothing for the same)
+            if (on) { RanMusic.Want(RanPrice.Gave ? RanMusic.AegirGave : RanPrice.Kept ? RanMusic.AegirKept : RanMusic.AegirHall); playing = true; }
+            else if (playing) { RanMusic.Want(null); playing = false; }
         }
 
         // the hall's name on the map (as Valhalla's), not the land's over it

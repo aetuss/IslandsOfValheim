@@ -251,12 +251,16 @@ namespace IslandsOfValheim
         // Hafdís as she is in Valhalla, come from there in her own body: the shield-maiden's look, her pale gold hair.
         void Hafdis(Vector2 at)
         {
-            SpiritHuman.Look look = new SpiritHuman.Look
+            hafdis = Person(HafdisLook(), at, 0f, SpiritHuman.Solid, null, "SpearElderbark", "ShieldSerpentscale");
+        }
+
+        static SpiritHuman.Look HafdisLook()
+        {
+            return new SpiritHuman.Look
             {
                 Model = 1, Hair = "Hair20", HairColor = ValhallaDuel.HafdisHair,
                 Chest = "ArmorCarapaceChest", Legs = "ArmorCarapaceLegs", Shoulder = "CapeFeather",
             };
-            hafdis = Person(look, at, 0f, SpiritHuman.Solid, null, "SpearElderbark", "ShieldSerpentscale");
         }
 
         // Hugin, the Allfather's raven: perched on the hook's chain, or (coming) on the wing.
@@ -726,10 +730,41 @@ namespace IslandsOfValheim
             }
             if (her == null) yield break;
             // (gone at the light's brightest, high in it; the light lingers a moment and fades where she was)
+            // (2.1.90 had her simply gone there, the user said it wanted a going and a sound for it: now she melts
+            // into the light, a gold shade of her still rising as it fades away, in the Allfather's own wisp of
+            // going, as she went in Valhalla, with a sound for it)
             shine.transform.SetParent(transform, true);
+            Vector3 top = t.position;
+            SpiritHuman.NextTint = new Color(1f, 0.85f, 0.5f, 0.5f);
+            SpiritHuman shade = SpiritHuman.MakeLocal(HafdisLook(), SpiritHuman.Stand, "", SpiritHuman.GhostSoft, transform, top, t.rotation, "SpearElderbark", "ShieldSerpentscale");
+            SpiritHuman.NextTint = null;
+            if (shade != null) foreach (Collider c in shade.GetComponentsInChildren<Collider>()) c.enabled = false;
             Destroy(her.gameObject);
-            for (float s = 0f; s < Fade && gold != null; s += Time.deltaTime) { gold.intensity = 5f * (1f - s / Fade); yield return null; }
+            RanPrice.LocalFx("vfx_odin_despawn", top + Vector3.up * 1f);
+            FirstFx(top + Vector3.up * 1.2f, "sfx_odin_despawn", "sfx_offering", "fx_guardstone_activate");
+            for (float s = 0f; s < Fade; s += Time.deltaTime)
+            {
+                float k = s / Fade;
+                if (gold != null) gold.intensity = 5f * (1f - k);
+                if (shade != null)
+                {
+                    shade.transform.position = top + Vector3.up * (0.8f * Mathf.SmoothStep(0f, 1f, k));
+                    shade.Fade(1f - Mathf.SmoothStep(0f, 1f, k));
+                }
+                yield return null;
+            }
+            if (shade != null) Destroy(shade.gameObject);
             if (shine != null) Destroy(shine);
+        }
+
+        // (the first of these the game has: a sound's name may not be there in every version)
+        static void FirstFx(Vector3 at, params string[] names)
+        {
+            foreach (string name in names)
+            {
+                bool there = (ZNetScene.instance != null && ZNetScene.instance.GetPrefab(name) != null) || Jotunn.Managers.PrefabManager.Instance.GetPrefab(name) != null;
+                if (there) { RanPrice.LocalFx(name, at); return; }
+            }
         }
 
         // The hall's door shut (as the scene begins: you came in through it, and Hafdís is still to).

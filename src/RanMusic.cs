@@ -20,6 +20,13 @@ namespace IslandsOfValheim
         // Ægir's hall on the sea floor (2.1.44, the user's wish: music for its mood): the drowned crypt's, else the
         // mist's eerie piece, else the swamp's; looped while you're there
         internal static readonly string[] AegirHall = { "location_sunkencrypt", "sunkencrypt", "dungeon_sunkencrypt", "mistlands", "swamp" };
+        // ... and once the choice is made there (the user's, after 2.1.90: music for each end): the light given, the
+        // hall alive and gold again, the drowned at their feast: the game's own main theme, warm and wide, else
+        // home's; the light kept, the hall left dim with Rán's word: the Deep North's winding tunnels, cold and
+        // lonely, else the frost caves'
+        internal static readonly string[] AegirGave = { "menu", "home" };
+        internal static readonly string[] AegirKept = { "deepnorth_windingtunnels", "frostcaves" };
+        static bool Hall(string[] list) { return list == AegirHall || list == AegirGave || list == AegirKept; }
 
         static string[] wanted;
         static string playing;
@@ -38,7 +45,7 @@ namespace IslandsOfValheim
                 foreach (MusicMan.NamedMusic m in MusicMan.instance.m_music) if (m != null) all.Add(m.m_name);
                 Plugin.Debug("Ægir's hall: music " + (playing ?? "none") + "; the game's pieces: " + string.Join(", ", all.ToArray()));
             }
-            Soften(list == KolgaCold || list == KolgaFierce || list == AegirHall ? playing : null, list == AegirHall);
+            Soften(list == KolgaCold || list == KolgaFierce || Hall(list) ? playing : null, Hall(list));
         }
 
         const float SoftFade = 4f;
