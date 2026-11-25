@@ -162,6 +162,7 @@ namespace IslandsOfValheim
             if (only == "pieces") { Pieces(dir); Note("done"); Quit(); yield break; }
             if (only == "village_give") { yield return Village(dir); Note("done"); Quit(); yield break; }
             if (only == "texts") { yield return Texts(dir); Note("done"); Quit(); yield break; }
+            if (only == "story1") { yield return StoryRun.Part1(dir, Note); Note("done"); Quit(); yield break; }
             Player player = Player.m_localPlayer;
             Vector3 pool, hall;
             if (!Kolga.PoolAt(out pool))
