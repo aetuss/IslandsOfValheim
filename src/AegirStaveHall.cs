@@ -61,6 +61,7 @@ namespace IslandsOfValheim
             }
 
             float zEnd = StaveEnd;
+            backFace = float.MaxValue;
             // The aisles' outer walls, two high, along both sides.
             foreach (float side in new[] { -1f, 1f })
                 for (int k = 0; k < Bays; k++)
@@ -186,6 +187,11 @@ namespace IslandsOfValheim
         // (and a little taller than its row, from a little below it: row on row edge to edge, a slit showed at every
         // row's joint all round the hall, the user saw; it gives back its row's top, not its own, so rows overlap)
         // `width` other than a bay's: the door's sides and the wall over it.
+        // The back wall's face within (its braces' front) and how thick it is, as built; and where a thing hung on
+        // it puts its back: a little into the braces, so it lies on the boards behind them (with its back at the
+        // braces' front, every thing hung there stood off the wall, the user saw, 2.1.78).
+        static float backFace = float.MaxValue, backThick;
+        static float WallFace(float otherwise) { return backFace < float.MaxValue ? backFace + Mathf.Clamp(backThick * 0.35f, 0.04f, 0.12f) : otherwise; }
         static float AshWall(string name, float x, float y, float z, bool alongZ, Vector3 inside, float tall = 0f, float width = 0f)
         {
             Vector3 at = new Vector3(x, y - 0.05f, z);
@@ -198,6 +204,12 @@ namespace IslandsOfValheim
             if (alongZ) AlongZ(go, at); else AlongX(go, at);
             FaceInside(go, at, inside);
             Soaked(go, Ash);
+            // (the back wall's face within, where the things hung on it go: WallFace)
+            if (inside.z < -0.5f && z > StaveFront + 1f)
+            {
+                Bounds wb = SkyBounds(go);
+                if (wb.min.z < backFace) { backFace = wb.min.z; backThick = wb.size.z; }
+            }
             return y + row;
         }
 
@@ -400,6 +412,8 @@ namespace IslandsOfValheim
             cast.potZ = potAt.z;
             cast.potX = potAt.x;
             cast.seatZ = back - 1.1f;
+            cast.wallZ = WallFace(back);
+            Plugin.Debug("Ægir's hall: the back wall's face within at z " + backFace.ToString("F2") + ", " + backThick.ToString("F2") + " thick; things hung on it at " + WallFace(back).ToString("F2"));
 
             // rugs all over the hall (the user's pick, 2.1.77: seal skins and wolf furs; 2.1.76's was a runner of round
             // blue jute): seal skins down the nave from the door to the dais' step, wolf furs either side of them and
@@ -408,7 +422,7 @@ namespace IslandsOfValheim
             foreach (float side in new[] { -1f, 1f })
                 foreach (float z in new[] { StaveFront + 3.6f, StaveFront + 8.8f, StaveFront + 14f })
                     Rug("rug_wolf", new Vector3(side * 3.3f, p, z), side < 0f ? 0f : 180f);
-            TrophyWall(p, back);
+            TrophyWall(p, WallFace(back));
             Plugin.Log.LogInfo("Ægir's hall: within, " + (built - before) + " pieces; the dais' top " + top.ToString("F2") + ", the seat at z " + (back - 1.1f).ToString("F1"));
         }
 
@@ -514,6 +528,24 @@ namespace IslandsOfValheim
         // the aisle, its fire the sea's; the iron cooking rack over it, meat on its hooks but none over the pots;
         // the pot on its legs at the door's end and the cauldron on its tripod at the seat's, both steaming.
         static readonly string[] RackMeat = { "RawMeat", "FishRaw" }; // (2.1.78's first, lox meat, hung as a great slab)
+
+        // A pot shown with something in it, as the game shows one over a fire (its "have fire" part, and any part of
+        // it named for what's in it, on). Its parts named in the log, to see what it has.
+        static void Filled(GameObject go)
+        {
+            CraftingStation station = go.GetComponent<CraftingStation>();
+            if (station != null && station.m_haveFireObject != null) station.m_haveFireObject.SetActive(true);
+            List<string> parts = new List<string>();
+            foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
+            {
+                if (t == go.transform) continue;
+                string n = t.name.ToLowerInvariant();
+                bool content = n.Contains("liquid") || n.Contains("soup") || n.Contains("content") || n.Contains("fill") || n.Contains("water") || n.Contains("stew") || n.Contains("brew");
+                if (content) t.gameObject.SetActive(true);
+                parts.Add(t.name + (t.gameObject.activeSelf ? "" : " (off)"));
+            }
+            Plugin.Debug("Ægir's hall: " + go.name + " filled (" + (station != null && station.m_haveFireObject != null ? station.m_haveFireObject.name : "no fire part") + "); its parts: " + string.Join(", ", parts.ToArray()));
+        }
         static void AegirKitchen(Vector3 at)
         {
             GameObject hearth = SkyProp(First("hearth", "fire_pit") ?? "fire_pit", at, Vector3.zero);
@@ -521,12 +553,13 @@ namespace IslandsOfValheim
             SeaFire(hearth);
             float top = hearth != null ? SkySolid(hearth).max.y : at.y;
             Plugin.Debug("Ægir's hall: the hearth " + (hearth != null ? SkyBounds(hearth).size.ToString("F2") : "none") + ", its top " + top.ToString("F2"));
-            // (the pots toward the aisle's wall, behind the rack's line, so meat hangs on every hook, none in a pot)
-            float behind = at.x + (at.x < 0f ? -0.8f : 0.8f);
-            Vector3 potA = new Vector3(behind, top, at.z - 1.35f), potB = new Vector3(behind, top, at.z + 1.3f);
-            GameObject pot = SkyProp(First("piece_MeadCauldron", "piece_cauldron") ?? "piece_cauldron", potA, Vector3.zero);
+            // (the pots toward the nave, before the rack's line, so meat hangs on every hook, none in a pot: the user's,
+            // 2.1.80; 2.1.78-2.1.79 had them behind it, toward the aisle's wall), something cooking in each
+            float before = at.x + (at.x < 0f ? 0.8f : -0.8f);
+            Vector3 potA = new Vector3(before, top, at.z - 1.35f), potB = new Vector3(before, top, at.z + 1.3f);
+            GameObject pot = SkyProp(First("piece_MeadCauldron", "piece_cauldron") ?? "piece_cauldron", potA, Vector3.zero, false, Filled);
             if (pot != null) Steam(new Vector3(potA.x, SkyBounds(pot).max.y - 0.1f, potA.z), 0.7f);
-            GameObject cauldron = SkyProp("piece_cauldron", potB, new Vector3(0f, 30f, 0f));
+            GameObject cauldron = SkyProp("piece_cauldron", potB, new Vector3(0f, 30f, 0f), false, Filled);
             if (cauldron != null) Steam(new Vector3(potB.x, top + 1.25f, potB.z), 1f);
             // the rack, its slots read before its workings go
             Transform[] slots = null;
@@ -576,8 +609,8 @@ namespace IslandsOfValheim
                 Mount(new[] { "ShieldSerpentscale", "ShieldBronzeBuckler" }, new Vector3(s * 4.85f, p + 7.4f, back), 1.4f); // (at 4.5 the head's fins covered its edge)
                 // two fish under them, each right under the head and the shield, every one as long as the others
                 // though no two alike (the user's, 2.1.79: 2.1.78's hung between them, and one side's were longer)
-                Mount(s < 0f ? new[] { "Fish3", "Fish1" } : new[] { "Fish6", "Fish1" }, new Vector3(s * 2.8f, p + 5.6f, back), 1.7f, FishLong);
-                Mount(s < 0f ? new[] { "Fish8", "Fish1" } : new[] { "Fish10", "Fish9", "Fish1" }, new Vector3(s * 4.85f, p + 5.6f, back), 1.7f, FishLong);
+                Mount(s < 0f ? new[] { "Fish3", "Fish1" } : new[] { "Fish6", "Fish1" }, new Vector3(s * 2.8f, p + 5.45f, back), 1.7f, FishLong);
+                Mount(s < 0f ? new[] { "Fish8", "Fish1" } : new[] { "Fish10", "Fish9", "Fish1" }, new Vector3(s * 4.85f, p + 5.45f, back), 1.7f, FishLong);
                 // (a cold light on them, so they're seen from below in the dark hall)
                 HallLight(new Vector3(s * 2.8f, p + 7f, back - 2.2f), new Color(0.55f, 0.8f, 0.9f), 6f, 0.9f);
             }
@@ -587,7 +620,7 @@ namespace IslandsOfValheim
         // `scale` as large as made, with the first of `names` the game will show on one, the way the game's own stand
         // shows it (the item's "attach" part on the stand's attach point).
         // (`tall`, if given: made that tall, whatever it is, so things side by side match)
-        const float FishLong = 1.1f;
+        const float FishLong = 1.8f; // (at 1.1 they looked small beside the heads, 2.1.80's tour saw)
         static void Mount(string[] names, Vector3 at, float scale, float tall = 0f)
         {
             Transform look = null;
@@ -637,10 +670,14 @@ namespace IslandsOfValheim
             {
                 Bounds own = SkyBounds(stand);
                 if (own.size.y > 0.01f) stand.transform.localScale *= tall / own.size.y;
+                List<string> meshes = new List<string>();
+                foreach (MeshFilter mf in trophy.GetComponentsInChildren<MeshFilter>(true))
+                    meshes.Add(mf.name + (mf.sharedMesh != null ? " " + mf.sharedMesh.bounds.size.ToString("F2") : "") + (mf.gameObject.activeInHierarchy ? "" : " off") + (mf.GetComponent<Renderer>() != null && mf.GetComponent<Renderer>().enabled ? "" : " undrawn"));
+                Plugin.Debug("Ægir's hall: " + kind + " measured " + own.size.ToString("F2") + " (" + string.Join("; ", meshes.ToArray()) + "), made " + SkyBounds(stand).size.ToString("F2"));
             }
             // its middle where it's wanted, its back at the wall
             Bounds tb = SkyBounds(stand);
-            if (tb.size.sqrMagnitude > 0.0001f) stand.transform.localPosition += new Vector3(at.x - tb.center.x, at.y - tb.center.y, at.z - 0.04f - tb.max.z);
+            if (tb.size.sqrMagnitude > 0.0001f) stand.transform.localPosition += new Vector3(at.x - tb.center.x, at.y - tb.center.y, at.z - tb.max.z);
             else Plugin.Debug("Ægir's hall: " + kind + " not measured, left as hung");
             built++;
             Plugin.Debug("Ægir's hall: " + kind + " hung at " + SkyBounds(stand).center.ToString("F1"));

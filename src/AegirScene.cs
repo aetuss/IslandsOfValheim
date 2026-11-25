@@ -26,7 +26,7 @@ namespace IslandsOfValheim
     {
         // (the hall's measures, as it was built: AegirStaveHall; public, so the location's copy keeps them)
         // (hookZ: where the hook hung till 2.1.75, the spot Rán and Kólga stand by still; seatZ: Ægir's seat's)
-        public float plinth = 0.85f, hookZ = 40.16f, hookLow = 2.7f, potZ = 31f, potX = -3.4f, seatZ = 44.81f;
+        public float plinth = 0.85f, hookZ = 40.16f, hookLow = 2.7f, potZ = 31f, potX = -3.4f, seatZ = 44.81f, wallZ = 0f; // (wallZ: where a thing hung on the back wall puts its back: StaveHall.WallFace)
 
         internal const string SeenBase = "iovp3hallscene"; // + the world's id: this player has seen it
         static readonly string[] RanTells = { "$iov_p3_hall_ran1", "$iov_p3_hall_ran2", "$iov_p3_hall_ran3", "$iov_p3_hall_ran4" };
@@ -446,7 +446,7 @@ namespace IslandsOfValheim
         // Where the Heart rests once given: on the back wall high over Ægir's seat, still, its face to the door, where
         // the user marked (2.1.77; 2.1.76's hung in the air before the wall, turning; till then on a hook). Its light
         // breathing a little.
-        Vector3 HeartSpot { get { return new Vector3(0f, plinth + 6.6f, seatZ + 1.1f - 0.04f - heartBack); } }
+        Vector3 HeartSpot { get { return new Vector3(0f, plinth + 6.6f, (wallZ > 0f ? wallZ : seatZ + 1.1f - 0.04f) - heartBack); } }
         float heartBack = 0.15f;
         const float HeartSize = 5.5f; // (3, 2.1.76's, was a small ring up there)
         Quaternion heartTurn = Quaternion.identity;

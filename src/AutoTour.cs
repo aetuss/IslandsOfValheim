@@ -57,6 +57,8 @@ namespace IslandsOfValheim
             new Shot("45_in_trophy_wall", new Vector3(0f, 3.2f, 36f), new Vector3(0f, 7.2f, 46f)),
             new Shot("46_in_rugs", new Vector3(0f, 6.5f, 27f), new Vector3(0f, 0.6f, 38f)),
             new Shot("47_in_trophy_left", new Vector3(-1f, 3.4f, 39f), new Vector3(-2.8f, 7.6f, 46f)),
+            new Shot("48_in_wall_graze", new Vector3(-5.2f, 7.4f, 43.6f), new Vector3(3.5f, 7.2f, 46f)),
+            new Shot("49_in_kitchen_close", new Vector3(-4.6f, 2.8f, 34.2f), new Vector3(-7.8f, 1.4f, 36.1f)),
             new Shot("28_door_shut_in", new Vector3(0f, 2.6f, 33f), new Vector3(0f, 2.4f, 26f)),
             // (from here on, the door open)
             new Shot("29_door_open_out", new Vector3(0f, 1.9f, 19f), new Vector3(0f, 2.4f, 30f)),
