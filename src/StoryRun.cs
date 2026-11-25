@@ -642,7 +642,7 @@ namespace IslandsOfValheim
             int solid = 0, ghosts = 0;
             BrimSouls souls = null;
             foreach (BrimSouls s in Object.FindObjectsOfType<BrimSouls>()) if (s.village) souls = s;
-            if (souls != null) foreach (SpiritHuman s in souls.GetComponentsInChildren<SpiritHuman>()) { if (Traverse.Create(s).Field("ghost").GetValue<int>() == SpiritHuman.Solid) solid++; else ghosts++; }
+            if (souls != null) foreach (SpiritHuman s in souls.GetComponentsInChildren<SpiritHuman>()) { if (s.GhostStyle == SpiritHuman.Solid) solid++; else ghosts++; }
             Check("the village's folk whole again", solid > 0 && ghosts == 0, solid + " whole, " + ghosts + " pale");
             ValhallaSpeaker mourner = Mourner();
             Check("the mourner's word: given", mourner != null && mourner.lines != null && mourner.lines.Length > 0 && mourner.lines[0] == "$iov_brimsoul_mourner_gave");
@@ -668,7 +668,7 @@ namespace IslandsOfValheim
             yield return ToValhalla();
             yield return TalkTo(Speaker(ValhallaSpeaker.Bragi));
             Check("Bragi's word on it (given)", RanPrice.Seen(Me, RanPrice.AfterBase + "bragi"));
-            Check("Valhalla's Brim Folk whole again", ValhallaPeople.Current != null && Traverse.Create(ValhallaPeople.Current).Field("soulsGave").GetValue<bool>());
+            Check("Valhalla's Brim Folk whole again", ValhallaPeople.Current != null && ValhallaPeople.Current.SoulsGave);
             yield return TalkTo(Speaker(ValhallaSpeaker.Hermod));
             Check("Hermóðr's word on it (given)", RanPrice.Seen(Me, RanPrice.AfterBase + "hermod"));
             yield return Shot("52_valhalla_given");
@@ -720,7 +720,7 @@ namespace IslandsOfValheim
             Check("Odin's word on it (kept)", RanPrice.Seen(Me, RanPrice.AfterBase + "odin"));
             yield return TalkTo(Speaker(ValhallaSpeaker.Bragi));
             Check("Bragi's word on it (kept)", RanPrice.Seen(Me, RanPrice.AfterBase + "bragi"));
-            Check("Valhalla's Brim Folk pale again", ValhallaPeople.Current != null && !Traverse.Create(ValhallaPeople.Current).Field("soulsGave").GetValue<bool>());
+            Check("Valhalla's Brim Folk pale again", ValhallaPeople.Current != null && !ValhallaPeople.Current.SoulsGave);
             yield return FromValhalla();
             yield return ToLocation(IsletBuilder.SpiritsName, 9f);
             yield return Wait(8f);
@@ -733,7 +733,7 @@ namespace IslandsOfValheim
             solid = ghosts = 0;
             souls = null;
             foreach (BrimSouls s in Object.FindObjectsOfType<BrimSouls>()) if (s.village) souls = s;
-            if (souls != null) foreach (SpiritHuman s in souls.GetComponentsInChildren<SpiritHuman>()) { if (Traverse.Create(s).Field("ghost").GetValue<int>() == SpiritHuman.Solid) solid++; else ghosts++; }
+            if (souls != null) foreach (SpiritHuman s in souls.GetComponentsInChildren<SpiritHuman>()) { if (s.GhostStyle == SpiritHuman.Solid) solid++; else ghosts++; }
             Check("the village's folk still pale", ghosts > 0 && solid == 0, solid + " whole, " + ghosts + " pale");
             yield return Shot("54_village_kept");
             Check("in the compendium: $iov_p3_page", Knows("$iov_p3_page"));

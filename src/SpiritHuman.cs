@@ -80,6 +80,7 @@ namespace IslandsOfValheim
         Animator animator;
         Light glow;
         int pose, ghost;
+        internal int GhostStyle { get { return ghost; } } // (the story run's)
         Color? tint;
         string sitAnim = "";
         Look look; // a local one's (no ZDO)

@@ -36,6 +36,7 @@ namespace IslandsOfValheim
 
         internal static ValhallaPeople Current;
         bool soulsGave; // (the Heart given back as the Brim Folk's feast was made)
+        internal bool SoulsGave { get { return soulsGave; } }
         float nextGaveLook;
 
         void Awake() { Current = this; }
