@@ -221,6 +221,352 @@ namespace IslandsOfValheim
             Finish();
         }
 
+        // ---- part 2: Valhalla ----
+
+        internal static IEnumerator Part2(string into, System.Action<string> notes)
+        {
+            dir = into;
+            note = notes;
+            passed = failed = 0;
+            report.Clear();
+            Player player = Me;
+            for (float t = 0f; player != null && player.InIntro() && t < 120f; t += 1f) yield return Wait(1f);
+            player = Me;
+            if (player == null) { note("no player"); yield break; }
+            player.SetGodMode(true);
+            Traverse.Create(player).Field("m_debugFly").SetValue(true);
+            if (EnvMan.instance != null) { Traverse.Create(EnvMan.instance).Field("m_debugTimeOfDay").SetValue(true); Traverse.Create(EnvMan.instance).Field("m_debugTime").SetValue(0.5f); }
+            Check("part 1 done in this world", Story.Key(Story.FinalDone));
+            bool tips = Raven.m_tutorialsEnabled;
+            Raven.m_tutorialsEnabled = false; // (Hugin's word shown at once, as a page, not by the raven)
+
+            // 1. Odin's call: the morning after the tale's end
+            ValhallaCall.Reset();
+            yield return Wait(3f);
+            Check("the call's day noted", AnyKey("iovcallday"));
+            Check("the gate not open on the same day", !Story.Key(ValhallaGate.OpenKey));
+            ZNet.instance.SetNetTime(ZNet.instance.GetTimeSeconds() + EnvMan.instance.m_dayLengthSec);
+            yield return Wait(4f);
+            Check("the next morning: the gate opens", Story.Key(ValhallaGate.OpenKey));
+            Check("Hugin's word", Me.HaveSeenTutorial(ValhallaCall.CallKey));
+            Close();
+            Raven.m_tutorialsEnabled = tips;
+            yield return ToLocation(IsletBuilder.HarbourName, 9f);
+            yield return Wait(3f);
+            Check("the light over the harbour", GameObject.Find("IoV_CallLight") != null);
+            yield return Shot("21_call_light");
+
+            // 2. through the gate
+            yield return ToValhalla();
+            Check("in Valhalla", ValhallaSky.Here);
+            Check("entered: the light goes", Me.HaveSeenTutorial(ValhallaCall.EnteredKey) && GameObject.Find("IoV_CallLight") == null);
+            Check("Valhalla's people there", ValhallaPeople.Current != null && Speaker(ValhallaSpeaker.Saevar) != null);
+            yield return Shot("22_valhalla_arrived");
+            Check("Valhalla found (first visit)", Me.HaveSeenTutorial("iovvalhallafound"));
+
+            // 3. the welcome
+            yield return TalkTo(Speaker(ValhallaSpeaker.Saevar));
+            Check("welcomed by Sævar", Story.Key(ValhallaSpeaker.WelcomedKey));
+            Check("the page: the scattered", Knows("$iov_lore_scattered"));
+
+            // 4. the ring: three rounds
+            // (asked, and into the ring at once: more than 2 s outside it, 12.5 m from its middle, and you've fled)
+            ValhallaSpeaker master = Speaker(ValhallaSpeaker.RingMaster);
+            Check("the ring's master", master != null);
+            if (master != null)
+            {
+                yield return Beside(master.transform.position, 2f, master.transform.forward);
+                master.Interact(Me, false, false);
+                Hop(Sky(40f, 6f, 1f)); // (no teleport's wait: straight in)
+                yield return Wait(1f);
+            }
+            yield return Bout(new[] { "IoV_Einherjar", "IoV_EinherjarChampion" }, () => Story.Key(ValhallaDuel.WonKey), 150f, "23_ring");
+            Check("the ring won (three rounds)", Story.Key(ValhallaDuel.WonKey));
+            yield return Wait(14f);
+            Check("Starkaðr's oath (page)", Knows("$iov_oath_page"));
+            Close();
+
+            // 5. the four captains: their wishes, their deeds, freed
+            yield return Wait(3f);
+            foreach (string id in TaleCaptains.All)
+            {
+                ValhallaSpeaker c = Captain(id);
+                Check("captain " + id + " at the table", c != null);
+                yield return TalkTo(c);
+                Check("captain " + id + "'s page", Knows("$iov_t2_" + id + "_page"));
+            }
+            yield return Shot("24_captains");
+            yield return FromValhalla();
+            yield return ToLocation(Story.KetillIslet, 10f);
+            yield return Use<HrafnStone>("Hrafn's stone (Ketill)", 4f);
+            Check("Ketill's deed", TaleCaptains.Found(TaleCaptains.Ketill));
+            yield return Shot("25_hrafn_stone");
+            yield return ToLocation(Story.OrmrIslet, 8f);
+            yield return Use<OrmrsStone>("Ormr's last stone", 2f);
+            Check("Ormr's deed", TaleCaptains.Found(TaleCaptains.Ormr));
+            yield return ToLocation(Story.Arena, 21f);
+            yield return Use<GrimrsWolf>("Grímr's toy", 2f);
+            Check("Grímr's deed", TaleCaptains.Found(TaleCaptains.Grimr));
+            yield return ToLocation(Story.SigrunIslet, 6f);
+            SigrunWatersMarker waters = Object.FindObjectOfType<SigrunWatersMarker>();
+            for (int n = 0; n < 3 && waters != null && !TaleCaptains.Found(TaleCaptains.Sigrun); n++) yield return Fish(waters.transform.position, n);
+            Check("Sigrún's deed (her sister's necklace, by the third fish)", TaleCaptains.Found(TaleCaptains.Sigrun));
+            yield return ToValhalla();
+            foreach (string id in new[] { TaleCaptains.Ketill, TaleCaptains.Sigrun, TaleCaptains.Grimr, TaleCaptains.Grimr })
+                yield return TalkTo(Captain(id)); // (Grímr first frees Ormr, who sent word by him; then himself)
+            yield return Wait(4f);
+            foreach (string id in TaleCaptains.All) Check("captain " + id + " freed", TaleCaptains.Freed(id));
+            yield return Shot("26_captains_freed");
+
+            // 6. T3: Rán's net
+            yield return TalkTo(Speaker(ValhallaSpeaker.Saevar));
+            Check("the page: Rán's net", Knows("$iov_t3_page"));
+            Check("the chart to the net", Story.Has(Me, RanNet.Map));
+            yield return ReadMap(RanNet.Map);
+            yield return FromValhalla();
+            Vector3 grave;
+            if (Location(RanNet.Graveyard, out grave))
+            {
+                yield return Teleport(new Vector3(grave.x + 40f, ZoneSystem.instance.m_waterLevel + 2f, grave.z), 15f);
+                List<RanKnot> knots = new List<RanKnot>(Object.FindObjectsOfType<RanKnot>());
+                Character beast = Find("IoV_Hafgufa");
+                Check("the net's knots rise (three)", knots.Count == 3, knots.Count + "");
+                Check("the beast rises", beast != null);
+                yield return Shot("27_the_net");
+                foreach (RanKnot k in knots)
+                    for (int h = 0; h < 8 && k != null; h++)
+                    {
+                        Destructible d = k.GetComponent<Destructible>();
+                        if (d == null) break;
+                        HitData hit = new HitData();
+                        hit.m_damage.m_blunt = 1000f;
+                        hit.m_point = k.transform.position;
+                        hit.SetAttacker(Me);
+                        d.Damage(hit);
+                        yield return Wait(0.4f);
+                    }
+                yield return Wait(1.5f);
+                Check("the knots broken", Object.FindObjectsOfType<RanKnot>().Length == 0);
+                beast = Find("IoV_Hafgufa");
+                if (beast != null) yield return Kill(beast);
+                yield return Wait(3f);
+                Check("the net torn", RanNet.Done);
+                yield return Wait(18f);
+                Check("the debt's page (the drowned)", Knows("$iov_debt_page"));
+                Close();
+            }
+            else Check("Rán's net in the world", false);
+
+            // 7. T4: the Brim village
+            yield return ToValhalla();
+            yield return TalkTo(Speaker(ValhallaSpeaker.Saevar));
+            Check("the page: the Brim village", Knows("$iov_t4_page"));
+            Check("the chart to the village", Story.Has(Me, SpiritsIslet.Map));
+            yield return ReadMap(SpiritsIslet.Map);
+            yield return Shot("28_freed_souls_feast");
+            yield return FromValhalla();
+            yield return ToLocation(IsletBuilder.SpiritsName, 9f);
+            SpiritAltar altar = null;
+            for (float t = 0f; altar == null && t < 15f; t += 1f) { if (SpiritAltar.All.Count > 0) altar = SpiritAltar.All[0]; else yield return Wait(1f); }
+            Check("the village's altar", altar != null);
+            if (altar != null)
+            {
+                yield return Beside(altar.transform.position, 2.5f);
+                yield return Shot("29_village_ruin");
+                Give("Wood", 50); Give("Stone", 50); Give("Resin", 20);
+                altar.Interact(Me, false, false);
+                yield return Wait(4f);
+                Check("the village cleared (stage 1)", SpiritsIslet.Stage == 1);
+                yield return Wait(8f);
+                Give("YggdrasilWood", 30); Give("BlackMarble", 30); Give("IronNails", 50);
+                altar.Interact(Me, false, false);
+                yield return Wait(8f);
+                Check("the village rebuilt (stage 2)", SpiritsIslet.Stage == 2);
+                ZNetView av = altar != null ? altar.GetComponent<ZNetView>() : null;
+                Check("your house in it furnished", av != null && av.GetZDO() != null && av.GetZDO().GetBool("IoV_T4HomeBuilt", false));
+                yield return Teleport(Me.transform.position + Vector3.up * 25f - Me.transform.forward * 25f, 2f);
+                yield return Shot("30_village_rebuilt");
+            }
+
+            // 8. T5: Hafdís, and the tale's end
+            yield return ToValhalla();
+            yield return TalkTo(Speaker(ValhallaSpeaker.Saevar));
+            ValhallaSpeaker hafdis = Speaker(ValhallaSpeaker.Hafdis);
+            Check("Hafdís at the rock's edge", hafdis != null);
+            yield return TalkTo(hafdis);
+            Check("the page: Hafdís", Knows("$iov_t5_page"));
+            yield return TalkTo(Speaker(ValhallaSpeaker.Hafdis));
+            Hop(Sky(40f, 6f, 1f));
+            yield return Wait(1f);
+            yield return Bout(new[] { "IoV_HafdisDuelist" }, () => Story.Key(ValhallaDuel.HafdisWonKey), 90f, "31_hafdis_bout", 4f);
+            Check("Hafdís yields", Story.Key(ValhallaDuel.HafdisWonKey));
+            Check("the tale's end in Valhalla", Story.Key(ValhallaPeople.DoneKey));
+            yield return Wait(30f);
+            yield return Shot("32_farewell");
+            yield return Wait(30f);
+            ValhallaSpeaker odin = Speaker(ValhallaSpeaker.Odin);
+            Check("the Allfather on the hall's throne", odin != null);
+            yield return TalkTo(odin);
+            Check("Odin speaks", Me.HaveSeenTutorial(ValhallaSpeaker.OdinSpokeKey));
+            yield return TalkTo(Speaker(ValhallaSpeaker.Odin));
+            yield return Wait(11f);
+            Check("Odin's blessing", OdinBlessing.Has(Me));
+            Check("the page: the blessing", Knows("$iov_blessing_page"));
+            Close();
+            yield return Shot("33_odin");
+            // the gifts of the hall
+            yield return TalkTo(Speaker(ValhallaSpeaker.Cook), true);
+            Check("a plate from Andhrímnir", Story.Has(Me, "IoV_SaehrimnirMeat"));
+            yield return TalkTo(Speaker(ValhallaSpeaker.Eitri), true);
+            Check("Eitri's dwarf-work", Me.GetSEMan().HaveStatusEffect("IoV_SE_DwarfWork".GetStableHashCode()));
+            yield return TalkTo(Speaker(ValhallaSpeaker.Bragi), true);
+            yield return Wait(2f);
+            Check("Bragi's saga (page)", Knows("$iov_saga_page"));
+            yield return Shot("34_bragi_sings");
+
+            // 9. the homecoming
+            yield return FromValhalla();
+            yield return ToLocation(IsletBuilder.SpiritsName, 9f);
+            yield return Wait(6f);
+            Check("the Brim Folk home (told)", Me.HaveSeenTutorial(BrimSouls.ArrivedKey));
+            Check("the page: their gifts", Knows("$iov_brimgifts_page"));
+            Check("their elder in the hall", Speaker(ValhallaSpeaker.BrimElder) != null);
+            Close();
+            yield return Shot("35_homecoming");
+            yield return ToLocation(IsletBuilder.HarbourName, 9f);
+            yield return Wait(4f);
+            Check("Sævar's spirit at his harbour's fire", Speaker(ValhallaSpeaker.SaevarHarbour) != null);
+            foreach (string page in new[] { "$iov_lore_scattered", "$iov_t2_ketill_page", "$iov_t2_sigrun_page", "$iov_t2_ormr_page", "$iov_t2_grimr_page", "$iov_oath_page",
+                "$iov_t3_page", "$iov_debt_page", "$iov_t4_page", "$iov_t5_page", "$iov_blessing_page", "$iov_brimgifts_page", "$iov_saga_page" })
+                Check("in the compendium: " + page, Knows(page));
+            Finish();
+        }
+
+        // Valhalla's floor, its own space to the world (its ground there, and so far above it).
+        static Vector3 Sky(float x, float z, float above)
+        {
+            Transform sky = ValhallaDuel.Current != null ? ValhallaDuel.Current.transform : null;
+            return sky != null ? sky.TransformPoint(new Vector3(x, IsletBuilder.SkyGround(x, z) + above, z)) : Me.transform.position;
+        }
+
+        // Moved there at once, nearby (no teleport: its fade and wait).
+        static void Hop(Vector3 to)
+        {
+            Me.transform.position = to;
+            Rigidbody body = Me.GetComponent<Rigidbody>();
+            if (body != null) { body.position = to; body.linearVelocity = Vector3.zero; }
+        }
+
+        static ValhallaSpeaker Speaker(int who)
+        {
+            ValhallaSpeaker best = null;
+            float d = float.MaxValue;
+            foreach (ValhallaSpeaker s in Object.FindObjectsOfType<ValhallaSpeaker>())
+            {
+                if (s.who != who) continue;
+                float here = Vector3.Distance(s.transform.position, Me.transform.position);
+                if (here < d) { d = here; best = s; }
+            }
+            return best;
+        }
+
+        static ValhallaSpeaker Captain(string id)
+        {
+            foreach (ValhallaSpeaker s in Object.FindObjectsOfType<ValhallaSpeaker>()) if (s.who == ValhallaSpeaker.Captain && s.captain == id) return s;
+            return null;
+        }
+
+        static IEnumerator TalkTo(ValhallaSpeaker s, bool alt = false)
+        {
+            if (s == null) { note("  (no one to talk to)"); yield break; }
+            yield return Beside(s.transform.position, 2f, s.transform.forward);
+            s.Interact(Me, false, alt);
+            yield return Wait(2.5f);
+            Close();
+            yield return Wait(0.5f);
+        }
+
+        static void Give(string prefab, int n)
+        {
+            GameObject item = ZNetScene.instance.GetPrefab(prefab);
+            if (item != null) Me.GetInventory().AddItem(item, n);
+            else note("  (no item " + prefab + ")");
+        }
+
+        // A bout in the ring: each fighter that stands, struck down till it yields, till it's won (or time's up).
+        static IEnumerator Bout(string[] prefabs, System.Func<bool> won, float within, string shot, float before = 0f)
+        {
+            bool pictured = false;
+            for (float t = 0f; t < within && !won(); t += 1f)
+            {
+                foreach (Character c in Character.GetAllCharacters())
+                {
+                    if (c == null || System.Array.IndexOf(prefabs, Utils.GetPrefabName(c.gameObject)) < 0) continue;
+                    EinherjarFighter f = c.GetComponent<EinherjarFighter>();
+                    if (f != null && f.yielded) continue;
+                    if (!pictured) { yield return Wait(before + 1.5f); yield return Shot(shot); pictured = true; }
+                    HitData hit = new HitData();
+                    hit.m_damage.m_damage = c.GetMaxHealth() * 3f;
+                    hit.m_point = c.transform.position + Vector3.up;
+                    hit.SetAttacker(Me);
+                    if (c != null) c.Damage(hit);
+                }
+                yield return Wait(1f);
+            }
+            yield return Wait(6f);
+        }
+
+        static IEnumerator Use<T>(string what, float wait) where T : MonoBehaviour, Interactable
+        {
+            T thing = null;
+            for (float t = 0f; thing == null && t < 12f; t += 1f) { thing = Object.FindObjectOfType<T>(); if (thing == null) yield return Wait(1f); }
+            Check(what + " in its place", thing != null);
+            if (thing == null) yield break;
+            yield return Beside(thing.transform.position, 2f);
+            thing.Interact(Me, false, false);
+            yield return Wait(wait);
+            Close();
+        }
+
+        static IEnumerator Fish(Vector3 at, int n)
+        {
+            GameObject fish = Object.Instantiate(ZNetScene.instance.GetPrefab("Fish7"), at + new Vector3(2f + n, 0f, 2f), Quaternion.identity);
+            yield return Wait(0.5f);
+            ZNetView nv = fish.GetComponent<ZNetView>();
+            if (nv != null && nv.GetZDO() != null) nv.GetZDO().Set("IoV_FishGround", 3);
+            ItemDrop drop = fish.GetComponent<ItemDrop>();
+            if (drop != null) drop.Pickup(Me);
+            else { Fish f = fish.GetComponent<Fish>(); if (f != null) f.Pickup(Me); }
+            yield return Wait(1.5f);
+        }
+
+        static IEnumerator ToValhalla()
+        {
+            yield return ToLocation(IsletBuilder.HarbourName, 9f);
+            ValhallaGate gate = null;
+            for (float t = 0f; gate == null && t < 15f; t += 1f) { gate = ValhallaGate.All.Find(g => g != null && !g.valhallaSide); if (gate == null) yield return Wait(1f); }
+            if (gate == null) { Check("the harbour's gate", false); yield break; }
+            yield return Beside(gate.transform.position, 3f, gate.transform.forward);
+            yield return Wait(4f);
+            gate.Enter(Me);
+            yield return Wait(2f);
+            for (float t = 0f; (Me.IsTeleporting() || !ValhallaSky.Here) && t < 60f; t += 1f) yield return Wait(1f);
+            yield return Wait(7f);
+        }
+
+        static IEnumerator FromValhalla()
+        {
+            ValhallaGate gate = ValhallaGate.All.Find(g => g != null && g.valhallaSide);
+            if (gate == null) { Check("Valhalla's gate", false); yield break; }
+            yield return Beside(gate.transform.position, 3f, gate.transform.forward);
+            yield return Wait(5f);
+            gate.Enter(Me);
+            yield return Wait(2f);
+            for (float t = 0f; (Me.IsTeleporting() || ValhallaSky.Here) && t < 60f; t += 1f) yield return Wait(1f);
+            yield return Wait(4f);
+            Check("back from Valhalla by its gate", !ValhallaSky.Here);
+        }
+
         static void Finish()
         {
             note("---- " + passed + " passed, " + failed + " failed ----");
