@@ -319,6 +319,7 @@ namespace IslandsOfValheim
                     }
                     Plugin.Debug("Ægir's hall: the fermenter's " + ps.name + (ps.gameObject.activeInHierarchy ? " on" : " off"));
                 }
+            Living(brew);
             string cask = First("piece_chest_barrel", "barrell");
             if (cask != null)
                 foreach (float s in new[] { -1f, 1f })
@@ -491,6 +492,7 @@ namespace IslandsOfValheim
             if (steamFrom == null) return;
             GameObject go = Object.Instantiate(steamFrom.gameObject, parent, false);
             go.name = "IoV_Steam";
+            go.AddComponent<HallLife>(); // (steaming only once the Heart is given: AegirScene.Lively)
             for (int i = go.transform.childCount - 1; i >= 0; i--) Object.DestroyImmediate(go.transform.GetChild(i).gameObject);
             Strip(go);
             go.SetActive(true);
@@ -528,6 +530,19 @@ namespace IslandsOfValheim
         // the aisle, its fire the sea's; the iron cooking rack over it, meat on its hooks but none over the pots;
         // the pot on its legs at the door's end and the cauldron on its tripod at the seat's, both steaming.
         static readonly string[] RackMeat = { "RawMeat", "FishRaw" }; // (2.1.78's first, lox meat, hung as a great slab)
+
+        // A thing's living parts (its particles and its lights, not the thing itself) marked as the hall's life, on
+        // only once the Heart is given (HallLife, AegirScene.Lively).
+        static void Living(GameObject go)
+        {
+            if (go == null) return;
+            int n = 0;
+            foreach (ParticleSystem ps in go.GetComponentsInChildren<ParticleSystem>(true))
+                if (ps.gameObject != go && ps.GetComponent<HallLife>() == null) { ps.gameObject.AddComponent<HallLife>(); n++; }
+            foreach (Light light in go.GetComponentsInChildren<Light>(true))
+                if (light.gameObject != go && light.GetComponent<HallLife>() == null) { light.gameObject.AddComponent<HallLife>(); n++; }
+            Plugin.Debug("Ægir's hall: " + go.name + "'s " + n + " living parts");
+        }
 
         // A pot shown with something in it, as the game shows one over a fire (its "have fire" part, and any part of
         // it named for what's in it, on). Its parts named in the log, to see what it has.
@@ -570,6 +585,11 @@ namespace IslandsOfValheim
                 if (cooking != null) slots = cooking.m_slots;
             });
             AlongZ(rack, rackAt);
+            // (the fire, the pots' bubbling and steam, the rack's: the hall's life, from the Heart given)
+            Living(hearth);
+            Living(pot);
+            Living(cauldron);
+            Living(rack);
             if (rack != null && slots != null)
             {
                 int hung = 0;
@@ -588,12 +608,25 @@ namespace IslandsOfValheim
                     meat.transform.localRotation = Quaternion.identity;
                     meat.SetActive(true);
                     Strip(meat);
-                    foreach (ParticleSystem ps in meat.GetComponentsInChildren<ParticleSystem>(true)) if (ps.gameObject != meat) ps.gameObject.SetActive(false);
+                    foreach (ParticleSystem ps in meat.GetComponentsInChildren<ParticleSystem>(true))
+                    {
+                        if (ps.gameObject != meat) { ps.gameObject.SetActive(false); continue; }
+                        ParticleSystem.EmissionModule emission = ps.emission;
+                        emission.enabled = false;
+                        ParticleSystemRenderer drawn = ps.GetComponent<ParticleSystemRenderer>();
+                        if (drawn != null) drawn.enabled = false;
+                    }
                     hung++;
                 }
                 Plugin.Debug("Ægir's hall: the rack's " + slots.Length + " hooks, meat on " + hung);
             }
-            if (hearth != null) HallLight(new Vector3(at.x, top + 1.6f, at.z), new Color(0.45f, 1f, 0.75f), 5f, 1.1f);
+            if (hearth != null)
+            {
+                HallLight(new Vector3(at.x, top + 1.6f, at.z), new Color(0.45f, 1f, 0.75f), 5f, 1.1f);
+                // (the fire's light: lit with it)
+                Transform glow = parent.GetChild(parent.childCount - 1);
+                if (glow.name == "IoV_HallLight") glow.gameObject.AddComponent<HallLife>();
+            }
         }
 
         // The back wall either side of the seat, high, over the gold (the user marked, 2.1.77; the Heart between,

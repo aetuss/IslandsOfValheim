@@ -11,6 +11,18 @@ namespace IslandsOfValheim
     // Ægir's seat at the hall's far end (AegirStaveHall marks it; he sits on it once his hall's scene is past).
     class HallThrone : MonoBehaviour { }
 
+    // A living part of Ægir's hall (its hearth's fire, the pots' bubbling, the steam, the fermenter at work, the
+    // light of the fire: AegirStaveHall marks each), on only once the Heart is given (AegirScene.Lively).
+    class HallLife : MonoBehaviour
+    {
+        internal static void Set(Transform hall, bool on)
+        {
+            if (hall == null) return;
+            foreach (HallLife part in hall.GetComponentsInChildren<HallLife>(true))
+                if (part.gameObject.activeSelf != on) part.gameObject.SetActive(on);
+        }
+    }
+
     // Who is in Ægir's hall, and what's said there (Rán's price, step 4c; the user's pick of the sketch, 2026-11-24):
     // on each client for its own player, nothing of it saved or sent (as the drowned outside).
     //
@@ -92,6 +104,8 @@ namespace IslandsOfValheim
                 bool want = player != null && AegirHallHere.Here && Due;
                 if (want && !made) Make(player);
                 else if (!want && made) Clear();
+                // (given by another, or undone: the hall's life as the world's key says)
+                if (made && !ending && Story.Key(RanPrice.GaveKey) != lively) Lively(Story.Key(RanPrice.GaveKey), false);
                 if (made && !playing && !ending && player != null && !RanPrice.Chosen && !player.IsTeleporting() && !player.IsDead() && !RanPrice.Seen(player, SeenBase) && Inside(player))
                     StartCoroutine(Play(player));
             }
@@ -181,7 +195,10 @@ namespace IslandsOfValheim
             if (seen || chosen) Speakers();
             // given: the Heart on its hook, the hall in its gold light again
             if (Story.Key(RanPrice.GaveKey)) { HangHeart(); Lit(1f); }
-            Feast();
+            // its life (the drowned at the feast, the hearth's fire, the steam over the pots and the dishes, the
+            // fermenter at work) only once the Heart is given: till then, and if it's kept, the hall lies dead (the
+            // user's, 2.1.81)
+            Lively(Story.Key(RanPrice.GaveKey), false);
             Plugin.Debug("Ægir's hall: the people in it (" + feast.Count + " at the feast" + (seen ? ", Hafdís and Hugin" : "") + ") at " + Time.time.ToString("F1"));
         }
 
@@ -305,6 +322,26 @@ namespace IslandsOfValheim
             speaker.lines = lines;
             speaker.title = name;
             speaker.height = height;
+        }
+
+        // The hall alive or not (lively): the drowned at the feast there or gone, and its living parts (HallLife) on or
+        // off. (fading: the drowned come faded out, for Giving to bring them in)
+        bool lively;
+        void Lively(bool on, bool fading)
+        {
+            lively = on;
+            if (on && feast.Count == 0)
+            {
+                Feast();
+                if (fading) foreach (SpiritHuman s in feast) if (s != null) s.Fade(0f);
+            }
+            else if (!on)
+            {
+                foreach (SpiritHuman s in feast) if (s != null) Destroy(s.gameObject);
+                feast.Clear();
+                bites.Clear();
+            }
+            HallLife.Set(transform.parent, on);
         }
 
         // The drowned at the feast: one on each bench but every fifth, some with a cup.
@@ -542,6 +579,9 @@ namespace IslandsOfValheim
             ending = true;
             ranToYou = true;
             HangHeart();
+            // the hall comes alive as the light comes back: the drowned at the feast faded in with it, the fire and
+            // the steam at once
+            Lively(true, true);
             if (heart != null && ran != null)
             {
                 heartRising = true;
@@ -561,13 +601,15 @@ namespace IslandsOfValheim
                     heart.transform.localScale = Vector3.Lerp(small, full, k);
                     heart.transform.localRotation = Quaternion.Euler(0f, (1f - k) * 360f, 0f) * heartTurn; // (turning, slowing, to face the door at the wall)
                     Lit(k);
+                    foreach (SpiritHuman s in feast) if (s != null) s.Fade(k);
                     yield return null;
                 }
                 if (heart != null) heart.transform.localScale = full;
                 heartRising = false;
             }
-            else for (float t = 0f; t < 3f; t += Time.deltaTime) { Lit(Mathf.SmoothStep(0f, 1f, t / 3f)); yield return null; }
+            else for (float t = 0f; t < 3f; t += Time.deltaTime) { float k = Mathf.SmoothStep(0f, 1f, t / 3f); Lit(k); foreach (SpiritHuman s in feast) if (s != null) s.Fade(k); yield return null; }
             Lit(1f);
+            foreach (SpiritHuman s in feast) if (s != null) s.Fade(1f);
             ranToYou = false;
             Relines();
             Say(ran, "$iov_p3_hall_ran_give", 2.2f * RanSize + 0.2f);
