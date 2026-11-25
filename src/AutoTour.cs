@@ -52,7 +52,11 @@ namespace IslandsOfValheim
             new Shot("27_in_up_gable", new Vector3(0f, 4f, 40f), new Vector3(0f, 15f, 27f)),
             new Shot("31_in_feast_left", new Vector3(-3f, 2.4f, 27.5f), new Vector3(-7.8f, 0.8f, 38f)),
             new Shot("32_in_gold_right", new Vector3(1.5f, 2.2f, 38.5f), new Vector3(3.2f, 0.9f, 44.5f)),
-            new Shot("33_in_cauldron", new Vector3(2.5f, 2.6f, 30.5f), new Vector3(0f, 1.2f, 34.5f)),
+            new Shot("33_in_cauldron", new Vector3(-2.6f, 2.6f, 33f), new Vector3(-7.6f, 1.4f, 36.1f)),
+            new Shot("44_in_mead", new Vector3(2.6f, 2.6f, 33f), new Vector3(7.6f, 1.2f, 36.1f)),
+            new Shot("45_in_trophy_wall", new Vector3(0f, 3.2f, 36f), new Vector3(0f, 7.2f, 46f)),
+            new Shot("46_in_rugs", new Vector3(0f, 6.5f, 27f), new Vector3(0f, 0.6f, 38f)),
+            new Shot("47_in_trophy_left", new Vector3(-1f, 3.4f, 39f), new Vector3(-2.8f, 7.6f, 46f)),
             new Shot("28_door_shut_in", new Vector3(0f, 2.6f, 33f), new Vector3(0f, 2.4f, 26f)),
             // (from here on, the door open)
             new Shot("29_door_open_out", new Vector3(0f, 1.9f, 19f), new Vector3(0f, 2.4f, 30f)),
@@ -63,7 +67,7 @@ namespace IslandsOfValheim
             new Shot("37_guards_door", new Vector3(0f, 3.2f, 14f), new Vector3(0f, 1.8f, 25f)),
             // the people in it, as they are once its scene has been seen (AegirScene)
             new Shot("38_cast_from_door", new Vector3(0f, 2.7f, 27.4f), new Vector3(0f, 2.4f, 40f)),
-            new Shot("39_cast_aegir", new Vector3(0.6f, 2.2f, 28.8f), new Vector3(-3.4f, 1.6f, 31.8f)),
+            new Shot("39_cast_aegir", new Vector3(0.8f, 2.6f, 38f), new Vector3(0f, 2.4f, 44.8f)),
             new Shot("40_cast_hook", new Vector3(3.2f, 2.6f, 34.5f), new Vector3(0f, 2.6f, 40.4f)),
             new Shot("41_cast_hugin", new Vector3(1.4f, 4.3f, 37.6f), new Vector3(0f, 4.7f, 40.1f)),
             new Shot("42_cast_feast", new Vector3(-3.4f, 2.5f, 29.5f), new Vector3(-7.8f, 1f, 36f)),
@@ -77,8 +81,8 @@ namespace IslandsOfValheim
         static readonly float[] PlayAt = { 3.5f, 10f, 16.5f, 23f, 31f, 54.8f, 57.5f, 64f, 69.5f, 75f };
         static readonly Shot[] PlayShots =
         {
-            new Shot("scene_0_aegir", new Vector3(1.6f, 2.6f, 28.4f), new Vector3(-3.4f, 2.3f, 32.7f)),
-            new Shot("scene_1_aegir2", new Vector3(1.6f, 2.6f, 28.4f), new Vector3(-3.4f, 2.3f, 32.7f)),
+            new Shot("scene_0_aegir", new Vector3(1.6f, 2.6f, 28.4f), new Vector3(0f, 2.6f, 44.8f)),
+            new Shot("scene_1_aegir2", new Vector3(1.6f, 2.6f, 28.4f), new Vector3(0f, 2.6f, 44.8f)),
             new Shot("scene_1b_kolga", new Vector3(-1.2f, 2.4f, 32.5f), new Vector3(-3.6f, 1.8f, 37.9f)),
             new Shot("scene_1c_ran_come", new Vector3(0.5f, 2.8f, 31f), new Vector3(1.5f, 2.5f, 40.5f)),
             new Shot("scene_2_ran", new Vector3(3.6f, 2.6f, 34.5f), new Vector3(1.5f, 2.5f, 40.5f)),
@@ -314,7 +318,7 @@ namespace IslandsOfValheim
                 new Shot("give_1_in_her_hands", new Vector3(3.2f, p + 1.8f, hookZ - 2.8f), new Vector3(1.6f, p + 1.6f, hookZ + 0.45f)),
                 new Shot("give_2_rising_gold", new Vector3(0f, p + 2.6f, 27.6f), new Vector3(0f, p + 4.5f, scene.seatZ)),
                 new Shot("give_3_ran", new Vector3(3.4f, p + 1.9f, hookZ - 3.5f), new Vector3(1.6f, p + 1.7f, hookZ + 0.45f)),
-                new Shot("give_4_heart_over_seat", new Vector3(2.2f, p + 3f, scene.seatZ - 7f), new Vector3(0f, p + 6.2f, scene.seatZ - 1.2f)),
+                new Shot("give_4_heart_on_wall", new Vector3(2.2f, p + 3f, scene.seatZ - 7f), new Vector3(0f, p + 6.6f, scene.seatZ + 0.75f)),
             } : new[]
             {
                 new Shot("keep_1_ran_turns", stand + new Vector3(-1.4f, 1.6f, -1.6f), ran + Vector3.up * 1.6f),

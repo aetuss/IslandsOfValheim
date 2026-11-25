@@ -148,7 +148,7 @@ namespace IslandsOfValheim
         void Make(Player player)
         {
             made = true;
-            bool seen = RanPrice.Seen(player, SeenBase);
+            bool seen = RanPrice.Seen(player, SeenBase), chosen = RanPrice.Chosen;
             // Ægir: a giant, old, white-bearded, in the sea-blue of troll leather and a heavy fur, his cup in his hand;
             // himself, not a shade
             SpiritHuman.Look look = new SpiritHuman.Look
@@ -157,11 +157,10 @@ namespace IslandsOfValheim
                 Chest = Own("ArmorTrollLeatherChest", "ArmorLeatherChest"), Legs = Own("ArmorTrollLeatherLegs", "ArmorLeatherLegs"), Shoulder = Own("CapeLox", "CapeTrollHide"),
             };
             // (his hands empty: 2.1.69's stood holding up a cup, which looked poor, the user said)
-            // the first time, standing behind his cauldron; once you've seen it all and come down again, on his seat
-            // at the hall's end (the user's, 2.1.71)
+            // on his seat at the hall's end, always (the user's, 2.1.77; till then the first time he stood behind his
+            // cauldron, in the nave)
             HallThrone throne = transform.parent != null ? transform.parent.GetComponentInChildren<HallThrone>(true) : null;
-            bool chosen = RanPrice.Chosen;
-            seated = (seen || chosen) && throne != null;
+            seated = throne != null;
             aegir = seated ? SpiritHuman.SitOn(look, throne.transform, 0f, SpiritHuman.Solid, transform) : Person(look, AegirAt, AegirYaw, SpiritHuman.Solid, null);
             if (aegir != null) aegir.transform.localScale = Vector3.one * AegirSize;
             // Rán: a tall woman of the sea, her skin the pale of the deep, her hair dark sea-green, in a long dress and
@@ -428,9 +427,10 @@ namespace IslandsOfValheim
             glow.shadows = LightShadows.None;
         }
 
-        // Where the Heart hangs in the air once given: high over Ægir's seat, where the user marked (2.1.75; it had
-        // hung on a hook before the seat till then). Turning slowly, rising and sinking a little.
-        Vector3 HeartSpot { get { return new Vector3(0f, plinth + 6.2f, seatZ - 1.2f); } }
+        // Where the Heart rests once given: on the back wall high over Ægir's seat, still, its face to the door, where
+        // the user marked (2.1.77; 2.1.76's hung in the air before the wall, turning; till then on a hook). Its light
+        // breathing a little.
+        Vector3 HeartSpot { get { return new Vector3(0f, plinth + 6.6f, seatZ + 1.1f - 0.35f); } }
         const float HeartSize = 5.5f; // (3, 2.1.76's, was a small ring up there)
         Quaternion heartTurn = Quaternion.identity;
         bool heartRising;
@@ -438,9 +438,10 @@ namespace IslandsOfValheim
         void HeartFloats()
         {
             if (heart == null || heartRising) return;
-            float t = Time.time;
-            heart.transform.localPosition = HeartSpot + Vector3.up * (0.12f * Mathf.Sin(t * 0.8f));
-            heart.transform.localRotation = Quaternion.Euler(0f, t * 18f, 0f) * heartTurn;
+            heart.transform.localPosition = HeartSpot;
+            heart.transform.localRotation = heartTurn;
+            Light glow = heart.GetComponentInChildren<Light>();
+            if (glow != null) glow.intensity = 2.6f + 0.5f * Mathf.Sin(Time.time * 1.1f);
         }
 
         // A thing's drawn bounds (world) and the middle of its meshes' points.
@@ -541,7 +542,7 @@ namespace IslandsOfValheim
                     if (heart == null) break;
                     heart.transform.localPosition = Vector3.Lerp(from, HeartSpot, k);
                     heart.transform.localScale = Vector3.Lerp(small, full, k);
-                    heart.transform.localRotation = Quaternion.Euler(0f, t * 40f, 0f) * heartTurn;
+                    heart.transform.localRotation = Quaternion.Euler(0f, (1f - k) * 360f, 0f) * heartTurn; // (turning, slowing, to face the door at the wall)
                     Lit(k);
                     yield return null;
                 }
@@ -686,9 +687,9 @@ namespace IslandsOfValheim
             // Ægir greets you, and says it wasn't he who called you; Kólga tells her mother who you are; Rán bids you
             // come closer, and waits till you do; then she tells of her light (2.1.72 went from his welcome straight
             // into the light, too quickly, the user said)
-            Say(aegir, "$iov_p3_hall_aegir", 2.2f * AegirSize + 0.3f);
+            Say(aegir, "$iov_p3_hall_aegir", (seated ? 1.7f : 2.2f) * AegirSize + 0.3f);
             yield return new WaitForSeconds(Line);
-            Say(aegir, "$iov_p3_hall_aegir2", 2.2f * AegirSize + 0.3f);
+            Say(aegir, "$iov_p3_hall_aegir2", (seated ? 1.7f : 2.2f) * AegirSize + 0.3f);
             yield return new WaitForSeconds(Line);
             Say(kolga, "$iov_p3_hall_kolga_call", 2.4f);
             yield return new WaitForSeconds(Line);
