@@ -35,6 +35,8 @@ namespace IslandsOfValheim
         static int mask;
 
         internal static ValhallaPeople Current;
+        bool soulsGave; // (the Heart given back as the Brim Folk's feast was made)
+        float nextGaveLook;
 
         void Awake() { Current = this; }
 
@@ -458,7 +460,10 @@ namespace IslandsOfValheim
         // still once their village stands again: spirits, they are at home in both.)
         int SoulsAtTheFeast()
         {
+            soulsGave = RanPrice.Gave;
             if (!RanNet.Done) return 0;
+            // (the Heart given back to Rán, they're whole again, in their own living bodies: the user's, 2026-11-25)
+            int ghost = soulsGave ? SpiritHuman.Solid : SpiritHuman.GhostSoft;
             HashSet<Transform> kept = new HashSet<Transform>();
             foreach (KeyValuePair<Transform, float> seat in captainSeats.Values) kept.Add(seat.Key);
             int n = 0, b = 0;
@@ -471,7 +476,7 @@ namespace IslandsOfValheim
                 {
                     if (kept.Contains(bench)) continue;
                     if (Pick(b * 2 + (along > 0f ? 1 : 0), 59) > 0.72f) continue; // (a few places empty)
-                    SpiritHuman soul = Seat(BrimFolk(n), bench, along, n % 3 == 1 ? "Tankard" : "", SpiritHuman.GhostSoft);
+                    SpiritHuman soul = Seat(BrimFolk(n), bench, along, n % 3 == 1 ? "Tankard" : "", ghost);
                     Act(soul, Feaster, n * 4.3f + 2f);
                     n++;
                 }
@@ -1231,6 +1236,8 @@ namespace IslandsOfValheim
         void Update()
         {
             if (made.Count == 0) return;
+            // (the Heart given back meanwhile, or undone: the Brim Folk at their feast made again, whole or pale)
+            if (making == null && soulsGave != RanPrice.Gave && Time.time >= nextGaveLook) { nextGaveLook = Time.time + 2f; Remake(); return; }
             Details();
             Perform(ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time);
             Battles(ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time);

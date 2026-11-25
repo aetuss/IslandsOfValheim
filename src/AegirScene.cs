@@ -77,6 +77,7 @@ namespace IslandsOfValheim
         Vector3 Perch { get { return new Vector3(0f, plinth + hookLow + 1.55f, hookZ - 0.06f); } }
 
         SpiritHuman aegir, ran, kolga, hafdis;
+        internal SpiritHuman HafdisNow { get { return hafdis; } } // (the photo tour's)
         GameObject hugin;
         readonly List<SpiritHuman> feast = new List<SpiritHuman>();
         readonly List<long> bites = new List<long>();
@@ -627,9 +628,18 @@ namespace IslandsOfValheim
             Say(ran, "$iov_p3_hall_ran_give", 2.2f * RanSize + 0.2f);
             yield return new WaitForSeconds(Line);
             yield return StartCoroutine(CalledHome());
-            yield return new WaitForSeconds(3f);
+            // (not sent up any more, the user's, 2026-11-25: the door opens as on keeping, and you go up the way
+            // you came, by its "Return to the surface", to find the brother home in the village)
+            OpenDoors();
             ending = false;
-            Up(player);
+        }
+
+        void OpenDoors()
+        {
+            bool first = true;
+            if (transform.parent != null)
+                foreach (HallDoor door in transform.parent.GetComponentsInChildren<HallDoor>(true))
+                    if (!door.IsOpen) { door.Swing(true, first, -1); first = false; }
         }
 
         // Kept (asked as you went to open the hall's door from inside, the user's: 2.1.73 asked at the sea door
@@ -650,17 +660,18 @@ namespace IslandsOfValheim
             // Hafdís and Hugin called home here too (2.1.73-2.1.82 left them standing after it, Hafdís still saying
             // the choice was yours: the Fable review of 2026-11-25)
             yield return StartCoroutine(CalledHome());
-            bool first = true;
-            if (transform.parent != null)
-                foreach (HallDoor door in transform.parent.GetComponentsInChildren<HallDoor>(true))
-                    if (!door.IsOpen) { door.Swing(true, first, -1); first = false; }
+            OpenDoors();
             ending = false;
         }
 
         // Hafdís and Hugin, the choice made, called home by the Allfather: gone in his ravens' puff of feathers.
         IEnumerator CalledHome()
         {
-            foreach (Component gone in new Component[] { hafdis, hugin != null ? hugin.transform : null })
+            // Hafdís as a valkyrie called home (the user's, 2026-11-25: not in the ravens' puff, Hugin's own): a gold
+            // light about her, a beat of wings, lifted up into it, gone in a flash of gold
+            Plugin.Debug("Ægir's hall: Hafdís and Hugin called home (Hafdís " + (hafdis != null ? "at " + hafdis.transform.position.ToString("F1") : "not here") + ") at " + Time.time.ToString("F1"));
+            if (hafdis != null) yield return StartCoroutine(Lifted(hafdis));
+            foreach (Component gone in new Component[] { hugin != null ? hugin.transform : null })
             {
                 if (gone == null) continue;
                 Vector3 at = gone.transform.position + Vector3.up * 1f;
@@ -673,6 +684,41 @@ namespace IslandsOfValheim
             hafdis = null;
             hugin = null;
             perched = false;
+        }
+
+        IEnumerator Lifted(SpiritHuman her)
+        {
+            Transform t = her.transform;
+            Vector3 from = t.localPosition;
+            GameObject shine = new GameObject("IoV_HafdisCalled");
+            shine.transform.SetParent(t, false);
+            shine.transform.localPosition = new Vector3(0f, 1.2f, 0f);
+            Light gold = shine.AddComponent<Light>();
+            gold.type = LightType.Point;
+            gold.color = new Color(1f, 0.82f, 0.45f);
+            gold.range = 7f;
+            gold.intensity = 0f;
+            gold.shadows = LightShadows.None;
+            foreach (Collider c in her.GetComponentsInChildren<Collider>()) c.enabled = false; // (no more to be spoken to)
+            // (the game's stamina burst, gold: 2.1.85's health one came out a red cloud)
+            RanPrice.LocalFx("vfx_StaminaUpgrade", t.position + Vector3.up * 0.2f);
+            RanPrice.LocalFx("sfx_valkyrie_flapwing", t.position + Vector3.up * 1.5f);
+            for (float s = 0f; s < 0.8f && her != null; s += Time.deltaTime) { gold.intensity = 3f * s / 0.8f; yield return null; }
+            const float Rise = 1.8f;
+            for (float s = 0f; s < Rise && her != null; s += Time.deltaTime)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, s / Rise);
+                t.localPosition = from + Vector3.up * (3.2f * k);
+                gold.intensity = 3f + 3f * k;
+                yield return null;
+            }
+            if (her == null) yield break;
+            Vector3 at = t.position + Vector3.up * 1f;
+            RanPrice.LocalFx("vfx_StaminaUpgrade", at);
+            RanPrice.LocalFx("fx_ItemSparkles", at);
+            RanPrice.LocalFx("sfx_valkyrie_flapwing", at);
+            Destroy(her.gameObject);
+            yield return new WaitForSeconds(0.6f);
         }
 
         // The hall's door shut (as the scene begins: you came in through it, and Hafdís is still to).

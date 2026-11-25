@@ -340,9 +340,14 @@ namespace IslandsOfValheim
         // Each player's own, in this world: met him; seen each echo; heard what they mean.
         const string MetBase = "iovp3met", Echo1Base = "iovp3echo1", Echo2Base = "iovp3echo2", ToldBase = "iovp3told";
         internal const string ToldKey = "iovp3hermodtold"; // (the world's: someone has been sent out to Kólga)
+        // The Heart given: the brother home (the user's, 2026-11-25). Each player's own: seen him rise by the memorial,
+        // spoken to the mourner, to the brother. The world's: the two gone to their kept places at the hall's table.
+        internal const string RoseBase = "iovp3brotherrose", MournerBase = "iovp3homem", BrotherBase = "iovp3homeb";
+        internal const string TableKey = "iovp3hometable";
 
         internal static bool Seen(Player player, string key) { return player != null && player.HaveSeenTutorial(key + World); }
         internal static void See(Player player, string key) { if (player != null) player.SetSeenTutorial(key + World); }
+        internal static void Unsee(Player player, string key) { if (player != null) RemoveSeen(player, key + World); }
 
         static readonly string[] HermodMeets = { "$iov_p3_hermod1", "$iov_p3_hermod2", "$iov_p3_hermod3", "$iov_p3_hermod4" };
         static readonly string[] HermodTells = { "$iov_p3_hermod_after1", "$iov_p3_hermod_after2", "$iov_p3_hermod_after3" };
@@ -668,9 +673,9 @@ namespace IslandsOfValheim
                     devNow = false;
                     foreach (string key in new List<string>(zones.GetGlobalKeys()))
                         if (key.StartsWith(DayKey)) zones.RemoveGlobalKey(key);
-                    foreach (string key in new[] { CalledKey, GaveKey, KeptKey, ToldKey, Kolga.DoneKey }) zones.RemoveGlobalKey(key);
+                    foreach (string key in new[] { CalledKey, GaveKey, KeptKey, ToldKey, Kolga.DoneKey, TableKey }) zones.RemoveGlobalKey(key);
                     Kolga.ClearPool();
-                    if (player != null) foreach (string k in new[] { CallSeenBase, MetBase, Echo1Base, Echo2Base, ToldBase, KolgaBase, AegirScene.SeenBase }) RemoveSeen(player, k + World);
+                    if (player != null) foreach (string k in new[] { CallSeenBase, MetBase, Echo1Base, Echo2Base, ToldBase, KolgaBase, AegirScene.SeenBase, RoseBase, MournerBase, BrotherBase }) RemoveSeen(player, k + World);
                     context.AddString("Rán's price undone: no call yet, the Brim ship free, nothing chosen.");
                     return;
                 case "state":
@@ -727,9 +732,11 @@ namespace IslandsOfValheim
                     // the choice undone: nothing given, nothing kept, the Heart in your hands again
                     zones.RemoveGlobalKey(GaveKey);
                     zones.RemoveGlobalKey(KeptKey);
+                    zones.RemoveGlobalKey(TableKey);
                     choseHere = 0;
                     if (player != null && !Story.Has(player, Story.BrimHeart)) Story.Give(player, Story.BrimHeart);
-                    if (player != null) foreach (string who in new[] { "hermod", "saevar" }) RemoveSeen(player, AfterBase + who + World);
+                    if (player != null) foreach (string who in new[] { "hermod", "saevar", "bragi", "odin" }) RemoveSeen(player, AfterBase + who + World);
+                    if (player != null) foreach (string k in new[] { RoseBase, MournerBase, BrotherBase }) RemoveSeen(player, k + World);
                     if (AegirScene.Instance != null) AegirScene.Instance.Again();
                     context.AddString("Rán's price: the choice undone (the Heart given back if you hadn't it).");
                     return;
@@ -873,91 +880,255 @@ namespace IslandsOfValheim
         // By the world's clock, the same on every client: a while at its pier, then out from it, once round the
         // islet in water deep enough all the way, and back to its pier. Found on the first frame it's wanted: the
         // islet's middle (its location's), the round's radius (the nearest round clear of land and shallows).
-        internal const float AtPier = 240f, Speed = 5f, TurnSpeed = 30f;
+        internal const float Speed = 5f, TurnSpeed = 30f;
         internal static float devPhase = -1f, devSince; // (the photo tour: its round from this far in, not the clock's)
-        internal float Round { get { return routed ? round : -1f; } }
-        internal float Leg { get { return routed ? round - from : -1f; } }
-        bool routed, noRoute;
-        Vector3 pier, centre, outward, bow;
-        Quaternion pierTurn;
-        float from, round, cycle;
 
+        // (2.1.84 left its pier now and then, round and back: its way out from the pier ran over the islet's own
+        // ground, which the world's height under it doesn't know; the user's, 2026-11-25: never back to the pier
+        // either. So it's only ever on its round, the round measured on the ground as it is there.)
         void Sails()
         {
             if (!routed && !noRoute) { if (!RanPrice.Gave) return; Route(); }
             if (!routed) return;
             if (!RanPrice.Gave)
             {
-                // (undone: at its pier again)
+                // (undone: at its pier again, alone)
                 if (transform.position != pier) transform.SetPositionAndRotation(pier, pierTurn);
+                Crewless();
                 return;
             }
+            // (measured again while some of the ground round it wasn't there to measure: further off than its zones)
+            // (a few times only: each is thousands of looks at the ground)
+            if (guessed > 0 && reRoutes < 3 && Time.time >= reRoute) { reRoutes++; reRoute = Time.time + 20f; Route(); if (!routed) return; }
             double now = ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time;
-            float t = devPhase >= 0f ? Mathf.Min(devPhase + Time.time - devSince, cycle - 0.01f) : (float)(now % cycle), leg = round - from, s;
-            Vector3 at, heading;
-            if (t < AtPier) { at = pier; heading = Vector3.zero; }
-            else if ((s = (t - AtPier) * Speed) < leg) { at = pier + outward * s; heading = outward; }
-            else if ((s -= leg) < 2f * Mathf.PI * round)
-            {
-                float a = Mathf.Atan2(outward.z, outward.x) + s / round;
-                Vector3 r = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                at = centre + r * round;
-                at.y = pier.y;
-                heading = new Vector3(-r.z, 0f, r.x);
-            }
-            else
-            {
-                s -= 2f * Mathf.PI * round;
-                at = pier + outward * Mathf.Max(0f, leg - s);
-                heading = -outward;
-            }
-            // a little rise and fall under way
-            if (heading != Vector3.zero) at.y += 0.12f * Mathf.Sin(Time.time * 0.9f);
-            Quaternion want = heading == Vector3.zero ? pierTurn : Quaternion.LookRotation(heading) * Quaternion.Inverse(Quaternion.LookRotation(bow));
-            transform.SetPositionAndRotation(at, Quaternion.RotateTowards(transform.rotation, want, TurnSpeed * Time.deltaTime));
+            if (devPhase >= 0f) now = devPhase + Time.time - devSince;
+            float a = start + (float)(now * Speed / round % (Mathf.PI * 2.0));
+            Vector3 r = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+            Vector3 at = centre + r * round;
+            at.y = pier.y + 0.12f * Mathf.Sin(Time.time * 0.9f); // (a little rise and fall under way)
+            Vector3 heading = new Vector3(-r.z, 0f, r.x);
+            Quaternion want = Quaternion.LookRotation(heading) * Quaternion.Inverse(Quaternion.LookRotation(bow));
+            transform.SetPositionAndRotation(at, firstSail ? want : Quaternion.RotateTowards(transform.rotation, want, TurnSpeed * Time.deltaTime));
+            firstSail = false;
+            Crewed();
+            Rafts(now);
         }
+
+        internal float Round { get { return routed ? round : -1f; } }
+        bool routed, noRoute, firstSail = true;
+        Vector3 pier, centre, bow;
+        Quaternion pierTurn;
+        float from, round, start, reRoute;
+        int guessed, reRoutes;
 
         void Route()
         {
             Location home = GetComponentInParent<Location>();
             if (home == null || WorldGenerator.instance == null || ZoneSystem.instance == null) { noRoute = true; return; }
-            pier = transform.position;
-            pierTurn = transform.rotation;
+            if (!routed && !firstMeasure)
+            {
+                firstMeasure = true;
+                pier = transform.position;
+                pierTurn = transform.rotation;
+            }
             centre = home.transform.position;
             Vector3 off = pier - centre;
             off.y = 0f;
             from = off.magnitude;
             if (from < 1f) { noRoute = true; return; }
-            outward = off / from;
+            start = Mathf.Atan2(off.z, off.x);
             if (!measured) { measured = true; b = Measure(); }
-            // its bow: the end of its length that looks out from the pier
-            Vector3 along = b.size.x > b.size.z ? Vector3.right : Vector3.forward;
-            bow = Vector3.Dot(transform.TransformDirection(along), outward) >= 0f ? along : -along;
-            float water = ZoneSystem.instance.m_waterLevel;
-            for (float r = from + 20f; r <= from + 90f; r += 5f)
+            // its bow: the way it goes (a ship's forward), along its length
+            bow = b.size.z >= b.size.x ? Vector3.forward : Vector3.right;
+            float water = ZoneSystem.instance.m_waterLevel, beam = Mathf.Min(b.extents.x, b.extents.z) + 2.5f;
+            int unknown = 0;
+            // (round, over its whole width, every few metres, on the ground as it really is there)
+            for (float r = from + 15f; r <= from + 110f; r += 5f)
             {
+                int steps = Mathf.CeilToInt(2f * Mathf.PI * r / 4f);
                 bool clear = true;
-                for (float d = from + 4f; d < r && clear; d += 3f) clear = Deep(pier + outward * (d - from), water);
-                for (int i = 0; i < 72 && clear; i++)
+                int missed = 0;
+                for (int i = 0; i < steps && clear; i++)
                 {
-                    float a = i * Mathf.PI * 2f / 72f;
-                    clear = Deep(centre + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r, water);
+                    float a = i * Mathf.PI * 2f / steps;
+                    Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    foreach (float w in new[] { -beam, 0f, beam })
+                        if (clear) clear = Deep(centre + dir * (r + w), water - 3.5f, ref missed);
                 }
-                if (!clear) continue;
+                if (!clear) { unknown = Mathf.Max(unknown, missed); continue; }
+                bool same = routed && Mathf.Approximately(round, r);
                 round = r;
-                cycle = AtPier + (2f * (r - from) + 2f * Mathf.PI * r) / Speed;
+                guessed = missed;
                 routed = true;
-                Plugin.Log.LogInfo("Rán's price: the Brim ship sails, round its islet " + r.ToString("F0") + " m out, every " + (cycle / 60f).ToString("F1") + " min");
+                noRoute = false;
+                if (reRoutes == 0) reRoute = Time.time + 20f;
+                if (same) return;
+                if (rafts.Count > 0) { foreach (GameObject raft in rafts) if (raft != null) Destroy(raft); rafts.Clear(); raftRadii = null; } // (their rounds by its own)
+                Plugin.Log.LogInfo("Rán's price: the Brim ship sails round its islet " + r.ToString("F0") + " m out, once every " + (2f * Mathf.PI * r / Speed / 60f).ToString("F1") + " min" +
+                    (missed > 0 ? " (" + missed + " points of its round not yet loaded: measured again later)" : ""));
                 return;
             }
+            if (routed) return; // (keeps the round it has)
             noRoute = true;
             Plugin.Log.LogWarning("Rán's price: no deep water round the Brim islet for its ship; it stays at its pier");
         }
 
-        // Deep enough for it (its keel 3 m under the water, as far as the world's own ground goes there).
-        static bool Deep(Vector3 p, float water)
+        bool firstMeasure;
+
+        // Deep enough at p (its ground under `under`): the ground as it is there if it's loaded (the islet's own
+        // shaping), the world's height otherwise (counted, to measure again).
+        static bool Deep(Vector3 p, float under, ref int missed)
         {
-            return WorldGenerator.instance.GetHeight(p.x, p.z) < water - 3.5f;
+            float ground = WorldGenerator.instance.GetHeight(p.x, p.z), real;
+            if (ZoneSystem.instance.GetGroundHeight(new Vector3(p.x, 1000f, p.z), out real)) ground = Mathf.Max(ground, real);
+            else missed++;
+            return ground < under;
+        }
+
+        // ---- its crew, and the rafts (the user's, 2026-11-25): four of the Brim Folk aboard, whole again; three
+        // rafts going round the islet nearer in, one fishing from each. Made here, on each client. ----
+
+        readonly List<SpiritHuman> crew = new List<SpiritHuman>();
+        readonly List<GameObject> rafts = new List<GameObject>();
+        float[] raftRadii;
+        bool crewed, noRafts;
+
+        void Crewed()
+        {
+            if (crewed) return;
+            crewed = true;
+            float length = Mathf.Max(b.extents.x, b.extents.z);
+            Vector3 fore = bow, side = Vector3.Cross(Vector3.up, bow);
+            // (local to it: at the steering oar astern, at the bow looking ahead, two amidships looking out)
+            var places = new[]
+            {
+                new KeyValuePair<Vector3, Vector3>(-fore * length * 0.62f, fore),
+                new KeyValuePair<Vector3, Vector3>(fore * length * 0.42f, fore),
+                new KeyValuePair<Vector3, Vector3>(fore * length * 0.12f + side * 0.7f, side),
+                new KeyValuePair<Vector3, Vector3>(-fore * length * 0.2f - side * 0.7f, -side),
+            };
+            for (int i = 0; i < places.Length; i++)
+            {
+                Vector3 local = places[i].Key;
+                local.y = Deck(transform, local, b.max.y + 1f, 0.6f);
+                SpiritHuman who = SpiritHuman.MakeLocal(ValhallaPeople.BrimFolk(50 + i), SpiritHuman.Stand, "", SpiritHuman.Solid, transform,
+                    transform.TransformPoint(local), transform.rotation * Quaternion.LookRotation(places[i].Value));
+                if (who == null) continue;
+                foreach (Collider c in who.GetComponentsInChildren<Collider>()) Destroy(c); // (aboard, not in your way at the pier)
+                crew.Add(who);
+            }
+            Plugin.Debug("Brim ship: " + crew.Count + " of the Brim Folk aboard");
+        }
+
+        void Crewless()
+        {
+            if (!crewed) return;
+            crewed = false;
+            foreach (SpiritHuman who in crew) if (who != null) Destroy(who.gameObject);
+            crew.Clear();
+            foreach (GameObject raft in rafts) if (raft != null) Destroy(raft);
+            rafts.Clear();
+        }
+
+        void OnDestroy() { Crewless(); }
+
+        // A deck's height under a point of a thing (local): its own colliders, else its meshes' top under there,
+        // else as given.
+        static float Deck(Transform thing, Vector3 local, float above, float otherwise)
+        {
+            Vector3 from = thing.TransformPoint(new Vector3(local.x, above, local.z));
+            float best = float.MinValue;
+            foreach (RaycastHit hit in Physics.RaycastAll(from, -thing.up, above + 5f, ~0, QueryTriggerInteraction.Ignore))
+                if (hit.collider != null && hit.collider.transform.IsChildOf(thing))
+                    best = Mathf.Max(best, thing.InverseTransformPoint(hit.point).y);
+            return best > float.MinValue ? best : otherwise;
+        }
+
+        const int RaftCount = 3;
+        const float RaftSpeed = 1.3f;
+
+        void Rafts(double now)
+        {
+            if (rafts.Count == 0 && !noRafts)
+            {
+                raftRadii = RaftRadii();
+                GameObject prefab = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab("Raft") : null;
+                if (prefab == null) { noRafts = true; Plugin.Log.LogWarning("Brim ship: no Raft"); return; }
+                for (int i = 0; i < RaftCount; i++)
+                {
+                    GameObject raft = Bare(prefab, transform.parent);
+                    if (raft == null) continue;
+                    rafts.Add(raft);
+                    float deck = Deck(raft.transform, Vector3.zero, 4f, 0.5f);
+                    foreach (Collider c in raft.GetComponentsInChildren<Collider>(true)) Destroy(c); // (measured on: not in anyone's way)
+                    SpiritHuman who = SpiritHuman.MakeLocal(ValhallaPeople.BrimFolk(60 + i), SpiritHuman.Stand, "", SpiritHuman.Solid, raft.transform,
+                        raft.transform.TransformPoint(new Vector3(0f, deck, 0f)), raft.transform.rotation * Quaternion.LookRotation(Vector3.right), "FishingRod");
+                    if (who != null) foreach (Collider c in who.GetComponentsInChildren<Collider>()) Destroy(c);
+                }
+                Plugin.Debug("Brim ship: " + rafts.Count + " rafts round the islet, " + raftRadii[0].ToString("F0") + "-" + raftRadii[RaftCount - 1].ToString("F0") + " m out");
+            }
+            if (raftRadii == null) return;
+            float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : pier.y;
+            for (int i = 0; i < rafts.Count; i++)
+            {
+                if (rafts[i] == null) continue;
+                // (the other way round from the ship, a third of the round apart, each on its own round)
+                float r = raftRadii[i];
+                float a = start + Mathf.PI * 0.3f - (float)(now * RaftSpeed / r % (Mathf.PI * 2.0)) + i * Mathf.PI * 2f / RaftCount;
+                Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                Vector3 at = centre + dir * r;
+                at.y = water - 0.35f + 0.08f * Mathf.Sin(Time.time * 1.1f + i);
+                Quaternion turn = Quaternion.LookRotation(new Vector3(dir.z, 0f, -dir.x)) * Quaternion.Euler(1.5f * Mathf.Sin(Time.time * 0.8f + i * 2f), 0f, 2f * Mathf.Sin(Time.time * 0.7f + i));
+                rafts[i].transform.SetPositionAndRotation(at, turn);
+            }
+        }
+
+        // The rafts' rounds: inside the ship's, well clear of it (2.1.85's outermost raft went round in its way),
+        // each the next clear one in from the last (shallower water will do for a raft).
+        float[] RaftRadii()
+        {
+            float water = ZoneSystem.instance.m_waterLevel;
+            float[] radii = new float[RaftCount];
+            int n = 0, missed = 0;
+            for (float r = round - 14f; r > from && n < RaftCount; r -= 4f)
+            {
+                int steps = Mathf.CeilToInt(2f * Mathf.PI * r / 4f);
+                bool clear = true;
+                for (int i = 0; i < steps && clear; i++)
+                {
+                    float a = i * Mathf.PI * 2f / steps;
+                    Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    foreach (float w in new[] { -2f, 2f })
+                        if (clear) clear = Deep(centre + dir * (r + w), water - 1.2f, ref missed);
+                }
+                if (clear) radii[n++] = r;
+            }
+            for (int i = n; i < RaftCount; i++) radii[i] = (n > 0 ? radii[n - 1] : round - 10f) - 4f * (i - n + 1);
+            return radii;
+        }
+
+        // A thing of the game's as it looks only: made unwoken, its workings, body and colliders taken out.
+        static GameObject Bare(GameObject prefab, Transform under)
+        {
+            GameObject holder = new GameObject("IoV_Bare");
+            holder.SetActive(false);
+            GameObject go = Instantiate(prefab, holder.transform);
+            for (int pass = 0; pass < 6; pass++)
+            {
+                bool any = false;
+                MonoBehaviour[] scripts = go.GetComponentsInChildren<MonoBehaviour>(true);
+                for (int i = scripts.Length - 1; i >= 0; i--) { DestroyImmediate(scripts[i]); any = true; }
+                if (!any) break;
+            }
+            foreach (Joint j in go.GetComponentsInChildren<Joint>(true)) DestroyImmediate(j);
+            foreach (Rigidbody body in go.GetComponentsInChildren<Rigidbody>(true)) DestroyImmediate(body);
+            foreach (Collider c in go.GetComponentsInChildren<Collider>(true)) if (!c.isTrigger) c.gameObject.layer = 0; else DestroyImmediate(c);
+            foreach (AudioSource s in go.GetComponentsInChildren<AudioSource>(true)) DestroyImmediate(s);
+            go.name = "IoV_BrimRaft";
+            go.transform.SetParent(under, true);
+            Destroy(holder);
+            go.SetActive(true);
+            return go;
         }
 
         // Its size in its own space (its meshes).

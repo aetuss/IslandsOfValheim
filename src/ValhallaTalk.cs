@@ -45,6 +45,7 @@ namespace IslandsOfValheim
         internal System.Func<Player, bool> altCan;
         internal System.Action<Player> altDo;
         internal string altLabel = "";
+        internal System.Action<Player> talked; // (told when it's spoken to: the memorial's two, BrimSouls)
         int ownTurn;
         internal const string HafdisMetKey = "iovt5met"; // (the player's own: Hafdís has told them who she is)
         internal string captain = ""; // which of the tale's captains (TaleCaptains), for Captain
@@ -205,6 +206,7 @@ namespace IslandsOfValheim
                 string price = RanPrice.SaevarTalk(player, false);
                 if (price != null) { Say(price); return true; }
             }
+            if (who == BrimSoul && talked != null) talked(player); // (the memorial's two: BrimSouls)
             if (who == BrimSoul || who == BrimElder || who == SaevarHarbour || who == SaevarVillage)
             {
                 string aside = Aside(player);

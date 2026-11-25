@@ -84,6 +84,7 @@ namespace IslandsOfValheim
             takenCircles.Clear();
             pathPoints.Clear();
             soulCount = 0;
+            keptMourner = keptBrother = memorialMourner = null;
             Transform top = parent;
             groupAll = SpGroup(top, "IoV_SpiritAll", true);
             for (int s = 0; s < 3; s++) stageGroups[s] = SpGroup(top, SpiritStages.GroupName(s), s == 0);
@@ -139,6 +140,7 @@ namespace IslandsOfValheim
             Lane(7, false, Vector2.zero, ne, yard - (yard - ne).normalized * (SpiritYardRadius + 0.5f));
             Lane(8, false, Vector2.zero, sw, field - (field - sw).normalized * 5f);
             Lane(9, false, Vector2.zero, se, memorial - (memorial - se).normalized * 4.5f);
+            HomeWay(se, Door(hall, hallStyle)); // (the memorial's two, come home to the hall)
             Vector2 pierFoot = Pier(dock, top);
             Vector2 bySide = dock > 180f ? At(-6.5f, -31f) : At(-9.5f, 36f);
             Lane(10, false, dock > 180f ? sw : nw, bySide, pierFoot);
@@ -545,7 +547,20 @@ namespace IslandsOfValheim
                                 foreach (float along in new[] { -0.55f, 0.55f })
                                 {
                                     hallSeat++;
-                                    if (keptEnd && b != null && SeatZ(b, along) < SeatZ(b, -along)) continue;
+                                    if (keptEnd && b != null && SeatZ(b, along) < SeatZ(b, -along))
+                                    {
+                                        // (Rán's price: the Heart given, the mourner and the brother come home to them
+                                        // once spoken to at the memorial; the user's, 2026-11-25. Their looks the two's
+                                        // own, set at the memorial; the count left as it was.)
+                                        SoulSpot kept = SoulOn(b, along, true, "Tankard");
+                                        if (kept != null)
+                                        {
+                                            kept.home = off < 0f ? SoulSpot.MournerSeat : SoulSpot.BrotherSeat;
+                                            if (off < 0f) keptMourner = kept; else keptBrother = kept;
+                                            soulCount--;
+                                        }
+                                        continue;
+                                    }
                                     SoulSpot soul = SoulOn(b, along, true, hallSouls % 3 == 1 ? "Tankard" : "");
                                     if (soul != null && hallSouls++ == 0) Talks(soul, "$iov_brimsoul_talk3", "$iov_brimsoul_hall1", "$iov_brimsoul_talk6");
                                 }
@@ -1504,13 +1519,51 @@ namespace IslandsOfValheim
             mourner.gave = "$iov_brimsoul_mourner_gave";
             mourner.kept = "$iov_brimsoul_mourner_kept";
             mourner.replaces = 1;
+            mourner.home = SoulSpot.Mourner;
             // and, the Heart given back, the brother home beside them (dressed as he stood by Rán's net: SeaDrowned)
             Vector2 aside = new Vector2(-(at.y - by.y), at.x - by.x).normalized * 1.1f, home = by + aside;
             SoulSpot brother = SoulAt(new Vector3(home.x, Height(home.x, home.y), home.y), new Vector3(at.x - home.x, 0f, at.y - home.y));
             Talks(brother, "$iov_brimsoul_brother_home");
             brother.onlyGiven = true;
             brother.index = 40;
+            brother.home = SoulSpot.Brother;
             soulCount--; // (his own look: the count left as it was, so every soul after him looks as before)
+            // their kept places at the hall's table, in their own looks
+            if (keptMourner != null) { keptMourner.index = mourner.index; keptMourner.onlyGiven = true; Talks(keptMourner, "$iov_brimsoul_mourner_table"); }
+            if (keptBrother != null) { keptBrother.index = brother.index; keptBrother.onlyGiven = true; Talks(keptBrother, "$iov_brimsoul_brother_table"); }
+            memorialMourner = mourner;
+            memorialAt = at;
+            memorialAside = aside.normalized;
+        }
+
+        static SoulSpot memorialMourner;
+        static Vector2 memorialAt, memorialAside;
+
+        // The way from the memorial to the hall's door (in the souls' space, on the ground): round its fire on the
+        // brother's side, out through the ring's gap, down its path, round the square's edge clear of its fire and
+        // benches, to the door.
+        static void HomeWay(Vector2 se, Vector2 hallDoor)
+        {
+            if (memorialMourner == null) return;
+            Vector2 at = memorialAt, toPath = (se - at).normalized;
+            List<Vector2> way = new List<Vector2>
+            {
+                at + memorialAside * 2.2f,
+                at + toPath * 3.9f,
+                at + toPath * 5.5f,
+                se,
+            };
+            const float edge = 7.6f;
+            float a0 = Mathf.Atan2(se.y, se.x), a1 = Mathf.Atan2(hallDoor.y, hallDoor.x), turn = Mathf.DeltaAngle(a0 * Mathf.Rad2Deg, a1 * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+            int steps = Mathf.Max(2, Mathf.CeilToInt(Mathf.Abs(turn) / (25f * Mathf.Deg2Rad)));
+            for (int i = 0; i <= steps; i++)
+            {
+                float a = a0 + turn * i / steps;
+                way.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * edge);
+            }
+            way.Add(hallDoor);
+            memorialMourner.route = new Vector3[way.Count];
+            for (int i = 0; i < way.Count; i++) memorialMourner.route[i] = new Vector3(way[i].x, Height(way[i].x, way[i].y), way[i].y);
         }
 
         // (No well, cart or evening fire about the village: the user had the well taken away in 1.10.99, the
@@ -2028,6 +2081,7 @@ namespace IslandsOfValheim
         // ---- the Brim Folk at home (the tale's end, T5): where each spirit is (SoulSpot; BrimSouls makes them) ----
 
         static int soulCount;
+        static SoulSpot keptMourner, keptBrother; // (their kept places at the hall's table: the memorial's two, come home)
 
         static SoulSpot SoulMark(Transform under, int kind)
         {

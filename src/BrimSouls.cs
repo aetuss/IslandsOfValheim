@@ -26,6 +26,10 @@ namespace IslandsOfValheim
         public bool onlyGiven;
         public string gave = "", kept = "";
         public int replaces = -1;
+        // The Heart given, the mourner and the brother by the memorial; spoken to, they go to their kept places at the
+        // hall's table (the user's, 2026-11-25). The mourner's route holds the way there, as far as the hall's door.
+        internal const int Mourner = 1, Brother = 2, MournerSeat = 3, BrotherSeat = 4;
+        public int home;
     }
 
     // The Brim Folk at home: once the tale is done (the world's key ValhallaPeople.DoneKey), on each client while
@@ -74,23 +78,51 @@ namespace IslandsOfValheim
             float d = player != null ? Utils.DistanceXZ(player.transform.position, transform.position) : float.MaxValue;
             if (!here && want && d < Near) Make(player);
             else if (here && (!want || d > Far)) Clear();
-            else if (here && Choice != madeFor) Clear(); // (Rán's price chosen meanwhile: made again as it leaves them)
+            else if (here && !goingHome && (Choice != madeFor || AtTable != madeAtTable)) Clear(); // (Rán's price chosen meanwhile: made again as it leaves them)
         }
 
         static int Choice { get { return RanPrice.Gave ? 1 : RanPrice.Kept ? 2 : 0; } }
         int madeFor;
 
+        // The Heart given back, the village's folk are whole again, in their own living bodies (the user's,
+        // 2026-11-25); else pale, as at their feast in Valhalla.
+        int Ghost { get { return village && RanPrice.Gave ? SpiritHuman.Solid : SpiritHuman.GhostSoft; } }
+
+        // The memorial's two gone to the hall's table (the world's), and where each is made now.
+        static bool AtTable { get { return RanPrice.Gave && Story.Key(RanPrice.TableKey); } }
+        bool madeAtTable;
+        SpiritHuman mourner, brother, rising;
+        SoulSpot mournerSpot, brotherSpot;
+
+        static bool Wanted(SoulSpot spot)
+        {
+            if (spot.onlyGiven && !RanPrice.Gave) return false;
+            if (spot.home == SoulSpot.MournerSeat || spot.home == SoulSpot.BrotherSeat) return AtTable;
+            if (spot.home == SoulSpot.Mourner || spot.home == SoulSpot.Brother) return !AtTable;
+            return true;
+        }
+
         void Make(Player player)
         {
             here = true;
             madeFor = Choice;
+            madeAtTable = AtTable;
+            mourner = brother = rising = null;
             foreach (SoulSpot spot in transform.parent.GetComponentsInChildren<SoulSpot>(true))
             {
-                if (spot.onlyGiven && !RanPrice.Gave) continue;
+                if (!Wanted(spot)) continue;
                 SpiritHuman person = Make(spot);
                 if (person == null) continue;
                 made.Add(person.gameObject);
                 everyone.Add(person);
+                if (spot.home == SoulSpot.Mourner) { mourner = person; mournerSpot = spot; }
+                if (spot.home == SoulSpot.Brother)
+                {
+                    brother = person;
+                    brotherSpot = spot;
+                    // (the first time you come to him: unseen till you're near, then risen out of the sea's spray)
+                    if (!RanPrice.Seen(player, RanPrice.RoseBase)) { rising = person; person.Unseen = true; }
+                }
             }
             Plugin.Debug((village ? "Brim village: " : "Harbour: ") + made.Count + " of the Brim Folk at home (" + walkers.Count + " walking)");
             // what their homecoming gives you, in the compendium (OdinBlessing; again, if it's been lost)
@@ -107,8 +139,12 @@ namespace IslandsOfValheim
             }
         }
 
-        void Clear()
+        void Clear() { Clear(true); }
+
+        void Clear(bool stop)
         {
+            if (stop) { StopAllCoroutines(); goingHome = false; }
+            mourner = brother = rising = null;
             foreach (GameObject go in made) if (go != null) Destroy(go);
             made.Clear();
             everyone.Clear();
@@ -121,7 +157,7 @@ namespace IslandsOfValheim
         {
             SpiritHuman.Look look = spot.who == SoulSpot.Saevar ? ValhallaPeople.Saevar() : spot.who == SoulSpot.Elder ? Elder() : ValhallaPeople.BrimFolk(spot.index);
             if (spot.chest.Length > 0) look.Chest = spot.chest;
-            const int ghost = SpiritHuman.GhostSoft;
+            int ghost = Ghost;
             SpiritHuman person = null;
             switch (spot.kind)
             {
@@ -154,8 +190,167 @@ namespace IslandsOfValheim
                     : spot.who == SoulSpot.Elder ? ValhallaSpeaker.BrimElder : ValhallaSpeaker.BrimSoul;
                 speaker.height = seated ? 1.7f : 2.2f;
                 if (spot.lines != null && spot.lines.Length > 0) speaker.lines = Said(spot);
+                if (spot.home == SoulSpot.Mourner || spot.home == SoulSpot.Brother)
+                {
+                    int which = spot.home;
+                    speaker.talked = p => Talked(p, which);
+                }
             }
             return person;
+        }
+
+        // ---- the memorial's two, come home (the Heart given; the user's, 2026-11-25) ----
+
+        bool goingHome;
+        public const string LeaveLine = "$iov_brimsoul_mourner_leave";
+
+        // Spoken to both (by you): the mourner calls the brother, and the two walk to their kept places at the hall's
+        // table, for everyone from then on (the world's key; the walk itself is seen here).
+        void Talked(Player player, int which)
+        {
+            if (player == null || !RanPrice.Gave || AtTable || goingHome) return;
+            RanPrice.See(player, which == SoulSpot.Mourner ? RanPrice.MournerBase : RanPrice.BrotherBase);
+            if (!RanPrice.Seen(player, RanPrice.MournerBase) || !RanPrice.Seen(player, RanPrice.BrotherBase)) return;
+            if (mourner == null || brother == null || mournerSpot == null || mournerSpot.route == null || mournerSpot.route.Length < 2) return;
+            StartCoroutine(GoingHome());
+        }
+
+        System.Collections.IEnumerator GoingHome()
+        {
+            goingHome = true;
+            Story.Set(RanPrice.TableKey);
+            madeAtTable = true; // (made again at the end of the walk, not before)
+            SpiritHuman m = mourner, b = brother;
+            yield return new WaitForSeconds(3.5f); // (what was just said, read first)
+            if (m == null || b == null) { goingHome = false; yield break; }
+            ValhallaSpeaker says = m.GetComponent<ValhallaSpeaker>();
+            if (says != null) says.Say(LeaveLine, 7f);
+            foreach (SpiritHuman s in new[] { m, b })
+                foreach (Collider c in s.GetComponents<Collider>()) c.enabled = false; // (not to be spoken to on the way)
+            yield return new WaitForSeconds(2.5f);
+            List<Vector3> mWay, bWay;
+            int indoors;
+            if (!WayHome(m, b, out mWay, out bWay, out indoors)) { goingHome = false; Clear(false); Player p0 = Player.m_localPlayer; if (p0 != null) Make(p0); yield break; }
+            const float Pace = 1.05f, Behind = 1.6f;
+            float mLength = Length(mWay), bLength = Length(bWay);
+            Quaternion mFace = m.transform.rotation, bFace = b.transform.rotation;
+            for (float t = 0f; m != null && b != null; t += Time.deltaTime)
+            {
+                bool mOn = Step(m, mWay, indoors, t * Pace, ref mFace);
+                bool bOn = Step(b, bWay, indoors, Mathf.Max(0f, t - Behind) * Pace, ref bFace);
+                m.walking = mOn ? Pace : 0f;
+                b.walking = bOn ? Pace : 0f;
+                if (!mOn && !bOn) break;
+                if (t > (Mathf.Max(mLength, bLength) / Pace) + Behind + 10f) break; // (never for ever)
+                yield return null;
+            }
+            yield return new WaitForSeconds(0.6f);
+            goingHome = false;
+            Clear(false);
+            Player player = Player.m_localPlayer;
+            if (player != null) Make(player); // (now at their places)
+        }
+
+        // Their ways (in this space): along the mourner's route to the hall's door, in, and to the side of each
+        // one's kept place, away from the table.
+        bool WayHome(SpiritHuman m, SpiritHuman b, out List<Vector3> mWay, out List<Vector3> bWay, out int indoors)
+        {
+            mWay = bWay = null;
+            indoors = 0;
+            SoulSpot mSeat = null, bSeat = null;
+            foreach (SoulSpot spot in transform.parent.GetComponentsInChildren<SoulSpot>(true))
+            {
+                if (spot.home == SoulSpot.MournerSeat) mSeat = spot;
+                if (spot.home == SoulSpot.BrotherSeat) bSeat = spot;
+            }
+            if (mSeat == null || bSeat == null) { Plugin.Log.LogWarning("Brim village: no kept places at the hall's table"); return false; }
+            Vector3 mBench = transform.InverseTransformPoint(mSeat.transform.position), bBench = transform.InverseTransformPoint(bSeat.transform.position);
+            float middle = (mBench.x + bBench.x) * 0.5f;
+            Vector3[] route = mournerSpot.route;
+            Vector3 door = route[route.Length - 1], inside = door + new Vector3(0f, 0f, 3f);
+            mWay = new List<Vector3> { transform.InverseTransformPoint(m.transform.position) };
+            bWay = new List<Vector3> { transform.InverseTransformPoint(b.transform.position) };
+            foreach (Vector3 p in route) { mWay.Add(p); bWay.Add(p); }
+            indoors = mWay.Count; // (from here on, the hall's floor)
+            foreach (KeyValuePair<List<Vector3>, Vector3> one in new[] { new KeyValuePair<List<Vector3>, Vector3>(mWay, mBench), new KeyValuePair<List<Vector3>, Vector3>(bWay, bBench) })
+            {
+                Vector3 bench = one.Value;
+                float x = bench.x + Mathf.Sign(bench.x - middle) * 0.75f, z = bench.z - 0.55f;
+                one.Key.Add(Floor(inside));
+                one.Key.Add(Floor(new Vector3(x, inside.y, inside.z + 0.6f)));
+                one.Key.Add(Floor(new Vector3(x, inside.y, z)));
+            }
+            return true;
+        }
+
+        static float Length(List<Vector3> way)
+        {
+            float l = 0f;
+            for (int i = 1; i < way.Count; i++) l += Vector2.Distance(new Vector2(way[i - 1].x, way[i - 1].z), new Vector2(way[i].x, way[i].z));
+            return l;
+        }
+
+        // Moved `along` its way (outdoors on the ground under it, indoors on the floor); false once at its end.
+        bool Step(SpiritHuman who, List<Vector3> way, int indoors, float along, ref Quaternion face)
+        {
+            for (int i = 1; i < way.Count; i++)
+            {
+                Vector3 a = way[i - 1], c = way[i];
+                float l = Vector2.Distance(new Vector2(a.x, a.z), new Vector2(c.x, c.z));
+                if (along > l) { along -= l; continue; }
+                Vector3 p = Vector3.Lerp(a, c, l > 0.001f ? along / l : 1f);
+                if (i < indoors) p = Ground(p);
+                Vector3 heading = new Vector3(c.x - a.x, 0f, c.z - a.z);
+                if (heading.sqrMagnitude > 0.0001f) face = Quaternion.Slerp(face, transform.rotation * Quaternion.LookRotation(heading.normalized), Time.deltaTime * 5f);
+                who.transform.SetPositionAndRotation(transform.TransformPoint(p), face);
+                return true;
+            }
+            return false;
+        }
+
+        // The floor under a point in the hall (its own boards, not the ground under them).
+        Vector3 Floor(Vector3 p)
+        {
+            int mask = LayerMask.GetMask("Default", "static_solid", "Default_small", "piece", "terrain");
+            RaycastHit hit;
+            Vector3 from = transform.TransformPoint(new Vector3(p.x, p.y + 1.8f, p.z));
+            if (Physics.Raycast(from, -transform.up, out hit, 4f, mask, QueryTriggerInteraction.Ignore))
+                p.y = transform.InverseTransformPoint(hit.point).y;
+            return p;
+        }
+
+        // The brother, the first time you come near him: the memorial's fire flares, the sea's spray bursts up where
+        // he stands, and there he is.
+        void Rising()
+        {
+            if (rising == null) return;
+            Player player = Player.m_localPlayer;
+            if (player == null || Utils.DistanceXZ(player.transform.position, rising.transform.position) > 26f) return;
+            Vector3 at = rising.transform.position;
+            RanPrice.See(player, RanPrice.RoseBase);
+            RanPrice.LocalFx("fx_WaterImpact_Big", at);
+            RanPrice.LocalFx("vfx_WaterImpact_VikingShip", at + Vector3.up * 0.3f);
+            RanPrice.LocalFx("vfx_ghost_spawn", at + Vector3.up * 1f);
+            StartCoroutine(Flare(at + rising.transform.forward * 2.3f + Vector3.up * 1.2f));
+            rising.Unseen = false;
+            rising = null;
+        }
+
+        System.Collections.IEnumerator Flare(Vector3 at)
+        {
+            GameObject go = new GameObject("IoV_MemorialFlare");
+            go.transform.position = at;
+            Destroy(go, 2.7f);
+            Light light = go.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = new Color(0.45f, 0.75f, 1f);
+            light.range = 14f;
+            light.shadows = LightShadows.None;
+            for (float t = 0f; t < 2.6f; t += Time.deltaTime)
+            {
+                light.intensity = t < 0.3f ? 7f * t / 0.3f : 7f * (1f - (t - 0.3f) / 2.3f);
+                yield return null;
+            }
         }
 
         // A soul's lines as Rán's price was chosen: its word on it first, in place of the line of theirs it replaces.
@@ -199,7 +394,7 @@ namespace IslandsOfValheim
             Vector3 heading;
             Where(w, out at, out heading);
             w.facing = heading != Vector3.zero ? Quaternion.LookRotation(heading) : Quaternion.identity;
-            w.who = SpiritHuman.MakeLocal(look, SpiritHuman.Stand, "", SpiritHuman.GhostSoft, transform, transform.TransformPoint(at), transform.rotation * w.facing, spot.holds);
+            w.who = SpiritHuman.MakeLocal(look, SpiritHuman.Stand, "", Ghost, transform, transform.TransformPoint(at), transform.rotation * w.facing, spot.holds);
             if (w.who == null) return null;
             w.who.keepMoving = true;
             walkers.Add(w);
@@ -250,6 +445,7 @@ namespace IslandsOfValheim
         void Update()
         {
             if (made.Count == 0) return;
+            Rising();
             double now = Now();
             Perform(now);
             float dt = Time.deltaTime;

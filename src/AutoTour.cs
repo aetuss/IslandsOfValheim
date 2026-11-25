@@ -161,6 +161,7 @@ namespace IslandsOfValheim
             yield return Wait(15f);
             if (only == "pieces") { Pieces(dir); Note("done"); Quit(); yield break; }
             if (only == "village_give") { yield return Village(dir); Note("done"); Quit(); yield break; }
+            if (only == "texts") { yield return Texts(dir); Note("done"); Quit(); yield break; }
             Player player = Player.m_localPlayer;
             Vector3 pool, hall;
             if (!Kolga.PoolAt(out pool))
@@ -321,7 +322,10 @@ namespace IslandsOfValheim
                 new Shot("give_1_in_her_hands", new Vector3(3.2f, p + 1.8f, hookZ - 2.8f), new Vector3(1.6f, p + 1.6f, hookZ + 0.45f)),
                 new Shot("give_2_rising_gold", new Vector3(0f, p + 2.6f, 27.6f), new Vector3(0f, p + 4.5f, scene.seatZ)),
                 new Shot("give_3_ran", new Vector3(3.4f, p + 1.9f, hookZ - 3.5f), new Vector3(1.6f, p + 1.7f, hookZ + 0.45f)),
+                new Shot("give_5_hafdis_glow", new Vector3(2.8f, p + 2.2f, hookZ - 9.5f), new Vector3(0.3f, p + 1.8f, hookZ - 4.6f)),
+                new Shot("give_6_hafdis_lifted", new Vector3(2.8f, p + 2.6f, hookZ - 10f), new Vector3(0.3f, p + 3.6f, hookZ - 4.6f)),
                 new Shot("give_4_heart_on_wall", new Vector3(2.2f, p + 3f, scene.seatZ - 7f), new Vector3(0f, p + 6.6f, scene.seatZ + 0.75f)),
+                new Shot("give_7_door_open", new Vector3(0f, p + 2.6f, 33f), new Vector3(0f, p + 2.2f, 26f)),
             } : new[]
             {
                 new Shot("keep_1_ran_turns", stand + new Vector3(-1.4f, 1.6f, -1.6f), ran + Vector3.up * 1.6f),
@@ -329,12 +333,24 @@ namespace IslandsOfValheim
                 new Shot("keep_3_heart_awake", stand + new Vector3(0f, 1.7f, -2.4f), stand + Vector3.up * 0.9f),
                 new Shot("keep_4_door_opens", stand + new Vector3(2.4f, 1.8f, 1.6f), new Vector3(0f, p + 1.5f, 26f)),
             };
-            float[] at = give ? new[] { 1.5f, 4.5f, 8.5f, 13.5f } : new[] { 1.5f, 5f, 7f, 10.5f };
+            float[] at = give ? new[] { 1.5f, 4.5f, 8.5f, 11.2f, 12.8f, 14.5f, 19f } : new[] { 1.5f, 5f, 7f, 10.5f };
             float start = Time.realtimeSinceStartup;
             for (int i = 0; i < shots.Length; i++)
             {
                 while (Time.realtimeSinceStartup - start < at[i]) yield return null;
                 Vector3 from = floor.TransformPoint(shots[i].from), to = floor.TransformPoint(shots[i].at);
+                // (Hafdís where she really is: in front of her, a little aside)
+                SpiritHuman her = scene.HafdisNow;
+                if (shots[i].name.Contains("hafdis"))
+                {
+                    if (her != null)
+                    {
+                        Vector3 h = her.transform.position;
+                        from = h + her.transform.forward * 5f + her.transform.right * 1.5f + Vector3.up * 2.2f;
+                        to = h + Vector3.up * 1.6f;
+                    }
+                    Note(shots[i].name + ": Hafdís " + (her != null ? "at " + her.transform.position.ToString("F1") : "not there"));
+                }
                 cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(to - from));
                 yield return Wait(0.4f);
                 ScreenCapture.CaptureScreenshot(Path.Combine(dir, shots[i].name + ".png"));
@@ -381,7 +397,13 @@ namespace IslandsOfValheim
                 Traverse.Create(EnvMan.instance).Field("m_debugTimeOfDay").SetValue(true);
                 Traverse.Create(EnvMan.instance).Field("m_debugTime").SetValue(0.5f);
             }
-            bool had = Story.Key(RanPrice.GaveKey);
+            bool had = Story.Key(RanPrice.GaveKey), hadTable = Story.Key(RanPrice.TableKey);
+            bool[] seenWas = { RanPrice.Seen(player, RanPrice.RoseBase), RanPrice.Seen(player, RanPrice.MournerBase), RanPrice.Seen(player, RanPrice.BrotherBase) };
+            ZoneSystem.instance.RemoveGlobalKey(RanPrice.TableKey);
+            foreach (string k in new[] { RanPrice.RoseBase, RanPrice.MournerBase, RanPrice.BrotherBase }) RanPrice.Unsee(player, k);
+            // (away from the memorial, but near enough the souls to have them made: the brother still to rise)
+            player.TeleportTo(village + new Vector3(-30f, 30f, 40f), Quaternion.identity, true);
+            yield return Wait(12f);
             Story.Set(RanPrice.GaveKey);
             RanPrice.ChoseHere(true);
             BrimShip.devPhase = 0f;
@@ -397,36 +419,79 @@ namespace IslandsOfValheim
             Camera cam = Utils.GetMainCamera();
             List<string> taken = new List<string>();
             System.Func<string, Vector3, Vector3, IEnumerator> shoot = (name, from, at) => ShootAt(dir, cam, name, from, at, taken);
-            SoulSpot brother = null;
-            foreach (SoulSpot s in Object.FindObjectsOfType<SoulSpot>()) if (s.onlyGiven) brother = s;
-            if (brother != null)
+            SoulSpot brother = null, mournerSpot = null, mSeat = null, bSeat = null;
+            foreach (SoulSpot s in Object.FindObjectsOfType<SoulSpot>())
+            {
+                if (s.home == SoulSpot.Brother) brother = s;
+                if (s.home == SoulSpot.Mourner) mournerSpot = s;
+                if (s.home == SoulSpot.MournerSeat) mSeat = s;
+                if (s.home == SoulSpot.BrotherSeat) bSeat = s;
+            }
+            BrimSouls souls = null;
+            foreach (BrimSouls s in Object.FindObjectsOfType<BrimSouls>()) if (s.village) souls = s;
+            if (brother != null && cam != null)
             {
                 Vector3 b = brother.transform.position, f = brother.transform.forward;
+                // he rises as you come near: the camera there first, then you brought near
+                Vector3 from = b + f * 9f + Vector3.up * 3.5f + brother.transform.right * 3f;
+                cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(b + Vector3.up * 1f - from));
+                player.transform.position = b + f * 14f + Vector3.up * 1f;
+                Rigidbody body = player.GetComponent<Rigidbody>();
+                if (body != null) { body.position = player.transform.position; body.velocity = Vector3.zero; }
+                yield return Wait(0.7f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "village_0_brother_rises.png"));
+                taken.Add("village_0_brother_rises");
+                yield return Wait(3f);
                 yield return shoot("village_1_brother", b + f * 4f + Vector3.up * 1.8f + brother.transform.right * 1.5f, b + Vector3.up * 1f);
                 yield return shoot("village_2_memorial_wide", b + f * 9f + Vector3.up * 5f, b + Vector3.up * 0.5f);
+                // spoken to, both: they go to their places at the hall's table
+                int spoken = 0;
+                foreach (ValhallaSpeaker sp in Object.FindObjectsOfType<ValhallaSpeaker>())
+                    if (sp.talked != null) { sp.Interact(player, false, false); spoken++; yield return Wait(1f); }
+                Note("spoken to " + spoken + " by the memorial; the table's key " + Story.Key(RanPrice.TableKey));
+                yield return Wait(7f);
+                yield return shoot("village_3_they_leave", b + f * 6f + Vector3.up * 3f - brother.transform.right * 4f, b + Vector3.up * 1f);
+                yield return Wait(14f);
+                if (souls != null) yield return shoot("village_4_on_their_way", souls.transform.position + new Vector3(0f, 28f, 0f) - souls.transform.forward * 22f, souls.transform.position);
+                yield return Wait(60f); // (their walk is a good minute)
             }
             else Note("no brother's spot found");
+            if (mSeat != null && bSeat != null && mournerSpot != null && mournerSpot.route != null && souls != null)
+            {
+                Vector3 mid = (mSeat.transform.position + bSeat.transform.position) * 0.5f;
+                Vector3 door = souls.transform.TransformPoint(mournerSpot.route[mournerSpot.route.Length - 1]);
+                Vector3 toDoor = door - mid;
+                toDoor.y = 0f;
+                yield return shoot("village_5_at_the_table", mid + toDoor.normalized * 3.2f + Vector3.up * 2f, mid + Vector3.up * 0.6f);
+                yield return shoot("village_6_hall_feast", mid + toDoor.normalized * 5f + Vector3.up * 2.6f + Vector3.Cross(Vector3.up, toDoor.normalized) * 3f, mid - toDoor.normalized * 6f);
+            }
+            else Note("no kept places at the hall's table found");
+            yield return shoot("village_7_square_folk", village + new Vector3(0f, 6f, -12f), village + new Vector3(0f, 1.5f, 0f));
             BrimShip ship = null;
             foreach (BrimShip s in Object.FindObjectsOfType<BrimShip>()) ship = s;
             if (ship != null && cam != null)
             {
-                Note("the ship's round " + ship.Round.ToString("F0") + " m, its way out " + ship.Leg.ToString("F0") + " m");
-                yield return shoot("village_3_ship_at_pier", ship.transform.position + new Vector3(18f, 10f, -18f), ship.transform.position);
-                foreach (KeyValuePair<string, float> phase in new[] { new KeyValuePair<string, float>("village_4_ship_leaving", BrimShip.AtPier + 4f),
-                    new KeyValuePair<string, float>("village_5_ship_round", BrimShip.AtPier + Mathf.Max(0f, ship.Leg) / BrimShip.Speed + 60f) })
-                {
-                    BrimShip.devPhase = phase.Value;
-                    BrimShip.devSince = Time.time;
-                    yield return Wait(7f); // (turned to its way)
-                    Vector3 p = ship.transform.position;
-                    yield return shoot(phase.Key, p + (p - village).normalized * 30f + Vector3.up * 14f, p);
-                }
-                yield return shoot("village_6_islet_above", village + new Vector3(0f, 140f, -90f), village);
+                Note("the ship's round " + ship.Round.ToString("F0") + " m");
+                Vector3 p = ship.transform.position;
+                yield return shoot("village_8_ship_crew", p + ship.transform.right * 11f + Vector3.up * 4.5f, p + Vector3.up * 1.5f);
+                yield return shoot("village_9_ship_round", p + (p - village).normalized * 30f + Vector3.up * 14f, p);
+                int r = 0;
+                foreach (Transform t in Object.FindObjectsOfType<Transform>())
+                    if (t.name == "IoV_BrimRaft" && r < 2)
+                    {
+                        Vector3 q = t.position;
+                        yield return shoot("village_10_raft_" + r++, q + (q - village).normalized * 7f + Vector3.up * 3f, q + Vector3.up * 0.8f);
+                    }
+                Note(r + " rafts pictured");
+                yield return shoot("village_11_islet_above", village + new Vector3(0f, 140f, -90f), village);
             }
             else Note("no Brim ship found");
             Note(taken.Count + " pictures:\n  " + string.Join("\n  ", taken.ToArray()));
             // all of it undone
             if (!had) ZoneSystem.instance.RemoveGlobalKey(RanPrice.GaveKey);
+            if (!hadTable) ZoneSystem.instance.RemoveGlobalKey(RanPrice.TableKey);
+            string[] bases = { RanPrice.RoseBase, RanPrice.MournerBase, RanPrice.BrotherBase };
+            for (int i = 0; i < bases.Length; i++) { if (seenWas[i]) RanPrice.See(player, bases[i]); else RanPrice.Unsee(player, bases[i]); }
             RanPrice.ForgetChoice();
             BrimShip.devPhase = -1f;
             RanPrice.WritePage(player);
@@ -435,6 +500,35 @@ namespace IslandsOfValheim
             yield return Wait(15f);
             if (Game.instance != null) Traverse.Create(Game.instance).Method("SavePlayerProfile", new object[] { false }).GetValue();
             Note("undone: given " + Story.Key(RanPrice.GaveKey) + "; the character back at " + player.transform.position.ToString("F0") + " and saved");
+        }
+
+        // (only "texts") The compendium as it lists our pages: its folders shut, then each opened in turn.
+        static IEnumerator Texts(string dir)
+        {
+            if (InventoryGui.instance == null) { Note("no inventory"); yield break; }
+            InventoryGui.instance.Show(null);
+            yield return Wait(1.5f);
+            Traverse.Create(InventoryGui.instance).Method("OnOpenTexts").GetValue();
+            yield return Wait(1.5f);
+            TextsDialog dialog = InventoryGui.instance.m_textsDialog;
+            ScreenCapture.CaptureScreenshot(Path.Combine(dir, "texts_0_folders.png"));
+            yield return Wait(1f);
+            for (int n = 0; n < 3 && dialog != null; n++)
+            {
+                List<TextsDialog.TextInfo> texts = Traverse.Create(dialog).Field("m_texts").GetValue<List<TextsDialog.TextInfo>>();
+                TextsDialog.TextInfo folder = null;
+                int seen = 0;
+                if (texts != null)
+                    foreach (TextsDialog.TextInfo t in texts)
+                        if (t.m_topic.Contains("Islands of Valheim") && seen++ == n) { folder = t; break; }
+                if (folder == null) break;
+                Traverse.Create(dialog).Method("ShowText", new[] { typeof(TextsDialog.TextInfo) }).GetValue(folder);
+                yield return Wait(1.5f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "texts_" + (n + 1) + "_opened.png"));
+                Note("opened folder " + n + ": " + (texts != null ? texts.Count : 0) + " entries before");
+                yield return Wait(1f);
+            }
+            InventoryGui.instance.Hide();
         }
 
         static IEnumerator ShootAt(string dir, Camera cam, string name, Vector3 from, Vector3 at, List<string> taken)
