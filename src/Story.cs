@@ -862,7 +862,11 @@ namespace IslandsOfValheim
             player.Message(MessageHud.MessageType.Center, "$iov_story_mapped", 0, null, false);
             // read, it's done with: its place is on your map now (the user's, 2026-11-25: seven torn maps carried to the
             // tale's end). One lost unread (died with, dropped) is given again by whoever gave it (NeedsMap).
-            if (Take(player, mapName)) player.SetSeenTutorial(ReadKey(mapName));
+            if (Take(player, mapName))
+            {
+                player.SetSeenTutorial(ReadKey(mapName));
+                player.m_customData[ReadKey(mapName)] = where.x.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + ";" + where.z.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            }
             if (InventoryGui.IsVisible()) InventoryGui.instance.Hide();
             Plugin.Instance.StartCoroutine(ShowLater(where));
         }
@@ -872,8 +876,22 @@ namespace IslandsOfValheim
 
         internal static bool MapRead(Player player, string map) { return player != null && player.HaveSeenTutorial(ReadKey(map)); }
 
-        // A map to give: not carried, and not read already (a read one is on the player's map).
-        internal static bool NeedsMap(Player player, string map) { return !Has(player, map) && !MapRead(player, map); }
+        // A map to give: not carried, and not read already (a read one is on the player's map), or read but its pin
+        // gone from the map (deleted by mistake; or, with others, it led to a place another found elsewhere first:
+        // its pin taken off, the map is given again and leads to the one that's there now; the Fable review of
+        // 2026-11-26). (Where it was pinned is kept with the player; one read before this has none: as before.)
+        internal static bool NeedsMap(Player player, string map)
+        {
+            if (player == null || Has(player, map)) return false;
+            if (!MapRead(player, map)) return true;
+            string pinned;
+            if (!player.m_customData.TryGetValue(ReadKey(map), out pinned) || Minimap.instance == null) return false;
+            string[] xz = pinned.Split(';');
+            float x, z;
+            if (xz.Length != 2 || !float.TryParse(xz[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out x) ||
+                !float.TryParse(xz[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out z)) return false;
+            return !SeaChart.HasPin(new Vector3(x, 0f, z));
+        }
 
         static System.Collections.IEnumerator ShowLater(Vector3 where)
         {

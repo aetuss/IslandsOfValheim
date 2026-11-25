@@ -904,7 +904,16 @@ namespace IslandsOfValheim
         // either. So it's only ever on its round, the round measured on the ground as it is there.)
         void Sails()
         {
-            if (!routed && !noRoute) { if (!RanPrice.Gave) return; Route(); }
+            if (!routed && !noRoute)
+            {
+                if (!RanPrice.Gave) return;
+                // (a few seconds first, for the ground round it to load: just come into the village, the zones
+                // round it weren't there yet, and the open sea's height stood in for the islet's shallows; the
+                // Fable review of 2026-11-26)
+                if (wantedSince < 0f) wantedSince = Time.time;
+                if (Time.time < wantedSince + 4f) return;
+                Route();
+            }
             if (!routed) return;
             if (!RanPrice.Gave)
             {
@@ -936,8 +945,8 @@ namespace IslandsOfValheim
         bool routed, noRoute, firstSail = true;
         Vector3 pier, centre, bow;
         Quaternion pierTurn;
-        float from, round, start, reRoute;
-        int guessed, reRoutes;
+        float from, round, start, reRoute, wantedSince = -1f, nextRaftTry;
+        int guessed, reRoutes, raftTries;
 
         void Route()
         {
@@ -1068,9 +1077,19 @@ namespace IslandsOfValheim
         // could be walked through; the user's, 2026-11-25: each at anchor where it fishes, solid)
         void Rafts(double now)
         {
-            if (rafts.Count == 0 && !noRafts)
+            if (rafts.Count == 0 && !noRafts && Time.time >= nextRaftTry)
             {
-                raftSpots = RaftSpots();
+                // (only where the ground under them could all be looked at: one put down where it wasn't loaded yet
+                // could lie on the islet's own shore, for good; tried again a while, then as it is)
+                int missed;
+                Vector3[] spots = RaftSpots(out missed);
+                if (missed > 0 && raftTries < 20)
+                {
+                    raftTries++;
+                    nextRaftTry = Time.time + 3f;
+                    return;
+                }
+                raftSpots = spots;
                 GameObject prefab = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab("Raft") : null;
                 if (prefab == null) { noRafts = true; Plugin.Log.LogWarning("Brim ship: no Raft"); return; }
                 for (int i = 0; i < RaftCount; i++)
@@ -1151,11 +1170,11 @@ namespace IslandsOfValheim
 
         // Where each lies at anchor: a third of the way round from each other (and from the pier), the first water
         // out from the shore deep enough all round it for a raft, short of the ship's round.
-        Vector3[] RaftSpots()
+        Vector3[] RaftSpots(out int missed)
         {
             float water = Water;
             Vector3[] spots = new Vector3[RaftCount];
-            int missed = 0;
+            missed = 0;
             for (int i = 0; i < RaftCount; i++)
             {
                 float a = start + Mathf.PI / RaftCount + i * Mathf.PI * 2f / RaftCount;

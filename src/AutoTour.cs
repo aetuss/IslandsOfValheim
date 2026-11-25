@@ -527,7 +527,7 @@ namespace IslandsOfValheim
                     foreach (TextsDialog.TextInfo t in texts)
                         if (t.m_topic.Contains("Islands of Valheim") && seen++ == n) { folder = t; break; }
                 if (folder == null) break;
-                Traverse.Create(dialog).Method("ShowText", new[] { typeof(TextsDialog.TextInfo) }).GetValue(folder);
+                Traverse.Create(dialog).Method("OnSelectText", new[] { typeof(TextsDialog.TextInfo) }).GetValue(folder);
                 yield return Wait(1.5f);
                 ScreenCapture.CaptureScreenshot(Path.Combine(dir, "texts_" + (n + 1) + "_opened.png"));
                 Note("opened folder " + n + ": " + (texts != null ? texts.Count : 0) + " entries before");

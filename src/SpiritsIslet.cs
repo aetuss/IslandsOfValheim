@@ -532,14 +532,18 @@ namespace IslandsOfValheim
         {
             view = GetComponent<ZNetView>();
             InvokeRepeating("Furnish", 3f, 3f);
-            if (view != null && view.GetZDO() != null) view.Register<int>(WorkRpc, RPC_Work);
+            if (view != null && view.GetZDO() != null)
+            {
+                view.Register<int>(WorkRpc, RPC_Work);
+                view.Register<int>(WorkTakenRpc, RPC_WorkTaken);
+            }
         }
 
         // ---- the spirits at work (the user's, 2026-11-26: each stage came at once): paid for, the Brim Folk's
         // spirits come to the houses with hammers, a while, and the stage is done. The altar's owner keeps the
         // time (its ZDO: the stage worked for, and till when), so everyone near sees the same work. ----
 
-        const string WorkRpc = "IoV_T4Work", WorkStage = "IoV_T4WorkStage", WorkUntil = "IoV_T4WorkUntil";
+        const string WorkRpc = "IoV_T4Work", WorkTakenRpc = "IoV_T4WorkTaken", WorkStage = "IoV_T4WorkStage", WorkUntil = "IoV_T4WorkUntil";
         // (2.1.88's: 30 s, by turns, a crack and dust at every blow, coming and going in a puff; the user found it too long
         // and too loud, and wanted it as the drowned's debt is: each in a thin soft column of light, coming and going
         // softly, together. So: up out of the light together, at work together, a blow on the beat, back into it.)
@@ -558,12 +562,38 @@ namespace IslandsOfValheim
             }
         }
 
+        // Work under way, or done and not yet put in by the owner (Finished): nothing more to give now. (By the
+        // ZDO alone, not by the clock: the Fable review of 2026-11-26 found a second payer could slip in between.)
+        bool Busy { get { return view != null && view.IsValid() && view.GetZDO().GetLong(WorkUntil, 0L) > 0L; } }
+
+        // (the owner's) Asked to work for a stage: only the next one, and only when idle. Then the payer is told
+        // and gives the cost (RPC_WorkTaken), so a refused ask (two at once, a stage already done) costs nothing.
         void RPC_Work(long sender, int stage)
         {
-            if (!view.IsOwner() || view.GetZDO().GetLong(WorkUntil, 0L) > 0L) return;
+            if (!view.IsOwner()) return;
+            if (Busy || stage != SpiritsIslet.Stage + 1 || stage > 2)
+            {
+                Plugin.Debug("Brim village: work for stage " + stage + " refused (busy or not the next stage)");
+                return;
+            }
             view.GetZDO().Set(WorkStage, stage);
             view.GetZDO().Set(WorkUntil, (long)((Now + WorkTime) * 1000.0));
+            view.InvokeRPC(sender, WorkTakenRpc, stage);
             Plugin.Debug("Brim village: the spirits at work for stage " + stage);
+        }
+
+        // (the payer's) The work began for what you gave: now it's taken from you.
+        void RPC_WorkTaken(long sender, int stage)
+        {
+            Player player = Player.m_localPlayer;
+            if (player == null || stage - 1 != paidStage) return;
+            Inventory inventory = player.GetInventory();
+            foreach (string[] need in SpiritsIslet.Cost(stage - 1))
+            {
+                string name = SpiritsIslet.ItemName(need[0]);
+                if (name != null) inventory.RemoveItem(name, int.Parse(need[1]), -1, true);
+            }
+            paidStage = -1; // (taken once; a second ask now is refused by the owner, so costs nothing)
         }
 
         // (the owner's) The work done: the stage's key at once, and what the stage brings (Furnish).
@@ -745,7 +775,7 @@ namespace IslandsOfValheim
             int stage = SpiritsIslet.Stage;
             if (!RanNet.Done) text += "\n$iov_t4_altar_silent";
             else if (stage >= 2) text += "\n$iov_t4_altar_done";
-            else if (Working > 0) { } // (the spirits at it: nothing more to give now)
+            else if (Busy) { } // (the spirits at it: nothing more to give now)
             else
             {
                 text += "\n[<color=yellow><b>$KEY_Use</b></color>] $iov_t4_altar_give\n" + (stage == 0 ? "$iov_t4_altar_clear" : "$iov_t4_altar_build");
@@ -762,8 +792,8 @@ namespace IslandsOfValheim
             return Localization.instance.Localize(text);
         }
 
-        // (the stage this client last paid for, and when: the world's key reaches a client a moment later, and in
-        // that moment a second press took the same cost again; the Fable review of 2026-11-22)
+        // (the stage this client last asked to pay for, and when: a second press while the owner's answer is on its
+        // way isn't sent again; the Fable reviews of 2026-11-22 and -26)
         static int paidStage = -1;
         static float paidAt = -100f;
 
@@ -772,8 +802,8 @@ namespace IslandsOfValheim
             if (hold || !RanNet.Done) return false;
             int stage = SpiritsIslet.Stage;
             if (stage >= 2) return false;
-            if (Working > 0) return true; // (paid for already: the spirits are at it)
-            if (stage == paidStage && Time.time - paidAt < WorkTime + 10f) return true;
+            if (Busy) return true; // (paid for already: the spirits are at it)
+            if (stage == paidStage && Time.time - paidAt < 5f) return true; // (asked: the owner's answer on its way)
             Inventory inventory = user.GetInventory();
             foreach (string[] need in SpiritsIslet.Cost(stage))
             {
@@ -784,14 +814,10 @@ namespace IslandsOfValheim
                     return true;
                 }
             }
-            foreach (string[] need in SpiritsIslet.Cost(stage))
-            {
-                string name = SpiritsIslet.ItemName(need[0]);
-                if (name != null) inventory.RemoveItem(name, int.Parse(need[1]), -1, true);
-            }
             paidStage = stage;
             paidAt = Time.time;
-            // (to its owner, who keeps the work's time; the stage's key and its word when it's done: WorkDone)
+            // (to its owner, who keeps the work's time and, if it can begin, has the cost taken: RPC_WorkTaken;
+            // the stage's key and its word when it's done: WorkDone)
             view.InvokeRPC(WorkRpc, stage + 1);
             return true;
         }

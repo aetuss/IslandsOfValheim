@@ -544,14 +544,20 @@ namespace IslandsOfValheim
         // The game's items set down as things (tankards on the tables, shields on the walls) collide by their own
         // meshes, which can't be read: the path finding of anyone walking near (the ring's fighters) skipped each
         // with a Unity error, 27 a bout (2.1.86's story run found them). A box the mesh's size in its place.
+        // (Small things only: a big one, an arch or a hull, as a box, would be a block you couldn't walk through or
+        // under; those are left as the game has them. The Fable review of 2026-11-26.)
+        const float ReadableUpTo = 2f;
+
         internal static void Readable(GameObject go)
         {
             foreach (MeshCollider mesh in go.GetComponentsInChildren<MeshCollider>(true))
             {
                 if (mesh.sharedMesh == null || mesh.sharedMesh.isReadable) continue;
                 Bounds b = mesh.sharedMesh.bounds;
+                Vector3 size = Vector3.Scale(b.size, mesh.transform.lossyScale);
+                if (Mathf.Max(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)) > ReadableUpTo) continue;
                 GameObject on = mesh.gameObject;
-                bool trigger = mesh.isTrigger;
+                bool trigger = mesh.isTrigger, enabled = mesh.enabled;
                 PhysicsMaterial stuff = mesh.sharedMaterial;
                 Object.DestroyImmediate(mesh);
                 BoxCollider box = on.AddComponent<BoxCollider>();
@@ -559,6 +565,7 @@ namespace IslandsOfValheim
                 box.size = b.size;
                 box.isTrigger = trigger;
                 box.sharedMaterial = stuff;
+                box.enabled = enabled;
             }
         }
 

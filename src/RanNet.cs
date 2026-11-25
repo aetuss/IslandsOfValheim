@@ -504,6 +504,7 @@ namespace IslandsOfValheim
         bool rising, wasDone, sawKnots, mist;
         float nextWaiting, nextDrowned;
         int lastStage = -1;
+        bool playingOurs;
 
         void Awake()
         {
@@ -524,7 +525,7 @@ namespace IslandsOfValheim
         void OnDestroy()
         {
             loaded.Remove(this);
-            RanMusic.Want(null);
+            if (playingOurs) { RanMusic.Want(null); playingOurs = false; }
             if (!mist) return;
             // gone from the world with its weather still on (sailed away): the world's own, softly, and the game's
             // own blending back once that's done
@@ -603,8 +604,11 @@ namespace IslandsOfValheim
             }
             lastStage = stage;
             // the fight's music (RanMusic): Rán's beast while the net holds, the storm's after
-            if (here) RanMusic.Want(done || beast == null ? null : stage >= 1 ? RanMusic.Storm : RanMusic.Beast);
-            else RanMusic.Want(null);
+            // (only ever undoing its own, as Kólga's: every second it stilled whatever else was playing, Ægir's hall's
+            // if near enough; the Fable review of 2026-11-26)
+            bool music = here && !done && beast != null;
+            if (music) { RanMusic.Want(stage >= 1 ? RanMusic.Storm : RanMusic.Beast); playingOurs = true; }
+            else if (playingOurs) { RanMusic.Want(null); playingOurs = false; }
 
             if (done) return;
             KeepNear(beast);

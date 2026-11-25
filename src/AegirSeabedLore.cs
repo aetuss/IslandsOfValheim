@@ -958,6 +958,7 @@ namespace IslandsOfValheim
                 nextCheck = Time.time + 1f;
                 Player player = Player.m_localPlayer;
                 bool want = player != null && AegirHallHere.Here && Vector3.Distance(player.transform.position, transform.position) < 250f;
+                if (want && !RanPrice.Gave) witness = true;
                 // (made once while you're here: if none could be made, not tried again every second)
                 if (want && !tried) { tried = true; madeHome = BrotherHome(player); Make(); }
                 else if (!want && tried) Clear();
@@ -1103,9 +1104,13 @@ namespace IslandsOfValheim
 
         bool madeHome, wasInside, leaving;
         One goingHome;
+        // (here while the choice was still to make: the one who can see him go. One who wasn't (another player, or
+        // you come back after dying in the hall) finds him gone already: he's in the village, and not in both
+        // places; the Fable review of 2026-11-26)
+        bool witness;
 
-        // Gone from here for you: the Heart given, and you've seen him go.
-        static bool BrotherHome(Player player) { return RanPrice.Gave && player != null && RanPrice.Seen(player, RanPrice.LeftBase); }
+        // Gone from here for you: the Heart given, and you've seen him go (or weren't here to).
+        bool BrotherHome(Player player) { return RanPrice.Gave && player != null && (RanPrice.Seen(player, RanPrice.LeftBase) || !witness); }
 
         // Where he stands (the user's, 2026-11-26: 2.1.88 brought him before you, in a burst, and that wasn't it): a thin
         // soft column of light comes down on him, as on the drowned who mend your ship; his word; then he goes up

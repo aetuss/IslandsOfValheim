@@ -124,29 +124,56 @@ namespace IslandsOfValheim
             }
         }
 
-        // Choosing a folder opens it (or closes it), and shows what's in it.
-        [HarmonyPatch(typeof(TextsDialog), "ShowText", typeof(TextsDialog.TextInfo))]
-        static class Choose
+        // Choosing a folder (a click on it, or the gamepad's A on it) opens it, or closes it, and shows what's in it.
+        // (2.1.84-91 opened it as soon as it was shown, and the gamepad's up and down show each in turn: every folder
+        // passed opened, the Fable review of 2026-11-26. Passing one now only shows what's in it.)
+        static float toggledAt = -100f;
+
+        // The folder anew (the list made again with it opened or closed), chosen; null if not now.
+        static TextsDialog.TextInfo Toggle(TextsDialog dialog, int part)
+        {
+            if (refilling || UnityEngine.Time.unscaledTime - toggledAt < 0.25f) return null; // (one press, one toggle)
+            toggledAt = UnityEngine.Time.unscaledTime;
+            if (!open.Remove(part)) open.Add(part);
+            refilling = true;
+            try
+            {
+                Traverse.Create(dialog).Method("FillTextList").GetValue();
+                List<TextsDialog.TextInfo> texts = Traverse.Create(dialog).Field("m_texts").GetValue<List<TextsDialog.TextInfo>>();
+                foreach (KeyValuePair<TextsDialog.TextInfo, int> f in folders)
+                    if (f.Value == part)
+                    {
+                        if (texts != null) Traverse.Create(dialog).Field("m_selectionIndex").SetValue(texts.IndexOf(f.Key));
+                        return f.Key;
+                    }
+            }
+            finally { refilling = false; }
+            return null;
+        }
+
+        [HarmonyPatch(typeof(TextsDialog), "OnSelectText")]
+        static class Click
         {
             static void Prefix(TextsDialog __instance, ref TextsDialog.TextInfo text)
             {
                 int part;
-                if (refilling || text == null || !folders.TryGetValue(text, out part)) return;
-                if (!open.Remove(part)) open.Add(part);
-                refilling = true;
-                try
-                {
-                    Traverse.Create(__instance).Method("FillTextList").GetValue();
-                    List<TextsDialog.TextInfo> texts = Traverse.Create(__instance).Field("m_texts").GetValue<List<TextsDialog.TextInfo>>();
-                    foreach (KeyValuePair<TextsDialog.TextInfo, int> f in folders)
-                        if (f.Value == part)
-                        {
-                            text = f.Key;
-                            if (texts != null) Traverse.Create(__instance).Field("m_selectionIndex").SetValue(texts.IndexOf(f.Key));
-                            break;
-                        }
-                }
-                finally { refilling = false; }
+                if (text == null || !folders.TryGetValue(text, out part)) return;
+                TextsDialog.TextInfo anew = Toggle(__instance, part);
+                if (anew != null) text = anew;
+            }
+        }
+
+        [HarmonyPatch(typeof(TextsDialog), "UpdateGamepadInput")]
+        static class Pad
+        {
+            static void Postfix(TextsDialog __instance, List<TextsDialog.TextInfo> ___m_texts, int ___m_selectionIndex)
+            {
+                if (folders.Count == 0 || !ZInput.IsExclusiveGamepadActive() || !ZInput.GetButtonDown("JoyButtonA")) return;
+                if (___m_texts == null || ___m_selectionIndex < 0 || ___m_selectionIndex >= ___m_texts.Count) return;
+                int part;
+                if (!folders.TryGetValue(___m_texts[___m_selectionIndex], out part)) return;
+                TextsDialog.TextInfo anew = Toggle(__instance, part);
+                if (anew != null) Traverse.Create(__instance).Method("ShowText", new[] { typeof(TextsDialog.TextInfo) }).GetValue(anew);
             }
         }
     }

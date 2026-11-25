@@ -404,6 +404,11 @@ namespace IslandsOfValheim
             foreach (SpiritHuman s in new[] { aegir, ran, kolga, hafdis }) if (s != null) Destroy(s.gameObject);
             foreach (SpiritHuman s in feast) if (s != null) Destroy(s.gameObject);
             if (hugin != null) Destroy(hugin);
+            // (Hafdís's going cut short: its light and her fading shade, no longer the coroutine's to put away)
+            if (liftShine != null) Destroy(liftShine);
+            if (liftShade != null) Destroy(liftShade.gameObject);
+            liftShine = null;
+            liftShade = null;
             aegir = ran = kolga = hafdis = null;
             hugin = null;
             perched = false;
@@ -700,11 +705,14 @@ namespace IslandsOfValheim
             perched = false;
         }
 
+        GameObject liftShine;
+        SpiritHuman liftShade;
+
         IEnumerator Lifted(SpiritHuman her)
         {
             Transform t = her.transform;
             Vector3 from = t.localPosition;
-            GameObject shine = new GameObject("IoV_HafdisCalled");
+            GameObject shine = liftShine = new GameObject("IoV_HafdisCalled");
             shine.transform.SetParent(t, false);
             shine.transform.localPosition = new Vector3(0f, 1.2f, 0f);
             Light gold = shine.AddComponent<Light>();
@@ -738,6 +746,7 @@ namespace IslandsOfValheim
             SpiritHuman.NextTint = new Color(1f, 0.85f, 0.5f, 0.5f);
             SpiritHuman shade = SpiritHuman.MakeLocal(HafdisLook(), SpiritHuman.Stand, "", SpiritHuman.GhostSoft, transform, top, t.rotation, "SpearElderbark", "ShieldSerpentscale");
             SpiritHuman.NextTint = null;
+            liftShade = shade;
             if (shade != null) foreach (Collider c in shade.GetComponentsInChildren<Collider>()) c.enabled = false;
             Destroy(her.gameObject);
             RanPrice.LocalFx("vfx_odin_despawn", top + Vector3.up * 1f);
