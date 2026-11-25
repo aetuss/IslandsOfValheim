@@ -417,6 +417,22 @@ namespace IslandsOfValheim
             }
             heartTurn = best;
             heart.transform.localRotation = best;
+            // how far its back stands out behind where it's put, so it's put with its back at the wall (2.1.77's
+            // stood off the wall, the user saw)
+            heart.transform.localPosition = Vector3.zero;
+            float most = float.MinValue;
+            foreach (MeshFilter f in heart.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (f.sharedMesh == null) continue;
+                Bounds mb = f.sharedMesh.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 corner = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                    most = Mathf.Max(most, transform.InverseTransformPoint(f.transform.TransformPoint(corner)).z);
+                }
+            }
+            heartBack = most > float.MinValue ? most - transform.InverseTransformPoint(heart.transform.position).z : 0.15f;
+            Plugin.Debug("Ægir's hall: the Heart's back " + heartBack.ToString("F2") + " behind its middle");
             heart.transform.localPosition = HeartSpot;
             Light glow = new GameObject("IoV_HeartLight").AddComponent<Light>();
             glow.transform.SetParent(heart.transform, false);
@@ -430,7 +446,8 @@ namespace IslandsOfValheim
         // Where the Heart rests once given: on the back wall high over Ægir's seat, still, its face to the door, where
         // the user marked (2.1.77; 2.1.76's hung in the air before the wall, turning; till then on a hook). Its light
         // breathing a little.
-        Vector3 HeartSpot { get { return new Vector3(0f, plinth + 6.6f, seatZ + 1.1f - 0.35f); } }
+        Vector3 HeartSpot { get { return new Vector3(0f, plinth + 6.6f, seatZ + 1.1f - 0.04f - heartBack); } }
+        float heartBack = 0.15f;
         const float HeartSize = 5.5f; // (3, 2.1.76's, was a small ring up there)
         Quaternion heartTurn = Quaternion.identity;
         bool heartRising;

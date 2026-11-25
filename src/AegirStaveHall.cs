@@ -273,41 +273,51 @@ namespace IslandsOfValheim
             // user said)
             // (in the left aisle's open bay: the user's, 2.1.77; 2.1.75-2.1.76 before the left arcade, toward the
             // door, and before that in the nave's middle, in the way of the seat from the door)
+            // (2.1.78, the user's picture: a stone hearth, the iron cooking rack over it with meat on its hooks, a
+            // pot on its legs at one end and the cauldron on its tripod at the other; 2.1.77's was the cauldron alone
+            // over a fire pit)
             float aisle = (NaveHalf + AisleOut) * 0.5f;
-            Vector3 potAt = new Vector3(-aisle + 0.2f, p, OpenZ);
-            SeaFire(SkyProp(First("fire_pit", "fire_pit_iron") ?? "fire_pit", potAt, Vector3.zero));
-            GameObject pot = SkyProp("piece_cauldron", potAt, new Vector3(0f, 30f, 0f));
-            if (pot != null)
-            {
-                Bounds pb = SkyBounds(pot);
-                HallLight(new Vector3(potAt.x, pb.max.y - 0.6f, potAt.z), new Color(0.45f, 1f, 0.75f), 4f, 1.1f);
-                Steam(new Vector3(potAt.x, pb.max.y - 0.35f, potAt.z), 1f);
-                Plugin.Debug("Ægir's hall: the cauldron " + pb.size.ToString("F1") + " at " + pb.center.ToString("F1"));
-            }
-            // his mead in the right aisle's open bay: a fermenter, its tap to the nave, small barrels about it
+            Vector3 potAt = new Vector3(-aisle, p, OpenZ);
+            AegirKitchen(potAt);
+            // his mead in the right aisle's open bay: a fermenter, its tap to the nave, working (the user's, 2.1.78),
+            // barrels either side of it, one stacked on another, a tankard on the front ones
             string fermenter = First("fermenter");
-            GameObject brew = fermenter != null ? SkyProp(fermenter, new Vector3(aisle - 0.2f, p, OpenZ), new Vector3(0f, -90f, 0f)) : null;
-            // (without its brewing's green cloud: it stood about it as a glowing fog, the tour saw)
+            GameObject brew = null;
+            if (fermenter != null)
+                brew = SkyProp(fermenter, new Vector3(aisle + 0.35f, p, OpenZ), new Vector3(0f, -90f, 0f), false, go =>
+                {
+                    Fermenter f = go.GetComponent<Fermenter>();
+                    if (f == null) return;
+                    if (f.m_readyObject != null) f.m_readyObject.SetActive(false);
+                    if (f.m_fermentingObject != null) f.m_fermentingObject.SetActive(true);
+                    if (f.m_topObject != null) f.m_topObject.SetActive(true);
+                    Plugin.Debug("Ægir's hall: the fermenter working (" + (f.m_fermentingObject != null ? f.m_fermentingObject.name : "none") + ")");
+                });
+            // (its brewing's smoke softer than made: full, it stood about it as a glowing green fog, 2.1.77's tour saw)
             if (brew != null)
                 foreach (ParticleSystem ps in brew.GetComponentsInChildren<ParticleSystem>(true))
                 {
-                    if (ps.gameObject != brew) ps.gameObject.SetActive(false);
-                    Plugin.Debug("Ægir's hall: the fermenter's " + ps.name + " out");
+                    if (ps.name.ToLowerInvariant().Contains("smok"))
+                    {
+                        ParticleSystem.MainModule main = ps.main;
+                        main.startSizeMultiplier *= 0.6f;
+                        main.maxParticles = Mathf.Max(4, main.maxParticles / 2);
+                        ParticleSystem.EmissionModule emission = ps.emission;
+                        emission.rateOverTimeMultiplier *= 0.5f;
+                    }
+                    Plugin.Debug("Ægir's hall: the fermenter's " + ps.name + (ps.gameObject.activeInHierarchy ? " on" : " off"));
                 }
             string cask = First("piece_chest_barrel", "barrell");
             if (cask != null)
-            {
-                int c = 0;
-                foreach (Vector2 at in new[] { new Vector2(6.5f, OpenZ - 2.3f), new Vector2(7.4f, OpenZ - 2.5f), new Vector2(8.4f, OpenZ - 2.2f),
-                    new Vector2(6.8f, OpenZ + 2.3f), new Vector2(7.9f, OpenZ + 2.5f) })
+                foreach (float s in new[] { -1f, 1f })
                 {
-                    GameObject barrel = SkyProp(cask, new Vector3(at.x, p, at.y), new Vector3(0f, c * 67f, 0f));
-                    c++;
-                    if (barrel == null) continue;
-                    barrel.transform.localScale *= 0.72f;
-                    Put(barrel, new Vector3(at.x, p, at.y), false);
+                    // (as large as made: at 0.72, 2.1.77's, they looked too small, the user said)
+                    float z = OpenZ + s * 1.5f;
+                    GameObject under = SkyProp(cask, new Vector3(aisle + 1.05f, p, z), new Vector3(0f, 20f * s, 0f));
+                    if (under != null) SkyProp(cask, new Vector3(aisle + 1.05f, SkyBounds(under).max.y, z), new Vector3(0f, 75f * s, 0f));
+                    GameObject fore = SkyProp(cask, new Vector3(aisle - 0.05f, p, z + s * 0.15f), new Vector3(0f, -40f * s, 0f));
+                    if (fore != null) SkyProp("Tankard", new Vector3(aisle - 0.05f, SkyBounds(fore).max.y, z + s * 0.15f), new Vector3(0f, 90f + 30f * s, 0f));
                 }
-            }
 
             // the feast down both aisles: two long tables in each (the middle one's bay opened, above), a bench
             // either side of each table's two halves
@@ -363,12 +373,14 @@ namespace IslandsOfValheim
                 }
 
             // blue banners on the arcade's posts, facing into the nave, narrower than made so the bays stay open
+            // (on every post: the user's, 2.1.78; till then on every other one)
             int banner = 0;
             foreach (float side in new[] { -1f, 1f })
-                for (int post = 2; post < Bays; post += 2)
+                for (int post = 1; post < Bays; post++)
                 {
                     if (Open(post)) continue; // (its post gone: the open bays)
                     float z = StaveFront + Bay * post;
+                    if (post == 1) banner = side < 0f ? 0 : 1; // (each side's own turn of the two kinds)
                     Vector3 at = new Vector3(side * (NaveHalf - 0.32f), p + AisleHigh - 0.45f, z);
                     GameObject cloth = SkyProp(First(banner % 2 == 0 ? "piece_banner06" : "piece_banner07", "piece_banner02") ?? "piece_banner02", at, Vector3.zero, true);
                     banner++;
@@ -498,6 +510,59 @@ namespace IslandsOfValheim
             built++;
         }
 
+        // Ægir's kitchen in the left aisle's open bay, about `at` (the user's picture, 2.1.78): a stone hearth along
+        // the aisle, its fire the sea's; the iron cooking rack over it, meat on its hooks but none over the pots;
+        // the pot on its legs at the door's end and the cauldron on its tripod at the seat's, both steaming.
+        static readonly string[] RackMeat = { "RawMeat", "FishRaw" }; // (2.1.78's first, lox meat, hung as a great slab)
+        static void AegirKitchen(Vector3 at)
+        {
+            GameObject hearth = SkyProp(First("hearth", "fire_pit") ?? "fire_pit", at, Vector3.zero);
+            AlongZ(hearth, at);
+            SeaFire(hearth);
+            float top = hearth != null ? SkySolid(hearth).max.y : at.y;
+            Plugin.Debug("Ægir's hall: the hearth " + (hearth != null ? SkyBounds(hearth).size.ToString("F2") : "none") + ", its top " + top.ToString("F2"));
+            // (the pots toward the aisle's wall, behind the rack's line, so meat hangs on every hook, none in a pot)
+            float behind = at.x + (at.x < 0f ? -0.8f : 0.8f);
+            Vector3 potA = new Vector3(behind, top, at.z - 1.35f), potB = new Vector3(behind, top, at.z + 1.3f);
+            GameObject pot = SkyProp(First("piece_MeadCauldron", "piece_cauldron") ?? "piece_cauldron", potA, Vector3.zero);
+            if (pot != null) Steam(new Vector3(potA.x, SkyBounds(pot).max.y - 0.1f, potA.z), 0.7f);
+            GameObject cauldron = SkyProp("piece_cauldron", potB, new Vector3(0f, 30f, 0f));
+            if (cauldron != null) Steam(new Vector3(potB.x, top + 1.25f, potB.z), 1f);
+            // the rack, its slots read before its workings go
+            Transform[] slots = null;
+            Vector3 rackAt = new Vector3(at.x, top, at.z);
+            GameObject rack = SkyProp(First("piece_cookingstation_iron", "piece_cookingstation") ?? "piece_cookingstation", rackAt, Vector3.zero, false, go =>
+            {
+                CookingStation cooking = go.GetComponent<CookingStation>();
+                if (cooking != null) slots = cooking.m_slots;
+            });
+            AlongZ(rack, rackAt);
+            if (rack != null && slots != null)
+            {
+                int hung = 0;
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    if (slots[i] == null) continue;
+                    // (none over a pot: hung there, it went through the pot, the user said)
+                    Vector3 hook = parent.InverseTransformPoint(slots[i].position);
+                    if (new Vector2(hook.x - potA.x, hook.z - potA.z).magnitude < 0.75f || new Vector2(hook.x - potB.x, hook.z - potB.z).magnitude < 0.75f) continue;
+                    GameObject item = PrefabManager.Instance.GetPrefab(RackMeat[(i + hung) % RackMeat.Length]);
+                    Transform look = item != null ? item.transform.Find("attach_cook") : null;
+                    if (look == null && item != null) look = item.transform.Find("attach");
+                    if (look == null) continue;
+                    GameObject meat = Object.Instantiate(look.gameObject, slots[i], false);
+                    meat.transform.localPosition = Vector3.zero;
+                    meat.transform.localRotation = Quaternion.identity;
+                    meat.SetActive(true);
+                    Strip(meat);
+                    foreach (ParticleSystem ps in meat.GetComponentsInChildren<ParticleSystem>(true)) if (ps.gameObject != meat) ps.gameObject.SetActive(false);
+                    hung++;
+                }
+                Plugin.Debug("Ægir's hall: the rack's " + slots.Length + " hooks, meat on " + hung);
+            }
+            if (hearth != null) HallLight(new Vector3(at.x, top + 1.6f, at.z), new Color(0.45f, 1f, 0.75f), 5f, 1.1f);
+        }
+
         // The back wall either side of the seat, high, over the gold (the user marked, 2.1.77; the Heart between,
         // once given: AegirScene), hung with the sea's own on the game's wall item stands, the same either side: a
         // serpent's head in the middle, a serpent-scale shield over it, two fish of the deep under it.
@@ -508,7 +573,7 @@ namespace IslandsOfValheim
                 // (the head smaller than made: at 1.5 the two of them filled the end of the hall, the tour saw)
                 Mount(new[] { "TrophySerpent" }, new Vector3(s * 2.8f, p + 7.2f, back), 0.55f);
                 // (the shield beside it, outward: over it, the head's crest hid it, the tour saw)
-                Mount(new[] { "ShieldSerpentscale", "ShieldBronzeBuckler" }, new Vector3(s * 4.5f, p + 7.4f, back), 1.4f);
+                Mount(new[] { "ShieldSerpentscale", "ShieldBronzeBuckler" }, new Vector3(s * 4.85f, p + 7.4f, back), 1.4f); // (at 4.5 the head's fins covered its edge)
                 Mount(s < 0f ? new[] { "Fish3", "Fish8", "Fish1" } : new[] { "Fish9", "Fish6", "Fish1" }, new Vector3(s * 1.9f, p + 5.5f, back), 1.7f);
                 Mount(s < 0f ? new[] { "Fish8", "Fish3", "Fish1" } : new[] { "Fish6", "Fish9", "Fish1" }, new Vector3(s * 3.7f, p + 5.5f, back), 1.7f);
                 // (a cold light on them, so they're seen from below in the dark hall)
@@ -547,9 +612,14 @@ namespace IslandsOfValheim
                 stand.transform.localRotation = Quaternion.Euler(0f, 180f, 0f) * stand.transform.localRotation;
                 Put(stand, at, false);
             }
-            Bounds sb = SkyBounds(stand);
-            stand.transform.localPosition += new Vector3(0f, at.y - sb.center.y, at.z - 0.1f - sb.max.z);
-            Soaked(stand, Ash);
+            // the stand's own board out, the thing alone on the wall (its board showed beside the fish, the user
+            // saw, 2.1.77)
+            foreach (MeshFilter board in stand.GetComponentsInChildren<MeshFilter>(true))
+            {
+                Renderer drawn = board.GetComponent<Renderer>();
+                if (drawn != null) Object.DestroyImmediate(drawn);
+                Object.DestroyImmediate(board);
+            }
             Transform holder = attach != null ? attach : stand.transform;
             GameObject trophy = Object.Instantiate(look.gameObject, holder, false);
             trophy.transform.localPosition = attach != null ? look.localPosition : new Vector3(0f, 0f, 0.15f);
@@ -559,6 +629,10 @@ namespace IslandsOfValheim
             foreach (ParticleSystem shine in trophy.GetComponentsInChildren<ParticleSystem>(true))
                 if (shine.gameObject != trophy) shine.gameObject.SetActive(false);
             trophy.name = "IoV_HallTrophy:" + kind;
+            // its middle where it's wanted, its back at the wall
+            Bounds tb = SkyBounds(stand);
+            if (tb.size.sqrMagnitude > 0.0001f) stand.transform.localPosition += new Vector3(at.x - tb.center.x, at.y - tb.center.y, at.z - 0.04f - tb.max.z);
+            else Plugin.Debug("Ægir's hall: " + kind + " not measured, left as hung");
             built++;
             Plugin.Debug("Ægir's hall: " + kind + " hung at " + SkyBounds(stand).center.ToString("F1"));
         }
