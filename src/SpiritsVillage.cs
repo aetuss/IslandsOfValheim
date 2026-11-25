@@ -113,6 +113,12 @@ namespace IslandsOfValheim
 
             Building(hall, hallStyle);
             for (int i = 0; i < places.Length; i++) Building(places[i], styles[i]);
+            // where the spirits work as the village is cleared and rebuilt (SpiritAltar): at each house's front, two at
+            // the hall's
+            WorkSpots.Clear();
+            Work(hall, hallStyle, -1.8f);
+            Work(hall, hallStyle, 1.8f);
+            for (int i = 0; i < places.Length; i++) Work(places[i], styles[i], 0.9f);
             float altarTop = Square();
             Lighthouse(lighthouse);
             SpiritYardAt = new Vector3(yard.x, Height(yard.x, yard.y), yard.y);
@@ -184,6 +190,18 @@ namespace IslandsOfValheim
         }
 
         static Vector2 At(float x, float z) { return new Vector2(x * planScale, z * planScale); }
+
+        // In the village's own space: where one works (x, z) and the way it faces (x, z).
+        internal static readonly List<Vector4> WorkSpots = new List<Vector4>();
+
+        // By a building's front, a little to one side of its door, facing its wall.
+        static void Work(Vector2 at, Style style, float aside)
+        {
+            Vector2 door = Door(at, style), inward = (at - door).normalized;
+            Vector3 side = Quaternion.Euler(0f, style.Yaw, 0f) * Vector3.right;
+            Vector2 p = door + inward * 0.6f + new Vector2(side.x, side.z) * aside;
+            WorkSpots.Add(new Vector4(p.x, p.y, inward.x, inward.y));
+        }
 
         // Just outside a building's door.
         static Vector2 Door(Vector2 at, Style style)

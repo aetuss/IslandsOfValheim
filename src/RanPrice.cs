@@ -358,6 +358,7 @@ namespace IslandsOfValheim
         // The Heart given: the brother home (the user's, 2026-11-25). Each player's own: seen him rise by the memorial,
         // spoken to the mourner, to the brother. The world's: the two gone to their kept places at the hall's table.
         internal const string RoseBase = "iovp3brotherrose", MournerBase = "iovp3homem", BrotherBase = "iovp3homeb";
+        internal const string LeftBase = "iovp3brotherleft"; // (each player's own: seen him leave the sea floor, going home)
         internal const string TableKey = "iovp3hometable";
 
         internal static bool Seen(Player player, string key) { return player != null && player.HaveSeenTutorial(key + World); }
@@ -690,7 +691,7 @@ namespace IslandsOfValheim
                         if (key.StartsWith(DayKey)) zones.RemoveGlobalKey(key);
                     foreach (string key in new[] { CalledKey, GaveKey, KeptKey, ToldKey, Kolga.DoneKey, TableKey }) zones.RemoveGlobalKey(key);
                     Kolga.ClearPool();
-                    if (player != null) foreach (string k in new[] { CallSeenBase, MetBase, Echo1Base, Echo2Base, ToldBase, KolgaBase, AegirScene.SeenBase, RoseBase, MournerBase, BrotherBase }) RemoveSeen(player, k + World);
+                    if (player != null) foreach (string k in new[] { CallSeenBase, MetBase, Echo1Base, Echo2Base, ToldBase, KolgaBase, AegirScene.SeenBase, RoseBase, MournerBase, BrotherBase, LeftBase }) RemoveSeen(player, k + World);
                     context.AddString("Rán's price undone: no call yet, the Brim ship free, nothing chosen.");
                     return;
                 case "state":
@@ -751,7 +752,7 @@ namespace IslandsOfValheim
                     choseHere = 0;
                     if (player != null && !Story.Has(player, Story.BrimHeart)) Story.Give(player, Story.BrimHeart);
                     if (player != null) foreach (string who in new[] { "hermod", "saevar", "bragi", "odin" }) RemoveSeen(player, AfterBase + who + World);
-                    if (player != null) foreach (string k in new[] { RoseBase, MournerBase, BrotherBase }) RemoveSeen(player, k + World);
+                    if (player != null) foreach (string k in new[] { RoseBase, MournerBase, BrotherBase, LeftBase }) RemoveSeen(player, k + World);
                     if (AegirScene.Instance != null) AegirScene.Instance.Again();
                     context.AddString("Rán's price: the choice undone (the Heart given back if you hadn't it).");
                     return;

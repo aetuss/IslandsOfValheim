@@ -157,6 +157,16 @@ namespace IslandsOfValheim
             foreach (SpiritHuman s in feast) if (s != null) s.Detail(Vector3.Distance(eye, s.transform.position));
         }
 
+        internal bool InsideHall(Player player) { return player != null && Inside(player); }
+
+        // Just out of its door, before it (on the plinth's front or the path).
+        internal bool OutFront(Player player)
+        {
+            if (player == null) return false;
+            Vector3 p = transform.InverseTransformPoint(player.transform.position);
+            return Mathf.Abs(p.x) < 10f && p.z <= 26.6f && p.z > 10f && p.y > plinth - 3f && p.y < plinth + 6f;
+        }
+
         // In through the door, within the walls.
         bool Inside(Player player)
         {

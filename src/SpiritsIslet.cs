@@ -532,7 +532,128 @@ namespace IslandsOfValheim
         {
             view = GetComponent<ZNetView>();
             InvokeRepeating("Furnish", 3f, 3f);
+            if (view != null && view.GetZDO() != null) view.Register<int>(WorkRpc, RPC_Work);
         }
+
+        // ---- the spirits at work (the user's, 2026-11-26: each stage came at once): paid for, the Brim Folk's
+        // spirits come to the houses with hammers, a while, and the stage is done. The altar's owner keeps the
+        // time (its ZDO: the stage worked for, and till when), so everyone near sees the same work. ----
+
+        const string WorkRpc = "IoV_T4Work", WorkStage = "IoV_T4WorkStage", WorkUntil = "IoV_T4WorkUntil";
+        const float WorkTime = 30f;
+
+        static double Now { get { return ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time; } }
+
+        // The stage being worked for now (0: none).
+        int Working
+        {
+            get
+            {
+                if (view == null || !view.IsValid()) return 0;
+                long until = view.GetZDO().GetLong(WorkUntil, 0L);
+                return until > 0L && Now * 1000.0 < until ? view.GetZDO().GetInt(WorkStage, 0) : 0;
+            }
+        }
+
+        void RPC_Work(long sender, int stage)
+        {
+            if (!view.IsOwner() || view.GetZDO().GetLong(WorkUntil, 0L) > 0L) return;
+            view.GetZDO().Set(WorkStage, stage);
+            view.GetZDO().Set(WorkUntil, (long)((Now + WorkTime) * 1000.0));
+            Plugin.Debug("Brim village: the spirits at work for stage " + stage);
+        }
+
+        // (the owner's, from Furnish) The work done: the stage's key.
+        void Finished()
+        {
+            long until = view.GetZDO().GetLong(WorkUntil, 0L);
+            if (until <= 0L || Now * 1000.0 < until) return;
+            int stage = view.GetZDO().GetInt(WorkStage, 0);
+            view.GetZDO().Set(WorkUntil, 0L);
+            view.GetZDO().Set(WorkStage, 0);
+            if (stage == 1) Story.Set(SpiritsIslet.Stage1Key);
+            else if (stage == 2) Story.Set(SpiritsIslet.Stage2Key);
+        }
+
+        readonly List<SpiritHuman> workers = new List<SpiritHuman>();
+        readonly List<Vector3> workAt = new List<Vector3>();
+        int workingFor;
+        float nextWorkLook, nextSwing;
+        int swing;
+
+        void Update()
+        {
+            if (Time.time >= nextWorkLook)
+            {
+                nextWorkLook = Time.time + 0.5f;
+                int working = Working;
+                Player player = Player.m_localPlayer;
+                bool near = player != null && Utils.DistanceXZ(player.transform.position, transform.position) < 110f;
+                if (working > 0 && near && workers.Count == 0) Workers(working);
+                else if ((working == 0 || !near) && workers.Count > 0) WorkDone(working == 0 && near);
+            }
+            if (workers.Count == 0 || Time.time < nextSwing) return;
+            // (each by turns, a beat apart: four swings and a breath, as the village's smith works)
+            nextSwing = Time.time + 0.32f;
+            int i = swing++ % workers.Count;
+            if (workers[i] == null || (swing / workers.Count) % 5 == 4) return;
+            workers[i].Strike(swing, null);
+            Vector3 hit = workAt[i];
+            BossKit.Effect(workingFor == 1 ? "sfx_wood_break" : "sfx_build_hammer_wood", hit);
+            BossKit.Effect(workingFor == 1 ? "vfx_RockDestroyed" : "vfx_SawDust", hit);
+        }
+
+        // The spirits come (pale: they're not home yet), each at a house's front with a hammer.
+        void Workers(int stage)
+        {
+            SpiritStages stages = null;
+            float best = float.MaxValue;
+            foreach (SpiritStages s in Object.FindObjectsByType<SpiritStages>(FindObjectsSortMode.None))
+            {
+                float d = Vector3.Distance(s.transform.position, transform.position);
+                if (d < best) { best = d; stages = s; }
+            }
+            Transform root = stages != null ? stages.transform.parent : null;
+            if (root == null) return;
+            workingFor = stage;
+            int terrain = LayerMask.GetMask("terrain");
+            for (int i = 0; i < IsletBuilder.WorkSpots.Count; i++)
+            {
+                Vector4 w = IsletBuilder.WorkSpots[i];
+                Vector3 at = root.TransformPoint(new Vector3(w.x, 0f, w.y));
+                RaycastHit hit;
+                if (Physics.Raycast(at + Vector3.up * 30f, Vector3.down, out hit, 60f, terrain, QueryTriggerInteraction.Ignore)) at.y = hit.point.y;
+                Vector3 face = root.TransformDirection(new Vector3(w.z, 0f, w.w));
+                SpiritHuman who = SpiritHuman.MakeLocal(ValhallaPeople.BrimFolk(70 + i), SpiritHuman.Stand, "", SpiritHuman.GhostSoft, null, at, Quaternion.LookRotation(face), "Hammer");
+                if (who == null) continue;
+                RanPrice.LocalFx("vfx_ghost_spawn", at + Vector3.up);
+                workers.Add(who);
+                workAt.Add(at + face * 0.9f + Vector3.up * 1.1f);
+            }
+            Plugin.Debug("Brim village: " + workers.Count + " spirits at work");
+        }
+
+        // The work done (or left): each place's dust as it changes, and they go; the word of it, if you're there.
+        void WorkDone(bool done)
+        {
+            for (int i = 0; i < workers.Count; i++)
+            {
+                if (workers[i] == null) continue;
+                if (done)
+                {
+                    RanPrice.LocalFx(workingFor == 1 ? "vfx_stone_wall_ruin_destroyed" : "vfx_Place_wood_wall", workAt[i]);
+                    RanPrice.LocalFx("vfx_ghost_death", workers[i].transform.position + Vector3.up);
+                }
+                Destroy(workers[i].gameObject);
+            }
+            workers.Clear();
+            workAt.Clear();
+            Player player = Player.m_localPlayer;
+            if (done && player != null) player.Message(MessageHud.MessageType.Center, workingFor == 1 ? "$iov_t4_stage1" : "$iov_t4_stage2");
+            workingFor = 0;
+        }
+
+        void OnDestroy() { foreach (SpiritHuman w in workers) if (w != null) Destroy(w.gameObject); }
 
         void OnEnable() { All.Add(this); }
         void OnDisable() { All.Remove(this); }
@@ -550,6 +671,7 @@ namespace IslandsOfValheim
                 foreach (Light l in GetComponentsInChildren<Light>(true)) l.enabled = show;
             }
             if (view == null || !view.IsValid() || !view.IsOwner()) return;
+            Finished();
             SpiritsIslet.TurnBeds();
             if (!view.GetZDO().GetBool(SpiritsIslet.DoorsKey))
             {
@@ -576,6 +698,7 @@ namespace IslandsOfValheim
             int stage = SpiritsIslet.Stage;
             if (!RanNet.Done) text += "\n$iov_t4_altar_silent";
             else if (stage >= 2) text += "\n$iov_t4_altar_done";
+            else if (Working > 0) { } // (the spirits at it: nothing more to give now)
             else
             {
                 text += "\n[<color=yellow><b>$KEY_Use</b></color>] $iov_t4_altar_give\n" + (stage == 0 ? "$iov_t4_altar_clear" : "$iov_t4_altar_build");
@@ -602,7 +725,8 @@ namespace IslandsOfValheim
             if (hold || !RanNet.Done) return false;
             int stage = SpiritsIslet.Stage;
             if (stage >= 2) return false;
-            if (stage == paidStage && Time.time - paidAt < 10f) return true;
+            if (Working > 0) return true; // (paid for already: the spirits are at it)
+            if (stage == paidStage && Time.time - paidAt < WorkTime + 10f) return true;
             Inventory inventory = user.GetInventory();
             foreach (string[] need in SpiritsIslet.Cost(stage))
             {
@@ -620,8 +744,8 @@ namespace IslandsOfValheim
             }
             paidStage = stage;
             paidAt = Time.time;
-            Story.Set(stage == 0 ? SpiritsIslet.Stage1Key : SpiritsIslet.Stage2Key);
-            user.Message(MessageHud.MessageType.Center, stage == 0 ? "$iov_t4_stage1" : "$iov_t4_stage2");
+            // (to its owner, who keeps the work's time; the stage's key and its word when it's done: WorkDone)
+            view.InvokeRPC(WorkRpc, stage + 1);
             return true;
         }
 

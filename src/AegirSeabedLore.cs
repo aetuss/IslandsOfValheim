@@ -959,16 +959,24 @@ namespace IslandsOfValheim
                 Player player = Player.m_localPlayer;
                 bool want = player != null && AegirHallHere.Here && Vector3.Distance(player.transform.position, transform.position) < 250f;
                 // (made once while you're here: if none could be made, not tried again every second)
-                if (want && !tried) { tried = true; madeGiven = RanPrice.Gave; Make(); }
+                if (want && !tried) { tried = true; madeHome = BrotherHome(player); Make(); }
                 else if (!want && tried) Clear();
-                else if (tried && madeGiven != RanPrice.Gave) Clear(); // (the Heart given meanwhile: made again, the brother gone home)
+                else if (tried && !leaving && madeHome != BrotherHome(player)) Clear(); // (the choice changed: made again as it leaves them)
+                // The Heart given back, he goes home as you come out of the hall's door (the user's, 2026-11-26:
+                // 2.1.85 took him away at once, unseen, while you were inside)
+                if (tried && !leaving && player != null && RanPrice.Gave && !RanPrice.Seen(player, RanPrice.LeftBase) && AegirScene.Instance != null)
+                {
+                    bool inside = AegirScene.Instance.InsideHall(player);
+                    if (wasInside && !inside && AegirScene.Instance.OutFront(player)) StartCoroutine(GoesHome(player));
+                    wasInside = inside;
+                }
             }
             if (made.Count == 0) return;
             double now = ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time;
             float t = Time.time;
             foreach (One o in made)
             {
-                if (o.who == null) continue;
+                if (o.who == null || o == goingHome) continue;
                 Vector3 at;
                 Quaternion turn;
                 int kind = (int)o.spot.w;
@@ -1091,6 +1099,68 @@ namespace IslandsOfValheim
 
         static Vector3 Ground(Vector3 p) { p.y = IsletBuilder.SeabedAt(p.x, p.z); return p; }
 
+        // ---- the brother, going home ----
+
+        bool madeHome, wasInside, leaving;
+        One goingHome;
+
+        // Gone from here for you: the Heart given, and you've seen him go.
+        static bool BrotherHome(Player player) { return RanPrice.Gave && player != null && RanPrice.Seen(player, RanPrice.LeftBase); }
+
+        // Before you as you come out: a light about him, his word, then up into it, gone.
+        System.Collections.IEnumerator GoesHome(Player player)
+        {
+            leaving = true;
+            RanPrice.See(player, RanPrice.LeftBase);
+            madeHome = true; // (not made again for it: he goes in his own time)
+            One o = made.Find(m => m.who != null && (int)m.spot.w == Brother);
+            if (o == null) { leaving = false; yield break; }
+            goingHome = o;
+            SpiritHuman him = o.who;
+            foreach (Collider c in him.GetComponentsInChildren<Collider>()) c.enabled = false;
+            Vector3 fwd = player.transform.forward;
+            fwd.y = 0f;
+            fwd = fwd.sqrMagnitude > 0.01f ? fwd.normalized : -(transform.rotation * Vector3.forward);
+            Vector3 local = transform.InverseTransformPoint(player.transform.position + fwd * 5.5f);
+            local.y = Footing(local.x, local.z);
+            Vector3 at = transform.TransformPoint(local);
+            him.walking = 0f;
+            him.transform.SetPositionAndRotation(at, Quaternion.LookRotation(-fwd));
+            RanPrice.LocalFx("vfx_ghost_spawn", at + Vector3.up * 1f);
+            GameObject shine = new GameObject("IoV_BrotherGoing");
+            shine.transform.SetParent(him.transform, false);
+            shine.transform.localPosition = new Vector3(0f, 1.3f, 0f);
+            Light light = shine.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = new Color(1f, 0.85f, 0.55f);
+            light.range = 8f;
+            light.shadows = LightShadows.None;
+            for (float t = 0f; t < 1f && him != null; t += Time.deltaTime) { light.intensity = 2.5f * t; yield return null; }
+            ValhallaSpeaker says = him != null ? him.GetComponent<ValhallaSpeaker>() : null;
+            if (says != null) says.Say("$iov_brimsoul_brother_home", 6f);
+            Plugin.Debug("Ægir's hall: the brother goes home");
+            yield return new WaitForSeconds(4.5f);
+            const float Rise = 3f;
+            for (float t = 0f; t < Rise && him != null; t += Time.deltaTime)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t / Rise);
+                him.transform.position = at + Vector3.up * (5f * k);
+                him.Fade(1f - k);
+                light.intensity = 2.5f + 3.5f * k;
+                yield return null;
+            }
+            if (him != null)
+            {
+                Vector3 top = him.transform.position + Vector3.up * 1f;
+                RanPrice.LocalFx("vfx_StaminaUpgrade", top);
+                RanPrice.LocalFx("fx_ItemSparkles", top);
+                Destroy(him.gameObject);
+            }
+            made.Remove(o);
+            goingHome = null;
+            leaving = false;
+        }
+
         void Make()
         {
             if (spots == null) return;
@@ -1100,7 +1170,7 @@ namespace IslandsOfValheim
                 Vector4 s = spots[i];
                 int kind = (int)s.w;
                 // (the Heart given back to Rán: the brother gone home, to the mourner at the village's memorial: BrimSouls)
-                if (kind == Brother && RanPrice.Gave) continue;
+                if (kind == Brother && BrotherHome(Player.m_localPlayer)) continue;
                 // the brother one of the Brim Folk, as the mourner at their memorial is (a man); a guard armed
                 bool guard = kind == Guard || kind == Patrol;
                 string spear = "", shield = "";
@@ -1147,12 +1217,15 @@ namespace IslandsOfValheim
 
         void Clear()
         {
+            StopAllCoroutines();
+            leaving = wasInside = false;
+            goingHome = null;
             foreach (One o in made) if (o.who != null) Destroy(o.who.gameObject);
             made.Clear();
             tried = false;
         }
 
-        bool tried, madeGiven;
+        bool tried;
 
         void OnDisable() { Clear(); }
     }

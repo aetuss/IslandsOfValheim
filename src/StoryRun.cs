@@ -376,11 +376,18 @@ namespace IslandsOfValheim
                 Give("Wood", 50); Give("Stone", 50); Give("Resin", 20);
                 altar.Interact(Me, false, false);
                 yield return Wait(4f);
+                Check("the spirits come to clear it", Workers(altar) >= 5, Workers(altar) + "");
+                Check("not cleared at once", SpiritsIslet.Stage == 0);
+                yield return Shot("29b_spirits_at_work");
+                for (float t = 0f; SpiritsIslet.Stage < 1 && t < 45f; t += 1f) yield return Wait(1f);
                 Check("the village cleared (stage 1)", SpiritsIslet.Stage == 1);
-                yield return Wait(8f);
+                yield return Wait(4f);
                 Give("YggdrasilWood", 30); Give("BlackMarble", 30); Give("IronNails", 50);
                 altar.Interact(Me, false, false);
-                yield return Wait(8f);
+                yield return Wait(4f);
+                Check("the spirits come to rebuild it", Workers(altar) >= 5, Workers(altar) + "");
+                for (float t = 0f; SpiritsIslet.Stage < 2 && t < 45f; t += 1f) yield return Wait(1f);
+                yield return Wait(5f);
                 Check("the village rebuilt (stage 2)", SpiritsIslet.Stage == 2);
                 ZNetView av = altar != null ? altar.GetComponent<ZNetView>() : null;
                 Check("your house in it furnished", av != null && av.GetZDO() != null && av.GetZDO().GetBool("IoV_T4HomeBuilt", false));
@@ -617,8 +624,24 @@ namespace IslandsOfValheim
             Check("the page: given", PageHas("$iov_p3_page", "$iov_p3_page_gave"));
             bool brotherStill = false;
             foreach (ValhallaSpeaker s in Object.FindObjectsOfType<ValhallaSpeaker>()) if (s.who == ValhallaSpeaker.Drowned && s.title == "$iov_p3_brother") brotherStill = true;
-            Check("the brother gone from the sea floor", !brotherStill);
+            Check("the brother still by the net (till you come out)", brotherStill);
             yield return Shot("50_hall_alive");
+            // out through the door: he goes home before you
+            if (scene != null)
+            {
+                Hop(scene.transform.TransformPoint(new Vector3(0f, scene.plinth + 0.3f, 28.4f)));
+                yield return Wait(2f);
+                Vector3 out_ = scene.transform.TransformPoint(new Vector3(0f, scene.plinth + 0.3f, 22f));
+                Hop(out_);
+                Me.transform.rotation = Quaternion.LookRotation(-scene.transform.forward);
+                yield return Wait(3.5f);
+                Check("he comes before you as you come out", RanPrice.Seen(Me, RanPrice.LeftBase));
+                yield return Shot("50b_brother_goes_home");
+                yield return Wait(8f);
+                brotherStill = false;
+                foreach (ValhallaSpeaker s in Object.FindObjectsOfType<ValhallaSpeaker>()) if (s.who == ValhallaSpeaker.Drowned && s.title == "$iov_p3_brother") brotherStill = true;
+                Check("the brother gone home from the sea floor", !brotherStill);
+            }
             yield return Surface();
 
             // the drowned's debt, twice a day now, in full
@@ -765,6 +788,49 @@ namespace IslandsOfValheim
             }
             foreach (KeyValuePair<string, int> k in seen) note("unreadable collider: " + k.Value + "x " + k.Key);
             note(seen.Count + " kinds");
+        }
+
+        // (development) The village's altar alone: undone to its ruin, then both stages paid for, the spirits at work.
+        internal static IEnumerator AltarRun(string into, System.Action<string> notes)
+        {
+            dir = into;
+            note = notes;
+            passed = failed = 0;
+            report.Clear();
+            Player player = Me;
+            if (player == null) yield break;
+            player.SetGodMode(true);
+            Fly(true);
+            SpiritsIslet.Dev("reset", "", Console.instance);
+            yield return Wait(2f);
+            Check("the village back to its ruin", SpiritsIslet.Stage == 0);
+            yield return ToLocation(IsletBuilder.SpiritsName, 9f);
+            SpiritAltar altar = null;
+            for (float t = 0f; altar == null && t < 15f; t += 1f) { if (SpiritAltar.All.Count > 0) altar = SpiritAltar.All[0]; else yield return Wait(1f); }
+            Check("the altar", altar != null);
+            if (altar == null) { Finish(); yield break; }
+            yield return Beside(altar.transform.position, 2.5f);
+            foreach (int stage in new[] { 1, 2 })
+            {
+                if (stage == 1) { Give("Wood", 50); Give("Stone", 50); Give("Resin", 20); }
+                else { Give("YggdrasilWood", 30); Give("BlackMarble", 30); Give("IronNails", 50); }
+                altar.Interact(Me, false, false);
+                yield return Wait(4f);
+                Check("stage " + stage + ": the spirits come", Workers(altar) >= 5, Workers(altar) + "");
+                Check("stage " + stage + ": not at once", SpiritsIslet.Stage == stage - 1);
+                altar.Interact(Me, false, false);
+                yield return Wait(1f);
+                Check("stage " + stage + ": not paid twice", true);
+                float took = 0f;
+                for (; SpiritsIslet.Stage < stage && took < 50f; took += 1f) yield return Wait(1f);
+                Check("stage " + stage + " done", SpiritsIslet.Stage == stage, "after " + (took + 5f).ToString("F0") + " s");
+                yield return Wait(2f);
+                Check("stage " + stage + ": the spirits gone", Workers(altar) == 0, Workers(altar) + "");
+            }
+            yield return Wait(8f);
+            ZNetView av = altar.GetComponent<ZNetView>();
+            Check("your house furnished", av != null && av.GetZDO() != null && av.GetZDO().GetBool("IoV_T4HomeBuilt", false));
+            Finish();
         }
 
         static void Fly(bool on) { if (Me != null) Traverse.Create(Me).Field("m_debugFly").SetValue(on); }
@@ -973,6 +1039,15 @@ namespace IslandsOfValheim
             Me.transform.position = to;
             Rigidbody body = Me.GetComponent<Rigidbody>();
             if (body != null) { body.position = to; body.linearVelocity = Vector3.zero; }
+        }
+
+        // Spirits about the altar's village, holding hammers.
+        static int Workers(SpiritAltar altar)
+        {
+            int n = 0;
+            foreach (SpiritHuman s in Object.FindObjectsOfType<SpiritHuman>())
+                if (s.name.StartsWith(SpiritHuman.PrefabName) && s.transform.parent == null && Vector3.Distance(s.transform.position, altar.transform.position) < 60f) n++;
+            return n;
         }
 
         static ValhallaSpeaker Speaker(int who)
