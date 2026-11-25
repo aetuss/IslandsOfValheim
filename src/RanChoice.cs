@@ -3,7 +3,7 @@ using UnityEngine;
 namespace IslandsOfValheim
 {
     // Rán's price, step 5a: the choice, in Ægir's hall, once its scene is seen and with the Heart of the Sea on you
-    // (the user's picks, 2026-11-24): hang it on the empty hook (give), or, opening the hall's door to go out, take it
+    // (the user's picks, 2026-11-24/25): give it to Rán (her alt use key), or, opening the hall's door to go out, take it
     // with you (keep). Each asks first, the game's own yes/no, and says it can't be undone. The world's keys
     // RanPrice.GaveKey / KeptKey hold what was chosen.
     static class RanChoice
@@ -22,10 +22,10 @@ namespace IslandsOfValheim
             UnifiedPopup.Push(new YesNoPopup("$iov_p3_page", text, () => { UnifiedPopup.Pop(); if (yes != null) yes(); }, () => { UnifiedPopup.Pop(); if (no != null) no(); }, true, true));
         }
 
-        // At the hook: hang it.
+        // To Rán (her alt use key): give it.
         internal static void Give(Player player)
         {
-            if (!CanChoose(player)) return;
+            if (!CanChoose(player) || AegirScene.Instance.Busy) return;
             Ask("$iov_p3_give_confirm", () =>
             {
                 if (!CanChoose(player)) return;

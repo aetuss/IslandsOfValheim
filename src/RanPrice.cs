@@ -625,7 +625,8 @@ namespace IslandsOfValheim
             return "$iov_p3_saevar";
         }
 
-        // Once it's chosen, those of the tale (Hafdís in Valhalla, Hermóðr, Sævar; the user's, 2.1.74) say their word
+        // Once it's chosen, those of the tale (Hermóðr, Sævar; the user's, 2.1.74; not Hafdís: at peace since the second
+        // part's end, she isn't in Valhalla to say it, the user said) say their word
         // on what was chosen, given or kept, the first time each is spoken to after it; then their own words again.
         // (who: their part of the line's name, iov_p3_<who>_gave / _kept; null: said already, or nothing chosen)
         const string AfterBase = "iovp3after"; // + who + the world's id
@@ -714,7 +715,7 @@ namespace IslandsOfValheim
                     zones.RemoveGlobalKey(GaveKey);
                     zones.RemoveGlobalKey(KeptKey);
                     if (player != null && !Story.Has(player, Story.BrimHeart)) Story.Give(player, Story.BrimHeart);
-                    if (player != null) foreach (string who in new[] { "hafdis", "hermod", "saevar" }) RemoveSeen(player, AfterBase + who + World);
+                    if (player != null) foreach (string who in new[] { "hermod", "saevar" }) RemoveSeen(player, AfterBase + who + World);
                     if (AegirScene.Instance != null) AegirScene.Instance.Again();
                     context.AddString("Rán's price: the choice undone (the Heart given back if you hadn't it).");
                     return;

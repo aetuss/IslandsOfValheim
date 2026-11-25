@@ -41,6 +41,10 @@ namespace IslandsOfValheim
         static int saevarTurn; // (his lines by turns, not at random: both heard in two talks)
         internal string[] lines; // one of the folk's own (else the folk's at random)
         internal string title = ""; // (the drowned: whose name it shows, if not the brother's)
+        // (one with something of its own on the alt use key while it can be done: Rán, given the Heart; RanChoice)
+        internal System.Func<Player, bool> altCan;
+        internal System.Action<Player> altDo;
+        internal string altLabel = "";
         int ownTurn;
         internal const string HafdisMetKey = "iovt5met"; // (the player's own: Hafdís has told them who she is)
         internal string captain = ""; // which of the tale's captains (TaleCaptains), for Captain
@@ -104,6 +108,9 @@ namespace IslandsOfValheim
                     (who == Cook ? "$iov_cook_ask" : who == Eitri ? "$iov_smith_ask" : who == Hermod ? "$iov_hermod_ask" : "$iov_saga_ask"));
             if (who == RingMaster)
                 return Localization.instance.Localize(Name + (ValhallaDuel.Active ? "" : "\n[<color=yellow><b>$KEY_Use</b></color>] $iov_duel_challenge"));
+            if (altCan != null && altCan(Player.m_localPlayer))
+                return Localization.instance.Localize(Name + "\n[<color=yellow><b>$KEY_Use</b></color>] $raven_interact\n[<color=yellow><b>" +
+                    (ZInput.IsGamepadActive() ? "$KEY_AltKeys" : "$KEY_AltPlace") + " + $KEY_Use</b></color>] " + altLabel);
             return Localization.instance.Localize(Name + "\n[<color=yellow><b>$KEY_Use</b></color>] $raven_interact");
         }
 
@@ -115,6 +122,7 @@ namespace IslandsOfValheim
         {
             Player player = user as Player;
             if (hold || player == null || player != Player.m_localPlayer || (who == Odin && !TaleDone)) return false;
+            if (alt && altCan != null && altDo != null && altCan(player)) { altDo(player); return true; }
             if (who == Odin)
             {
                 // his first words: what you've done, and (lightly) that the sea forgets nothing; then now and then
@@ -183,9 +191,6 @@ namespace IslandsOfValheim
                     return true;
                 }
                 player.AddKnownText("$iov_t5_page", "$iov_t5_page_text");
-                // (Rán's price chosen: her word on it, the first time after)
-                string after = RanPrice.AfterChoice(player, "hafdis");
-                if (after != null) { Say(after); return true; }
                 if (ValhallaDuel.RingTaken()) { Say("$iov_ringmaster_busy"); return true; }
                 Say("$iov_t5_challenge");
                 ValhallaDuel.Current.BeginHafdis();

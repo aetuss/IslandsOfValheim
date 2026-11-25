@@ -25,7 +25,8 @@ namespace IslandsOfValheim
     class AegirScene : MonoBehaviour
     {
         // (the hall's measures, as it was built: AegirStaveHall; public, so the location's copy keeps them)
-        public float plinth = 0.85f, hookZ = 40.16f, hookLow = 2.7f, potZ = 34.5f;
+        // (hookZ: where the hook hung till 2.1.75, the spot Rán and Kólga stand by still; seatZ: Ægir's seat's)
+        public float plinth = 0.85f, hookZ = 40.16f, hookLow = 2.7f, potZ = 31f, potX = -3.4f, seatZ = 44.81f;
 
         internal const string SeenBase = "iovp3hallscene"; // + the world's id: this player has seen it
         static readonly string[] RanTells = { "$iov_p3_hall_ran1", "$iov_p3_hall_ran2", "$iov_p3_hall_ran3", "$iov_p3_hall_ran4" };
@@ -35,14 +36,15 @@ namespace IslandsOfValheim
         // where each stands, as in the sketch the user approved (the hall floor's space; the door at z 26, the seat
         // at the far end, the cauldron in the nave's middle): Ægir behind his cauldron, Rán right of the hook, Kólga
         // by the left arcade, Hafdís on the cauldron's near side once she's run in, between you and Rán
-        Vector2 AegirAt { get { return new Vector2(0f, potZ + 1.7f); } }
+        Vector2 AegirAt { get { return new Vector2(potX, potZ + 1.7f); } }
         Vector2 RanAt { get { return new Vector2(1.6f, hookZ + 0.45f); } }
         Vector2 KolgaAt { get { return new Vector2(-3.6f, hookZ - 2.3f); } }
-        Vector2 HafdisAt { get { return new Vector2(-1.6f, potZ - 1.8f); } }
+        // (up the nave's middle toward Rán, now the cauldron's aside: 2.1.75)
+        Vector2 HafdisAt { get { return new Vector2(0.3f, hookZ - 4.6f); } }
         // (from before the door, outside: she opens it and comes in through it, 2.1.70's came through it shut, the
         // user saw; on through it and off to the left, her body let through while she runs, so she doesn't shove you
         // as you stand inside: 2.1.70's did)
-        Vector2[] HafdisRun { get { return new[] { new Vector2(0f, 24.3f), new Vector2(0f, 27.9f), new Vector2(-1.7f, 30.2f), HafdisAt }; } }
+        Vector2[] HafdisRun { get { return new[] { new Vector2(0f, 24.3f), new Vector2(0f, 27.9f), new Vector2(0.9f, 30.5f), HafdisAt }; } }
         readonly List<HallDoor> openedForHer = new List<HallDoor>();
 
         // (the door she opened, shut again behind her, as it was)
@@ -95,6 +97,7 @@ namespace IslandsOfValheim
             }
             if (!made) return;
             if (playing || ending) KeepBubble();
+            HeartFloats();
             // they keep to where they look (2.1.69's Ægir turned round after you as you went, the user saw): only Rán
             // turns to Hafdís as she answers her, and back again; Hafdís, once she's stopped, looks to Rán
             if (ran != null)
@@ -253,6 +256,9 @@ namespace IslandsOfValheim
         {
             Speaks(aegir, "Ægir", AegirLines(), (seated ? 1.7f : 2.2f) * AegirSize);
             Speaks(ran, "Rán", RanLines(), 2.2f * RanSize);
+            // (and to her, the Heart given: the alt use key, while it can be: the user's, 2.1.75, for the hook)
+            ValhallaSpeaker hers = ran != null ? ran.GetComponent<ValhallaSpeaker>() : null;
+            if (hers != null) { hers.altCan = RanChoice.CanChoose; hers.altDo = RanChoice.Give; hers.altLabel = "$iov_p3_hook"; }
             Speaks(kolga, "Kólga", KolgaLines(), 2.2f);
             Speaks(hafdis, "$iov_hafdis", HafdisTalk, 2.2f);
         }
@@ -342,6 +348,7 @@ namespace IslandsOfValheim
             perched = false;
             seated = false;
             ending = false;
+            heartRising = false;
             ranToYou = false;
             if (heart != null) Destroy(heart);
             heart = null;
@@ -363,7 +370,7 @@ namespace IslandsOfValheim
         readonly List<Light> gold = new List<Light>();
         readonly List<float> goldFull = new List<float>();
 
-        // The Heart of the Sea on the hook's point, a little bigger than it's carried, glowing.
+        // The Heart of the Sea in the air over the seat, bigger than it's carried, glowing.
         void HangHeart()
         {
             if (heart != null) return;
@@ -393,17 +400,15 @@ namespace IslandsOfValheim
                 ParticleSystemRenderer drawnBy = shine.GetComponent<ParticleSystemRenderer>();
                 if (drawnBy != null) drawnBy.enabled = false;
             }
-            heart.transform.localScale = prefab.transform.localScale * 1.8f;
-            // Hung as a ring hangs on a hook (2.1.73's stood beside the hook's end, in its plane, the user saw): stood
-            // up across the hook, the hook through it at the bottom of its bend, its stone hanging under. Which way
-            // round puts the stone down is found by turning it about and looking: the tallest it stands, with its
-            // weight (its vertices' middle) lowest.
-            Quaternion across = Quaternion.Euler(0f, 0f, 90f);
-            Quaternion best = across;
+            heart.transform.localScale = prefab.transform.localScale * HeartSize;
+            // Stood up, its face to the door, its stone hanging under (which way round puts the stone down is found
+            // by turning it about and looking: the tallest it stands, with its weight, its vertices' middle, lowest)
+            Quaternion up = Quaternion.Euler(90f, 0f, 0f);
+            Quaternion best = up;
             float bestScore = float.MinValue;
             for (int a = 0; a < 360; a += 15)
             {
-                Quaternion turn = Quaternion.AngleAxis(a, Vector3.right) * across;
+                Quaternion turn = Quaternion.AngleAxis(a, Vector3.forward) * up;
                 heart.transform.localRotation = turn;
                 Bounds b;
                 Vector3 middle;
@@ -411,24 +416,31 @@ namespace IslandsOfValheim
                 float score = b.size.y * 10f + (b.center.y - middle.y);
                 if (score > bestScore) { bestScore = score; best = turn; }
             }
+            heartTurn = best;
             heart.transform.localRotation = best;
-            heart.transform.localPosition = new Vector3(0.17f, plinth + hookLow, hookZ);
-            Bounds drawn;
-            Vector3 mid;
-            if (Drawn(heart, out drawn, out mid))
-            {
-                // (its top just over the hook's low point, 0.13 above the hook's end; its middle, its own pivot,
-                // under the hook: 2.1.74 put its drawn bounds' middle there, and it hung a metre and more aside)
-                Vector3 want = transform.TransformPoint(new Vector3(0.17f, plinth + hookLow + 0.2f, hookZ));
-                heart.transform.position += transform.up * (want.y - drawn.max.y);
-            }
-            Light glow = new GameObject("IoV_HungHeartLight").AddComponent<Light>();
+            heart.transform.localPosition = HeartSpot;
+            Light glow = new GameObject("IoV_HeartLight").AddComponent<Light>();
             glow.transform.SetParent(heart.transform, false);
             glow.type = LightType.Point;
             glow.color = new Color(1f, 0.82f, 0.45f);
-            glow.range = 6f;
-            glow.intensity = 2.2f;
+            glow.range = 9f;
+            glow.intensity = 2.6f;
             glow.shadows = LightShadows.None;
+        }
+
+        // Where the Heart hangs in the air once given: high over Ægir's seat, where the user marked (2.1.75; it had
+        // hung on a hook before the seat till then). Turning slowly, rising and sinking a little.
+        Vector3 HeartSpot { get { return new Vector3(0f, plinth + 6.2f, seatZ - 1.2f); } }
+        const float HeartSize = 5.5f; // (3, 2.1.76's, was a small ring up there)
+        Quaternion heartTurn = Quaternion.identity;
+        bool heartRising;
+
+        void HeartFloats()
+        {
+            if (heart == null || heartRising) return;
+            float t = Time.time;
+            heart.transform.localPosition = HeartSpot + Vector3.up * (0.12f * Mathf.Sin(t * 0.8f));
+            heart.transform.localRotation = Quaternion.Euler(0f, t * 18f, 0f) * heartTurn;
         }
 
         // A thing's drawn bounds (world) and the middle of its meshes' points.
@@ -502,17 +514,43 @@ namespace IslandsOfValheim
             AegirWay.Surface(player, pool);
         }
 
-        // Given: the Heart on its hook; the hall's gold light comes back; Rán's word; Hafdís and Hugin called home
-        // by the Allfather, gone in his ravens' puff of feathers; and you go up.
+        // Given (to Rán herself, the user's: 2.1.73-2.1.75 hung it on a hook): in her hands it rises, up over the
+        // seat to its place in the air there, and the hall's gold light comes back as it goes; Rán's word; Hafdís and
+        // Hugin called home by the Allfather, gone in his ravens' puff of feathers; and you go up.
         internal void Gave(Player player) { StartCoroutine(Giving(player)); }
 
         IEnumerator Giving(Player player)
         {
             ending = true;
+            ranToYou = true;
             HangHeart();
-            if (heart != null) RanPrice.LocalFx("fx_guardstone_activate", heart.transform.position);
-            for (float t = 0f; t < 3f; t += Time.deltaTime) { Lit(Mathf.SmoothStep(0f, 1f, t / 3f)); yield return null; }
+            if (heart != null && ran != null)
+            {
+                heartRising = true;
+                // (in her hands, before her: 2.1.76's began over her head)
+                Vector3 from = ran.transform.localPosition + Vector3.up * (0.6f * RanSize) + ran.transform.localRotation * Vector3.forward * 0.6f; // (its stone low, the ring standing up from it)
+                Vector3 full = heart.transform.localScale, small = full * (1.8f / HeartSize);
+                heart.transform.localPosition = from;
+                heart.transform.localScale = small;
+                RanPrice.LocalFx("fx_guardstone_activate", heart.transform.position);
+                yield return new WaitForSeconds(0.8f);
+                const float Rise = 3.5f;
+                for (float t = 0f; t < Rise; t += Time.deltaTime)
+                {
+                    float k = Mathf.SmoothStep(0f, 1f, t / Rise);
+                    if (heart == null) break;
+                    heart.transform.localPosition = Vector3.Lerp(from, HeartSpot, k);
+                    heart.transform.localScale = Vector3.Lerp(small, full, k);
+                    heart.transform.localRotation = Quaternion.Euler(0f, t * 40f, 0f) * heartTurn;
+                    Lit(k);
+                    yield return null;
+                }
+                if (heart != null) heart.transform.localScale = full;
+                heartRising = false;
+            }
+            else for (float t = 0f; t < 3f; t += Time.deltaTime) { Lit(Mathf.SmoothStep(0f, 1f, t / 3f)); yield return null; }
             Lit(1f);
+            ranToYou = false;
             Relines();
             Say(ran, "$iov_p3_hall_ran_give", 2.2f * RanSize + 0.2f);
             yield return new WaitForSeconds(Line);

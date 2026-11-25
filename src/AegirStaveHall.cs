@@ -169,9 +169,10 @@ namespace IslandsOfValheim
                 foreach (float z in new[] { StaveFront + 3f, StaveFront + 10f, zEnd - 3f })
                     HallLight(new Vector3(x, p + 0.6f, z), new Color(0.3f, 0.8f, 0.85f), 9f, 1.1f);
             foreach (float x in new[] { -3.5f, 3.5f }) HallLight(new Vector3(x, p + 1f, StaveFront - 2.2f), new Color(0.3f, 0.8f, 0.85f), 10f, 1.2f);
-            // the empty hook on its chain from the ridge, before where Ægir's seat will be
-            Hook(new Vector3(0f, p, zEnd - 6f), ridge - 1.2f - p);
+            // (no hook: the Heart is given to Rán herself, and hangs in the air over the seat once it is: the user's,
+            // 2.1.75; 2.1.64-2.1.75 hung an empty hook on a chain from the ridge before the seat)
             StaveInside(p, zEnd);
+            FrontDressed(p);
             Plugin.Log.LogInfo("Ægir's hall: the stave hall, " + (built - before) + " pieces; plinth " + p.ToString("F2") + ", aisles' eaves " + aisleEave.ToString("F1") +
                 ", nave's eaves " + naveTop.ToString("F1") + ", ridge " + ridge.ToString("F1") + "; z " + StaveFront + ".." + zEnd.ToString("F1"));
         }
@@ -261,7 +262,9 @@ namespace IslandsOfValheim
             // his ale cauldron in the middle of the nave, a cold glow over the brew; under it a fire of the sea's own,
             // sea-green, not the warm light that was lost (2.1.69's hung over nothing: "its underside is empty", the
             // user said)
-            Vector3 potAt = new Vector3(0f, p, StaveFront + Bay * 3.8f);
+            // (before the left arcade, toward the door: the user's, 2.1.75; in the nave's middle it stood in the way of
+            // the seat from the door)
+            Vector3 potAt = new Vector3(-3.4f, p, StaveFront + 5f);
             SeaFire(SkyProp(First("fire_pit", "fire_pit_iron") ?? "fire_pit", potAt, Vector3.zero));
             GameObject pot = SkyProp("piece_cauldron", potAt, new Vector3(0f, 30f, 0f));
             if (pot != null)
@@ -341,7 +344,46 @@ namespace IslandsOfValheim
             cast.hookZ = zEnd - 6f; // (as StaveHall hangs it)
             cast.hookLow = HookLow;
             cast.potZ = potAt.z;
+            cast.potX = potAt.x;
+            cast.seatZ = back - 1.1f;
+
+            // a runner of blue jute down the nave, from the door to the dais' step (the user's, 2.1.75)
+            string rug = First("jute_carpet_blue", "rug_deer");
+            if (rug != null)
+                for (int i = 0; i < 4; i++)
+                {
+                    GameObject r = SkyProp(rug, new Vector3(0f, p + 0.01f, StaveFront + 2.3f + i * 3.1f), Vector3.zero);
+                    if (r != null) AlongZ(r, new Vector3(0f, p + 0.01f, StaveFront + 2.3f + i * 3.1f));
+                }
             Plugin.Log.LogInfo("Ægir's hall: within, " + (built - before) + " pieces; the dais' top " + top.ToString("F2") + ", the seat at z " + (back - 1.1f).ToString("F1"));
+        }
+
+        // The hall's front dressed (its bare gable and the walls either side of its door, the user marked, 2.1.75;
+        // the game's own things, as the user asked): blue banners hung on the walls either side of the door and
+        // three across the gable, and a blue-burning torch on the plinth either side of the door, beyond the guards.
+        static void FrontDressed(float p)
+        {
+            float face = StaveFront - 0.22f; // (just out from the front wall)
+            foreach (float side in new[] { -1f, 1f })
+            {
+                Banner(side < 0f ? "piece_banner07" : "piece_banner06", new Vector3(side * 5.3f, p + AisleHigh - 0.25f, face), 1f);
+                Banner(side < 0f ? "piece_banner06" : "piece_banner07", new Vector3(side * 7.5f, p + AisleHigh - 0.25f, face), 1f);
+                SkyProp(First("piece_groundtorch_blue", "piece_groundtorch") ?? "piece_groundtorch", new Vector3(side * 4.3f, p, StaveFront - 1f), Vector3.zero);
+            }
+            float gable = p + AisleHigh + 5.3f;
+            Banner("piece_banner02", new Vector3(-2.2f, gable, face), 1.1f);
+            Banner("piece_banner07", new Vector3(0f, gable + 0.4f, face), 1.25f);
+            Banner("piece_banner02", new Vector3(2.2f, gable, face), 1.1f);
+        }
+
+        // A banner hung by its top at a spot on the front wall, its cloth across the wall, looking out; tall as given.
+        static void Banner(string name, Vector3 top, float tall)
+        {
+            GameObject cloth = SkyProp(First(name, "piece_banner02") ?? "piece_banner02", top, Vector3.zero, true);
+            if (cloth == null) return;
+            AlongX(cloth, top);
+            cloth.transform.localScale = Vector3.Scale(cloth.transform.localScale, new Vector3(1f, tall, 1f));
+            Put(cloth, top, true);
         }
 
         // A fire of the game's made the sea's: its flames, sparks and smoke drawn in sea-green and the pale of foam
