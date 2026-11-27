@@ -1,6 +1,6 @@
 # IslandsOfValheim
 
-Small islands out at sea with old ruins, dvergr outposts, guards and treasure, tougher the further you sail from the centre, a few large islets with a vanilla dungeon or a stronghold and life of their own, and a sea trader with a tale to tell, one that doesn't end where it seems to. Works in new and existing worlds.
+Small islands out at sea with old ruins, dvergr outposts, guards and treasure, tougher the further you sail from the centre, a few large islets with a vanilla dungeon or a stronghold and life of their own, and a sea trader with a tale to tell, one that doesn't end where it seems to: it goes on to Valhalla and down beneath the waves. Works in new and existing worlds.
 
 Needs [Jötunn](https://thunderstore.io/c/valheim/p/ValheimModding/Jotunn/).
 
@@ -147,6 +147,12 @@ Four of the tale's foes are bosses of their own, each with its own look, words a
 
 Sævar's tale has a second part, in Valhalla. It begins once his tale has ended.
 
+## The tale ends: Rán's Price (2.2.0)
+
+The third and last part of the tale takes you out to sea and below it. It begins once the Valhalla part has ended, and ends with a choice that is yours to make.
+
+The mod's pages in your compendium are grouped into a folder for each part of the tale.
+
 ## Dvergr outposts
 
 Some islets in the Mistlands ring aren't ruins: dvergr live there. Like the dvergr camps on land, they leave you alone as long as you leave them alone, so you can land, look around and sail on in peace. Or raid them: hitting a dvergr, breaking anything of theirs (walls, crates, barrels, furniture), taking the stein or lantern off their table or the black core from its stand, or opening their chest turns the whole outpost against you. Their chest is worth it, and so is the black core. You can't build on their islet, the same as in their camps on land.
@@ -187,7 +193,7 @@ To change a text, or to add a language, put a file of your own in `BepInEx/confi
 
 ## Multiplayer
 
-**Note:** Multiplayer and dedicated servers haven't been tested yet. It's built to work there, but if something seems off, please report it on GitHub Issues. The tale's second part has only been tested in single player so far.
+**Note:** Multiplayer and dedicated servers haven't been tested yet. It's built to work there, but if something seems off, please report it on GitHub Issues. The tale's second and third parts have only been tested in single player so far.
 
 Install it on the server and on every player's game: the islands are part of the world, and everyone needs the mod to see them. Jötunn checks that everyone has the same version.
 

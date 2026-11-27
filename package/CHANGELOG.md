@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0
+
+- Story expansion: Rán's Price, the third and last part of the tale. It takes you out to sea and below it, with a new boss fight, new people, places and goods, and a choice at the end whose outcome you'll see in the world. It begins once the Valhalla part has ended.
+- The mod's pages in the compendium are now grouped into a folder for each part of the tale.
+- Many text corrections in English and Turkish.
+
 ## 2.1.3
 
 - New colours for the tale's four bosses: Ketill, Grímr, Ormr and Hafdís.
