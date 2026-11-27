@@ -25,13 +25,13 @@ The further from the world centre, the tougher the islet:
 
 | Islet | Distance from the centre | Guards | Loot |
 |---|---|---|---|
-| Meadows | 300-2200 m | Greydwarfs, a Greydwarf Shaman | coins, amber, amber pearls, rubies, fire arrows |
-| Swamp | 2200-4000 m | Draugr, a Draugr archer, a Draugr Elite | coins, iron scrap, chain, withered bones, iron arrows |
-| Plains | 4000-5800 m | Fulings, a Fuling archer and shaman | coins, black metal scrap, silver necklaces, needle and obsidian arrows |
-| Mistlands | 5800-7500 m | Seekers, a Seeker Brute | coins, soft tissue, black marble, black cores, carapace arrows |
-| Dvergr outpost | 5800-7500 m, about one Mistlands-ring islet in four | dvergr rogues and a fire, an ice and a support mage, neutral until provoked | coins, black cores, dvergr extractors, lanterns, soft tissue, iron, copper, yggdrasil wood |
-| Ashlands | 7500 m and further, southern half of the world | Charred warriors, an archer and a mage | coins, flametal ore, grausten, gemstones, molten cores, charred arrows |
-| Deep North | 7500 m and further, northern half of the world | a Deep North skeleton, Ulvs, a Cultist, a Fenring | coins, frostwood, ice, frost cores, crystal, silver, freeze glands, frost arrows |
+| Meadows | 300-2200 m | Greydwarfs, a Greydwarf Shaman | coins, amber, amber pearls, rubies, honey, leather scraps, a minor healing mead, fire and flint arrows |
+| Swamp | 2200-4000 m | Draugr, a Draugr archer, a Draugr Elite | coins, iron scrap, chain, withered bones, guck, bloodbags, turnip seeds, a poison resistance mead, iron arrows |
+| Plains | 4000-5800 m | Fulings, a Fuling archer and shaman | coins, black metal scrap, silver necklaces, barley, flax, tar, a frost resistance mead, needle and obsidian arrows |
+| Mistlands | 5800-7500 m | Seekers, a Seeker Brute | coins, soft tissue, black marble, black cores, royal jelly, carapace, giant blood sacks, a minor eitr mead, carapace arrows |
+| Dvergr outpost | 5800-7500 m, about one Mistlands-ring islet in four | dvergr rogues and a fire, an ice and a support mage, neutral until provoked | coins, black cores, dvergr extractors, lanterns, soft tissue, iron, copper, black metal, eitr, wisps, yggdrasil wood |
+| Ashlands | 7500 m and further, southern half of the world | Charred warriors, an archer and a mage | coins, flametal ore, grausten, gemstones, molten cores, sulfur, blackwood, asksvin hide, a medium healing mead, charred arrows |
+| Deep North | 7500 m and further, northern half of the world | a Deep North skeleton, Ulvs, a Cultist, a Fenring | coins, frostwood, ice, frost cores, crystal, silver, freeze glands, wolf pelts, obsidian, a frost resistance mead, frost arrows |
 
 Each kind has its own ground, painted like its biome, its own plants, and what stands on it belongs to its land: our own ruins, or one of the game's own structures of that land (from 1.10.0). Every kind comes in four shapes, what's on top is turned differently from islet to islet, and towers, wrecks, jetties and plants are there on some islets and not on others, so no two islets look quite the same.
 

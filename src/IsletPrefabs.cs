@@ -139,8 +139,8 @@ namespace IslandsOfValheim
             container.m_defaultItems = table;
         }
 
-        // Every islet chest's stacks, small and large (1.9.21: a little more than the cut of 1.9.18).
-        const float LootScale = 1.3f;
+        // Every islet chest's stacks, small and large (1.9.21: a little more than the cut of 1.9.18; 2.2.0: a quarter more, the user asked).
+        const float LootScale = 1.6f;
 
         static DropTable LootTable(IsletTier tier, bool hoard)
         {

@@ -4,6 +4,11 @@
 
 - Story expansion: Rán's Price, the third and last part of the tale. It takes you out to sea and below it, with a new boss fight, new people, places and goods, and a choice at the end whose outcome you'll see in the world. It begins once the Valhalla part has ended.
 - The mod's pages in the compendium are now grouped into a folder for each part of the tale.
+- Islet chests give a little more, and more kinds of things: one more item each, stacks about a quarter bigger, and new items for every kind of islet (honey, leather scraps, tar, royal jelly, sulfur, wolf pelts, meads against the dangers of each land and more). Chests already opened stay as they are.
+- Sævar's torn maps are used up once read. One lost before it was read, or whose mark is gone from your map, can be had again from whoever gave it.
+- The Brim village's altar: the Brim Folk's spirits now come and build each stage before your eyes, and the cost is taken only once the work begins, so it can't be paid twice.
+- Valhalla fixes: a bout in the ring starts again, instead of being won, if a fighter leaves without yielding; the Debt of the Drowned answers once per ship; Odin's blessing and its page come even if you leave Valhalla while he speaks.
+- Fewer errors in the log from creatures finding their way around the islets' and Valhalla's props.
 - Many text corrections in English and Turkish.
 
 ## 2.1.3
