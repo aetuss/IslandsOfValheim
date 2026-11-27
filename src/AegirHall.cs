@@ -59,10 +59,10 @@ namespace IslandsOfValheim
 
         // One of the game's creatures, still (its workings out), going round the hall on a rounded rectangle (an
         // ellipse cut the walls' corners: 2.1.37's fish swam in through them), in colours of its own if given.
-        static void Swimmer(string name, HafgufaLooks.Palette look, float scale, float rx, float rz, float y, float speed, float phase, float round, float bob, float sway, Vector2 centre, float clearance = 1.5f, float wiggle = 1.1f, float animSpeed = 1f, bool overFloor = false)
+        static GameObject Swimmer(string name, HafgufaLooks.Palette look, float scale, float rx, float rz, float y, float speed, float phase, float round, float bob, float sway, Vector2 centre, float clearance = 1.5f, float wiggle = 1.1f, float animSpeed = 1f, bool overFloor = false)
         {
             GameObject go = SkyProp(name, Vector3.zero, Vector3.zero);
-            if (go == null) return;
+            if (go == null) return null;
             go.transform.localScale *= scale;
             // its own body kept, solid, on the creatures' layer (2.1.42 made one of its look: the bone-mawed ones'
             // came out wrong and could be walked through); triggers (a creature's senses) out
@@ -96,6 +96,7 @@ namespace IslandsOfValheim
             swim.wiggle = wiggle;
             swim.animSpeed = animSpeed;
             swim.overFloor = overFloor;
+            return go;
         }
 
         static void Backdrop(Vector3 at, Vector3 euler, float width, float height, Texture2D texture)
@@ -124,7 +125,7 @@ namespace IslandsOfValheim
         // The ships' gold and silver, spilled on the floor about a spot (AegirSeabed.Spill).
         static readonly string[] Riches = { "Coins", "Coins", "Coins", "Ruby", "AmberPearl", "Coins", "SilverNecklace", "Coins", "Amber", "Coins", "Ruby" };
 
-        static void HallLight(Vector3 at, Color colour, float range, float intensity)
+        static GameObject HallLight(Vector3 at, Color colour, float range, float intensity)
         {
             GameObject go = new GameObject("IoV_HallLight");
             go.transform.SetParent(parent, false);
@@ -135,6 +136,7 @@ namespace IslandsOfValheim
             light.range = range;
             light.intensity = intensity;
             light.shadows = LightShadows.None;
+            return go;
         }
 
         // ---- where it is: under the whirlpool ----
@@ -190,6 +192,9 @@ namespace IslandsOfValheim
         internal const string Murk = "IoV_AegirHall_Murk";
         internal const string Clear = "IoV_AegirHall_Clear";
         internal const string Glow = "IoV_AegirHall_Glow";
+        // the Heart given back (the user's, 2026-11-27): the light come back down to the sea floor, for good: clear
+        // water, the light from above warm and gold
+        internal const string Lit = "IoV_AegirHall_Lit";
 
         // (each turn's weather, and for how long, seconds: about nineteen minutes round)
         static readonly string[] Turns = { Name, Murk, Name, Clear, Name, Glow };
@@ -200,13 +205,14 @@ namespace IslandsOfValheim
 
         internal static void Hold(string which, Terminal context)
         {
-            string[] all = { Name, Murk, Clear, Glow };
+            string[] all = { Name, Murk, Clear, Glow, Lit };
             switch (which)
             {
                 case "usual": held = Name; break;
                 case "murk": held = Murk; break;
                 case "clear": held = Clear; break;
                 case "glow": held = Glow; break;
+                case "lit": held = Lit; break;
                 case "auto": held = null; break;
                 default: held = all[(System.Array.IndexOf(all, held ?? Now()) + 1) % all.Length]; break;
             }
@@ -216,6 +222,7 @@ namespace IslandsOfValheim
         internal static string Now()
         {
             if (held != null) return held;
+            if (RanPrice.Gave) return Lit; // (no more turning: the light is back)
             double now = ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time;
             float total = 0f;
             foreach (float s in Takes) total += s;
@@ -228,7 +235,7 @@ namespace IslandsOfValheim
             return Name;
         }
 
-        internal static bool Mine(string name) { return name == Name || name == Murk || name == Clear || name == Glow; }
+        internal static bool Mine(string name) { return name == Name || name == Murk || name == Clear || name == Glow || name == Lit; }
 
         static void Postfix(EnvMan __instance)
         {
@@ -236,9 +243,10 @@ namespace IslandsOfValheim
             Made(__instance, Murk, 0.048f, new Color(0.08f, 0.18f, 0.18f), 0.35f, 0.35f, 0.6f);
             Made(__instance, Clear, 0.009f, new Color(0.24f, 0.46f, 0.46f), 0.95f, 0.03f, 0.1f);
             Made(__instance, Glow, 0.03f, new Color(0.04f, 0.09f, 0.11f), 0.18f, 0.08f, 0.18f);
+            Made(__instance, Lit, 0.008f, new Color(0.34f, 0.42f, 0.32f), 1.1f, 0.03f, 0.1f, new Color(1f, 0.88f, 0.6f));
         }
 
-        static void Made(EnvMan __instance, string Name, float density, Color amb, float intensity, float windMin, float windMax)
+        static void Made(EnvMan __instance, string Name, float density, Color amb, float intensity, float windMin, float windMax, Color? sun = null)
         {
             EnvSetup from = null, clear = null;
             List<string> names = new List<string>();
@@ -257,7 +265,7 @@ namespace IslandsOfValheim
             env.m_isWet = env.m_isFreezing = env.m_isFreezingAtNight = env.m_isCold = env.m_isColdAtNight = false;
             env.m_alwaysDark = false; // (2.1.41: a sea floor you walk on, seen some way off; the box was lit by its lamps)
             env.m_snowBuildup = 0f;
-            Color fog = SeaGlass.FogColour, light = new Color(0.45f, 0.8f, 0.8f); // (one fog colour: the murk all round is painted in it)
+            Color fog = SeaGlass.FogColour, light = sun ?? new Color(0.45f, 0.8f, 0.8f); // (one fog colour: the murk all round is painted in it)
             env.m_ambColorDay = env.m_ambColorNight = amb;
             env.m_sunColorMorning = env.m_sunColorDay = env.m_sunColorEvening = env.m_sunColorNight = light;
             env.m_lightIntensityDay = env.m_lightIntensityNight = intensity;
@@ -636,17 +644,20 @@ namespace IslandsOfValheim
                 }, TextureWrapMode.Clamp);
             m = new Material(ValhallaClouds.Find("Sprites/Default"));
             m.mainTexture = shaftTex;
-            m.color = new Color(0.7f, 0.95f, 1f, strength);
+            m.color = new Color(ShaftColour.r, ShaftColour.g, ShaftColour.b, strength);
             m.renderQueue = 3000;
             shafts[key] = m;
             return m;
         }
 
-        // Every shaft's light at a share of its own (the weather's: SeaMood).
-        internal static void ShaftsAt(float share)
+        internal static readonly Color ShaftColour = new Color(0.7f, 0.95f, 1f), ShaftGold = new Color(1f, 0.86f, 0.5f);
+
+        // Every shaft's light at a share of its own, in a colour (the weather's: SeaMood).
+        internal static void ShaftsAt(float share, Color? tint = null)
         {
+            Color t = tint ?? ShaftColour;
             foreach (KeyValuePair<int, Material> kv in shafts)
-                if (kv.Value != null) { Color c = kv.Value.color; c.a = kv.Key / 100f * share; kv.Value.color = c; }
+                if (kv.Value != null) kv.Value.color = new Color(t.r, t.g, t.b, Mathf.Clamp01(kv.Key / 100f * share));
         }
 
         // A bubble: a bright rim, a clear middle, a glint.

@@ -780,12 +780,106 @@ namespace IslandsOfValheim
             return churnTex;
         }
 
+        // ---- the Heart given back (the user's, 2026-11-27): it turns slow and calm, its heart a soft gold light, and
+        // over it by night a thin column of gold seen far over the sea: Ægir's hall is here. Still the way down. ----
+        bool gilded;
+        Light shine;
+        GameObject column;
+        Material columnLook;
+        float night;
+        static Texture2D goldCore;
+
+        static Texture2D GoldCore()
+        {
+            if (goldCore != null) return goldCore;
+            goldCore = Bake(128, (u, v, r, a) =>
+            {
+                float glow = Mathf.SmoothStep(1f, 0f, r);
+                Color c = Color.Lerp(new Color(0.85f, 0.62f, 0.25f), new Color(1f, 0.92f, 0.62f), glow);
+                return new Color(c.r, c.g, c.b, glow * 0.8f);
+            });
+            return goldCore;
+        }
+
+        static void Tint(Transform disc, Color colour, Texture2D texture = null)
+        {
+            Renderer r = disc != null ? disc.GetComponent<Renderer>() : null;
+            if (r == null || r.sharedMaterial == null) return;
+            r.sharedMaterial.color = colour;
+            if (texture != null) r.sharedMaterial.mainTexture = texture;
+        }
+
+        void Gild(bool on)
+        {
+            gilded = on;
+            Tint(heart, Color.white, on ? GoldCore() : Core());
+            Tint(foam, on ? new Color(1f, 0.95f, 0.82f, 0.85f) : Color.white);
+            Tint(inner, on ? new Color(1f, 0.93f, 0.75f, 0.7f) : Color.white);
+            Tint(churn, on ? new Color(1f, 1f, 1f, 0.45f) : Color.white);
+            if (on && shine == null)
+            {
+                GameObject lamp = new GameObject("IoV_WhirlpoolGold");
+                lamp.transform.SetParent(transform, false);
+                lamp.transform.localPosition = Vector3.up * 1.5f;
+                shine = lamp.AddComponent<Light>();
+                shine.type = LightType.Point;
+                shine.color = new Color(1f, 0.82f, 0.5f);
+                shine.range = still ? 10f : 18f;
+                shine.intensity = 1.6f;
+                shine.shadows = LightShadows.None;
+            }
+            else if (!on && shine != null) { Destroy(shine.gameObject); shine = null; }
+            if (on && column == null && !still) Column();
+            else if (!on && column != null) { Destroy(column); column = null; }
+        }
+
+        // Two crossed sheets and two thinner inside, soft at their sides and fading up into the sky (LightBeam's look).
+        void Column()
+        {
+            Shader shader = null;
+            foreach (string name in new[] { "Sprites/Default", "Legacy Shaders/Particles/Additive", "Unlit/Transparent" })
+                if ((shader = Shader.Find(name)) != null) break;
+            if (shader == null) return;
+            const float High = 90f, Wide = 3.2f;
+            column = new GameObject("IoV_WhirlpoolColumn");
+            column.transform.SetParent(transform, false);
+            columnLook = new Material(shader);
+            columnLook.mainTexture = LightBeam.Soft();
+            columnLook.color = new Color(1f, 0.86f, 0.55f, 0f);
+            columnLook.renderQueue = 3105;
+            for (int i = 0; i < 4; i++)
+            {
+                GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                Destroy(quad.GetComponent<Collider>());
+                quad.transform.SetParent(column.transform, false);
+                bool core = i >= 2;
+                quad.transform.localPosition = new Vector3(0f, High * 0.5f, 0f);
+                quad.transform.localRotation = Quaternion.Euler(0f, (i % 2) * 90f + (core ? 45f : 0f), 0f);
+                quad.transform.localScale = new Vector3(core ? Wide * 0.45f : Wide, High, 1f);
+                Renderer r = quad.GetComponent<Renderer>();
+                r.sharedMaterial = columnLook;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+        }
+
+        void OnDestroy() { if (columnLook != null) Destroy(columnLook); }
+
         void Update()
         {
-            if (churn != null) churn.Rotate(Vector3.forward, 8f * Time.deltaTime, Space.Self);
-            if (foam != null) foam.Rotate(Vector3.forward, 24f * Time.deltaTime, Space.Self);
-            if (inner != null) inner.Rotate(Vector3.forward, 70f * Time.deltaTime, Space.Self);
-            if (heart != null) heart.Rotate(Vector3.forward, 30f * Time.deltaTime, Space.Self);
+            if (RanPrice.Gave != gilded) Gild(RanPrice.Gave);
+            float pace = gilded ? 0.45f : 1f; // (calm)
+            if (columnLook != null)
+            {
+                // by night only, coming and going softly with the dusk and the dawn
+                night = Mathf.MoveTowards(night, EnvMan.instance != null && EnvMan.IsNight() ? 1f : 0f, Time.deltaTime / 6f);
+                columnLook.color = new Color(1f, 0.86f, 0.55f, 0.42f * night);
+                column.SetActive(night > 0.01f);
+            }
+            if (churn != null) churn.Rotate(Vector3.forward, 8f * pace * Time.deltaTime, Space.Self);
+            if (foam != null) foam.Rotate(Vector3.forward, 24f * pace * Time.deltaTime, Space.Self);
+            if (inner != null) inner.Rotate(Vector3.forward, 70f * pace * Time.deltaTime, Space.Self);
+            if (heart != null) heart.Rotate(Vector3.forward, 30f * pace * Time.deltaTime, Space.Self);
             if (still) return;
             // on the sea itself, rising and falling with its swell there (2.1.26 sat at the calm sea's level, and
             // looked to the user to float above the waves)
@@ -795,7 +889,7 @@ namespace IslandsOfValheim
             transform.position = new Vector3(transform.position.x, swell - 0.05f, transform.position.z);
             // the sea breaking at its rim now and then, small (2.1.26's often and big hid it, the user said)
             Camera cam = Utils.GetMainCamera();
-            if (Time.time < nextSplash || cam == null || Vector3.Distance(cam.transform.position, transform.position) > 90f) return;
+            if (gilded || Time.time < nextSplash || cam == null || Vector3.Distance(cam.transform.position, transform.position) > 90f) return; // (calm: no breaking)
             nextSplash = Time.time + Random.Range(4f, 6.5f);
             float a = Random.Range(0f, Mathf.PI * 2f);
             BossKit.Effect("vfx_WaterImpact_Raft", transform.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * Radius * Random.Range(1.3f, 1.5f));

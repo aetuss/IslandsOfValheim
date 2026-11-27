@@ -170,6 +170,11 @@ namespace IslandsOfValheim
                 Vector3 at = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
                 SeaShaft(at, 2.5f + (i % 4) * 1.2f, (i % 2 == 0 ? 1f : -1f) * (5f + i % 3 * 3f), 0.1f + (i % 3) * 0.03f);
             }
+            // (and, the Heart given back, broad ones more over the wrecks, the stones and the way to the hall:
+            // SeaGiven, on only then)
+            Vector3[] givenShafts = { new Vector3(-24f, 0f, -8f), new Vector3(20f, 0f, -22f), new Vector3(34f, 0f, 12f), new Vector3(0f, 0f, 6f), new Vector3(-6f, 0f, 16f), new Vector3(-36f, 0f, 20f) };
+            for (int i = 0; i < givenShafts.Length; i++)
+                SeaGiven.Mark(SeaShaft(givenShafts[i], 6f + (i % 3) * 1.5f, (i % 2 == 0 ? 1f : -1f) * (4f + i % 3 * 2f), 0.16f));
             Motes();
             SeabedLight();
             parent.gameObject.AddComponent<SeaMood>();
@@ -258,7 +263,7 @@ namespace IslandsOfValheim
 
         // A shaft of light from the surface down to the floor: two crossed sheets, bright at the top, fading out
         // before the ground, leaning a little.
-        static void SeaShaft(Vector3 foot, float width, float lean, float strength)
+        static GameObject SeaShaft(Vector3 foot, float width, float lean, float strength)
         {
             float top = SurfaceUp, bottom = SeabedAt(foot.x, foot.z) + 1f, height = top - bottom;
             GameObject go = new GameObject("IoV_LightShaft");
@@ -278,6 +283,7 @@ namespace IslandsOfValheim
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;
             }
+            return go;
         }
 
         // Motes drifting in the water everywhere, and bubbles rising from vents in the floor.
@@ -373,10 +379,11 @@ namespace IslandsOfValheim
         static void SeabedLight()
         {
             Color sea = new Color(0.35f, 0.8f, 0.8f);
-            HallLight(new Vector3(0f, 18f, -20f), sea, 45f, 0.7f);
-            HallLight(new Vector3(0f, 18f, 20f), sea, 45f, 0.7f);
-            HallLight(new Vector3(-30f, 18f, 0f), sea, 40f, 0.5f);
-            HallLight(new Vector3(30f, 18f, 0f), sea, 40f, 0.5f);
+            // (named, so SeaMood warms them once the Heart is given back)
+            HallLight(new Vector3(0f, 18f, -20f), sea, 45f, 0.7f).name = SeaMood.Warmed;
+            HallLight(new Vector3(0f, 18f, 20f), sea, 45f, 0.7f).name = SeaMood.Warmed;
+            HallLight(new Vector3(-30f, 18f, 0f), sea, 40f, 0.5f).name = SeaMood.Warmed;
+            HallLight(new Vector3(30f, 18f, 0f), sea, 40f, 0.5f).name = SeaMood.Warmed;
         }
 
         // ---- what lies on it ----
@@ -732,6 +739,21 @@ namespace IslandsOfValheim
                 // (a fish's body swings quick and small)
                 Swimmer(kinds[i % kinds.Length], null, 2f, reach, reach * 0.8f, 4.5f + (i * 1.1f) % 4f, (0.07f + (i % 4) * 0.02f) * (i % 2 == 0 ? 1f : -1f), i * 0.9f, 0.5f, 0.6f, 9f, c, 3.5f, 3.6f, 1f, true);
             }
+            // The Heart given back (the user's, 2026-11-27): the sea alive again, twice the fish, about the wrecks and
+            // Rán's net too, every other one gold (SeaGiven: only then). Still none by the hall.
+            Vector2[] givenShoals = { new Vector2(-24f, -8f), new Vector2(20f, -22f), new Vector2(34f, 12f), new Vector2(-18f, 8f), new Vector2(-8f, -24f), new Vector2(12f, -6f) };
+            HafgufaLooks.Palette goldFish = new HafgufaLooks.Palette
+            {
+                who = "IoV_HallFishGold", dark = new Color(0.22f, 0.12f, 0.02f), mid = new Color(0.82f, 0.56f, 0.12f), pale = new Color(1f, 0.88f, 0.5f),
+                glow = new Color(1f, 0.8f, 0.35f), gloss = 0.7f, low = 0.05f, high = 0.98f, smooth = false, glowParts = false, keepLight = true, brightness = 1.15f, saturation = 1.3f,
+            };
+            for (int i = 0; i < 14; i++)
+            {
+                Vector2 c = givenShoals[i % givenShoals.Length];
+                float reach = 6f + (i % 3) * 2f;
+                SeaGiven.Mark(Swimmer(kinds[(i + 2) % kinds.Length], i % 2 == 0 ? goldFish : null, 2f, reach, reach * 0.8f, 3.5f + (i * 1.3f) % 4f,
+                    (0.07f + (i % 4) * 0.02f) * (i % 2 == 0 ? -1f : 1f), i * 1.3f + 0.4f, 0.5f, 0.6f, 9f, c, 3.5f, 3.6f, 1f, true));
+            }
             // (the great ones over the level floor, short of the rim's slope and its big rocks; slow, long swings)
             // (those whose round went over the longhouse's north end kept further out, clear of its roof: 2.1.58.
             // A body is 30-35 m long and stiff, lying along its way, so at a corner it reaches far past the round:
@@ -800,31 +822,52 @@ namespace IslandsOfValheim
     // drift and what colour, how strong the light from above. Eased from one to the next over half a minute.
     class SeaMood : MonoBehaviour
     {
+        internal const string Warmed = "IoV_SeabedLight"; // (the floor's great soft lights: warmed once the Heart is given)
         ParticleSystem motes;
-        float rate = 36f, size = 1f, shafts = 1f, baseSize = -1f;
+        float rate = 36f, size = 1f, shafts = 1f, baseSize = -1f, gold;
         Color colour = new Color(0.55f, 0.9f, 0.85f, 0.6f);
+        readonly List<Light> warmed = new List<Light>();
+        readonly List<Color> cold = new List<Color>();
+        float nextGiven;
 
         void Start()
         {
             foreach (ParticleSystem p in GetComponentsInChildren<ParticleSystem>(true)) if (p.name == "IoV_SeaMotes") { motes = p; break; }
             if (motes != null) baseSize = motes.main.startSizeMultiplier;
+            foreach (Light l in GetComponentsInChildren<Light>(true)) if (l.name == Warmed) { warmed.Add(l); cold.Add(l.color); }
+            given.AddRange(GetComponentsInChildren<SeaGiven>(true));
+            Given(RanPrice.Gave);
+        }
+
+        readonly List<SeaGiven> given = new List<SeaGiven>();
+        bool givenOn;
+
+        void Given(bool on)
+        {
+            givenOn = on;
+            foreach (SeaGiven part in given) if (part != null && part.gameObject.activeSelf != on) part.gameObject.SetActive(on);
         }
 
         void Update()
         {
             if (!AegirHallHere.Here) return;
+            // what's there only once the Heart is given back (SeaGiven: more shafts, more fish), looked at now and then
+            if (Time.time >= nextGiven) { nextGiven = Time.time + 1f; if (RanPrice.Gave != givenOn) Given(RanPrice.Gave); }
             string w = AegirHallWeather.Now();
-            float wantRate = 36f, wantSize = 1f, wantShafts = 1f;
+            float wantRate = 36f, wantSize = 1f, wantShafts = 1f, wantGold = 0f;
             Color wantColour = new Color(0.55f, 0.9f, 0.85f, 0.6f);
             if (w == AegirHallWeather.Murk) { wantRate = 170f; wantSize = 1.7f; wantShafts = 0.3f; wantColour = new Color(0.55f, 0.55f, 0.42f, 0.75f); } // (silt)
             else if (w == AegirHallWeather.Clear) { wantRate = 12f; wantSize = 0.8f; wantShafts = 1.7f; wantColour = new Color(0.7f, 0.95f, 1f, 0.4f); }
             else if (w == AegirHallWeather.Glow) { wantRate = 95f; wantSize = 1.6f; wantShafts = 0.12f; wantColour = new Color(0.3f, 0.95f, 1f, 1f); } // (glowing)
+            else if (w == AegirHallWeather.Lit) { wantRate = 14f; wantSize = 0.8f; wantShafts = 2.2f; wantGold = 1f; wantColour = new Color(1f, 0.9f, 0.6f, 0.45f); } // (the light back: gold)
             float k = Mathf.Clamp01(Time.deltaTime / 6f);
             rate = Mathf.Lerp(rate, wantRate, k);
             size = Mathf.Lerp(size, wantSize, k);
             shafts = Mathf.Lerp(shafts, wantShafts, k);
+            gold = Mathf.Lerp(gold, wantGold, k);
             colour = Color.Lerp(colour, wantColour, k);
-            SeaGlass.ShaftsAt(shafts);
+            SeaGlass.ShaftsAt(shafts, Color.Lerp(SeaGlass.ShaftColour, SeaGlass.ShaftGold, gold));
+            for (int i = 0; i < warmed.Count; i++) if (warmed[i] != null) warmed[i].color = Color.Lerp(cold[i], new Color(1f, 0.82f, 0.5f), gold);
             if (motes == null) return;
             ParticleSystem.EmissionModule em = motes.emission;
             em.rateOverTime = rate;
@@ -834,6 +877,18 @@ namespace IslandsOfValheim
         }
 
         void OnDestroy() { SeaGlass.ShaftsAt(1f); }
+    }
+
+    // A part of the sea floor there only once the Heart is given back to Rán (the user's, 2026-11-27: the light
+    // come back down to the sea, seen all about it): set down off, turned on and off by SeaMood.
+    class SeaGiven : MonoBehaviour
+    {
+        internal static void Mark(GameObject go)
+        {
+            if (go == null) return;
+            go.AddComponent<SeaGiven>();
+            go.SetActive(false);
+        }
     }
 
     // The whirlpool seen from below, turning at the surface over where you came down (made when the hall's copy
