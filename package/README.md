@@ -272,9 +272,9 @@ The mod comes in English and Turkish, and follows the game's language. To change
 
 ## Feedback and bug reports
 
-Found a bug or have an idea? Post it on [our Discord](https://discord.gg/DmzA5TBFzJ), in #bug-reports or #suggestions, or open an issue on [GitHub](https://github.com/aetuss/IslandsOfValheim/issues). Turn on `DebugLog` and include the matching lines from `BepInEx/LogOutput.log`.
+Found a bug or have an idea? Post it on [our Discord](https://discord.gg/DmzA5TBFzJ), in #bug-reports or #suggestions, or open an issue on [GitHub](https://github.com/aetuss/IslandsOfValheim/issues). Turn on `DebugLog`, play until it happens, and attach `BepInEx/LogOutput.log` (in your mod manager's profile folder) before you start the game again.
 
-Stuck in the tale, or did one of its steps not work the way it should? Ask in #help on [Discord](https://discord.gg/DmzA5TBFzJ).
+Stuck in the tale, or did one of its steps not work the way it should? Ask in #help on Discord.
 
 ## Thanks
 
