@@ -169,16 +169,41 @@ namespace IslandsOfValheim
             ZRoutedRpc.instance.InvokeRoutedRPC(SeaChart.ServerPeer(), TallyRequestRpc, new ZPackage());
         }
 
+        // (server) The last count, kept a while: every player asks every two minutes, and each count is a look over
+        // all the world's objects (the Fable review of 2026-12-01). A beacon's request forgets it (ForgetTally).
+        const float TallyKeep = 45f;
+        static int[] servedLit, servedNeeded;
+        static float servedAt = -1000f;
+        static ZNet servedWorld;
+
+        internal static void ForgetTally() { servedLit = servedNeeded = null; }
+
         static void OnTallyRequest(long sender, ZPackage request)
         {
             if (ZNet.instance == null || !ZNet.instance.IsServer() || ZoneSystem.instance == null) return;
-            Dictionary<IsletTier, int[]> counts = Tally();
-            ZPackage answer = new ZPackage();
-            answer.Write(IsletTier.All.Count);
-            foreach (IsletTier tier in IsletTier.All)
+            if (servedLit == null || servedWorld != ZNet.instance || Time.time - servedAt > TallyKeep)
             {
-                answer.Write(counts[tier][0]);
-                answer.Write(Needed(tier, counts[tier][1]));
+                Dictionary<IsletTier, int[]> counts = Tally();
+                servedLit = new int[IsletTier.All.Count];
+                servedNeeded = new int[IsletTier.All.Count];
+                for (int i = 0; i < IsletTier.All.Count; i++)
+                {
+                    IsletTier tier = IsletTier.All[i];
+                    servedLit[i] = counts[tier][0];
+                    servedNeeded[i] = Needed(tier, counts[tier][1]);
+                    // (fewer needed now, as islets without a beacon were placed, or a beacon's light counted late:
+                    // kept here too, not only when a beacon is lit or visited; the page would read "3 / 3" otherwise)
+                    Check(tier, servedLit[i], servedNeeded[i]);
+                }
+                servedAt = Time.time;
+                servedWorld = ZNet.instance;
+            }
+            ZPackage answer = new ZPackage();
+            answer.Write(servedLit.Length);
+            for (int i = 0; i < servedLit.Length; i++)
+            {
+                answer.Write(servedLit[i]);
+                answer.Write(servedNeeded[i]);
             }
             ZRoutedRpc.instance.InvokeRoutedRPC(sender, TallyAnswerRpc, answer);
         }
@@ -254,7 +279,9 @@ namespace IslandsOfValheim
                 if (known != null && known.TryGetValue("$iov_kept_page", out had)) { if (had != page) known["$iov_kept_page"] = page; }
                 else player.AddKnownText("$iov_kept_page", page);
             }
-            else if (has) known.Remove("$iov_kept_page");
+            // (not before the server's first answer: taken away and written again a moment later, it came as a new
+            // text at every login; the Fable review of 2026-12-01)
+            else if (has && tallyLit != null) known.Remove("$iov_kept_page");
             Ship ship = Ship.GetLocalShip();
             bool kept = ship != null && KeptAt(ship.transform.position) != null;
             SEMan effects = player.GetSEMan();

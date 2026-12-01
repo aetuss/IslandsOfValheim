@@ -146,7 +146,7 @@ namespace IslandsOfValheim
                 foreach (string plant in plants)
                     if (name.Contains(plant)) { Object.DestroyImmediate(t.gameObject); cleared++; break; }
             }
-            if (cleared > 0) Plugin.Debug("Harbour: " + cleared + " plants cleared from the gate's place");
+            if (cleared > 0) Plugin.Debug("Harbour: " + cleared + " plants cleared from " + at.ToString("F1"));
         }
 
         static void PlaceHarbour(float j)
@@ -517,12 +517,18 @@ namespace IslandsOfValheim
             OldPlinths(at);
         }
 
-        // Where the plinth of the world's own stood: till 2.3.0 behind the house, by the cliff, and in 2.3.0's
-        // development builds by the path. A stone floor of the world's own on either spot goes as the harbour loads.
+        // Where the plinth of the world's own stood: till 2.3.0 behind the house, by the cliff (and, in worlds made
+        // with 2.3.0's development builds only, by the path). A stone floor of the world's own there goes as the
+        // harbour loads.
         static void OldPlinths(Vector2 now)
         {
             Vector2 before = Polar(cliffDeg + 30f, PlateauAt(cliffDeg + 30f) - 1.5f);
-            foreach (Vector2 p in new[] { before, now })
+#if IOV_DEV
+            Vector2[] spots = { before, now };
+#else
+            Vector2[] spots = { before };
+#endif
+            foreach (Vector2 p in spots)
             {
                 GameObject mark = new GameObject("IoV_OldPlinth");
                 mark.transform.SetParent(parent, false);

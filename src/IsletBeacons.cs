@@ -262,6 +262,7 @@ namespace IslandsOfValheim
                 needed = SeaBoons.Needed(kind, counts[1]);
             }
             SeaBoons.Check(kind, lit, needed);
+            SeaBoons.ForgetTally(); // (the page's count asked right after this answer: counted again, with this one)
             List<Vector3> near = new List<Vector3>();
             foreach (ZoneSystem.LocationInstance instance in Commands.Islets(null))
             {
