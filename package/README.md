@@ -36,6 +36,9 @@ Valheim's ocean is mostly empty water. This mod fills it with around 130 islets:
 | Ashlands | 7500 m and further, southern half of the world | Charred warriors, an archer and a mage |
 | Deep North | 7500 m and further, northern half of the world | a Deep North skeleton, Ulvs, a Cultist, a Fenring |
 
+| ![A Swamp islet at night, its ruined tower lit green, draugr among the trees](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/swamp-islet.jpg) | ![An Ashlands islet in the red haze, dead trees among the rocks](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/ashlands-islet.jpg) |
+|---|---|
+
 <details>
 <summary>What the chests hold</summary>
 
@@ -81,6 +84,8 @@ About one islet in three has a broken beacon tower up by the cliff, with a cold 
 ## Fishing grounds
 
 Many islets, and every large islet, have more fish in the shallow water around them than the open sea has. Watch for a ripple now and then. They're the game's own fish, so each one bites on its own vanilla bait, but here they bite more readily and tire you less on the line, and the further out you go, the rarer the fish and the more stars they have. A ground holds up to ten fish and puts one back every minute and a half. Now and then your hook brings up a sodden pouch instead of a fish, with some coins and a small piece of the islet's treasure, and very rarely a sea vegvisir shard.
+
+![Fishing from a Meadows islet at sunset](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/fishing-ground.jpg)
 
 <details>
 <summary>Which fish, where</summary>
@@ -188,9 +193,14 @@ Four of the tale's foes are bosses of their own, each with its own look, words a
 
 Once Sævar's tale has ended, it goes on in Valhalla: Bragi's saga, a cook, einherjar bouts in the ring, valkyries, the dwarf smiths Eitri and Brokkr, the golden tree Glasir, and tasks that bring Sævar's people home.
 
+| ![Valhalla: standing stones, blue fires and the way to the gate](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/valhalla.jpg) | ![The Brim Folk's village, their spirits by the fire](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/brim-village.jpg) |
+|---|---|
+
 ### Part 3: Rán's Price
 
 The third and last part takes you out to sea and below it: a new boss fight, new people, places and goods, and a choice at the end whose outcome you'll see in the world. It begins once the Valhalla part has ended.
+
+![The sea floor, the drowned among the weeds](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/sea-floor.jpg)
 
 ## Dvergr outposts
 
