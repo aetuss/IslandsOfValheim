@@ -17,7 +17,10 @@ namespace IslandsOfValheim
         internal const string PinName = "$iov_pin_islet";
         const string RequestRpc = "IoV_SeaChartRequest";
         const string AnswerRpc = "IoV_SeaChartAnswer";
-        const int Candidates = 8;      // the server sends a few, the client skips islets it already has a pin for
+        // the server sends the closest few, the client skips islets it already has a pin for (8 till 2.2.1: once
+        // those were all pinned the shard said none was left while islets still were, further out; the Fable
+        // review of 2026-11-28)
+        const int Candidates = 64;
         const float PinnedRadius = 60f;
 
         internal static GameObject Prefab;

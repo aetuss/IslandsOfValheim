@@ -37,7 +37,7 @@ namespace IslandsOfValheim
 
     static class IsletBeacons
     {
-        internal const string LightRpc = "IoV_BeaconLight";
+        internal const string LightRpc = "IoV_BeaconLight", TakenRpc = "IoV_BeaconFuelTaken";
         const string RequestRpc = "IoV_BeaconRequest";
         const string AnswerRpc = "IoV_BeaconAnswer";
         internal const string LitKey = "IoV_BeaconLit";
@@ -336,6 +336,7 @@ namespace IslandsOfValheim
             Transform found = Find(transform, IsletBeacons.FlamesName);
             if (found != null) flames = found.gameObject;
             nview.Register(IsletBeacons.LightRpc, RPC_Light);
+            nview.Register(IsletBeacons.TakenRpc, RPC_Taken);
             InvokeRepeating("Check", 0.5f, 1f);
         }
 
@@ -385,19 +386,35 @@ namespace IslandsOfValheim
                 player.Message(MessageHud.MessageType.TopLeft, need, 0, null, false);
                 return true;
             }
-            foreach (Cost cost in option) player.GetInventory().RemoveItem(IsletBeacons.ItemName(cost.Item), cost.Amount, -1, true);
+            // (asked of its owner, who lights it if it isn't yet and then has the fuel taken: RPC_Taken. Two
+            // lighting it at once paid twice before 2.2.1, the Fable review of 2026-11-28 found; the altar's way.)
             paidAt = Time.time;
-            IsletBeacons.Flared(player);
+            asked = true;
             nview.InvokeRPC(IsletBeacons.LightRpc);
             return true;
         }
 
-        // On the owner: light it for good, and the wave comes, only the first time.
+        bool asked;
+
+        // On the owner: light it for good, and the wave comes, only the first time; the one who lit it pays.
         void RPC_Light(long sender)
         {
             if (!nview.IsOwner() || Lit) return;
             nview.GetZDO().Set(IsletBeacons.LitKey, true);
             IsletBeacons.SpawnWave(tier, transform.position);
+            nview.InvokeRPC(sender, IsletBeacons.TakenRpc);
+        }
+
+        // On the one who lit it: the fuel taken now.
+        void RPC_Taken(long sender)
+        {
+            Player player = Player.m_localPlayer;
+            if (!asked || player == null || tier == null) return;
+            asked = false;
+            Cost[] option = IsletBeacons.Affordable(tier, player.GetInventory());
+            if (option != null)
+                foreach (Cost cost in option) player.GetInventory().RemoveItem(IsletBeacons.ItemName(cost.Item), cost.Amount, -1, true);
+            IsletBeacons.Flared(player);
         }
 
         public bool UseItem(Humanoid user, ItemDrop.ItemData item) { return false; }
