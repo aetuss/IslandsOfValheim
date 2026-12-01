@@ -298,6 +298,7 @@ namespace IslandsOfValheim
             // how many burn of how many its waters need (once they're kept, SeaBoons says so to everyone)
             int lit = answer.ReadInt(), needed = answer.ReadInt();
             bool kept = answer.ReadBool();
+            SeaBoons.AskTally(); // (the compendium's page, with this one counted)
             if (needed > 0 && !kept)
                 Plugin.Instance.StartCoroutine(Say(Texts.Get("iov_beacon_count", Mathf.Min(lit, needed).ToString(), needed.ToString()), flaredAt + MessageTime * (added > 0 ? 2f : 1f) - Time.time));
             Plugin.Debug("Beacon at " + beacon.ToString("F0") + ": " + count + " islets around it, " + added + " new pins");

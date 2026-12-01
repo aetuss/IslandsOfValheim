@@ -32,7 +32,7 @@
   "iov_trader_buy3": "İyi seçim. Büyükannem bunlardan şaşmazdı.",
   "iov_trader_talk1": "Adacıklarda gördüğün kuleleri benim halkım yaptı. Başkaları yolunu bulsun diye ateşleri biz yakardık.",
   "iov_trader_talk2": "Bir zamanlar bunun gibi yüz liman vardı. Şimdi bir tek benimki kaldı.",
-  "iov_trader_talk3": "Yukarıdaki heykel mi? Eski kaptanlarımızdan biri. Adını kimse hatırlamıyor. Ben bile.",
+  "iov_trader_talk3": "Yolun kenarındaki heykel mi? Eski kaptanlarımızdan biri. Adını kimse hatırlamıyor. Ben bile.",
   "iov_trader_talk4": "Martılara dikkat et. Adacıkların yerini onlar bilir.",
   "iov_trader_talk5": "Eski Vegvisirlerimizin parçaları hâlâ oradaki sandıklardan çıkar. İzin verirsen yolu gösterirler.",
   "iov_trader_talk6": "Ben bir şey satın almam. Eşya saklayacak yerim kalmadı.",
@@ -728,7 +728,7 @@
   "iov_waters_ashlands": "Kül Diyarı suları",
   "iov_waters_deepnorth": "Kara Kuzey suları",
   "iov_kept_page": "Korunan sular",
-  "iov_kept_page_text": "Bir ada türünün bütün işaret ateşleri yandığında o sular korunur: eski Brim işaret ateşleri onları yeniden gözetir. Korunan sularda yelken açarken gemin yarı hasar alır, o suların bütün adacıkları da haritanda işaretlenir.\n\nKorunan sular:",
+  "iov_kept_page_text": "Bir ada türünün yeterince işaret ateşi yandığında o sular korunur: eski Brim işaret ateşleri onları yeniden gözetir. Korunan sularda yelken açarken gemin yarı hasar alır, o suların bütün adacıkları da haritanda işaretlenir.\n\nSulara göre yanan işaret ateşleri:",
   "iov_se_kept": "Korunan sular",
   "iov_se_kept_tooltip": "İşaret ateşleri seni gözetiyor: gemin yarı hasar alır.",
   "iov_njord_statue": "Kaptanın heykeli",
@@ -740,5 +740,7 @@
   "iov_se_njordcalm": "Njörðr'ün sükûneti",
   "iov_se_njordcalm_tooltip": "Yılanlar daha hafif ısırır, huzursuz deniz de yılan göndermez.",
   "iov_se_njordbounty": "Njörðr'ün bereketi",
-  "iov_se_njordbounty_tooltip": "Adaların balık noktalarında ıslak keseler üç kat daha sık çıkar."
+  "iov_se_njordbounty_tooltip": "Adaların balık noktalarında ıslak keseler üç kat daha sık çıkar.",
+  "iov_kept_line": "{0}: {1} / {2}",
+  "iov_kept_line_done": "{0}: korunuyor"
 }

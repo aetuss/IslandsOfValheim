@@ -11,7 +11,6 @@ Valheim's ocean is mostly empty water. This mod fills it: around 130 small islet
 - **Requires:** BepInEx and [Jötunn](https://thunderstore.io/c/valheim/p/ValheimModding/Jotunn/). Install it on the server and on every player's game.
 - **Existing worlds:** yes. The islets a world is missing are added once; nothing already built is touched.
 - **The tale:** optional; the islets work without it. To begin, find Sævar's harbour (a white anchor on the map, in the Swamp or Plains waters) and talk to him.
-- **Languages:** English and Turkish.
 
 ## What it adds
 

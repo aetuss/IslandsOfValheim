@@ -55,6 +55,7 @@ namespace IslandsOfValheim
                 HarbourRocks();
                 PlaceHarbour(jetty);
                 ClearPlants(GateSpot, 5f);
+                ClearPlants(StatueSpot, 3f);
             }
             finally { riseRadius = 0f; }
             Pave(ground, PavedPath(jetty), 0.8f);
@@ -128,6 +129,9 @@ namespace IslandsOfValheim
         // towards the jetty), and the way it looks: over the campfire to the house.
         static Vector2 GateSpot { get { return H(-11.5f, 13.4f); } }
 
+        // The captain's statue, where Njörðr's offering is made: on the other side of the path, halfway down.
+        static Vector2 StatueSpot { get { return H(4.2f, 11.5f); } }
+
         // No tree, bush or flower growing through something put there after it.
         static void ClearPlants(Vector2 at, float within)
         {
@@ -194,7 +198,9 @@ namespace IslandsOfValheim
             float wreck = j + 38f;
             OnGround(new[] { "shipwreck_karve_bottomboards" }, Polar(wreck, ShoreAt(wreck) - 3.5f), wreck + 100f, 0f, 0.15f);
 
-            CaptainStatue(Polar(cliffDeg + 30f, PlateauAt(cliffDeg + 30f) - 1.5f), 90f - (cliffDeg + 30f) + 180f);
+            // (on the open grass beside the path up from the jetty, looking at the path; till 2.3.0 it stood
+            // behind the house, out of the way for Njörðr's offering: the user's ask, 2026-12-01)
+            CaptainStatue(StatueSpot, Mathf.Atan2(-hs.x, -hs.y) * Mathf.Rad2Deg);
             BeaconTower(cliffDeg - 20f);
 
             // Old stones of the harbour hall that didn't make it into the house.

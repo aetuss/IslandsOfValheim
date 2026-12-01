@@ -32,7 +32,7 @@
   "iov_trader_buy3": "A good choice. My grandmother swore by those.",
   "iov_trader_talk1": "My people built the towers you see on the islets. We lit the fires so others could find their way.",
   "iov_trader_talk2": "Once there were a hundred harbours like this one. Now there is mine.",
-  "iov_trader_talk3": "The statue up there? One of our old captains. Nobody remembers his name. Not even me.",
+  "iov_trader_talk3": "The statue down by the path? One of our old captains. Nobody remembers his name. Not even me.",
   "iov_trader_talk4": "Watch the gulls. They know where the islets are.",
   "iov_trader_talk5": "Shards of our old Vegvisirs still turn up in the chests out there. They point the way, if you let them.",
   "iov_trader_talk6": "I don't buy. I have nowhere left to keep things.",
@@ -728,7 +728,7 @@
   "iov_waters_ashlands": "The Ashlands waters",
   "iov_waters_deepnorth": "The Deep North waters",
   "iov_kept_page": "Kept waters",
-  "iov_kept_page_text": "When every beacon of a kind of islet burns, those waters are kept: the old Brim beacons watch over them again. While you sail kept waters your ship takes half damage, and every islet of those waters is marked on your map.\n\nKept waters:",
+  "iov_kept_page_text": "When enough beacons of a kind of islet burn, those waters are kept: the old Brim beacons watch over them again. While you sail kept waters your ship takes half damage, and every islet of those waters is marked on your map.\n\nBeacons burning, by waters:",
   "iov_se_kept": "Kept waters",
   "iov_se_kept_tooltip": "The beacons watch over you: your ship takes half damage.",
   "iov_njord_statue": "Captain's statue",
@@ -740,5 +740,7 @@
   "iov_se_njordcalm": "Njörðr's Calm",
   "iov_se_njordcalm_tooltip": "Serpents bite softer, and the restless sea sends none.",
   "iov_se_njordbounty": "Njörðr's Bounty",
-  "iov_se_njordbounty_tooltip": "On the islets' fishing grounds, sodden pouches come up three times as often."
+  "iov_se_njordbounty_tooltip": "On the islets' fishing grounds, sodden pouches come up three times as often.",
+  "iov_kept_line": "{0}: {1} / {2}",
+  "iov_kept_line_done": "{0}: kept"
 }

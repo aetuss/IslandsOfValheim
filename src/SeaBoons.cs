@@ -153,6 +153,49 @@ namespace IslandsOfValheim
             if (added > 0) player.Message(MessageHud.MessageType.TopLeft, Texts.Get("iov_beacon_reward", added.ToString()), 0, null, false);
         }
 
+        // ---- the beacons burning, for the compendium's page (the user's ask, 2026-12-01: not only iov_info) ----
+
+        const string TallyRequestRpc = "IoV_BeaconTallyRequest", TallyAnswerRpc = "IoV_BeaconTallyAnswer";
+        const float TallyEvery = 120f;
+        static int[] tallyLit, tallyNeeded; // (client) the server's last answer, by kind
+        static float tallyAskedAt = -1000f;
+        static ZNet tallyWorld;
+
+        // (client) Ask the server how many burn of each kind, now (after a beacon is lit) or now and then.
+        internal static void AskTally()
+        {
+            if (ZRoutedRpc.instance == null) return;
+            tallyAskedAt = Time.time;
+            ZRoutedRpc.instance.InvokeRoutedRPC(SeaChart.ServerPeer(), TallyRequestRpc, new ZPackage());
+        }
+
+        static void OnTallyRequest(long sender, ZPackage request)
+        {
+            if (ZNet.instance == null || !ZNet.instance.IsServer() || ZoneSystem.instance == null) return;
+            Dictionary<IsletTier, int[]> counts = Tally();
+            ZPackage answer = new ZPackage();
+            answer.Write(IsletTier.All.Count);
+            foreach (IsletTier tier in IsletTier.All)
+            {
+                answer.Write(counts[tier][0]);
+                answer.Write(Needed(tier, counts[tier][1]));
+            }
+            ZRoutedRpc.instance.InvokeRoutedRPC(sender, TallyAnswerRpc, answer);
+        }
+
+        static void OnTallyAnswer(long sender, ZPackage answer)
+        {
+            int count = answer.ReadInt();
+            int[] lit = new int[IsletTier.All.Count], needed = new int[IsletTier.All.Count];
+            for (int i = 0; i < count; i++)
+            {
+                int l = answer.ReadInt(), n = answer.ReadInt();
+                if (i < lit.Length) { lit[i] = l; needed[i] = n; }
+            }
+            tallyLit = lit;
+            tallyNeeded = needed;
+        }
+
         [HarmonyPatch(typeof(Game), "Start")]
         static class RpcPatch
         {
@@ -160,6 +203,8 @@ namespace IslandsOfValheim
             {
                 ZRoutedRpc.instance.Register<ZPackage>(KeptRequestRpc, OnKeptRequest);
                 ZRoutedRpc.instance.Register<ZPackage>(KeptAnswerRpc, OnKeptAnswer);
+                ZRoutedRpc.instance.Register<ZPackage>(TallyRequestRpc, OnTallyRequest);
+                ZRoutedRpc.instance.Register<ZPackage>(TallyAnswerRpc, OnTallyAnswer);
             }
         }
 
@@ -172,11 +217,27 @@ namespace IslandsOfValheim
         internal static void Tick(Player player)
         {
             if (player == null || player.IsDead()) return;
-            string page = null;
+            if (tallyWorld != ZNet.instance) { tallyWorld = ZNet.instance; tallyLit = tallyNeeded = null; tallyAskedAt = -1000f; }
+            if (Time.time - tallyAskedAt > TallyEvery) AskTally();
+            // The page: each kind's waters, kept or how many burn of how many they need; there once a beacon burns
+            // somewhere in the world (or some waters are kept).
+            string page = null, lines = "";
+            bool any = false;
+            for (int i = 0; i < IsletTier.All.Count; i++)
+            {
+                IsletTier tier = IsletTier.All[i];
+                string waters = Localization.instance != null ? Localization.instance.Localize(Waters(tier)) : tier.Name;
+                if (IsKept(tier)) { lines += "\n• " + Texts.Get("iov_kept_line_done", waters); any = true; }
+                else if (tallyLit != null)
+                {
+                    lines += "\n• " + Texts.Get("iov_kept_line", waters, Mathf.Min(tallyLit[i], tallyNeeded[i]).ToString(), tallyNeeded[i].ToString());
+                    if (tallyLit[i] > 0) any = true;
+                }
+            }
+            if (any) page = "$iov_kept_page_text" + lines;
             foreach (IsletTier tier in IsletTier.All)
             {
                 if (!IsKept(tier)) continue;
-                page = (page ?? "$iov_kept_page_text") + "\n• " + Waters(tier);
                 if (player.HaveSeenTutorial(ToldKey(tier))) continue;
                 player.SetSeenTutorial(ToldKey(tier));
                 string waters = Localization.instance != null ? Localization.instance.Localize(Waters(tier)) : tier.Name;
