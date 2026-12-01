@@ -31,7 +31,7 @@ namespace IslandsOfValheim
         static readonly string[] CookTalk = { "$iov_cook_talk1", "$iov_cook_talk2", "$iov_cook_talk3" };
         static readonly string[] SoulTalk = { "$iov_brimsoul_talk1", "$iov_brimsoul_talk2", "$iov_brimsoul_talk3", "$iov_brimsoul_talk4", "$iov_brimsoul_talk5" };
         static readonly string[] ElderTalk = { "$iov_brimelder_talk1", "$iov_brimelder_talk2", "$iov_brimelder_talk3", "$iov_brimelder_home", "$iov_brimelder_talk4", "$iov_brimelder_talk5", "$iov_brimelder_talk6" };
-        static readonly string[] HarbourTalk = { "$iov_saevar_harbour1", "$iov_saevar_harbour3", "$iov_saevar_harbour2", "$iov_saevar_harbour4" };
+        static readonly string[] HarbourTalk = { "$iov_saevar_harbour1", "$iov_saevar_harbour3", "$iov_saevar_harbour2", "$iov_saevar_harbour4", "$iov_saevar_harbour5" };
         static readonly string[] VillageTalk = { "$iov_saevar_village1", "$iov_saevar_village3", "$iov_saevar_village2", "$iov_saevar_home", "$iov_saevar_village4" };
         // The Brim Folk at home now and then say a word of the hour, the weather or how you look (Aside), and
         // very rarely something odd.

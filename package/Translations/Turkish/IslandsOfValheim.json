@@ -742,5 +742,8 @@
   "iov_se_njordbounty": "Njörðr'ün bereketi",
   "iov_se_njordbounty_tooltip": "Adaların balık noktalarında ıslak keseler üç kat daha sık çıkar.",
   "iov_kept_line": "{0}: {1} / {2}",
-  "iov_kept_line_done": "{0}: korunuyor"
+  "iov_kept_line_done": "{0}: korunuyor",
+  "iov_trader_talk11": "Yolun kenarındaki kaptan heykeline güzel bir balık götür. Njörðr payını orada alır, aldığından fazlasını da geri verir.",
+  "iov_trader_talk12": "Kaptanlarımız uzun bir yolculuktan önce en iyi avlarını o heykele bırakırdı. Sıradan bir balık asla olmaz.",
+  "iov_saevar_harbour5": "Yolun kenarındaki heykel hâlâ ayakta. Denize açılmadan önce oraya güzel bir balık bırak, deniz sana daha iyi davranır."
 }

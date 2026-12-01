@@ -742,5 +742,8 @@
   "iov_se_njordbounty": "Njörðr's Bounty",
   "iov_se_njordbounty_tooltip": "On the islets' fishing grounds, sodden pouches come up three times as often.",
   "iov_kept_line": "{0}: {1} / {2}",
-  "iov_kept_line_done": "{0}: kept"
+  "iov_kept_line_done": "{0}: kept",
+  "iov_trader_talk11": "Bring a fine fish to the captain's statue by the path. Njörðr takes his share there, and gives back more than he takes.",
+  "iov_trader_talk12": "Our captains left their best catch at that statue before a long voyage. Never a common one.",
+  "iov_saevar_harbour5": "The statue by the path still stands. Leave a good fish there before you set sail, and the sea will be kinder to you."
 }
