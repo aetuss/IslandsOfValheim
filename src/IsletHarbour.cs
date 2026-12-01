@@ -482,8 +482,8 @@ namespace IslandsOfValheim
         static void CaptainStatue(Vector2 at, float yaw)
         {
             float g = GroundMin(at.x, at.y, 1.2f);
-            GameObject plinth = At("stone_floor_2x2", new Vector3(at.x, g + 0.35f, at.y), new Vector3(0f, yaw, 0f), true);
-            float top = plinth != null ? SolidBounds(plinth).max.y : g + 0.35f;
+            GameObject plinth = At("stone_floor_2x2", new Vector3(at.x, g + 0.2f, at.y), new Vector3(0f, yaw, 0f), true); // (0.35 till 2.3.0: a step up, seen as floating)
+            float top = plinth != null ? SolidBounds(plinth).max.y : g + 0.2f;
             GameObject statue = Copy(new[] { "StatueThor_broken_bottom", "StatueFreya_broken_left", "StatueEvil" }, new Vector3(0f, yaw, 0f), 0f, true);
             if (statue != null)
             {
@@ -502,7 +502,15 @@ namespace IslandsOfValheim
                 }
             }
             Vector2 side = Polar(90f - yaw, 1f);
-            Lying(new[] { "StatueThor_broken_top", "StatueFreya_broken_right" }, at + new Vector2(side.y, -side.x) * 2.3f, yaw + 70f, 1.8f);
+            GameObject top2 = Lying(new[] { "StatueThor_broken_top", "StatueFreya_broken_right" }, at + new Vector2(side.y, -side.x) * 2.3f, yaw + 70f, 1.8f);
+            // (2.3.0: by the path it was seen floating; the three of them are set on the ground actually there
+            // as the harbour loads, wherever the islet's own ground is a little off from its sums)
+            GameObject group = new GameObject("IoV_CaptainStatue");
+            group.transform.SetParent(parent, false);
+            group.transform.localPosition = new Vector3(at.x, Height(at.x, at.y), at.y); // (the ground it was built for, under its middle)
+            foreach (GameObject part in new[] { plinth, statue, top2 })
+                if (part != null) part.transform.SetParent(group.transform, true);
+            group.AddComponent<SitOnGround>();
         }
 
         // A beacon tower like the ruined ones on the islets, but whole, its fire never out.
@@ -637,15 +645,16 @@ namespace IslandsOfValheim
         }
 
         // A broken piece lying on its side, resting on the ground rather than sunk into it.
-        static void Lying(string[] candidates, Vector2 at, float rotY, float maxSize)
+        static GameObject Lying(string[] candidates, Vector2 at, float rotY, float maxSize)
         {
             GameObject go = Copy(candidates, new Vector3(0f, rotY, 88f), 0f, true);
-            if (go == null) return;
+            if (go == null) return null;
             Bounds b = LocalBounds(go);
             float extent = Mathf.Max(b.size.x, b.size.z);
             if (extent > maxSize) { go.transform.localScale = Vector3.one * (maxSize / extent); b = LocalBounds(go); }
             float y = GroundMin(at.x, at.y, 0.25f * Mathf.Max(b.size.x, b.size.z)) - 0.05f * b.size.y;
             Move(go, b, new Vector3(at.x, y, at.y), false);
+            return go;
         }
 
         // Creatures keep away and don't spawn here, as near a player's base.
@@ -699,5 +708,23 @@ namespace IslandsOfValheim
         }
 
         public bool UseItem(Humanoid user, ItemDrop.ItemData item) { return false; }
+    }
+
+    // Built things on a spot of the islet, set on the ground actually under them as they load: the group's own
+    // place is the ground they were built for, so the ground found there moves them all, up or down.
+    class SitOnGround : MonoBehaviour
+    {
+        void Start()
+        {
+            Vector3 at = transform.position;
+            float found = float.MinValue;
+            int mask = LayerMask.GetMask("static_solid", "terrain");
+            foreach (RaycastHit hit in Physics.RaycastAll(at + Vector3.up * 6f, Vector3.down, 12f, mask, QueryTriggerInteraction.Ignore))
+                if (!hit.collider.transform.IsChildOf(transform) && hit.point.y > found) found = hit.point.y;
+            if (found == float.MinValue) return;
+            float shift = found - at.y;
+            Plugin.Debug(name + ": the ground under it is " + shift.ToString("F2") + " m from where it was built for");
+            if (Mathf.Abs(shift) > 0.03f && Mathf.Abs(shift) < 3f) transform.position = at + Vector3.up * shift;
+        }
     }
 }
