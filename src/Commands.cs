@@ -331,6 +331,10 @@ namespace IslandsOfValheim
             new Terminal.ConsoleCommand("iov_spirits",
                 "- IslandsOfValheim (development): a standing ghost, a seated one and a solid one around you, to see the spirits",
                 args => SpiritHuman.SpawnTest(args.Context), true);
+
+            new Terminal.ConsoleCommand("iov_statues",
+                "[clear] - IslandsOfValheim (development): the game's statues, totems and idols in a row in front of you, numbered, to choose the captain's statue from; clear takes them away",
+                args => IsletBuilder.StatueTest(args.Context, args.Length > 1 && args[1].ToLowerInvariant() == "clear"), true);
 #endif
 
             new Terminal.ConsoleCommand("iov_light",
