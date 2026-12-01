@@ -3,7 +3,7 @@
 ## 2.3.0
 
 - Kept waters: light enough of one kind of islet's old beacons and its waters are kept. Every islet there is marked on your map, and your ship takes half damage while you sail them. Once a beacon burns, a compendium page shows how many burn in each waters, of how many they need.
-- Njörðr's offering: offer a fish with a star or more at the captain's statue in Sævar's harbour for a boon of the sea god's: the wind at your back, calmer serpents, or more pouches from the fishing grounds. The statue now stands beside the path up from the jetty.
+- Njörðr's offering: offer a fish with a star or more at the captain's statue in Sævar's harbour for a boon of the sea god's: the wind at your back, calmer serpents, or more pouches from the fishing grounds. The statue now stands whole, on its plinth beside the path up from the jetty.
 - Fishing grounds are kinder: more fish, back sooner, readier to bite, easier to reel in, and stars a little more common. Large islets have fishing grounds now, and more of the islets yet to be found get one.
 - Sea vegvisir shards point to the closest islet whose treasure is still there, including ones you only sailed past.
 - New gameplay settings, the server's for everyone: `RestlessSea` (`Full`, `StormOnly` or `Off`), `RestlessSeaSerpentMinutes` and `ChestLootMultiplier`.

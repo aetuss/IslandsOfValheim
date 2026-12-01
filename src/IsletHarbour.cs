@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using Jotunn.Configs;
 using Jotunn.Entities;
@@ -9,7 +10,7 @@ namespace IslandsOfValheim
     // The sea trader's harbour: the last working harbour of the seafaring people whose ruins are on the other
     // islets. On the stone foundation of their old harbour hall he has put up a plank shelter; in front of
     // it are his counter, a campfire with benches and a fisher's corner, and down at the shore an old hull
-    // he's mending. A sound jetty with a moored karve, a statue of one of their captains on its plinth, and
+    // he's mending. A sound jetty with a moored karve, a statue of one of their captains on its plinth by the path, and
     // on the ridge one of their beacon towers, whole, its fire never out. No guards, no chest, and creatures
     // keep away from it.
     //
@@ -478,13 +479,17 @@ namespace IslandsOfValheim
             Prop(new[] { "CargoCrate", "dvergrprops_crate" }, c - hs * 2f, face + 25f, 0.05f);
         }
 
-        // One of their captains, what's left of him, on a stone plinth; the rest of him lies beside it.
+        // One of their captains, whole, on a stone plinth. (Till 2.3.0 a broken one, its top lying beside it, chosen
+        // again by the user from the game's statues, 2026-12-01.) The plinth is built like the rest of the harbour,
+        // anew as it loads: till 2.3.0 it was a piece of the world's own, made once with the harbour, so moving the
+        // statue left it behind the house in the worlds that had one, and none came under the statue in its new
+        // place (seen floating). That old one is taken away (OldPlinths).
         static void CaptainStatue(Vector2 at, float yaw)
         {
             float g = GroundMin(at.x, at.y, 1.2f);
-            GameObject plinth = At("stone_floor_2x2", new Vector3(at.x, g + 0.2f, at.y), new Vector3(0f, yaw, 0f), true); // (0.35 till 2.3.0: a step up, seen as floating)
-            float top = plinth != null ? SolidBounds(plinth).max.y : g + 0.2f;
-            GameObject statue = Copy(new[] { "StatueThor_broken_bottom", "StatueFreya_broken_left", "StatueEvil" }, new Vector3(0f, yaw, 0f), 0f, true);
+            GameObject plinth = Static("stone_floor_2x2", at, g + 0.25f, yaw, true);
+            float top = plinth != null ? SolidBounds(plinth).max.y : g + 0.25f;
+            GameObject statue = Copy(new[] { "StatueThor", "StatueFreya", "StatueThor_broken_bottom" }, new Vector3(0f, yaw, 0f), 0f, true);
             if (statue != null)
             {
                 Bounds b = LocalBounds(statue);
@@ -501,16 +506,29 @@ namespace IslandsOfValheim
                     body.size = new Vector3(1.2f, 2f, 1.2f);
                 }
             }
-            Vector2 side = Polar(90f - yaw, 1f);
-            GameObject top2 = Lying(new[] { "StatueThor_broken_top", "StatueFreya_broken_right" }, at + new Vector2(side.y, -side.x) * 2.3f, yaw + 70f, 1.8f);
-            // (2.3.0: by the path it was seen floating; the three of them are set on the ground actually there
-            // as the harbour loads, wherever the islet's own ground is a little off from its sums)
+            // (2.3.0: the two of them are set on the ground actually there as the harbour loads, wherever the
+            // islet's own ground is a little off from its sums)
             GameObject group = new GameObject("IoV_CaptainStatue");
             group.transform.SetParent(parent, false);
             group.transform.localPosition = new Vector3(at.x, Height(at.x, at.y), at.y); // (the ground it was built for, under its middle)
-            foreach (GameObject part in new[] { plinth, statue, top2 })
+            foreach (GameObject part in new[] { plinth, statue })
                 if (part != null) part.transform.SetParent(group.transform, true);
             group.AddComponent<SitOnGround>();
+            OldPlinths(at);
+        }
+
+        // Where the plinth of the world's own stood: till 2.3.0 behind the house, by the cliff, and in 2.3.0's
+        // development builds by the path. A stone floor of the world's own on either spot goes as the harbour loads.
+        static void OldPlinths(Vector2 now)
+        {
+            Vector2 before = Polar(cliffDeg + 30f, PlateauAt(cliffDeg + 30f) - 1.5f);
+            foreach (Vector2 p in new[] { before, now })
+            {
+                GameObject mark = new GameObject("IoV_OldPlinth");
+                mark.transform.SetParent(parent, false);
+                mark.transform.localPosition = new Vector3(p.x, Height(p.x, p.y), p.y);
+                mark.AddComponent<OldPlinth>();
+            }
         }
 
         // A beacon tower like the ruined ones on the islets, but whole, its fire never out.
@@ -725,6 +743,35 @@ namespace IslandsOfValheim
             float shift = found - at.y;
             Plugin.Debug(name + ": the ground under it is " + shift.ToString("F2") + " m from where it was built for");
             if (Mathf.Abs(shift) > 0.03f && Mathf.Abs(shift) < 3f) transform.position = at + Vector3.up * shift;
+        }
+    }
+
+    // A stone floor of the world's own where the captain's plinth stood before 2.3.0 (see CaptainStatue), taken
+    // away once the pieces around have loaded. (The new plinth has no ZNetView, so it's never taken for it.)
+    class OldPlinth : MonoBehaviour
+    {
+        float until;
+
+        void Start()
+        {
+            until = Time.time + 20f;
+            InvokeRepeating("Look", 2f, 2f);
+        }
+
+        void Look()
+        {
+            List<ZNetView> gone = new List<ZNetView>(); // (a piece has several colliders)
+            if (ZNetScene.instance != null)
+                foreach (Collider c in Physics.OverlapSphere(transform.position + Vector3.up * 0.3f, 1.3f))
+                {
+                    ZNetView view = c.GetComponentInParent<ZNetView>();
+                    if (view == null || gone.Contains(view) || !view.IsValid() || !view.gameObject.name.StartsWith("stone_floor_2x2")) continue;
+                    gone.Add(view);
+                    Plugin.Debug("Harbour: the captain's old plinth taken away at " + view.transform.position.ToString("F1"));
+                    view.ClaimOwnership();
+                    ZNetScene.instance.Destroy(view.gameObject);
+                }
+            if (Time.time > until) CancelInvoke("Look");
         }
     }
 }
