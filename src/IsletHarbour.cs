@@ -485,6 +485,15 @@ namespace IslandsOfValheim
                 float extent = Mathf.Max(b.size.x, b.size.z);
                 if (extent > 1.8f) { statue.transform.localScale = Vector3.one * (1.8f / extent); b = LocalBounds(statue); }
                 Move(statue, b, new Vector3(at.x, top - 0.02f, at.y), false);
+                // (2.2.1: where Njörðr's offering is made; something to point at, if the statue's own body isn't)
+                statue.AddComponent<NjordStatue>();
+                if (statue.GetComponentInChildren<Collider>() == null)
+                {
+                    BoxCollider body = statue.AddComponent<BoxCollider>();
+                    Bounds own = LocalBounds(statue);
+                    body.center = statue.transform.InverseTransformPoint(parent.TransformPoint(own.center));
+                    body.size = new Vector3(1.2f, 2f, 1.2f);
+                }
             }
             Vector2 side = Polar(90f - yaw, 1f);
             Lying(new[] { "StatueThor_broken_top", "StatueFreya_broken_right" }, at + new Vector2(side.y, -side.x) * 2.3f, yaw + 70f, 1.8f);

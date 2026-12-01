@@ -116,6 +116,18 @@ namespace IslandsOfValheim
 
         static readonly System.Reflection.FieldInfo zdosByID = AccessTools.Field(typeof(ZDOMan), "m_objectsByID");
 
+        // (server) Every object of the world's, as it's kept (not only those loaded near someone).
+        internal static IEnumerable<ZDO> AllZdos()
+        {
+            System.Collections.IDictionary all = zdosByID != null && ZDOMan.instance != null ? zdosByID.GetValue(ZDOMan.instance) as System.Collections.IDictionary : null;
+            if (all == null) yield break;
+            foreach (object value in all.Values)
+            {
+                ZDO zdo = value as ZDO;
+                if (zdo != null) yield return zdo;
+            }
+        }
+
         // (server) Where the islets' chests are that still hold something, or were never opened at all: one pass
         // over the world's objects.
         static List<Vector3> ChestsWithLoot()
@@ -127,13 +139,10 @@ namespace IslandsOfValheim
                 chests.Add(tier.ChestName.GetStableHashCode());
                 chests.Add(tier.HoardName.GetStableHashCode());
             }
-            System.Collections.IDictionary all = zdosByID != null && ZDOMan.instance != null ? zdosByID.GetValue(ZDOMan.instance) as System.Collections.IDictionary : null;
-            if (all == null) return found;
             Inventory look = new Inventory("", null, 8, 8);
-            foreach (object value in all.Values)
+            foreach (ZDO zdo in AllZdos())
             {
-                ZDO zdo = value as ZDO;
-                if (zdo == null || !chests.Contains(zdo.GetPrefab())) continue;
+                if (!chests.Contains(zdo.GetPrefab())) continue;
                 bool full = !zdo.GetBool("addedDefaultItems", false); // (never woken: its treasure not yet put in)
                 if (!full)
                 {

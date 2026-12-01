@@ -75,6 +75,7 @@ namespace IslandsOfValheim
 
             Texts.LoadOwn();
             gameObject.AddComponent<RestlessSea>();
+            gameObject.AddComponent<SeaBoonsTicker>(); // kept waters (2.2.1)
             gameObject.AddComponent<ValhallaCall>(); // Odin's call after the tale (the Valhalla tale)
             gameObject.AddComponent<ValhallaGifts>(); // the champion's oath, the drowned's debt (the Valhalla tale's rewards)
             gameObject.AddComponent<RanPrice>(); // the tale's third part, Rán's price: Kólga's call at sea
@@ -102,6 +103,7 @@ namespace IslandsOfValheim
             Hermod.Register(); // Hermóðr's goods (Rán's price), sold in Valhalla
             Story.Register(); // before the trader, who sells some of its goods
             SeaTrader.Register(); // after the goods he sells
+            SeaBoons.Register(); // kept waters and Njörðr's boons (after the goods whose icons they take)
             IsletPrefabs.Register();
             IsletBeacons.Register();
             IsletFishing.Register();

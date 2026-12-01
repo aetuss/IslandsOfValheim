@@ -926,7 +926,8 @@ namespace IslandsOfValheim
         internal static bool SerpentWarded(Player player)
         {
             SEMan effects = player.GetSEMan();
-            return (wardEffect != 0 && effects.HaveStatusEffect(wardEffect)) || (heartEffect != 0 && effects.HaveStatusEffect(heartEffect));
+            return (wardEffect != 0 && effects.HaveStatusEffect(wardEffect)) || (heartEffect != 0 && effects.HaveStatusEffect(heartEffect)) ||
+                (SeaBoons.CalmHash != 0 && effects.HaveStatusEffect(SeaBoons.CalmHash)); // (Njörðr's calm: as the charm)
         }
 
         // ---- Hafdís's shore: taking the fragment from the ashes wakes her crew ----

@@ -14,7 +14,7 @@ namespace IslandsOfValheim
     {
         static void PlaceFishingGround()
         {
-            Optional(0.5f, () => PlaceNetworked(IsletFishing.PrefabName(tier), new Vector3(0f, PlateauHeight, 0f), 0f));
+            Optional(0.7f, () => PlaceNetworked(IsletFishing.PrefabName(tier), new Vector3(0f, PlateauHeight, 0f), 0f));
         }
     }
 
@@ -22,19 +22,22 @@ namespace IslandsOfValheim
     {
         internal const string GroundKey = "IoV_FishGround"; // on a fish: 1 + the index of the tier whose ground it's from
         internal const string LastFishKey = "IoV_LastFish"; // on a ground: when it last put a fish back (or was full)
-        internal const int MaxFish = 6;
-        internal const float RespawnSeconds = 180f;
+        internal const int MaxFish = 10;   // (2.2.1, the user's: fishing is a chore, so the grounds a little kinder: 6 before)
+        internal const float RespawnSeconds = 90f; // (180 before)
         internal const float ActiveRange = 70f;            // only while a player is this close
         internal const float Radius = 55f;                 // how far from the islet its fish count as its own
-        const float PouchChance = 0.05f;
+        const float PouchChance = 0.07f; // (0.05 before)
         const float ShardChance = 0.15f;                   // of the pouches
 
         internal static string PrefabName(IsletTier tier) { return "IoV_FishingGround_" + tier.Name; }
+        // (a large islet's, 2.2.1: wider all round it; its keeper puts it down, IsletLarge)
+        internal static string LargeName(IsletTier tier) { return "IoV_FishingGround_Large_" + tier.Name; }
+        internal const float LargeRadius = 150f, LargeActiveRange = 170f;
 
         internal static int TierIndex(string prefabName)
         {
             for (int i = 0; i < IsletTier.All.Count; i++)
-                if (PrefabName(IsletTier.All[i]) == prefabName) return i;
+                if (PrefabName(IsletTier.All[i]) == prefabName || LargeName(IsletTier.All[i]) == prefabName) return i;
             return -1;
         }
 
@@ -43,13 +46,16 @@ namespace IslandsOfValheim
         {
             foreach (IsletTier tier in IsletTier.All)
             {
-                GameObject go = PrefabManager.Instance.CreateEmptyPrefab(PrefabName(tier), true);
-                Object.DestroyImmediate(go.GetComponent<MeshRenderer>());
-                Object.DestroyImmediate(go.GetComponent<MeshFilter>());
-                Object.DestroyImmediate(go.GetComponent<Collider>());
-                go.GetComponent<ZNetView>().m_persistent = true;
-                go.AddComponent<FishingGround>();
-                PrefabManager.Instance.AddPrefab(new CustomPrefab(go, false));
+                foreach (string name in new[] { PrefabName(tier), LargeName(tier) })
+                {
+                    GameObject go = PrefabManager.Instance.CreateEmptyPrefab(name, true);
+                    Object.DestroyImmediate(go.GetComponent<MeshRenderer>());
+                    Object.DestroyImmediate(go.GetComponent<MeshFilter>());
+                    Object.DestroyImmediate(go.GetComponent<Collider>());
+                    go.GetComponent<ZNetView>().m_persistent = true;
+                    go.AddComponent<FishingGround>();
+                    PrefabManager.Instance.AddPrefab(new CustomPrefab(go, false));
+                }
                 if (!Plugin.DebugLog.Value) continue;
                 foreach (FishKind kind in tier.Fishes)
                 {
@@ -162,6 +168,38 @@ namespace IslandsOfValheim
             to.Message(MessageHud.MessageType.Center, text, 0, null, false);
         }
 
+        // ---- a ground's fish are kinder (2.2.1, the user's: fishing is a chore enough) ----
+
+        static bool FromGround(Fish fish)
+        {
+            ZNetView view = fish != null ? fish.GetComponent<ZNetView>() : null;
+            return view != null && view.IsValid() && view.GetZDO().GetInt(GroundKey, 0) > 0;
+        }
+
+        // With its own bait it bites more readily: a second chance where the game's own roll says no.
+        [HarmonyPatch(typeof(Fish), "TestBate")]
+        static class BitePatch
+        {
+            static void Postfix(Fish __instance, FishingFloat ff, ref bool __result)
+            {
+                if (__result || ff == null || __instance.m_baits == null || !FromGround(__instance)) return;
+                string bait = ff.GetBait();
+                if (bait == SeafarerGear.Lure) return; // (the lure has its own: LurePatch)
+                foreach (Fish.BaitSetting setting in __instance.m_baits)
+                    if (setting.m_bait != null && setting.m_bait.name == bait && Random.value < setting.m_chance) { __result = true; return; }
+            }
+        }
+
+        // And on the line it tires you less: a third less stamina to reel it in.
+        [HarmonyPatch(typeof(Fish), "GetStaminaUse")]
+        static class ReelPatch
+        {
+            static void Postfix(Fish __instance, ref float __result)
+            {
+                if (FromGround(__instance)) __result *= 0.67f;
+            }
+        }
+
         static ZDOID lastTaken = ZDOID.None;
 
         // A fish being taken: the tale's and the task's looks at it, and maybe a pouch instead (then true: the
@@ -176,7 +214,7 @@ namespace IslandsOfValheim
             lastTaken = nview.GetZDO().m_uid;
             Plugin.Debug("Fishing: " + fish.name + " from a " + IsletTier.All[ground - 1].Name + " ground picked up at " + fish.transform.position.ToString("F0"));
             if (Story.FromFish(fish, character)) return false; // (something of the tale's in it: no pouch too)
-            if (Random.value >= PouchChance) return false;
+            if (Random.value >= PouchChance * (SeaBoons.Has(character, SeaBoons.BountyHash) ? 3f : 1f)) return false; // (Njörðr's bounty: three times as often)
             string text = GivePouch(IsletTier.All[ground - 1], character);
             Say(character, text);
             nview.ClaimOwnership();
@@ -200,19 +238,23 @@ namespace IslandsOfValheim
             nview = GetComponent<ZNetView>();
             if (nview == null || nview.GetZDO() == null) return;
             tierIndex = IsletFishing.TierIndex(Utils.GetPrefabName(gameObject));
+            large = Utils.GetPrefabName(gameObject).StartsWith("IoV_FishingGround_Large_");
             Plugin.Debug("Fishing ground " + (Tier != null ? Tier.Name : "?") + " loaded at " + transform.position.ToString("F0"));
             InvokeRepeating("Tick", Random.Range(2f, 6f), 10f);
             InvokeRepeating("Hint", Random.Range(8f, 15f), 15f);
         }
 
         IsletTier Tier { get { return tierIndex >= 0 ? IsletTier.All[tierIndex] : null; } }
+        bool large;
+        float Reach { get { return large ? IsletFishing.LargeActiveRange : IsletFishing.ActiveRange; } }
+        float Own { get { return large ? IsletFishing.LargeRadius : IsletFishing.Radius; } }
 
         // On the owner: put fish back, one per RespawnSeconds since the ground was last full, all at once
         // after a long absence.
         void Tick()
         {
             if (Tier == null || nview == null || !nview.IsValid() || !nview.IsOwner()) return;
-            if (!Player.IsPlayerInRange(transform.position, IsletFishing.ActiveRange)) return;
+            if (!Player.IsPlayerInRange(transform.position, Reach)) return;
             if (water == null) water = WaterSpots();
             if (water.Count == 0 || Tier.Fishes.Count == 0) return;
             ZDO zdo = nview.GetZDO();
@@ -240,7 +282,7 @@ namespace IslandsOfValheim
             GameObject go = Object.Instantiate(prefab, at, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
             // Low levels are common, the most stars rare.
             int span = Tier.FishMaxLevel - Tier.FishMinLevel + 1;
-            int level = Tier.FishMinLevel + Mathf.Min(span - 1, (int)(Random.value * Random.value * span));
+            int level = Tier.FishMinLevel + Mathf.Min(span - 1, (int)(Mathf.Pow(Random.value, 1.5f) * span)); // (stars a little less rare than 2.2.0's square)
             ItemDrop drop = go.GetComponent<ItemDrop>();
             if (drop != null) drop.SetQuality(level);
             ZNetView fishView = go.GetComponent<ZNetView>();
@@ -266,7 +308,7 @@ namespace IslandsOfValheim
             List<Fish> result = new List<Fish>();
             foreach (Fish fish in Object.FindObjectsByType<Fish>(FindObjectsSortMode.None))
             {
-                if (Utils.DistanceXZ(fish.transform.position, transform.position) > IsletFishing.Radius) continue;
+                if (Utils.DistanceXZ(fish.transform.position, transform.position) > Own) continue;
                 ZNetView view = fish.GetComponent<ZNetView>();
                 if (view != null && view.IsValid() && view.GetZDO().GetInt(IsletFishing.GroundKey, 0) > 0) result.Add(fish);
             }
@@ -284,7 +326,7 @@ namespace IslandsOfValheim
                 float a = i * 10f * Mathf.Deg2Rad;
                 Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                 int found = 0;
-                for (float r = 14f; r < 50f && found < 2; r += 1.5f)
+                for (float r = 14f; r < (large ? 160f : 50f) && found < 2; r += 1.5f)
                 {
                     Vector3 from = transform.position + dir * r;
                     from.y = surface + 30f;
@@ -306,7 +348,7 @@ namespace IslandsOfValheim
         void Hint()
         {
             Player player = Player.m_localPlayer;
-            if (player == null || Utils.DistanceXZ(player.transform.position, transform.position) > IsletFishing.ActiveRange) return;
+            if (player == null || Utils.DistanceXZ(player.transform.position, transform.position) > Reach) return;
             if (ripple == null) ripple = ZNetScene.instance.GetPrefab("vfx_water_surface_fish");
             // Only a plain local effect; a networked one would need the net scene to remove it.
             if (ripple == null || ripple.GetComponent<ZNetView>() != null) return;

@@ -541,7 +541,7 @@ namespace IslandsOfValheim
         const float ActiveRange = 110f;   // only while a player is this close
         const float CountRange = 90f;     // creatures this close count as the islet's
         const float RespawnSeconds = 240f;
-        const string FirstKey = "IoV_LargeFirst";
+        const string FirstKey = "IoV_LargeFirst", FishingKey = "IoV_LargeFishing";
 
         ZNetView nview;
         IsletBuilder.LargeKind kind;
@@ -594,6 +594,18 @@ namespace IslandsOfValheim
             {
                 zdo.Set(FirstKey, true);
                 First();
+            }
+            // its fishing ground (2.2.1, the user's: the large islets had none), once, on ones already there too
+            if (!zdo.GetBool(FishingKey, false))
+            {
+                zdo.Set(FishingKey, true);
+                GameObject ground = ZNetScene.instance.GetPrefab(IsletFishing.LargeName(kind.Tier));
+                if (ground != null)
+                {
+                    Vector3 c = Centre;
+                    Instantiate(ground, new Vector3(c.x, ZoneSystem.instance.m_waterLevel, c.z), Quaternion.identity);
+                    Plugin.Debug("Large " + kind.Tier.Name + " islet at " + transform.position.ToString("F0") + ": its fishing ground put down");
+                }
             }
             foreach (IsletBuilder.Life life in kind.Life) Keep(life, zdo);
         }

@@ -30,7 +30,8 @@ namespace IslandsOfValheim
                         foreach (ZoneSystem.LocationInstance instance in islets)
                             if (Is(instance, tier)) { count++; if (instance.m_placed) placed++; }
                         string where = tier.Side == IsletTier.Half.North ? ", north half" : tier.Side == IsletTier.Half.South ? ", south half" : "";
-                        args.Context.AddString(tier.Name + ": " + count + " islets (" + placed + " already generated" + where + ")");
+                        args.Context.AddString(tier.Name + ": " + count + " islets (" + placed + " already generated" + where + "); beacons burning " +
+                            SeaBoons.CountLit(tier) + " of the " + SeaBoons.Needed(tier) + " its waters need" + (SeaBoons.IsKept(tier) ? ": kept" : ""));
                     }
                     if (WorldSize.Scale != 1f)
                         args.Context.AddString("World radius " + WorldSize.Radius.ToString("0", CultureInfo.InvariantCulture) + " m (Expand World Size): the tier rings are " +

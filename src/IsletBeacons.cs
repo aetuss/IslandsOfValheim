@@ -237,19 +237,25 @@ namespace IslandsOfValheim
         // ---- the reward ----
 
         // Client: ask the server which islets are around this beacon.
-        internal static void RequestReward(Vector3 beacon)
+        internal static void RequestReward(Vector3 beacon, IsletTier tier)
         {
             if (ZRoutedRpc.instance == null) return;
             ZPackage request = new ZPackage();
             request.Write(beacon);
+            request.Write(IsletTier.All.IndexOf(tier));
             ZRoutedRpc.instance.InvokeRoutedRPC(SeaChart.ServerPeer(), RequestRpc, request);
         }
 
-        // Server: every islet (visited or not) within RevealRadius, other than the beacon's own.
+        // Server: every islet (visited or not) within RevealRadius, other than the beacon's own; and how many of
+        // its kind's beacons burn now, of how many the kept waters need (SeaBoons, 2.2.1).
         static void OnRequest(long sender, ZPackage request)
         {
             if (ZNet.instance == null || !ZNet.instance.IsServer() || ZoneSystem.instance == null) return;
             Vector3 beacon = request.ReadVector3();
+            int index = request.ReadInt();
+            IsletTier kind = index >= 0 && index < IsletTier.All.Count ? IsletTier.All[index] : null;
+            int lit = kind != null ? SeaBoons.CountLit(kind) : 0, needed = kind != null ? SeaBoons.Needed(kind) : 0;
+            SeaBoons.Check(kind, lit);
             List<Vector3> near = new List<Vector3>();
             foreach (ZoneSystem.LocationInstance instance in Commands.Islets(null))
             {
@@ -260,6 +266,9 @@ namespace IslandsOfValheim
             answer.Write(beacon);
             answer.Write(near.Count);
             foreach (Vector3 p in near) answer.Write(p);
+            answer.Write(lit);
+            answer.Write(needed);
+            answer.Write(kind != null && SeaBoons.IsKept(kind));
             ZRoutedRpc.instance.InvokeRoutedRPC(sender, AnswerRpc, answer);
         }
 
@@ -280,6 +289,11 @@ namespace IslandsOfValheim
             }
             explore.Invoke(Minimap.instance, new object[] { beacon, FogRadius });
             if (added > 0) Plugin.Instance.StartCoroutine(Say(Texts.Get("iov_beacon_reward", added.ToString()), flaredAt + MessageTime - Time.time));
+            // how many burn of how many its waters need (once they're kept, SeaBoons says so to everyone)
+            int lit = answer.ReadInt(), needed = answer.ReadInt();
+            bool kept = answer.ReadBool();
+            if (needed > 0 && !kept)
+                Plugin.Instance.StartCoroutine(Say(Texts.Get("iov_beacon_count", Mathf.Min(lit, needed).ToString(), needed.ToString()), flaredAt + MessageTime * (added > 0 ? 2f : 1f) - Time.time));
             Plugin.Debug("Beacon at " + beacon.ToString("F0") + ": " + count + " islets around it, " + added + " new pins");
         }
 
@@ -370,7 +384,7 @@ namespace IslandsOfValheim
             }
             Player player = Player.m_localPlayer;
             if (!lit || player == null || Utils.DistanceXZ(player.transform.position, transform.position) > IsletBeacons.VisitRadius) return;
-            if (Rewarded.Add(nview.GetZDO().m_uid)) IsletBeacons.RequestReward(transform.position);
+            if (Rewarded.Add(nview.GetZDO().m_uid)) IsletBeacons.RequestReward(transform.position, tier);
         }
 
         public bool Interact(Humanoid user, bool hold, bool alt)

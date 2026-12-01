@@ -22,6 +22,7 @@ namespace IslandsOfValheim
                 "$iov_stone_sigrun1_label", "$iov_stone_sigrun2_label", "$iov_stone_sigrun3_label",
                 "$iov_stone_ormr1_label", "$iov_stone_ormr2_label", "$iov_stone_ormr3_label",
                 "$iov_stone_hafdis1_label", "$iov_stone_hafdis2_label", "$iov_stone_hafdis3_label", "$iov_stone_hidden_label",
+                "$iov_kept_page",
             },
             new[]
             {
