@@ -1,6 +1,7 @@
 using BepInEx;
 using BepInEx.Configuration;
 using HarmonyLib;
+using Jotunn.Configs;
 using Jotunn.Managers;
 using Jotunn.Utils;
 
@@ -24,6 +25,9 @@ namespace IslandsOfValheim
         internal static ConfigEntry<bool> PlaceInExistingWorlds;
         internal static ConfigEntry<int> LargeIslets;
         internal static ConfigEntry<bool> DebugLog;
+        internal static ConfigEntry<string> RestlessSeaMode;
+        internal static ConfigEntry<float> SerpentMinutes, LootMultiplier;
+        internal const string RestlessFull = "Full", RestlessStormOnly = "StormOnly", RestlessOff = "Off";
 
         internal const string GroundTerrain = "Terrain";
         internal const string GroundRock = "Rock";
@@ -55,6 +59,19 @@ namespace IslandsOfValheim
                 "Sævar's harbour and the islets of his tale are added too. The console command iov_placeislets (devcommands) runs it again.");
             DebugLog = Config.Bind("2 - Debug", "DebugLog", false,
                 "Writes how the islands were built and where they are to the BepInEx log. Useful when reporting a problem.");
+            // (2.2.1, the Fable review of 2026-11-28: the gameplay's own knobs. The server's values are everyone's:
+            // Jötunn sends them to whoever joins, and only an admin may change them in game.)
+            ConfigurationManagerAttributes adminOnly = new ConfigurationManagerAttributes { IsAdminOnly = true };
+            RestlessSeaMode = Config.Bind("3 - Gameplay", "RestlessSea", RestlessFull,
+                new ConfigDescription("While you carry a fragment of Sævar's tale the sea turns against you. Full: a storm over you and serpents that come looking. StormOnly: the storm, no serpents. Off: neither.",
+                    new AcceptableValueList<string>(RestlessFull, RestlessStormOnly, RestlessOff), adminOnly));
+            SerpentMinutes = Config.Bind("3 - Gameplay", "RestlessSeaSerpentMinutes", 2f,
+                new ConfigDescription("With RestlessSea on Full: how often, in minutes, the sea may send a serpent after you while you sail (each time, one in two).",
+                    new AcceptableValueRange<float>(1f, 30f), adminOnly));
+            LootMultiplier = Config.Bind("3 - Gameplay", "ChestLootMultiplier", 1f,
+                new ConfigDescription("How much the islets' chests give: the stacks of every chest, small, hidden and large, times this. Only chests nobody has opened yet.",
+                    new AcceptableValueRange<float>(0.25f, 4f), adminOnly));
+            LootMultiplier.SettingChanged += (s, e) => IsletPrefabs.ApplyLootMultiplier();
 
             Texts.LoadOwn();
             gameObject.AddComponent<RestlessSea>();
@@ -89,6 +106,7 @@ namespace IslandsOfValheim
             IsletBeacons.Register();
             IsletFishing.Register();
             IsletBuilder.RegisterLargePrefabs(); // after the beacons and chests
+            IsletPrefabs.ApplyLootMultiplier(); // (every chest made: ChestLootMultiplier on them all)
             SpiritHuman.Register(); // the Brim Folk's spirits in human form (Valhalla arc, work in progress)
             EinherjarFighter.Register(); // the einherjar of the ring's duels (Valhalla arc, work in progress)
             RanNet.Register(); // Hafgufa, Rán's knots, the drowned and the graveyard's marker (Valhalla arc, T3)

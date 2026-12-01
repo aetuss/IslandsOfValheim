@@ -81,8 +81,10 @@ namespace IslandsOfValheim
             ZRoutedRpc.instance.InvokeRoutedRPC(ServerPeer(), RequestRpc, request);
         }
 
-        // Server: the closest islets nobody has been to yet, of the tier of these waters or a tougher one
-        // (any unvisited islet if none of those is left), closest first.
+        // Server: the closest islets whose treasure is still there, of the tier of these waters or a tougher one
+        // (any such islet if none of those is left), closest first. (Till 2.2.1: islets nobody had been near,
+        // so one only sailed past was never shown again, nor one built at once in an existing world, and once
+        // every islet had been near the shards did nothing; the Fable review of 2026-11-28.)
         static void OnRequest(long sender, ZPackage request)
         {
             if (ZNet.instance == null || !ZNet.instance.IsServer() || ZoneSystem.instance == null) return;
@@ -90,9 +92,11 @@ namespace IslandsOfValheim
             int here = IsletTier.BandAt(new Vector2(from.x, from.z).magnitude);
             List<ZoneSystem.LocationInstance> unvisited = new List<ZoneSystem.LocationInstance>();
             List<ZoneSystem.LocationInstance> further = new List<ZoneSystem.LocationInstance>();
+            List<Vector3> full = ChestsWithLoot();
             foreach (ZoneSystem.LocationInstance instance in Commands.Islets(null))
             {
-                if (instance.m_placed) continue;
+                // (one never built has its treasure still, of course; a built one, if a chest of its is not empty)
+                if (instance.m_placed && !Near(full, instance.m_position, LootReach)) continue;
                 unvisited.Add(instance);
                 if (Band(instance) >= here) further.Add(instance);
             }
@@ -105,6 +109,51 @@ namespace IslandsOfValheim
             for (int i = 0; i < count; i++) answer.Write(pick[i].m_position);
             ZRoutedRpc.instance.InvokeRoutedRPC(sender, AnswerRpc, answer);
             Plugin.Debug("Sea chart: sent " + count + " islets to " + sender);
+        }
+
+        // How far from a (small) islet's middle its chest and its hoard can be; islets lie hundreds of metres apart.
+        const float LootReach = 60f;
+
+        static readonly System.Reflection.FieldInfo zdosByID = AccessTools.Field(typeof(ZDOMan), "m_objectsByID");
+
+        // (server) Where the islets' chests are that still hold something, or were never opened at all: one pass
+        // over the world's objects.
+        static List<Vector3> ChestsWithLoot()
+        {
+            List<Vector3> found = new List<Vector3>();
+            HashSet<int> chests = new HashSet<int>();
+            foreach (IsletTier tier in IsletTier.All)
+            {
+                chests.Add(tier.ChestName.GetStableHashCode());
+                chests.Add(tier.HoardName.GetStableHashCode());
+            }
+            System.Collections.IDictionary all = zdosByID != null && ZDOMan.instance != null ? zdosByID.GetValue(ZDOMan.instance) as System.Collections.IDictionary : null;
+            if (all == null) return found;
+            Inventory look = new Inventory("", null, 8, 8);
+            foreach (object value in all.Values)
+            {
+                ZDO zdo = value as ZDO;
+                if (zdo == null || !chests.Contains(zdo.GetPrefab())) continue;
+                bool full = !zdo.GetBool("addedDefaultItems", false); // (never woken: its treasure not yet put in)
+                if (!full)
+                {
+                    string items = zdo.GetString("items", "");
+                    if (items.Length > 0)
+                    {
+                        try { look.RemoveAll(); look.Load(new ZPackage(items)); full = look.NrOfItems() > 0; }
+                        catch (System.Exception) { full = true; } // (can't tell: as if there's something)
+                    }
+                }
+                if (full) found.Add(zdo.GetPosition());
+            }
+            return found;
+        }
+
+        static bool Near(List<Vector3> points, Vector3 at, float reach)
+        {
+            foreach (Vector3 p in points)
+                if (new Vector2(p.x - at.x, p.z - at.z).sqrMagnitude < reach * reach) return true;
+            return false;
         }
 
         static System.Collections.IEnumerator ShowLater(Vector3 islet)

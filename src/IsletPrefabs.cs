@@ -111,6 +111,41 @@ namespace IslandsOfValheim
             if (piece != null) piece.m_canBeRemoved = false;
 
             PrefabManager.Instance.AddPrefab(new CustomPrefab(go, false));
+            chestNames.Add(name);
+        }
+
+        // ---- ChestLootMultiplier (the server's): every chest's stacks times it, from what they were made with ----
+
+        static readonly List<string> chestNames = new List<string>();
+        static readonly Dictionary<string, Vector2Int[]> baseStacks = new Dictionary<string, Vector2Int[]>();
+
+        internal static void ApplyLootMultiplier()
+        {
+            float k = Plugin.LootMultiplier != null ? Plugin.LootMultiplier.Value : 1f;
+            foreach (string name in chestNames)
+            {
+                GameObject go = PrefabManager.Instance.GetPrefab(name);
+                Container container = go != null ? go.GetComponent<Container>() : null;
+                if (container == null || container.m_defaultItems == null || container.m_defaultItems.m_drops == null) continue;
+                List<DropTable.DropData> drops = container.m_defaultItems.m_drops;
+                Vector2Int[] made;
+                if (!baseStacks.TryGetValue(name, out made) || made.Length != drops.Count)
+                {
+                    made = new Vector2Int[drops.Count];
+                    for (int i = 0; i < drops.Count; i++) made[i] = new Vector2Int(drops[i].m_stackMin, drops[i].m_stackMax);
+                    baseStacks[name] = made;
+                }
+                for (int i = 0; i < drops.Count; i++)
+                {
+                    DropTable.DropData drop = drops[i];
+                    // (the shard stays one or two whatever the setting: it points the way, it isn't loot to pile up)
+                    bool shard = SeaChart.Prefab != null && drop.m_item == SeaChart.Prefab;
+                    drop.m_stackMin = shard ? made[i].x : Mathf.Max(1, Mathf.RoundToInt(made[i].x * k));
+                    drop.m_stackMax = shard ? made[i].y : Mathf.Max(drop.m_stackMin, Mathf.RoundToInt(made[i].y * k));
+                    drops[i] = drop;
+                }
+            }
+            if (!Mathf.Approximately(k, 1f)) Plugin.Log.LogInfo("Islet chests: their stacks times " + k.ToString("0.##") + " (ChestLootMultiplier)");
         }
 
         // A large islet's chest, for the inner (0), middle (1) or outer (2) third of its ring: a hoard, with

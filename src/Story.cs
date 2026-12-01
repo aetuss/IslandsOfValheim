@@ -1256,7 +1256,11 @@ namespace IslandsOfValheim
     // storm comes in steps (light rain, rain, thunderstorm) and leaves the same way.
     class RestlessSea : MonoBehaviour
     {
-        const float SerpentEvery = 120f, SerpentChance = 0.5f, SerpentDistance = 45f;
+        const float SerpentChance = 0.5f, SerpentDistance = 45f;
+        // (how often, and whether at all: the server's settings, RestlessSea and RestlessSeaSerpentMinutes)
+        static float SerpentEvery { get { return Mathf.Max(60f, Plugin.SerpentMinutes.Value * 60f); } }
+        static bool Off { get { return Plugin.RestlessSeaMode.Value == Plugin.RestlessOff; } }
+        static bool Serpents { get { return Plugin.RestlessSeaMode.Value == Plugin.RestlessFull; } }
         const float StepSeconds = 20f;  // between one step of the weather and the next
         const float Blend = 12f;        // how long each step takes to blend in
         static readonly string[] Steps = { "", "LightRain", "Rain", "ThunderStorm" };
@@ -1275,7 +1279,7 @@ namespace IslandsOfValheim
         {
             Player player = Player.m_localPlayer;
             if (player != null && !player.IsDead()) Story.Track(player); // (a fragment found, or a second one of a step done)
-            bool carrying = player != null && !player.IsDead() && Story.CarriesPiece(player) && !Story.Calmed(player);
+            bool carrying = !Off && player != null && !player.IsDead() && Story.CarriesPiece(player) && !Story.Calmed(player);
             if (carrying != active)
             {
                 active = carrying;
@@ -1297,7 +1301,7 @@ namespace IslandsOfValheim
                 EnvMan.instance.m_transitionDuration = savedTransition; // back to the game's own once the change is done
                 savedTransition = -1f;
             }
-            if (!active || Time.time < nextSerpent) return;
+            if (!active || !Serpents || Time.time < nextSerpent) return;
             nextSerpent = Time.time + SerpentEvery;
             if (Random.value < SerpentChance && !Story.SerpentWarded(player)) SendSerpent(player);
         }

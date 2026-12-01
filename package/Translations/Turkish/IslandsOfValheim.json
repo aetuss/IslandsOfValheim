@@ -2,10 +2,10 @@
   "iov_amount": "{0} {1}",
 
   "iov_seachart": "Deniz Vegvisir parçası",
-  "iov_seachart_desc": "Denizin aşındırdığı eski bir Vegvisir parçası. Kullandığında henüz kimsenin gitmediği bir adacığı haritanda işaretler.",
+  "iov_seachart_desc": "Denizin aşındırdığı eski bir Vegvisir parçası. Kullandığında hazinesi hâlâ yerinde duran bir adacığı haritanda işaretler.",
   "iov_pin_islet": "Adacık",
   "iov_seachart_found": "Parça denizin ötesini gösteriyor: haritanda bir adacık işaretlendi.",
-  "iov_seachart_none": "Parça sessiz: gidilmemiş adacık kalmadı.",
+  "iov_seachart_none": "Parça sessiz: hazinesi yerinde duran adacık kalmadı.",
 
   "iov_beacon": "Eski işaret ateşi",
   "iov_beacon_light": "Yak",

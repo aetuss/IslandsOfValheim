@@ -2,10 +2,10 @@
   "iov_amount": "{0} {1}",
 
   "iov_seachart": "Sea Vegvisir Shard",
-  "iov_seachart_desc": "A shard of an old Vegvisir, worn smooth by the sea. Use it to mark an islet nobody has visited yet on your map.",
+  "iov_seachart_desc": "A shard of an old Vegvisir, worn smooth by the sea. Use it to mark on your map an islet whose treasure is still there.",
   "iov_pin_islet": "Islet",
   "iov_seachart_found": "The shard points across the sea: an islet is marked on your map.",
-  "iov_seachart_none": "The shard stays silent: there is no unvisited islet left.",
+  "iov_seachart_none": "The shard stays silent: no islet is left with its treasure still there.",
 
   "iov_beacon": "Old beacon",
   "iov_beacon_light": "Light it",
