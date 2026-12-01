@@ -1,6 +1,6 @@
 # IslandsOfValheim
 
-Valheim's ocean is mostly empty water. This mod fills it: around 130 small islets with ruins, guards and treasure, large islets you can settle, and a sea trader, Sævar, whose three-part tale takes you from the islets to Valhalla and down beneath the waves. Works in new and existing worlds, built entirely from the game's own pieces.
+Valheim's ocean is mostly empty water. This mod fills it with around 130 islets: ruins, guards and treasure, large islets to settle, and a sea trader whose three-part tale leads to Valhalla and beneath the waves.
 
 | ![A large Meadows islet with standing stones, a hut and greydwarfs](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/large-islet.jpg) | ![Sailing towards an islet at night, its fire burning on the cliff](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/sailing-at-night.jpg) |
 |---|---|
@@ -9,8 +9,11 @@ Valheim's ocean is mostly empty water. This mod fills it: around 130 small islet
 ## At a glance
 
 - **Requires:** BepInEx and [Jötunn](https://thunderstore.io/c/valheim/p/ValheimModding/Jotunn/). Install it on the server and on every player's game.
-- **Existing worlds:** yes. The islets a world is missing are added once; nothing already built is touched.
+- **Existing worlds:** yes. The islets a world is missing are added once; nothing already built is touched. Back up your world first: once the islets are in it, removing the mod isn't supported.
+- **Looks vanilla:** everything is built from the game's own pieces, no new models.
+- **Works with:** [Expand World Size](https://thunderstore.io/c/valheim/p/JereKuusela/Expand_World_Size/), the islets' rings grow with the world. Other mods that change world generation aren't tested.
 - **The tale:** optional; the islets work without it. To begin, find Sævar's harbour (a white anchor on the map, in the Swamp or Plains waters) and talk to him.
+- **Bugs and help:** [GitHub issues](https://github.com/aetuss/IslandsOfValheim/issues), or on Discord: **aethuswulf**.
 
 ## What it adds
 
