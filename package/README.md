@@ -2,7 +2,7 @@
 
 Valheim's ocean is mostly empty water. This mod fills it with around 130 islets: ruins, guards and treasure, large islets to settle, and a sea trader whose three-part tale leads to Valhalla and beneath the waves.
 
-[![Join us on Discord: Aetuss Mods](https://img.shields.io/badge/Discord-Aetuss%20Mods-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/DmzA5TBFzJ)
+[![Join us on Discord](https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/DmzA5TBFzJ)
 
 | ![A large Meadows islet with standing stones, a hut and greydwarfs](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/large-islet.jpg) | ![Sailing towards an islet at night, its fire burning on the cliff](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/sailing-at-night.jpg) |
 |---|---|
