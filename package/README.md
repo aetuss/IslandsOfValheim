@@ -204,7 +204,7 @@ Valheim decides where locations go when a world is created, and only builds them
 
 Install it on the server and on every player's game: the islands are part of the world, and everyone needs the mod to see them. Jötunn checks that everyone has the same version, and the server's gameplay settings are everyone's.
 
-It's built for multiplayer and dedicated servers and has had fixes from players' reports, but I test in single player, so the tale's second and third parts have had the least multiplayer play. If something seems off, please report it on GitHub.
+It's made to work on multiplayer and dedicated servers, but it's mostly tested in single player. If something seems off when playing together, please report it on GitHub.
 
 ## Bigger worlds
 
@@ -269,7 +269,7 @@ The idea of raising the large islets out of the game's own terrain came from Shu
 
 ## Made with AI
 
-aetuss decided what this mod does and how it should work, and tested it in game. The code, the icon, this description and the Turkish translation were written by Claude, an AI model by Anthropic (through Claude Code); aetuss checked the Turkish texts in game. The screenshots are aetuss's own, taken in game.
+This mod was made with the help of AI: Claude, an AI model by Anthropic, was used to write its code and texts.
 
 ## License
 

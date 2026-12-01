@@ -12,7 +12,7 @@ No asset bundle: the islet is built when the game starts. The ground is a genera
 
 ## Made with AI
 
-aetuss decided what this mod does and how it should work, and tested it in game. The code, the icon, this description and the Turkish translation were written by Claude, an AI model by Anthropic (through Claude Code); aetuss checked the Turkish texts in game.
+This mod was made with the help of AI: Claude, an AI model by Anthropic, was used to write its code and texts.
 
 ## License
 
