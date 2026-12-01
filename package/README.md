@@ -2,6 +2,8 @@
 
 Valheim's ocean is mostly empty water. This mod fills it with around 130 islets: ruins, guards and treasure, large islets to settle, and a sea trader whose three-part tale leads to Valhalla and beneath the waves.
 
+[![Join us on Discord: Aetuss Mods](https://img.shields.io/badge/Discord-Aetuss%20Mods-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/DmzA5TBFzJ)
+
 | ![A large Meadows islet with standing stones, a hut and greydwarfs](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/large-islet.jpg) | ![Sailing towards an islet at night, its fire burning on the cliff](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/sailing-at-night.jpg) |
 |---|---|
 | ![The dark crag at the end of Part 1, blue fire on its pillars](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/final-arena.jpg) | ![Sævar's harbour by day: the jetty, the path up to his house and the beacon tower](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/sea-trader-harbour-day.jpg) |
@@ -13,7 +15,7 @@ Valheim's ocean is mostly empty water. This mod fills it with around 130 islets:
 - **Looks vanilla:** everything is built from the game's own pieces, no new models.
 - **Works with:** [Expand World Size](https://thunderstore.io/c/valheim/p/JereKuusela/Expand_World_Size/): the islets' rings grow with the world. Other mods that change world generation aren't tested.
 - **The tale:** optional; the islets work without it. To begin, find Sævar's harbour and talk to him. It's on an islet 2200-5800 m from the world centre, and a white anchor marks it on the map once someone has come near.
-- **Bugs and help:** [GitHub issues](https://github.com/aetuss/IslandsOfValheim/issues), or on Discord: **aethuswulf**.
+- **Bugs and help:** on [our Discord](https://discord.gg/DmzA5TBFzJ), or in [GitHub issues](https://github.com/aetuss/IslandsOfValheim/issues).
 
 ## What it adds
 
@@ -270,9 +272,9 @@ The mod comes in English and Turkish, and follows the game's language. To change
 
 ## Feedback and bug reports
 
-Found a bug or have an idea? Open an issue on [GitHub](https://github.com/aetuss/IslandsOfValheim/issues). Turn on `DebugLog` and include the matching lines from `BepInEx/LogOutput.log`.
+Found a bug or have an idea? Post it on [our Discord](https://discord.gg/DmzA5TBFzJ), in #bug-reports or #suggestions, or open an issue on [GitHub](https://github.com/aetuss/IslandsOfValheim/issues). Turn on `DebugLog` and include the matching lines from `BepInEx/LogOutput.log`.
 
-Stuck in the tale, or did one of its steps not work the way it should? You can also reach me on Discord: **aethuswulf**.
+Stuck in the tale, or did one of its steps not work the way it should? Ask in #help on [Discord](https://discord.gg/DmzA5TBFzJ).
 
 ## Thanks
 
