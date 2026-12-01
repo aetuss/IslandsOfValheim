@@ -61,7 +61,7 @@ About one islet in four has a **creature nest** instead of a ruin (a Greydwarf n
 
 About one islet in three has a broken beacon tower up by the cliff, with a cold brazier on top. Use the brazier and pay its fuel (shown when you look at it) to light it. Once lit, a beacon burns for good, for everyone: its light marks every islet within about 700 m on your map and clears the fog around it, and lighting it draws a small wave of creatures, once.
 
-**Kept waters.** Light enough of one kind's beacons (the beacon tells you how many burn and how many are needed) and those waters are kept, for everyone in the world: every islet of that kind is marked on your map, a compendium page lists your kept waters, and while you sail them your ship takes half damage.
+**Kept waters.** Light enough of one kind's beacons (the beacon tells you how many burn and how many are needed, and a compendium page shows it for all waters) and those waters are kept, for everyone in the world: every islet of that kind is marked on your map, and while you sail them your ship takes half damage.
 
 <details>
 <summary>What lighting a beacon costs</summary>
