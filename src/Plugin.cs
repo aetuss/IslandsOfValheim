@@ -18,7 +18,7 @@ namespace IslandsOfValheim
     {
         public const string Guid = "IslandsOfValheim";
         public const string ModName = "IslandsOfValheim";
-        public const string Version = "2.2.1";
+        public const string Version = "2.3.0";
 
         internal static ConfigEntry<string> GroundStyle;
         internal static ConfigEntry<int> SeaTraderIslets;
@@ -69,7 +69,7 @@ namespace IslandsOfValheim
                 new ConfigDescription("With RestlessSea on Full: how often, in minutes, the sea may send a serpent after you while you sail (each time, one in two).",
                     new AcceptableValueRange<float>(1f, 30f), adminOnly));
             LootMultiplier = Config.Bind("3 - Gameplay", "ChestLootMultiplier", 1f,
-                new ConfigDescription("How much the islets' chests give: the stacks of every chest, small, hidden and large, times this. Only chests nobody has opened yet.",
+                new ConfigDescription("How much the islets' chests give: the stacks of every chest, small, hidden and large, times this. Only chests on islets nobody has come near yet (a chest's treasure is put in when its islet is first reached).",
                     new AcceptableValueRange<float>(0.25f, 4f), adminOnly));
             LootMultiplier.SettingChanged += (s, e) => IsletPrefabs.ApplyLootMultiplier();
 

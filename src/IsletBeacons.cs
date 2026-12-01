@@ -254,8 +254,14 @@ namespace IslandsOfValheim
             Vector3 beacon = request.ReadVector3();
             int index = request.ReadInt();
             IsletTier kind = index >= 0 && index < IsletTier.All.Count ? IsletTier.All[index] : null;
-            int lit = kind != null ? SeaBoons.CountLit(kind) : 0, needed = kind != null ? SeaBoons.Needed(kind) : 0;
-            SeaBoons.Check(kind, lit);
+            int lit = 0, needed = 0;
+            if (kind != null)
+            {
+                int[] counts = SeaBoons.Tally()[kind];
+                lit = counts[0];
+                needed = SeaBoons.Needed(kind, counts[1]);
+            }
+            SeaBoons.Check(kind, lit, needed);
             List<Vector3> near = new List<Vector3>();
             foreach (ZoneSystem.LocationInstance instance in Commands.Islets(null))
             {
@@ -365,6 +371,8 @@ namespace IslandsOfValheim
             return null;
         }
 
+        float litSince = -1f;
+
         bool Lit
         {
             get { return nview != null && nview.IsValid() && nview.GetZDO().GetBool(IsletBeacons.LitKey, false); }
@@ -383,7 +391,12 @@ namespace IslandsOfValheim
                 if (Story.InOldHarbour(transform.position)) Story.HarbourBeaconLit(transform.position);
             }
             Player player = Player.m_localPlayer;
-            if (!lit || player == null || Utils.DistanceXZ(player.transform.position, transform.position) > IsletBeacons.VisitRadius) return;
+            if (!lit) { litSince = -1f; return; }
+            // (a moment after it's seen lit: the server counts the burning beacons from what it has heard, and the
+            // one just lit here reaches it a little later; the Fable review of 2026-12-01)
+            if (litSince < 0f) litSince = Time.time;
+            if (Time.time - litSince < 2.5f) return;
+            if (player == null || Utils.DistanceXZ(player.transform.position, transform.position) > IsletBeacons.VisitRadius) return;
             if (Rewarded.Add(nview.GetZDO().m_uid)) IsletBeacons.RequestReward(transform.position, tier);
         }
 

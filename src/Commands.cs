@@ -24,14 +24,16 @@ namespace IslandsOfValheim
                         args.Context.AddString("This world has no islets. An existing world only gets them after `genloc` (devcommands), and only in ocean nobody has visited yet.");
                         return;
                     }
+                    Dictionary<IsletTier, int[]> tally = SeaBoons.Tally(); // (the beacons: one look over the world)
                     foreach (IsletTier tier in IsletTier.All)
                     {
                         int count = 0, placed = 0;
                         foreach (ZoneSystem.LocationInstance instance in islets)
                             if (Is(instance, tier)) { count++; if (instance.m_placed) placed++; }
                         string where = tier.Side == IsletTier.Half.North ? ", north half" : tier.Side == IsletTier.Half.South ? ", south half" : "";
+                        int[] beacons = tally[tier];
                         args.Context.AddString(tier.Name + ": " + count + " islets (" + placed + " already generated" + where + "); beacons burning " +
-                            SeaBoons.CountLit(tier) + " of the " + SeaBoons.Needed(tier) + " its waters need" + (SeaBoons.IsKept(tier) ? ": kept" : ""));
+                            beacons[0] + " of the " + SeaBoons.Needed(tier, beacons[1]) + " its waters need" + (SeaBoons.IsKept(tier) ? ": kept" : ""));
                     }
                     if (WorldSize.Scale != 1f)
                         args.Context.AddString("World radius " + WorldSize.Radius.ToString("0", CultureInfo.InvariantCulture) + " m (Expand World Size): the tier rings are " +

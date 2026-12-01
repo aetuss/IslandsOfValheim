@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.3.0
+
+- Kept waters: light enough of one kind of islet's old beacons and its waters are kept. Every islet there is marked on your map, a compendium page lists them, and your ship takes half damage while you sail them.
+- Njörðr's offering: offer a fish with a star or more at the captain's statue in Sævar's harbour for a boon of the sea god's: the wind at your back, calmer serpents, or more pouches from the fishing grounds.
+- Fishing grounds are kinder: more fish, back sooner, readier to bite, easier to reel in, and stars a little more common. Large islets have fishing grounds now, and more of the islets yet to be found get one.
+- Sea vegvisir shards point to the closest islet whose treasure is still there, including ones you only sailed past.
+- New gameplay settings, the server's for everyone: `RestlessSea` (`Full`, `StormOnly` or `Off`), `RestlessSeaSerpentMinutes` and `ChestLootMultiplier`.
+- Fixed: a shard said no islet was left while some still were, further out. Lighting a beacon takes its fuel only once it really lights, so two players lighting it at once don't both pay.
+- The mod page is reorganised: a summary at the top, the long tables folded away, the tale's spoilers hidden, and a FAQ.
+
 ## 2.2.0
 
 - Story expansion: Rán's Price, the third and last part of the tale. It takes you out to sea and below it, with a new boss fight, new people, places and goods, and a choice at the end whose outcome you'll see in the world. It begins once the Valhalla part has ended.

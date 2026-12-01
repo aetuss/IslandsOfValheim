@@ -146,8 +146,9 @@ namespace IslandsOfValheim
                 bool full = !zdo.GetBool("addedDefaultItems", false); // (never woken: its treasure not yet put in)
                 if (!full)
                 {
-                    string items = zdo.GetString("items", "");
-                    if (items.Length > 0)
+                    // (the game keeps a chest's things as bytes, not text: the Fable review of 2026-12-01)
+                    byte[] items = zdo.GetByteArray("items", null);
+                    if (items != null && items.Length > 0)
                     {
                         try { look.RemoveAll(); look.Load(new ZPackage(items)); full = look.NrOfItems() > 0; }
                         catch (System.Exception) { full = true; } // (can't tell: as if there's something)

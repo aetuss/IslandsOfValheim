@@ -62,12 +62,18 @@ namespace IslandsOfValheim
         internal static bool IsKept(IsletTier tier) { return Story.Key(KeptKey(tier)); }
         internal static string Waters(IsletTier tier) { return "$iov_waters_" + tier.Name.ToLowerInvariant(); }
 
-        // How many of a kind's beacons must burn: about three in five of those its islets will have (one in three
-        // has a tower), at least one.
-        internal static int Needed(IsletTier tier)
+        // (server) How many of a kind's beacons must burn: about three in five of those its islets will have (one in
+        // three has a tower), at least one; but never more than there are, or will be on the islets still to be
+        // reached (each tower is a throw of the dice as its islet is made, so a kind can have fewer than its share:
+        // the Fable review of 2026-12-01).
+        internal static int Needed(IsletTier tier, int beacons)
         {
             int islets = tier.Count != null ? tier.Count.Value : tier.DefaultCount;
-            return Mathf.Max(1, Mathf.RoundToInt(islets * 0.33f * 0.6f));
+            int want = Mathf.Max(1, Mathf.RoundToInt(islets * 0.33f * 0.6f));
+            int unplaced = 0;
+            foreach (ZoneSystem.LocationInstance instance in Commands.Islets(tier)) if (!instance.m_placed) unplaced++;
+            int could = beacons + Mathf.FloorToInt(unplaced * 0.33f);
+            return Mathf.Clamp(want, 1, Mathf.Max(1, could));
         }
 
         // The kept kind whose waters these are, if any (the ring by the distance, the half of the world for the
@@ -80,19 +86,31 @@ namespace IslandsOfValheim
             return null;
         }
 
-        // (server) The lit beacons of a kind, from the braziers themselves.
-        internal static int CountLit(IsletTier tier)
+        // (server) Every kind's beacons, in one look over the world's objects: [kind] = { burning, there }.
+        internal static Dictionary<IsletTier, int[]> Tally()
         {
-            int hash = IsletBeacons.PrefabName(tier).GetStableHashCode(), lit = 0;
+            Dictionary<int, int[]> byHash = new Dictionary<int, int[]>();
+            Dictionary<IsletTier, int[]> result = new Dictionary<IsletTier, int[]>();
+            foreach (IsletTier tier in IsletTier.All)
+            {
+                int[] counts = new int[2];
+                byHash[IsletBeacons.PrefabName(tier).GetStableHashCode()] = counts;
+                result[tier] = counts;
+            }
             foreach (ZDO zdo in SeaChart.AllZdos())
-                if (zdo.GetPrefab() == hash && zdo.GetBool(IsletBeacons.LitKey, false)) lit++;
-            return lit;
+            {
+                int[] counts;
+                if (!byHash.TryGetValue(zdo.GetPrefab(), out counts)) continue;
+                counts[1]++;
+                if (zdo.GetBool(IsletBeacons.LitKey, false)) counts[0]++;
+            }
+            return result;
         }
 
         // (server) A beacon of this kind was lit, or one of its lit ones visited: are its waters kept now?
-        internal static void Check(IsletTier tier, int lit)
+        internal static void Check(IsletTier tier, int lit, int needed)
         {
-            if (tier == null || IsKept(tier) || lit < Needed(tier)) return;
+            if (tier == null || IsKept(tier) || lit < needed) return;
             Story.Set(KeptKey(tier));
             Plugin.Log.LogInfo("Kept waters: " + tier.Name + " (" + lit + " beacons burning)");
         }
@@ -165,13 +183,17 @@ namespace IslandsOfValheim
                 player.Message(MessageHud.MessageType.Center, Texts.Get("iov_kept_now", waters), 0, null, false);
                 RequestIslets(tier);
             }
+            // (the page goes with the character, from world to world: written for this world, or taken away where
+            // nothing is kept; the Fable review of 2026-12-01)
+            Dictionary<string, string> known = knownTexts != null ? knownTexts.GetValue(player) as Dictionary<string, string> : null;
+            string had;
+            bool has = known != null && known.TryGetValue("$iov_kept_page", out had);
             if (page != null)
             {
-                Dictionary<string, string> known = knownTexts != null ? knownTexts.GetValue(player) as Dictionary<string, string> : null;
-                string had;
                 if (known != null && known.TryGetValue("$iov_kept_page", out had)) { if (had != page) known["$iov_kept_page"] = page; }
                 else player.AddKnownText("$iov_kept_page", page);
             }
+            else if (has) known.Remove("$iov_kept_page");
             Ship ship = Ship.GetLocalShip();
             bool kept = ship != null && KeptAt(ship.transform.position) != null;
             SEMan effects = player.GetSEMan();
@@ -197,13 +219,21 @@ namespace IslandsOfValheim
         static readonly string[] WindFish = { "Fish1", "Fish2", "Fish5", "Fish6" };
         static readonly string[] CalmFish = { "Fish3", "Fish7", "Fish8", "Fish9" };
 
-        internal static void Offer(Player player, Vector3 at)
+        // (the fish chosen: one used on the statue from the hotbar; else the one with the most stars carried)
+        internal static void Offer(Player player, Vector3 at, ItemDrop.ItemData chosen)
         {
             ItemDrop.ItemData best = null;
-            List<ItemDrop.ItemData> fish = new List<ItemDrop.ItemData>();
-            player.GetInventory().GetAllItems(ItemDrop.ItemData.ItemType.Fish, fish);
-            foreach (ItemDrop.ItemData item in fish)
-                if (item.m_quality >= 2 && (best == null || item.m_quality > best.m_quality)) best = item;
+            if (chosen != null)
+            {
+                if (chosen.m_shared.m_itemType == ItemDrop.ItemData.ItemType.Fish && chosen.m_quality >= 2) best = chosen;
+            }
+            else
+            {
+                List<ItemDrop.ItemData> fish = new List<ItemDrop.ItemData>();
+                player.GetInventory().GetAllItems(ItemDrop.ItemData.ItemType.Fish, fish);
+                foreach (ItemDrop.ItemData item in fish)
+                    if (item.m_quality >= 2 && (best == null || item.m_quality > best.m_quality)) best = item;
+            }
             if (best == null)
             {
                 player.Message(MessageHud.MessageType.Center, "$iov_njord_need", 0, null, false);
@@ -257,10 +287,20 @@ namespace IslandsOfValheim
             Player player = user as Player;
             if (hold || player == null || player != Player.m_localPlayer || Time.time - usedAt < 1.5f) return false;
             usedAt = Time.time;
-            SeaBoons.Offer(player, transform.position);
+            SeaBoons.Offer(player, transform.position, null);
             return true;
         }
 
-        public bool UseItem(Humanoid user, ItemDrop.ItemData item) { return false; }
+        // A fish used on it from the hotbar: that one is offered (the Fable review of 2026-12-01: with only E, the
+        // fish with the most stars was always taken, whichever boon you wanted).
+        public bool UseItem(Humanoid user, ItemDrop.ItemData item)
+        {
+            Player player = user as Player;
+            if (player == null || player != Player.m_localPlayer || item == null || item.m_shared.m_itemType != ItemDrop.ItemData.ItemType.Fish) return false;
+            if (Time.time - usedAt < 1.5f) return true;
+            usedAt = Time.time;
+            SeaBoons.Offer(player, transform.position, item);
+            return true;
+        }
     }
 }
