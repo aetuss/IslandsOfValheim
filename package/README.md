@@ -4,27 +4,29 @@ Valheim's ocean is mostly empty water. This mod fills it with around 130 islets:
 
 | ![A large Meadows islet with standing stones, a hut and greydwarfs](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/large-islet.jpg) | ![Sailing towards an islet at night, its fire burning on the cliff](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/sailing-at-night.jpg) |
 |---|---|
-| ![Sævar's harbour at night, lanterns along the path](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/sea-trader-harbour.jpg) | ![The summit of the final arena, blue fire on its pillars](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/final-arena.jpg) |
+| ![Sævar's harbour at night, lanterns along the path](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/sea-trader-harbour.jpg) | ![The dark crag at the end of Part 1, blue fire on its pillars](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/final-arena.jpg) |
 
 ## At a glance
 
-- **Requires:** BepInEx and [Jötunn](https://thunderstore.io/c/valheim/p/ValheimModding/Jotunn/). Install it on the server and on every player's game.
+- **Requires:** BepInEx and [Jötunn](https://thunderstore.io/c/valheim/p/ValheimModding/Jotunn/). Install the mod on the server and on every player's game.
 - **Existing worlds:** yes. The islets a world is missing are added once; nothing already built is touched. Back up your world first: once the islets are in it, removing the mod isn't supported.
 - **Looks vanilla:** everything is built from the game's own pieces, no new models.
-- **Works with:** [Expand World Size](https://thunderstore.io/c/valheim/p/JereKuusela/Expand_World_Size/), the islets' rings grow with the world. Other mods that change world generation aren't tested.
-- **The tale:** optional; the islets work without it. To begin, find Sævar's harbour (a white anchor on the map, in the Swamp or Plains waters) and talk to him.
+- **Works with:** [Expand World Size](https://thunderstore.io/c/valheim/p/JereKuusela/Expand_World_Size/): the islets' rings grow with the world. Other mods that change world generation aren't tested.
+- **The tale:** optional; the islets work without it. To begin, find Sævar's harbour and talk to him. It's on an islet 2200-5800 m from the world centre, and a white anchor marks it on the map once someone has come near.
 - **Bugs and help:** [GitHub issues](https://github.com/aetuss/IslandsOfValheim/issues), or on Discord: **aethuswulf**.
 
 ## What it adds
 
-- **Islets** in the open sea, away from the coasts, tougher the further you sail from the world centre. Ruins or one of the game's own structures on top, often a tower or graves on the cliff, sometimes an old jetty or a wrecked ship on the shore, and berries, mushrooms, flint and branches to pick up.
+- **Islets** in the open sea, away from the coasts, tougher the further you sail from the world centre. Ruins or a vanilla structure on top, often a tower or graves on the cliff, sometimes an old jetty or a wrecked ship on the shore, and berries, mushrooms, flint and branches to pick up.
 - **Guards** that show up when you come close, once: killed guards don't come back.
-- **Treasure.** One chest per islet, and on some a hidden hoard. A chest sometimes holds a **sea vegvisir shard**: use it (right-click in your inventory) and it marks the closest islet whose treasure is still there, of the kind of the waters you're in or a tougher one. If there's none left, the shard isn't used up.
+- **Treasure.** One chest per islet, and on some a hidden hoard. A chest sometimes holds a **sea vegvisir shard**: use it (right-click in your inventory) and it marks the closest islet that still has its treasure, in the waters you're in or in tougher ones. If there's none left, the shard isn't used up.
 - **Signs from the sea.** Gulls circle over every islet by day, and a fire burns on its cliff at night, so you can spot one from your boat.
-- **Old beacons** on about one islet in three: light them to see the islets around them, and light enough of them to keep their waters (see below).
+- **Old beacons** on about one islet in three: light one to mark the islets around it on your map; light enough of one kind and those waters become *kept waters*, safer for your ship (see below).
 - **Fishing grounds** around many islets and every large one (see below).
-- **Large islets**, three of each kind, each of its own design, some guarded, some peaceful. Their ground is the game's own: dig, level and farm on it.
-- **Sævar's harbour**, the last of the people who built the islet ruins, with goods for sailors, a three-part tale, and a statue where you can make an offering to Njörðr.
+- **Large islets**, three of each kind, each of its own design, some guarded, some peaceful. Their ground is vanilla terrain: dig, level and farm on it.
+- **Sævar's harbour.** Sævar, the last of the Brim Folk who built the islet ruins, sells goods for sailors and tells a three-part tale. A statue there takes offerings to Njörðr.
+
+Each kind of islet lies in its own ring around the world centre. This page calls those rings the Meadows waters, the Swamp waters, and so on.
 
 | Islet | Distance from the centre | Guards |
 |---|---|---|
@@ -32,11 +34,11 @@ Valheim's ocean is mostly empty water. This mod fills it with around 130 islets:
 | Swamp | 2200-4000 m | Draugr, a Draugr archer, a Draugr Elite |
 | Plains | 4000-5800 m | Fulings, a Fuling archer and shaman |
 | Mistlands | 5800-7500 m | Seekers, a Seeker Brute |
-| Dvergr outpost | 5800-7500 m, about one Mistlands-ring islet in four | dvergr rogues and a fire, an ice and a support mage, neutral until provoked |
+| Dvergr outpost | 5800-7500 m, about one Mistlands-ring islet in four | Dvergr rogues and a fire, an ice and a support mage, neutral until provoked |
 | Ashlands | 7500 m and further, southern half of the world | Charred warriors, an archer and a mage |
-| Deep North | 7500 m and further, northern half of the world | a Deep North skeleton, Ulvs, a Cultist, a Fenring |
+| Deep North | 7500 m and further, northern half of the world | A Deep North skeleton, Ulvs, a Cultist, a Fenring |
 
-| ![A Swamp islet at night, its ruined tower lit green, draugr among the trees](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/swamp-islet.jpg) | ![An Ashlands islet in the red haze, dead trees among the rocks](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/ashlands-islet.jpg) |
+| ![A Swamp islet in the rain, its ruined tower lit green, a draugr among the trees](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/swamp-islet.jpg) | ![An Ashlands islet in the red haze, dead trees among the rocks](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/ashlands-islet.jpg) |
 |---|---|
 
 <details>
@@ -56,7 +58,7 @@ Each chest picks a few different things from its kind's list, coins most often. 
 
 </details>
 
-Each kind has its own ground, painted like its biome, its own plants, and what stands on it belongs to its land: our own ruins, or one of the game's own structures of that land. Every kind comes in four shapes, and towers, wrecks, jetties and plants are there on some islets and not on others, so no two islets look quite the same.
+Each kind has its biome's ground and plants. Every kind comes in four shapes, and towers, wrecks and jetties appear on some islets and not on others, so no two look quite the same.
 
 About one islet in four has a **creature nest** instead of a ruin (a Greydwarf nest, a Swamp bone pile, Seeker eggs, Charred twitcher nests): break it before it sends more. About one in eight hides a **hoard**: a second, richer chest tucked between rocks on the slope (it isn't buried, look around). Some have a runestone. Like vanilla ruins, the walls can be broken for stone and wood.
 
@@ -64,7 +66,7 @@ About one islet in four has a **creature nest** instead of a ruin (a Greydwarf n
 
 About one islet in three has a broken beacon tower up by the cliff, with a cold brazier on top. Use the brazier and pay its fuel (shown when you look at it) to light it. Once lit, a beacon burns for good, for everyone: its light marks every islet within about 700 m on your map and clears the fog around it, and lighting it draws a small wave of creatures, once.
 
-**Kept waters.** Light enough of one kind's beacons (the beacon tells you how many burn and how many are needed, and a compendium page shows it for all waters) and those waters are kept, for everyone in the world: every islet of that kind is marked on your map, and while you sail them your ship takes half damage.
+**Kept waters.** Light enough beacons of one kind and those waters are kept, for everyone in the world. Every islet of that kind is marked on your map, and your ship takes half damage while it sails there. Each beacon tells you how many burn and how many are needed; a compendium page shows it for all waters.
 
 <details>
 <summary>What lighting a beacon costs</summary>
@@ -83,7 +85,7 @@ About one islet in three has a broken beacon tower up by the cliff, with a cold 
 
 ## Fishing grounds
 
-Many islets, and every large islet, have more fish in the shallow water around them than the open sea has. Watch for a ripple now and then. They're the game's own fish, so each one bites on its own vanilla bait, but here they bite more readily and tire you less on the line, and the further out you go, the rarer the fish and the more stars they have. A ground holds up to ten fish and puts one back every minute and a half. Now and then your hook brings up a sodden pouch instead of a fish, with some coins and a small piece of the islet's treasure, and very rarely a sea vegvisir shard.
+Many islets, and every large islet, have more fish in the shallow water around them than the open sea has. A ripple on the water now and then shows where one is. They're vanilla fish and take their usual bait, but here they bite more readily and tire you less on the line. The further out you go, the rarer the fish and the more stars they have. A ground holds up to ten fish and puts one back every minute and a half. Now and then your hook brings up a sodden pouch instead of a fish, with some coins and a small piece of the islet's treasure, and very rarely a sea vegvisir shard.
 
 ![Fishing from a Meadows islet at sunset](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/fishing-ground.jpg)
 
@@ -103,17 +105,21 @@ Many islets, and every large islet, have more fish in the shallow water around t
 
 ## Large islets
 
-Rarely, three of each kind in a world (`LargeIsletsPerKind`), there's a much bigger islet, three to four times a normal one, in the same ring as that kind's small ones. Each kind comes in three designs, and with the default setting a world gets each of them once. Some hold one of the game's dungeons or a stronghold, with a starred guardian, a few of the kind's creatures and a chest of their own; some are peaceful, left to the animals and to what the people who lived there left behind.
+Each kind also has three much bigger islets per world (`LargeIsletsPerKind`), three to four times the size of a normal one, in the same ring as its small ones. Each kind comes in three designs, and with the default setting a world gets each of them once. Some hold a vanilla dungeon or stronghold, with a starred guardian, a few of the kind's creatures and a chest of their own; some are peaceful, left to the animals and to what the people who lived there left behind.
 
-All have life of their own that comes back: when there are fewer than a few of their land's animals, one comes back every few minutes, but not near a player's base. Some can be tamed. The further out in its ring a large islet is, the tougher it gets, and the richer its chest.
+Their animals come back: when only a few are left, a new one appears every few minutes, though not near a player's base. Some can be tamed. The further out in its ring a large islet is, the tougher it gets, and the richer its chest.
 
 You may build on a large islet and settle there: the hoe, the pickaxe and the cultivator work on its ground, and crops grow there.
 
+## Dvergr outposts
+
+Some islets in the Mistlands ring aren't ruins: dvergr live there. Like the dvergr camps on land, they leave you alone as long as you leave them alone, so you can land, look around and sail on in peace. Or raid them: hitting a dvergr, breaking anything of theirs, taking the stein or lantern off their table or the black core from its stand, or opening their chest turns the whole outpost against you. Their chest is worth it, and so is the black core. Now and then you arrive in the middle of a fight: Seekers have come ashore and the dvergr are fighting them.
+
 ## The sea trader
 
-Somewhere in the Swamp or Plains waters there's one peaceful islet with a harbour, the last one the seafaring people kept: a plank house on the stone floor of their old harbour hall, a campfire with benches, a fisher's corner, a jetty with a moored karve, a statue of one of their captains and, on the ridge, a beacon tower whose fire is never out. Sævar lives there, the last of the seafaring people, one of the shadows of the Deep North standing at his counter. His seal Bára lies by the campfire (you can pet her). No creatures come near, and as at Haldor's, you can't build there.
+Somewhere in the Swamp or Plains waters there's one peaceful islet with a harbour, the last one kept by the Brim Folk, the seafaring people who built the islet ruins: a plank house on the stone floor of their old harbour hall, a campfire with benches, a fisher's corner, a jetty with a moored karve, a statue of one of their captains beside the path and, on the ridge, a beacon tower whose fire is never out. Sævar, the last of them, stands at his counter; he looks like one of the shadows of the Deep North. His seal Bára lies by the campfire (you can pet her). No creatures come near, and as at Haldor's, you can't build there.
 
-Like Haldor, the game picks several possible spots for his harbour, and the first one somebody comes near is the one that's built; from then on a white anchor marks it on everyone's map. He sells for coins and buys nothing, and more of his goods show up as the world's bosses fall.
+As with Haldor, the game picks several possible spots for his harbour, and the first one somebody comes near is the one that's built; from then on a white anchor marks it on everyone's map. He sells for coins and buys nothing, and more of his goods show up as the world's bosses fall.
 
 <details>
 <summary>His goods</summary>
@@ -146,15 +152,15 @@ Like Haldor, the game picks several possible spots for his harbour, and the firs
 
 ### Njörðr's offering
 
-At the captain's statue in Sævar's harbour you can offer Njörðr, the god of the sea, a fish with a star or more. He gives a boon by the waters the fish came from: the fish of the near waters bring his wind at your back while you sail, those of the open sea and the mist calm the serpents, and those of the far waters make the fishing grounds give up sodden pouches three times as often. Use the statue and it takes the fish with the most stars you carry, or use a fish from your hotbar on it to choose which. A one-star fish's boon lasts half an hour, longer for more stars, and one boon at a time.
+At the captain's statue in Sævar's harbour you can offer Njörðr, the god of the sea, a fish with a star or more. His boon depends on the fish: perch, pike, trollfish and giant herring bring his wind at your back while you sail; tuna, grouper, coral cod and anglerfish calm the serpents (they deal half damage to you, and the restless sea sends none); any other fish makes the fishing grounds give up sodden pouches three times as often. Use the statue and it takes the fish with the most stars you carry, or use a fish from your hotbar on it to choose which. A one-star fish's boon lasts half an hour, and more stars last longer. You can hold one boon at a time.
 
 ## The tale
 
-Sævar's tale comes in three parts, each beginning where the last one ended. The tale belongs to the world, not to one player: whoever takes a step, everyone hears the rest. Its pages gather in your compendium, a folder for each part.
+The tale comes in three parts, each beginning where the last one ended. It belongs to the world, not to one player: whoever takes a step, everyone hears the rest. Its pages gather in your compendium, a folder for each part.
 
 ### Part 1: Sævar's tale
 
-Sævar has a story to tell, about the Brim Folk, his people, and what the sea gave them, a step at a time. Talk to him and he gives you a torn map; use it (right-click) and it marks roughly where it leads. Go there, do what has to be done, and come back to him for the next page of the tale and the next map. A map lost before you read it, or whose mark you deleted, can be had from him again. Each step takes you further out to sea, from the Meadows waters to the Deep North's, with bosses of its own on the way, and each fragment you bring him adds to his goods.
+Sævar tells the story of his people, the Brim Folk, and of what the sea gave them, one step at a time. Talk to him and he gives you a torn map; use it (right-click) and it marks roughly where it leads. Go there, do what has to be done, and come back to him for the next page of the tale and the next map. A map lost before you read it, or whose mark you deleted, can be had from him again. Each step takes you further out to sea, from the Meadows waters to the Deep North's, with bosses of its own on the way, and each step you finish adds to his goods.
 
 While you carry a fragment of what the Brim Folk found, the sea turns against you: a storm over you wherever you go, and serpents that come looking (the `RestlessSea` setting can soften it). Fragments can't go through portals.
 
@@ -176,7 +182,7 @@ The old Brim harbour in the Meadows waters, Ketill's islet in the Swamp waters, 
 </details>
 
 <details>
-<summary>Spoilers: the tale's bosses</summary>
+<summary>Spoilers: Part 1's bosses</summary>
 
 Four of the tale's foes are bosses of their own, each with its own look, words and fight in stages as its health runs down. They're made of the game's own creatures and effects; no new models are added.
 
@@ -191,9 +197,9 @@ Four of the tale's foes are bosses of their own, each with its own look, words a
 
 ### Part 2: Valhalla
 
-Once Sævar's tale has ended, it goes on in Valhalla: Bragi's saga, a cook, einherjar bouts in the ring, valkyries, the dwarf smiths Eitri and Brokkr, the golden tree Glasir, and tasks that bring Sævar's people home.
+Once Part 1 has ended, the tale goes on in Valhalla: Bragi's saga, a cook, einherjar bouts in the ring, valkyries, the dwarf smiths Eitri and Brokkr, the golden tree Glasir, and tasks that bring Sævar's people home.
 
-| ![Valhalla: standing stones, blue fires and the way to the gate](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/valhalla.jpg) | ![The Brim Folk's village, their spirits by the fire](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/brim-village.jpg) |
+| ![Valhalla: standing stones, blue fires, and a torch-lit path from the glowing gate](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/valhalla.jpg) | ![The Brim Folk's village, their spirits by the fire](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/brim-village.jpg) |
 |---|---|
 
 ### Part 3: Rán's Price
@@ -202,26 +208,18 @@ The third and last part takes you out to sea and below it: a new boss fight, new
 
 ![The sea floor, the drowned among the weeds](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/sea-floor.jpg)
 
-## Dvergr outposts
-
-Some islets in the Mistlands ring aren't ruins: dvergr live there. Like the dvergr camps on land, they leave you alone as long as you leave them alone, so you can land, look around and sail on in peace. Or raid them: hitting a dvergr, breaking anything of theirs, taking the stein or lantern off their table or the black core from its stand, or opening their chest turns the whole outpost against you. Their chest is worth it, and so is the black core. Now and then you arrive in the middle of a fight: Seekers have come ashore and the dvergr are fighting them.
-
 ## New worlds and existing worlds
 
 Valheim decides where locations go when a world is created, and only builds them when someone first comes near.
 
 - **New world:** islets are there from the start.
-- **Existing world:** once per world, the server (or the host, or you in single player) adds the islets the world is missing, Sævar's harbour and the islets of his tale too. Most go where nobody has sailed yet and appear when someone gets there; only if a kind's ring has no such sea left, a few are built in ocean you've already sailed, well away from anything players built. It runs about ten seconds after the world loads and writes what it added to the log. `PlaceInExistingWorlds` turns it off, and `iov_placeislets` runs it again. The tale's second and third parts need nothing more. Nothing already there is touched.
+- **Existing world:** the server (or the host, or you in single player) adds the missing islets once, about ten seconds after the world loads, including Sævar's harbour and the islets of his tale. Most go where nobody has sailed yet and appear when someone gets there. If a ring has no unsailed sea left, a few are built in ocean you've already sailed, well away from anything players built. Nothing already there is touched. The log lists what was added; `PlaceInExistingWorlds` turns the pass off and `iov_placeislets` runs it again. The tale's later parts make their own places when they begin; there's nothing for you to do.
 
 ## Multiplayer
 
-Install it on the server and on every player's game: the islands are part of the world, and everyone needs the mod to see them. Jötunn checks that everyone has the same version, and the server's gameplay settings are everyone's.
+Install it on the server and on every player's game: the islets are part of the world, and everyone needs the mod to see them. Jötunn checks that everyone has the same version, and the server's gameplay settings are everyone's.
 
 It's made to work on multiplayer and dedicated servers, but it's mostly tested in single player. If something seems off when playing together, please report it on GitHub.
-
-## Bigger worlds
-
-The distances above are for a vanilla-sized world. With [Expand World Size](https://thunderstore.io/c/valheim/p/JereKuusela/Expand_World_Size/) the rings grow with the world radius, so a Meadows islet is still near the centre and Ashlands islets are still far out. The outer ring is split by a line running east-west through the world centre, the same way the game divides the Deep North from the Ashlands, so that stays true in any world size.
 
 ## Configuration
 
@@ -237,9 +235,9 @@ The distances above are for a vanilla-sized world. With [Expand World Size](http
 
 - `RestlessSea` (`Full`): while you carry a fragment of the tale, `Full` brings a storm and serpents, `StormOnly` the storm alone, `Off` neither.
 - `RestlessSeaSerpentMinutes` (2): how often, with `Full`, the sea may send a serpent after you.
-- `ChestLootMultiplier` (1): the islet chests' stacks times this, on islets nobody has reached yet.
+- `ChestLootMultiplier` (1): multiplies the stack sizes in islet chests, on islets nobody has reached yet.
 
-**Debug:** `DebugLog` (off) writes how the islands were built and where they are to the BepInEx log.
+**Debug:** `DebugLog` (off) writes how the islets were built and where they are to the BepInEx log.
 
 <details>
 <summary>Console commands</summary>
@@ -255,15 +253,15 @@ The distances above are for a vanilla-sized world. With [Expand World Size](http
 
 **I sailed out and see no islets.** They're in the open sea, away from the coasts. On the host or in single player, `iov_info` shows how many the world has and where the closest are. In an existing world they're added about ten seconds after it loads; the log says how many.
 
-**Where is Sævar?** On one islet in the Swamp or Plains waters, marked with a white anchor once someone has come near it. Sea vegvisir shards from the islet chests help you find islets.
+**Where is Sævar?** On one islet in the Swamp or Plains waters, 2200-5800 m from the world centre, marked with a white anchor once someone has come near it. Its beacon tower's fire never goes out, so look for it at night.
 
-**I lost a map or a fragment.** Whoever gave it to you gives it again: a map lost before you read it, or one whose mark you deleted from your map.
+**I lost a map or a fragment.** Whoever gave you a map gives it again, if you lost it before reading it or deleted its mark. A lost fragment can be had again from Sævar.
 
 **Can I remove the mod?** The islets are part of your world, so removing the mod from a world that has them isn't supported. Back up your world first.
 
 ## Compatibility
 
-- [Expand World Size](https://thunderstore.io/c/valheim/p/JereKuusela/Expand_World_Size/): supported, see Bigger worlds.
+- [Expand World Size](https://thunderstore.io/c/valheim/p/JereKuusela/Expand_World_Size/): supported. The distances on this page are for a vanilla-sized world; with Expand World Size the rings grow with the world radius, so a Meadows islet is still near the centre and Ashlands islets are still far out. The outer ring is split by a line running east-west through the world centre, the same way the game divides the Deep North from the Ashlands, so that stays true in any world size.
 - Other mods that add locations to the sea or change world generation, change creature levels or loot, change the trader's window, or freeze the sea: not tested. If one doesn't get along with this mod, please report it.
 
 ## Translations
@@ -274,7 +272,7 @@ The mod comes in English and Turkish, and follows the game's language. To change
 
 Found a bug or have an idea? Open an issue on [GitHub](https://github.com/aetuss/IslandsOfValheim/issues). Turn on `DebugLog` and include the matching lines from `BepInEx/LogOutput.log`.
 
-Stuck in Sævar's tale, or did one of its steps not work the way it should? You can also reach me on Discord: **aethuswulf**.
+Stuck in the tale, or did one of its steps not work the way it should? You can also reach me on Discord: **aethuswulf**.
 
 ## Thanks
 

@@ -2,7 +2,7 @@
   "name": "IslandsOfValheim",
   "version_number": "2.3.0",
   "website_url": "https://github.com/aetuss/IslandsOfValheim",
-  "description": "Islands out at sea: small ones with ruins, guards and treasure, large ones of the game's own terrain to explore or settle, and a sea trader whose tale has bosses to face, and two more parts to find. Works in existing worlds.",
+  "description": "Islets across Valheim's empty ocean: ruins, guards, treasure, beacons and fishing grounds, large islets to settle, and a sea trader whose three-part tale leads to bosses, Valhalla and the deep. New or existing worlds.",
   "dependencies": [
     "denikson-BepInExPack_Valheim-5.4.2360",
     "ValheimModding-Jotunn-2.30.2"

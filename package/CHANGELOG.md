@@ -2,12 +2,13 @@
 
 ## 2.3.0
 
-- Kept waters: light enough of one kind of islet's old beacons and its waters are kept. Every islet there is marked on your map, and your ship takes half damage while you sail them. Once a beacon burns, a compendium page shows how many burn in each waters, of how many they need.
-- Njörðr's offering: offer a fish with a star or more at the captain's statue in Sævar's harbour for a boon of the sea god's: the wind at your back, calmer serpents, or more pouches from the fishing grounds. The statue now stands whole, on its plinth beside the path up from the jetty.
+- Kept waters: light enough of one kind of islet's old beacons and its waters are kept. Every islet there is marked on your map, and your ship takes half damage while you sail them. Once you've lit a beacon, a compendium page shows how many burn in each kind of waters and how many are needed.
+- Njörðr's offering: offer a fish with a star or more at the captain's statue in Sævar's harbour for a boon from the sea god: the wind at your back, calmer serpents, or more pouches from the fishing grounds. The statue now stands whole, on its plinth beside the path up from the jetty.
 - Fishing grounds are kinder: more fish, back sooner, readier to bite, easier to reel in, and stars a little more common. Large islets have fishing grounds now, and more of the islets yet to be found get one.
 - Sea vegvisir shards point to the closest islet whose treasure is still there, including ones you only sailed past.
 - New gameplay settings, the server's for everyone: `RestlessSea` (`Full`, `StormOnly` or `Off`), `RestlessSeaSerpentMinutes` and `ChestLootMultiplier`.
-- Fixed: a shard said no islet was left while some still were, further out. Lighting a beacon takes its fuel only once it really lights, so two players lighting it at once don't both pay.
+- Fixed: a shard said no islet was left while some still were, further out.
+- Fixed: two players lighting a beacon at once both paid; the fuel is now taken only once it really lights.
 - The mod page is reorganised: a summary at the top, the long tables folded away, the tale's spoilers hidden, and a FAQ.
 
 ## 2.2.0
@@ -99,6 +100,7 @@
 - Our islets keep apart from each other when the game places them.
 - Leaving a dungeon on an islet puts you on its ground, not under it.
 - The README says that Jötunn is needed at the top instead of at the end of the Dvergr section.
+
 ## 1.6.1
 
 - The README now says that the tale's foes and the trader's goods use the game's own models, reworked. No changes in the game.
