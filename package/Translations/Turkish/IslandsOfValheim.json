@@ -745,5 +745,7 @@
   "iov_kept_line_done": "{0}: korunuyor",
   "iov_trader_talk11": "Yolun kenarındaki kaptan heykeline güzel bir balık götür. Njörðr payını orada alır, aldığından fazlasını da geri verir.",
   "iov_trader_talk12": "Kaptanlarımız uzun bir yolculuktan önce en iyi avlarını o heykele bırakırdı. Sıradan bir balık asla olmaz.",
-  "iov_saevar_harbour5": "Yolun kenarındaki heykel hâlâ ayakta. Denize açılmadan önce oraya güzel bir balık bırak, deniz sana daha iyi davranır."
+  "iov_saevar_harbour5": "Yolun kenarındaki heykel hâlâ ayakta. Denize açılmadan önce oraya güzel bir balık bırak, deniz sana daha iyi davranır.",
+  "iov_trader_talk13": "O taş kapı limandan önce de buradaymış. Halkım limanı onun çevresine kurmuş, ama içinden geçmeye kimse cesaret edememiş.",
+  "iov_trader_talk14": "Bazı geceler o taş kapı uğuldar, sanki birinin onu çağırmasını bekliyormuş gibi."
 }

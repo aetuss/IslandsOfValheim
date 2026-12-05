@@ -147,7 +147,10 @@ namespace IslandsOfValheim
             trader.m_hideDialogDelay = 5f;
             trader.m_randomTalkInterval = 40f;
             trader.m_dialogHeight = 2.3f;
-            trader.m_randomTalk = Lines("talk", 12); // (11 and 12 since 2.3.0: the captain's statue, Njörðr's offering)
+            // (11 and 12 since 2.3.0: the captain's statue, Njörðr's offering; 13 and 14 since 2.3.1: the stone gate,
+            // before it wakes. Only he says them, at his counter, so only while his tale lasts: once it's done he's
+            // gone, and his spirit by the fire has words of its own. The user's ask, 2026-12-05.)
+            trader.m_randomTalk = Lines("talk", 14);
             trader.m_randomGreets = Lines("greet", 3);
             trader.m_randomGoodbye = Lines("bye", 3);
             trader.m_randomStartTrade = Lines("trade", 3);
