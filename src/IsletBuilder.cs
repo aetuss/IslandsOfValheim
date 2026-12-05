@@ -202,6 +202,13 @@ namespace IslandsOfValheim
         // Height of the ground above sea level at a local position.
         internal static float Height(float x, float z)
         {
+            if (designTurn != 0f)
+            {
+                // laid out unturned, but it will stand where the turn takes it: the ground there (Turned)
+                Vector3 p = Quaternion.Euler(0f, designTurn, 0f) * new Vector3(x, 0f, z);
+                x = p.x;
+                z = p.z;
+            }
             if (heightOverride != null) return heightOverride(x, z);
             float h = NaturalHeight(x, z);
             if (riseRadius > 0f)
@@ -220,6 +227,9 @@ namespace IslandsOfValheim
         static float riseRadius, riseFade = 3f, riseTo;
 
         static bool ignoreCuts; // while a design is laid out at the middle before being moved (Village)
+
+        // While a design is laid out to be turned afterwards (Turned): how far, in degrees.
+        static float designTurn;
 
         // An islet with a shape of its own (the final arena): its height and its shore, by direction, while
         // it's built; null for every other islet.
