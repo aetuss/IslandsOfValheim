@@ -74,7 +74,10 @@ namespace IslandsOfValheim
                 closed++;
             }
 
+#if IOV_DEV
+            // (development only: in a tall structure most pieces stand on others, so it names hundreds of them)
             AuditSavedParts(group, source);
+#endif
 
             List<string> names = new List<string>();
             List<Vector3> was = new List<Vector3>(), now = new List<Vector3>();
