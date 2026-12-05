@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.1
+
+- Fixed: on some small Deep North islets, the stones of the memorial stood in the air over the slope, the beach and the sea. They now stand on the islet's ground, and those that would stand in the sea are left out. Islets already reached are set right the next time they load.
+- Fixed: some things on the islets (stones, pickables) could later drop through to the sea floor or be left hanging in the air. They now stay where the islet puts them.
+- The game's structures on the small islets sit snugly on the ground, with no small gaps under them.
+- Tried with Riverheim in a new world, with no problems seen.
 ## 2.3.0
 
 - Kept waters: light enough of one kind of islet's old beacons and its waters are kept. Every islet there is marked on your map, and your ship takes half damage while you sail them. Once you've lit a beacon, a compendium page shows how many burn in each kind of waters and how many are needed.

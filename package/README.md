@@ -264,6 +264,7 @@ It's made to work on multiplayer and dedicated servers, but it's mostly tested i
 ## Compatibility
 
 - [Expand World Size](https://thunderstore.io/c/valheim/p/JereKuusela/Expand_World_Size/): supported. The distances on this page are for a vanilla-sized world; with Expand World Size the rings grow with the world radius, so a Meadows islet is still near the centre and Ashlands islets are still far out. The outer ring is split by a line running east-west through the world centre, the same way the game divides the Deep North from the Ashlands, so that stays true in any world size.
+- [Riverheim](https://thunderstore.io/c/valheim/p/Gurebu/Riverheim/): tried in a new Riverheim world, with no problems seen. Riverheim itself needs a new world.
 - Other mods that add locations to the sea or change world generation, change creature levels or loot, change the trader's window, or freeze the sea: not tested. If one doesn't get along with this mod, please report it.
 
 ## Translations
