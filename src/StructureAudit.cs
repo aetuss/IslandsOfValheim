@@ -74,10 +74,7 @@ namespace IslandsOfValheim
                 closed++;
             }
 
-#if IOV_DEV
-            // (development only: in a tall structure most pieces stand on others, so it names hundreds of them)
-            AuditSavedParts(group, source);
-#endif
+            AuditUnsupported(group, source);
 
             List<string> names = new List<string>();
             List<Vector3> was = new List<Vector3>(), now = new List<Vector3>();
@@ -105,25 +102,46 @@ namespace IslandsOfValheim
             repair.gone = gone.ToArray();
         }
 
-        // Each saved part that stands on its own (a stone, a floor: StaticPhysics or WearNTear), by its own
-        // bottom against the ground under it, not as part of a cluster: one more than 0.3 m up is named in the
-        // log. (A check that doesn't lean on the clusters, the Fable review of 2026-12-05.)
-        static void AuditSavedParts(GameObject group, string source)
+        // Every part on its own, not as part of a cluster (a check that doesn't lean on the clusters, the Fable
+        // review of 2026-12-05): one whose bottom is more than 0.3 m over the ground under it, with no other part
+        // under it either (a wall on a wall, a roof on its posts is fine), is named in the log. A big structure
+        // of one piece reaching out over the slope would show here.
+        static void AuditUnsupported(GameObject group, string source)
         {
-            int checkedParts = 0, up = 0;
-            foreach (ZNetView view in group.GetComponentsInChildren<ZNetView>(true))
+            Transform rootT = root.transform;
+            List<Transform> units = new List<Transform>();
+            CollectUnits(group.transform, units);
+            List<Bounds> boxes = new List<Bounds>();
+            List<Transform> parts = new List<Transform>();
+            foreach (Transform u in units)
             {
-                if (view.GetComponent<StaticPhysics>() == null && view.GetComponent<WearNTear>() == null) continue;
                 Bounds b;
-                if (!UnitBounds(view.transform, root.transform, out b)) continue;
-                checkedParts++;
+                if (!UnitBounds(u, rootT, out b)) continue;
+                parts.Add(u);
+                boxes.Add(b);
+            }
+            int hanging = 0;
+            float most = 0f;
+            for (int i = 0; i < parts.Count; i++)
+            {
+                Bounds b = boxes[i];
                 float ground = GroundMin(b.center.x, b.center.z, Mathf.Min(1f, 0.3f * Mathf.Max(b.size.x, b.size.z)));
                 float gap = b.min.y - ground;
                 if (gap <= 0.3f) continue;
-                up++;
-                Plugin.Debug("    saved " + view.name + " " + gap.ToString("F1") + " m over the ground at " + b.center.ToString("F1"));
+                bool held = false;
+                for (int j = 0; j < parts.Count && !held; j++)
+                {
+                    if (j == i) continue;
+                    Bounds o = boxes[j];
+                    bool over = o.min.x < b.max.x && o.max.x > b.min.x && o.min.z < b.max.z && o.max.z > b.min.z;
+                    held = over && o.max.y >= b.min.y - 0.3f && o.min.y < b.min.y;
+                }
+                if (held) continue;
+                hanging++;
+                most = Mathf.Max(most, gap);
+                Plugin.Debug("    hanging: " + parts[i].name + " " + gap.ToString("F1") + " m over the ground, nothing under it, at " + b.center.ToString("F1"));
             }
-            Plugin.Debug(locationName + ": " + source + ": " + checkedParts + " saved parts checked one by one, " + up + " more than 0.3 m over the ground");
+            Plugin.Debug(locationName + ": " + source + ": " + parts.Count + " parts checked one by one, " + hanging + " hanging in the air (at most " + most.ToString("F1") + " m)");
         }
 
         // A cluster may be left out unless something in it decides the islet's random choices (taking it away
