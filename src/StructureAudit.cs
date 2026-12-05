@@ -66,16 +66,31 @@ namespace IslandsOfValheim
                 most = Mathf.Max(most, Mathf.Abs(delta));
             }
             // Then whatever still stands on air out past the plateau, even a hand's breadth (a stone over its base,
-            // the user saw): down onto the lowest ground under it, a little into it. (Not on the plateau, where the
-            // structure stands as designed and the lowest point near a wide one is out on the slope; and not one
-            // resting on a wide floor of its own structure, which it's kept apart from: the Fable review.)
+            // the user saw): down onto what's under it, the lowest ground (a little into it) or the top of a part of
+            // its own structure (a wide floor is never joined to what stands on it), whichever is higher. Lowest
+            // first, so a floor is set down before what stands on it. (Not on the plateau, where the structure
+            // stands as designed and the lowest point near a wide one is out on the slope: the Fable reviews.)
             List<Cluster> again = Clusters(group);
+            again.Sort((a, b) => a.box.min.y.CompareTo(b.box.min.y));
             foreach (Cluster c in again)
             {
                 bool off = c.r + Mathf.Min(Reach(c), 1.5f) > c.plateau - 0.3f;
-                if (!off || c.gap <= 0.05f || Resting(c, again)) continue;
-                Vector3 shift = rootT.TransformVector(new Vector3(0f, -(c.gap + 0.1f), 0f));
+                if (!off) continue;
+                float support = c.ground;
+                bool onPart = false;
+                foreach (Cluster o in again)
+                {
+                    if (o == c) continue;
+                    bool over = o.box.min.x < c.box.max.x && o.box.max.x > c.box.min.x && o.box.min.z < c.box.max.z && o.box.max.z > c.box.min.z;
+                    if (!over || o.box.min.y >= c.box.min.y || o.box.max.y > c.box.min.y + 0.05f) continue;
+                    if (o.box.max.y > support) { support = o.box.max.y; onPart = true; }
+                }
+                float gap = c.box.min.y - support;
+                if (gap <= 0.05f) continue;
+                float down = gap + (onPart ? 0f : 0.1f);
+                Vector3 shift = rootT.TransformVector(new Vector3(0f, -down, 0f));
                 foreach (Transform u in c.units) u.position += shift;
+                c.box.center += new Vector3(0f, -down, 0f); // (what stands on it is measured against where it is now)
                 closed++;
             }
 
@@ -199,20 +214,6 @@ namespace IslandsOfValheim
                     if (gone == 0) break;
                 }
             }
-        }
-
-        // Something of another cluster right under it (a wide floor is never joined to what stands on it).
-        static bool Resting(Cluster c, List<Cluster> all)
-        {
-            Bounds b = c.box;
-            foreach (Cluster o in all)
-            {
-                if (o == c) continue;
-                Bounds ob = o.box;
-                bool over = ob.min.x < b.max.x && ob.max.x > b.min.x && ob.min.z < b.max.z && ob.max.z > b.min.z;
-                if (over && ob.max.y >= b.min.y - 0.3f && ob.min.y < b.min.y) return true;
-            }
-            return false;
         }
 
         static float Reach(Cluster c)
@@ -420,17 +421,28 @@ namespace IslandsOfValheim
             return false;
         }
 
+        // (a part moved here only, before this player owned it: written to the world once it does)
+        ZNetView[] shown;
+
         void Look()
         {
             if (ZNetScene.instance == null) return;
+            if (shown == null) shown = new ZNetView[names.Length];
             int left = 0;
             for (int i = 0; i < names.Length; i++)
             {
                 if (done[i]) continue;
                 Vector3 before = transform.TransformPoint(was[i]);
                 Vector3 right = transform.TransformPoint(now[i]);
+                if (shown[i] != null)
+                {
+                    if (!shown[i].IsValid()) { done[i] = true; continue; }
+                    if (!shown[i].IsOwner()) { left++; continue; }
+                    Save(i, shown[i], right);
+                    continue;
+                }
                 ZNetView atOld = null, atNew = null, fallen = null;
-                float fallenY = float.MinValue;
+                float fallenY = float.MinValue, oldOff = float.MaxValue;
                 foreach (Collider c in Physics.OverlapCapsule(before + Vector3.down * 25f, before + Vector3.up * 0.5f, 0.6f))
                 {
                     ZNetView view = c.GetComponentInParent<ZNetView>();
@@ -439,46 +451,53 @@ namespace IslandsOfValheim
                     if (Utils.DistanceXZ(p, before) > 0.4f) continue;
                     Piece piece = view.GetComponent<Piece>();
                     if (piece != null && piece.GetCreator() != 0L) continue;
-                    if (Mathf.Abs(p.y - before.y) < 0.3f) { atOld = view; continue; }
+                    float off = Mathf.Abs(p.y - before.y);
+                    if (off < 0.3f) { if (off < oldOff) { atOld = view; oldOff = off; } continue; } // (the nearest to its old place)
                     if (!gone[i] && Mathf.Abs(p.y - right.y) < 0.15f && !OthersSpot(i, p, false)) { atNew = view; continue; }
                     // (one that falls by itself may have dropped straight down from its old place: the nearest below)
                     if (view.GetComponent<StaticPhysics>() != null && p.y < before.y && p.y > fallenY && !OthersSpot(i, p, true)) { fallen = view; fallenY = p.y; }
                 }
+                // One at the old place that is another entry's part already where it belongs, while this entry's own
+                // is already right too: leave them both (the Fable review).
+                if (atOld != null && atNew != null && OthersSpot(i, atOld.transform.position, true)) atOld = null;
                 if (atOld == null && atNew != null) { claimed.Add(atNew); done[i] = true; continue; } // already right
                 ZNetView found = atOld != null ? atOld : fallen;
                 if (found == null) { left++; continue; }
+                claimed.Add(found);
+                if (!gone[i] && Mathf.Abs(found.transform.position.y - right.y) < 0.05f) { done[i] = true; continue; } // already right
                 if (!found.IsOwner())
                 {
-                    // Not this player's to save: moved here only, so it looks right until the owner's move reaches
-                    // the world (a part like this has nothing that would carry it over).
-                    if (!gone[i])
-                    {
-                        claimed.Add(found);
-                        done[i] = true;
-                        found.transform.position = new Vector3(found.transform.position.x, right.y, found.transform.position.z);
-                    }
-                    else left++;
+                    // Not this player's to save yet: shown where it belongs here at once, and written to the world
+                    // when this player owns it (the game hands out owners a moment after a part loads).
+                    if (!gone[i]) found.transform.position = new Vector3(found.transform.position.x, right.y, found.transform.position.z);
+                    shown[i] = found;
+                    left++;
                     continue;
                 }
-                claimed.Add(found);
-                done[i] = true;
-                if (gone[i])
-                {
-                    Plugin.Debug(name + ": " + names[i] + " out over the sea taken away");
-                    ZNetScene.instance.Destroy(found.gameObject);
-                    continue;
-                }
-                Vector3 to = new Vector3(found.transform.position.x, right.y, found.transform.position.z);
-                found.transform.position = to;
-                found.GetZDO().SetPosition(to);
-                Plugin.Debug(name + ": " + names[i] + " set down onto the ground at " + to.ToString("F1"));
+                Save(i, found, right);
             }
             if (left == 0 || Time.time > until)
             {
                 CancelInvoke("Look");
                 for (int i = 0; i < names.Length; i++)
-                    if (!done[i]) Plugin.Debug(name + ": " + names[i] + " not found where 2.3.0 put it (" + transform.TransformPoint(was[i]).ToString("F1") + "): gone already, or not this player's to move");
+                    if (!done[i] && shown[i] == null) Plugin.Debug(name + ": " + names[i] + " not found where 2.3.0 put it (" + transform.TransformPoint(was[i]).ToString("F1") + "): gone already");
             }
+        }
+
+        // (the owner: the part taken away, or set where it belongs, for everyone)
+        void Save(int i, ZNetView found, Vector3 right)
+        {
+            done[i] = true;
+            if (gone[i])
+            {
+                Plugin.Debug(name + ": " + names[i] + " out over the sea taken away");
+                ZNetScene.instance.Destroy(found.gameObject);
+                return;
+            }
+            Vector3 to = new Vector3(found.transform.position.x, right.y, found.transform.position.z);
+            found.transform.position = to;
+            found.GetZDO().SetPosition(to);
+            Plugin.Debug(name + ": " + names[i] + " set down onto the ground at " + to.ToString("F1"));
         }
     }
 }
