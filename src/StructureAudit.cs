@@ -36,7 +36,8 @@ namespace IslandsOfValheim
                 viewWas[i] = group.transform.InverseTransformPoint(views[i].transform.position);
             }
             List<Cluster> clusters = Clusters(group);
-            AuditStructure(source, clusters, baseY, "on the islet");
+            bool audit = Plugin.DebugLog.Value; // (the checks only with DebugLog: nothing to spend on otherwise)
+            if (audit) AuditStructure(source, clusters, baseY, "on the islet");
 
             int moved = 0, dropped = 0, emptied = 0, closed = 0;
             float most = 0f;
@@ -74,7 +75,7 @@ namespace IslandsOfValheim
                 closed++;
             }
 
-            AuditUnsupported(group, source);
+            if (audit) AuditUnsupported(group, source);
 
             List<string> names = new List<string>();
             List<Vector3> was = new List<Vector3>(), now = new List<Vector3>();
@@ -93,7 +94,7 @@ namespace IslandsOfValheim
             Plugin.Debug(locationName + ": " + source + ": " + moved + " clusters set down onto the ground (at most " + most.ToString("F1") +
                 " m), " + closed + " gaps under things closed, " + dropped + " over the sea left out, " + emptied + " emptied; " +
                 names.Count + " saved parts among them");
-            AuditStructure(source, Clusters(group), baseY, "after");
+            if (audit) AuditStructure(source, Clusters(group), baseY, "after");
             if (names.Count == 0) return;
             StructureRepair repair = group.AddComponent<StructureRepair>();
             repair.names = names.ToArray();
