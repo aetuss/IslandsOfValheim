@@ -74,21 +74,29 @@ namespace IslandsOfValheim
 
         // The highest ground under the thing's footprint (its middle and four points round it), not counting
         // itself; NaN if nothing is under it.
+        // (2.3.1, the Fable review: from far above as well as from just over its bottom, so our one-sided ground
+        // is found even under a thing sunk into it; the water's own collider isn't ground; the highest ground
+        // not above the thing's top counts, and a thing under it reads as sunk, not floating.)
+        static int groundMask;
+
         static float GroundUnder(Transform thing, Bounds b)
         {
+            if (groundMask == 0) groundMask = LayerMask.GetMask("Default", "static_solid", "Default_small", "piece", "terrain");
             float best = float.NaN;
             Vector3 c = b.center;
             float rx = b.extents.x * 0.5f, rz = b.extents.z * 0.5f;
             Vector3[] spots = { c, c + new Vector3(rx, 0f, 0f), c - new Vector3(rx, 0f, 0f), c + new Vector3(0f, 0f, rz), c - new Vector3(0f, 0f, rz) };
             foreach (Vector3 s in spots)
             {
-                Vector3 from = new Vector3(s.x, b.min.y + 0.2f, s.z);
-                foreach (RaycastHit hit in Physics.RaycastAll(from, Vector3.down, 60f, ~0, QueryTriggerInteraction.Ignore))
-                {
-                    if (hit.collider == null || hit.collider.transform.IsChildOf(thing)) continue;
-                    if (hit.collider.GetComponentInParent<Character>() != null) continue;
-                    if (float.IsNaN(best) || hit.point.y > best) best = hit.point.y;
-                }
+                float[] starts = { b.max.y + 50f, b.min.y + 0.2f };
+                foreach (float start in starts)
+                    foreach (RaycastHit hit in Physics.RaycastAll(new Vector3(s.x, start, s.z), Vector3.down, 150f, groundMask, QueryTriggerInteraction.Ignore))
+                    {
+                        if (hit.collider == null || hit.collider.transform.IsChildOf(thing)) continue;
+                        if (hit.collider.GetComponentInParent<Character>() != null) continue;
+                        if (hit.point.y > b.max.y) continue;
+                        if (float.IsNaN(best) || hit.point.y > best) best = hit.point.y;
+                    }
             }
             return best;
         }

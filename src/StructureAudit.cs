@@ -74,6 +74,8 @@ namespace IslandsOfValheim
                 closed++;
             }
 
+            AuditSavedParts(group, source);
+
             List<string> names = new List<string>();
             List<Vector3> was = new List<Vector3>(), now = new List<Vector3>();
             List<bool> gone = new List<bool>();
@@ -98,6 +100,27 @@ namespace IslandsOfValheim
             repair.was = was.ToArray();
             repair.now = now.ToArray();
             repair.gone = gone.ToArray();
+        }
+
+        // Each saved part that stands on its own (a stone, a floor: StaticPhysics or WearNTear), by its own
+        // bottom against the ground under it, not as part of a cluster: one more than 0.3 m up is named in the
+        // log. (A check that doesn't lean on the clusters, the Fable review of 2026-12-05.)
+        static void AuditSavedParts(GameObject group, string source)
+        {
+            int checkedParts = 0, up = 0;
+            foreach (ZNetView view in group.GetComponentsInChildren<ZNetView>(true))
+            {
+                if (view.GetComponent<StaticPhysics>() == null && view.GetComponent<WearNTear>() == null) continue;
+                Bounds b;
+                if (!UnitBounds(view.transform, root.transform, out b)) continue;
+                checkedParts++;
+                float ground = GroundMin(b.center.x, b.center.z, Mathf.Min(1f, 0.3f * Mathf.Max(b.size.x, b.size.z)));
+                float gap = b.min.y - ground;
+                if (gap <= 0.3f) continue;
+                up++;
+                Plugin.Debug("    saved " + view.name + " " + gap.ToString("F1") + " m over the ground at " + b.center.ToString("F1"));
+            }
+            Plugin.Debug(locationName + ": " + source + ": " + checkedParts + " saved parts checked one by one, " + up + " more than 0.3 m over the ground");
         }
 
         // A cluster may be left out unless something in it decides the islet's random choices (taking it away
@@ -265,7 +288,11 @@ namespace IslandsOfValheim
         {
             if (c.childCount == 0 || c.GetComponent<ZNetView>() != null) return false;
             if (c.GetComponent<MeshFilter>() != null || c.GetComponent<Collider>() != null || c.GetComponent<LODGroup>() != null) return false;
-            if (c.GetComponent<RandomSpawn>() != null || c.GetComponent<RandomObject>() != null) return false; // kept whole: it decides
+            // (a RandomObject's choices are kept whole. A RandomSpawn holder is opened: NorthMemorialPlace's
+            // "Memorial (n)" holds a stone and its floors with a pickable 3 m under them, and judged by that, the
+            // stone stood in the air uncounted, the Fable review of 2026-12-05. What's in it may be moved or left
+            // out; the holder itself and its RandomSpawn stay, so the islet's random choices come out the same.)
+            if (c.GetComponent<RandomObject>() != null) return false;
             if (c.GetComponentInChildren<ZNetView>(true) != null) return true;
             Bounds b;
             return UnitBounds(c, root.transform, out b) && Mathf.Max(b.size.x, b.size.z) > 6f;
