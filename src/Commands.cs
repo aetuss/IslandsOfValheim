@@ -332,6 +332,15 @@ namespace IslandsOfValheim
                 "- IslandsOfValheim (development): a standing ghost, a seated one and a solid one around you, to see the spirits",
                 args => SpiritHuman.SpawnTest(args.Context), true);
 
+            new Terminal.ConsoleCommand("iov_float",
+                "[metres] - IslandsOfValheim (development): what stands in the air around you (within 25 m, or as given), written to the console and the log",
+                args =>
+                {
+                    float within = 25f;
+                    if (args.Length > 1) float.TryParse(args[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out within);
+                    FloatCheck.Run(args.Context, Mathf.Clamp(within, 2f, 80f));
+                }, true);
+
             new Terminal.ConsoleCommand("iov_statues",
                 "[clear] - IslandsOfValheim (development): the game's statues, totems and idols in a row in front of you, numbered, to choose the captain's statue from; clear takes them away",
                 args => IsletBuilder.StatueTest(args.Context, args.Length > 1 && args[1].ToLowerInvariant() == "clear"), true);
