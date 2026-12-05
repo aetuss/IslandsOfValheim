@@ -102,11 +102,7 @@ namespace IslandsOfValheim
             {
                 float outer = designTurn;
                 designTurn = yaw;
-                try
-                {
-                    design();
-                    if (yaw != 0f) AfterTurnedDesign(yaw);
-                }
+                try { design(); }
                 finally { designTurn = outer; }
                 parent.localRotation = Quaternion.Euler(0f, yaw, 0f);
             };
