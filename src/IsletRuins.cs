@@ -92,10 +92,10 @@ namespace IslandsOfValheim
 
         // Builds the design unturned (the layout code works in plateau coordinates), then turns its whole
         // group around the plateau's centre. Each thing's ground is taken where the turn will put it
-        // (designTurn): the plateau is flat, but a design reaches out onto the slopes and the shore, and the
-        // islet isn't the same all round. (Till 2.3.0 it was the ground before the turn: on a Deep North islet
-        // turned half round, stones made for the cliff ridge stood in the air over the beach and the sea, the
-        // user saw, 2026-12-05.)
+        // (designTurn): the plateau is flat, but a design may reach out onto the slopes, and the islet isn't the
+        // same all round. (Till 2.3.0 it was the ground before the turn; on the designs of 2.3.0 that was at most
+        // 0.1 m off. The stones seen in the air on a Deep North islet, 2026-12-05, were a vanilla structure wider
+        // than the plateau: StructureAudit.)
         static System.Action Turned(System.Action design, float yaw)
         {
             return () =>
