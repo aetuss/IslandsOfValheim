@@ -238,7 +238,7 @@ namespace IslandsOfValheim
                 // (Only the component: it may sit on a part of the structure.)
                 foreach (TerrainModifier m in group.GetComponentsInChildren<TerrainModifier>(true)) if (m != null) { Object.DestroyImmediate(m); removed++; }
                 LogSpan(group, source);
-                AuditStructure(group, source);
+                SettleStructure(group, source);
             }
             foreach (CreatureSpawner spawner in group.GetComponentsInChildren<CreatureSpawner>(true))
             {

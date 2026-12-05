@@ -3,18 +3,106 @@ using UnityEngine;
 
 namespace IslandsOfValheim
 {
-    // How a vanilla structure sits on a small islet (2.3.0's check, the user's stones in the air on a Deep North
-    // islet, 2026-12-05). The structure is put whole at the plateau's height (Vanilla); its own levelling, which
-    // flattens the ground under it in the game's world, is left out, since our ground mesh takes none. A part
-    // out past the plateau then stands at the plateau's height over the slope, the beach or the sea. This only
-    // measures and writes to the log (DebugLog): what touches is taken together (a stone and its base, a house's
-    // walls), and each such cluster is checked against the ground under it. Nothing is moved.
+    // How a vanilla structure sits on a small islet, and setting right what floats (2.3.1; the user's stones in
+    // the air on a Deep North islet, 2026-12-05). The structure is put whole at the plateau's height (Vanilla);
+    // its own levelling, which flattens the ground under it in the game's world, is left out, since our ground
+    // mesh takes none. A part out past the plateau then stood at the plateau's height over the slope, the beach
+    // or the sea. What touches is taken together (a stone and its base, a house's walls), and each such cluster
+    // is checked against the ground under it: off the plateau and in the air, it's set down onto the ground,
+    // keeping how deep it was meant to sit; out over the sea it's left out. Only NorthMemorialPlace floated
+    // (2.3.0's check of every design, the user's log of 2026-12-05); a part sunk into the ground (the
+    // lighthouse's broken columns) is left as it is.
     static partial class IsletBuilder
     {
-        static void AuditStructure(GameObject group, string source)
+        class Cluster
+        {
+            internal List<Transform> units = new List<Transform>();
+            internal Bounds box;
+            internal float r, plateau, shore, ground, gap;
+            internal bool water;
+        }
+
+        static void SettleStructure(GameObject group, string source)
         {
             Transform rootT = root.transform;
             float baseY = rootT.InverseTransformPoint(group.transform.position).y;
+            List<Cluster> clusters = Clusters(group);
+            AuditStructure(source, clusters, baseY, "on the islet");
+
+            int moved = 0, dropped = 0;
+            float most = 0f;
+            List<string> names = new List<string>();
+            List<Vector3> was = new List<Vector3>(), now = new List<Vector3>();
+            List<bool> gone = new List<bool>();
+            foreach (Cluster c in clusters)
+            {
+                bool off = c.r + Mathf.Min(Reach(c), 1.5f) > c.plateau - 0.3f;
+                if (!off || c.gap <= 0.15f) continue;
+                if (c.water && Droppable(c))
+                {
+                    foreach (Transform u in c.units)
+                    {
+                        foreach (ZNetView view in u.GetComponentsInChildren<ZNetView>(true))
+                        {
+                            names.Add(Utils.GetPrefabName(view.gameObject));
+                            was.Add(group.transform.InverseTransformPoint(view.transform.position));
+                            now.Add(Vector3.zero);
+                            gone.Add(true);
+                        }
+                        Object.DestroyImmediate(u.gameObject);
+                    }
+                    dropped++;
+                    continue;
+                }
+                float delta = c.ground - baseY;
+                if (Mathf.Abs(delta) <= 0.15f) continue;
+                Vector3 shift = rootT.TransformVector(new Vector3(0f, delta, 0f));
+                foreach (Transform u in c.units)
+                {
+                    List<ZNetView> views = new List<ZNetView>(u.GetComponentsInChildren<ZNetView>(true));
+                    List<Vector3> before = new List<Vector3>();
+                    foreach (ZNetView view in views) before.Add(group.transform.InverseTransformPoint(view.transform.position));
+                    u.position += shift;
+                    for (int i = 0; i < views.Count; i++)
+                    {
+                        names.Add(Utils.GetPrefabName(views[i].gameObject));
+                        was.Add(before[i]);
+                        now.Add(group.transform.InverseTransformPoint(views[i].transform.position));
+                        gone.Add(false);
+                    }
+                }
+                moved++;
+                most = Mathf.Max(most, Mathf.Abs(delta));
+            }
+            if (moved + dropped == 0) return;
+            Plugin.Debug(locationName + ": " + source + ": " + moved + " clusters set down onto the ground (at most " + most.ToString("F1") +
+                " m), " + dropped + " over the sea left out; " + names.Count + " saved parts among them");
+            AuditStructure(source, Clusters(group), baseY, "after");
+            if (names.Count == 0) return;
+            StructureRepair repair = group.AddComponent<StructureRepair>();
+            repair.names = names.ToArray();
+            repair.was = was.ToArray();
+            repair.now = now.ToArray();
+            repair.gone = gone.ToArray();
+        }
+
+        // A cluster may be left out unless something in it decides the islet's random choices (taking it away
+        // would change what every other optional part of the islet comes out as, in the worlds that have it).
+        static bool Droppable(Cluster c)
+        {
+            foreach (Transform u in c.units)
+                if (u.GetComponentInChildren<RandomSpawn>(true) != null || u.GetComponentInChildren<RandomObject>(true) != null) return false;
+            return true;
+        }
+
+        static float Reach(Cluster c)
+        {
+            return Mathf.Min(3f, 0.35f * Mathf.Max(c.box.size.x, c.box.size.z));
+        }
+
+        static List<Cluster> Clusters(GameObject group)
+        {
+            Transform rootT = root.transform;
             List<Transform> units = new List<Transform>();
             CollectUnits(group.transform, units);
             List<Bounds> boxes = new List<Bounds>();
@@ -41,61 +129,58 @@ namespace IslandsOfValheim
                     if (a != c) up[a] = c;
                 }
             }
-            Dictionary<int, List<int>> clusters = new Dictionary<int, List<int>>();
+            Dictionary<int, Cluster> byRoot = new Dictionary<int, Cluster>();
+            List<Cluster> result = new List<Cluster>();
             for (int i = 0; i < n; i++)
             {
                 int k = Find(up, i);
-                List<int> members;
-                if (!clusters.TryGetValue(k, out members)) { members = new List<int>(); clusters[k] = members; }
-                members.Add(i);
+                Cluster c;
+                if (!byRoot.TryGetValue(k, out c)) { c = new Cluster(); c.box = boxes[i]; byRoot[k] = c; result.Add(c); }
+                c.units.Add(kept[i]);
+                c.box.Encapsulate(boxes[i]);
             }
+            foreach (Cluster c in result)
+            {
+                float cx = c.box.center.x, cz = c.box.center.z;
+                c.r = Mathf.Sqrt(cx * cx + cz * cz);
+                float angle = TurnedAngle(cx, cz);
+                c.plateau = Plateau(angle);
+                c.shore = Shore(angle);
+                c.ground = GroundMin(cx, cz, Reach(c));
+                c.gap = c.box.min.y - c.ground;
+                c.water = c.r > c.shore - 1f || Height(cx, cz) < 0.3f;
+            }
+            return result;
+        }
 
-            int offPlateau = 0, floating = 0, overWater = 0, wide = 0, sp = 0, wnt = 0, neither = 0;
+        static void AuditStructure(string source, List<Cluster> clusters, float baseY, string when)
+        {
+            int offPlateau = 0, floating = 0, overWater = 0, sp = 0, wnt = 0, neither = 0;
             float most = 0f;
             List<string> details = new List<string>();
-            foreach (List<int> members in clusters.Values)
+            foreach (Cluster c in clusters)
             {
-                Bounds all = boxes[members[0]];
-                foreach (int m in members) all.Encapsulate(boxes[m]);
-                float cx = all.center.x, cz = all.center.z;
-                float r = Mathf.Sqrt(cx * cx + cz * cz);
-                float rad = Mathf.Min(3f, 0.35f * Mathf.Max(all.size.x, all.size.z));
-                float angle = TurnedAngle(cx, cz);
-                float plateau = Plateau(angle), shore = Shore(angle);
-                if (r + Mathf.Min(rad, 1.5f) <= plateau - 0.3f) continue; // on the plateau, as designed
+                if (c.r + Mathf.Min(Reach(c), 1.5f) <= c.plateau - 0.3f) continue; // on the plateau, as designed
                 offPlateau++;
-                float ground = GroundMin(cx, cz, rad);
-                float gap = all.min.y - ground;
-                bool water = r > shore - 1f || Height(cx, cz) < 0.3f;
-                if (water) overWater++;
-                if (gap > 0.5f) { floating++; most = Mathf.Max(most, gap); }
-                float reach = 0f;
-                for (int i = 0; i < 4; i++)
-                {
-                    float x = (i & 1) == 0 ? all.min.x : all.max.x, z = (i & 2) == 0 ? all.min.z : all.max.z;
-                    reach = Mathf.Max(reach, Mathf.Sqrt(x * x + z * z));
-                }
-                if (reach > plateau + 2f && members.Count > 3) wide++;
+                if (c.water) overWater++;
+                if (c.gap > 0.5f) { floating++; most = Mathf.Max(most, c.gap); }
                 string net = "";
-                foreach (int m in members)
-                {
-                    foreach (ZNetView view in kept[m].GetComponentsInChildren<ZNetView>(true))
+                foreach (Transform u in c.units)
+                    foreach (ZNetView view in u.GetComponentsInChildren<ZNetView>(true))
                     {
                         if (view.GetComponent<StaticPhysics>() != null) { sp++; net += " sp"; }
                         else if (view.GetComponent<WearNTear>() != null) { wnt++; net += " piece"; }
                         else { neither++; net += " NET"; }
                     }
-                }
-                if (gap > 0.5f || water)
-                    details.Add("    " + kept[members[0]].name + (members.Count > 1 ? " +" + (members.Count - 1) : "") +
-                        ": " + r.ToString("F1") + " m out (plateau " + plateau.ToString("F1") + ", shore " + shore.ToString("F1") +
-                        "), " + (gap >= 0f ? gap.ToString("F1") + " m over" : (-gap).ToString("F1") + " m in") + " the ground" +
-                        (water ? ", over the sea" : "") + (net.Length > 0 ? ", saved:" + net : ""));
+                if (c.gap > 0.5f || c.water)
+                    details.Add("    " + c.units[0].name + (c.units.Count > 1 ? " +" + (c.units.Count - 1) : "") +
+                        ": " + c.r.ToString("F1") + " m out (plateau " + c.plateau.ToString("F1") + ", shore " + c.shore.ToString("F1") +
+                        "), " + (c.gap >= 0f ? c.gap.ToString("F1") + " m over" : (-c.gap).ToString("F1") + " m in") + " the ground" +
+                        (c.water ? ", over the sea" : "") + (net.Length > 0 ? ", saved:" + net : ""));
             }
-            Plugin.Debug(locationName + ": " + source + " on the islet: " + clusters.Count + " clusters, " + offPlateau + " off the plateau, " +
-                floating + " more than 0.5 m in the air (at most " + most.ToString("F1") + " m), " + overWater + " over the sea, " +
-                wide + " big ones reaching 2 m past the plateau; saved parts among them: " + sp + " that fall, " + wnt + " pieces, " +
-                neither + " that stay (base " + baseY.ToString("F1") + ")");
+            Plugin.Debug(locationName + ": " + source + " " + when + ": " + clusters.Count + " clusters, " + offPlateau + " off the plateau, " +
+                floating + " more than 0.5 m in the air (at most " + most.ToString("F1") + " m), " + overWater + " over the sea; saved parts among them: " +
+                sp + " that fall, " + wnt + " pieces, " + neither + " that stay (base " + baseY.ToString("F1") + ")");
             foreach (string line in details) Plugin.Debug(line);
         }
 
@@ -125,6 +210,7 @@ namespace IslandsOfValheim
         {
             if (c.childCount == 0 || c.GetComponent<ZNetView>() != null) return false;
             if (c.GetComponent<MeshFilter>() != null || c.GetComponent<Collider>() != null || c.GetComponent<LODGroup>() != null) return false;
+            if (c.GetComponent<RandomSpawn>() != null || c.GetComponent<RandomObject>() != null) return false; // kept whole: it decides
             if (c.GetComponentInChildren<ZNetView>(true) != null) return true;
             Bounds b;
             return UnitBounds(c, root.transform, out b) && Mathf.Max(b.size.x, b.size.z) > 6f;
@@ -168,6 +254,66 @@ namespace IslandsOfValheim
                 z = p.z;
             }
             return Mathf.Atan2(z, x);
+        }
+    }
+
+    // On a vanilla structure set right on a small islet (SettleStructure): its saved parts where 2.3.0 put
+    // them (was) and where they belong now (now, or gone), in the structure's own space. In a world made before,
+    // the islet's saved parts are still where they were: as the islet loads, each one found there (or fallen
+    // straight down from there) is moved, or taken away if it was out over the sea. Only by the part's owner
+    // (nobody fights over it), never a player's own piece, and a part already right is left alone (a new world).
+    class StructureRepair : MonoBehaviour
+    {
+        [SerializeField] internal string[] names;
+        [SerializeField] internal Vector3[] was;
+        [SerializeField] internal Vector3[] now;
+        [SerializeField] internal bool[] gone;
+        bool[] done;
+        float until;
+
+        void Start()
+        {
+            if (names == null || names.Length == 0) return;
+            done = new bool[names.Length];
+            until = Time.time + 30f;
+            InvokeRepeating("Look", 3f, 2f);
+        }
+
+        void Look()
+        {
+            if (ZNetScene.instance == null) return;
+            int left = 0;
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (done[i]) continue;
+                Vector3 before = transform.TransformPoint(was[i]);
+                ZNetView found = null;
+                foreach (Collider c in Physics.OverlapCapsule(before + Vector3.down * 25f, before + Vector3.up * 0.5f, 0.6f))
+                {
+                    ZNetView view = c.GetComponentInParent<ZNetView>();
+                    if (view == null || !view.IsValid() || Utils.GetPrefabName(view.gameObject) != names[i]) continue;
+                    if (Utils.DistanceXZ(view.transform.position, before) > 0.4f) continue;
+                    Piece piece = view.GetComponent<Piece>();
+                    if (piece != null && piece.GetCreator() != 0L) continue;
+                    found = view;
+                    break;
+                }
+                if (found == null || !found.IsOwner()) { left++; continue; }
+                done[i] = true;
+                if (gone[i])
+                {
+                    Plugin.Debug(name + ": " + names[i] + " out over the sea taken away");
+                    ZNetScene.instance.Destroy(found.gameObject);
+                    continue;
+                }
+                Vector3 right = transform.TransformPoint(now[i]);
+                if (Mathf.Abs(found.transform.position.y - right.y) < 0.15f) continue; // already right
+                Vector3 to = new Vector3(found.transform.position.x, right.y, found.transform.position.z);
+                found.transform.position = to;
+                found.GetZDO().SetPosition(to);
+                Plugin.Debug(name + ": " + names[i] + " set down onto the ground at " + to.ToString("F1"));
+            }
+            if (left == 0 || Time.time > until) CancelInvoke("Look");
         }
     }
 }
