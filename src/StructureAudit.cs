@@ -26,57 +26,71 @@ namespace IslandsOfValheim
         {
             Transform rootT = root.transform;
             float baseY = rootT.InverseTransformPoint(group.transform.position).y;
+            // (the saved parts as 2.3.0 put them, to set right in the worlds that have them)
+            ZNetView[] views = group.GetComponentsInChildren<ZNetView>(true);
+            string[] viewNames = new string[views.Length];
+            Vector3[] viewWas = new Vector3[views.Length];
+            for (int i = 0; i < views.Length; i++)
+            {
+                viewNames[i] = Utils.GetPrefabName(views[i].gameObject);
+                viewWas[i] = group.transform.InverseTransformPoint(views[i].transform.position);
+            }
             List<Cluster> clusters = Clusters(group);
             AuditStructure(source, clusters, baseY, "on the islet");
 
-            int moved = 0, dropped = 0;
+            int moved = 0, dropped = 0, emptied = 0, closed = 0;
             float most = 0f;
-            List<string> names = new List<string>();
-            List<Vector3> was = new List<Vector3>(), now = new List<Vector3>();
-            List<bool> gone = new List<bool>();
             foreach (Cluster c in clusters)
             {
                 bool off = c.r + Mathf.Min(Reach(c), 1.5f) > c.plateau - 0.3f;
                 if (!off || c.gap <= 0.15f) continue;
                 if (c.water && Droppable(c))
                 {
-                    foreach (Transform u in c.units)
-                    {
-                        foreach (ZNetView view in u.GetComponentsInChildren<ZNetView>(true))
-                        {
-                            names.Add(Utils.GetPrefabName(view.gameObject));
-                            was.Add(group.transform.InverseTransformPoint(view.transform.position));
-                            now.Add(Vector3.zero);
-                            gone.Add(true);
-                        }
-                        Object.DestroyImmediate(u.gameObject);
-                    }
+                    foreach (Transform u in c.units) Object.DestroyImmediate(u.gameObject);
                     dropped++;
+                    continue;
+                }
+                if (c.water && Emptiable(c))
+                {
+                    // (what decides a random choice stays, an empty thing; the rest of it goes)
+                    foreach (Transform u in c.units) Empty(u);
+                    emptied++;
                     continue;
                 }
                 float delta = c.ground - baseY;
                 if (Mathf.Abs(delta) <= 0.15f) continue;
                 Vector3 shift = rootT.TransformVector(new Vector3(0f, delta, 0f));
-                foreach (Transform u in c.units)
-                {
-                    List<ZNetView> views = new List<ZNetView>(u.GetComponentsInChildren<ZNetView>(true));
-                    List<Vector3> before = new List<Vector3>();
-                    foreach (ZNetView view in views) before.Add(group.transform.InverseTransformPoint(view.transform.position));
-                    u.position += shift;
-                    for (int i = 0; i < views.Count; i++)
-                    {
-                        names.Add(Utils.GetPrefabName(views[i].gameObject));
-                        was.Add(before[i]);
-                        now.Add(group.transform.InverseTransformPoint(views[i].transform.position));
-                        gone.Add(false);
-                    }
-                }
+                foreach (Transform u in c.units) u.position += shift;
                 moved++;
                 most = Mathf.Max(most, Mathf.Abs(delta));
             }
-            if (moved + dropped == 0) return;
+            // Then whatever still stands on air, even a hand's breadth (a stone over its base, the user saw):
+            // down onto the lowest ground under it, a little into it.
+            foreach (Cluster c in Clusters(group))
+            {
+                if (c.gap <= 0.05f) continue;
+                Vector3 shift = rootT.TransformVector(new Vector3(0f, -(c.gap + 0.1f), 0f));
+                foreach (Transform u in c.units) u.position += shift;
+                closed++;
+            }
+
+            List<string> names = new List<string>();
+            List<Vector3> was = new List<Vector3>(), now = new List<Vector3>();
+            List<bool> gone = new List<bool>();
+            for (int i = 0; i < views.Length; i++)
+            {
+                bool away = views[i] == null; // (left out, or emptied)
+                Vector3 at = away ? Vector3.zero : group.transform.InverseTransformPoint(views[i].transform.position);
+                if (!away && Vector3.Distance(at, viewWas[i]) < 0.05f) continue;
+                names.Add(viewNames[i]);
+                was.Add(viewWas[i]);
+                now.Add(at);
+                gone.Add(away);
+            }
+            if (moved + dropped + emptied + closed == 0) return;
             Plugin.Debug(locationName + ": " + source + ": " + moved + " clusters set down onto the ground (at most " + most.ToString("F1") +
-                " m), " + dropped + " over the sea left out; " + names.Count + " saved parts among them");
+                " m), " + closed + " gaps under things closed, " + dropped + " over the sea left out, " + emptied + " emptied; " +
+                names.Count + " saved parts among them");
             AuditStructure(source, Clusters(group), baseY, "after");
             if (names.Count == 0) return;
             StructureRepair repair = group.AddComponent<StructureRepair>();
@@ -93,6 +107,47 @@ namespace IslandsOfValheim
             foreach (Transform u in c.units)
                 if (u.GetComponentInChildren<RandomSpawn>(true) != null || u.GetComponentInChildren<RandomObject>(true) != null) return false;
             return true;
+        }
+
+        // One that does decide (a RandomSpawn in it) may still be emptied: that thing stays, with nothing to see
+        // or touch, so the choices come out the same. Not with a RandomObject: its choices are things to keep.
+        static bool Emptiable(Cluster c)
+        {
+            foreach (Transform u in c.units)
+                if (u.GetComponentInChildren<RandomObject>(true) != null) return false;
+            return true;
+        }
+
+        static void Empty(Transform u)
+        {
+            List<Transform> keep = new List<Transform>();
+            foreach (RandomSpawn s in u.GetComponentsInChildren<RandomSpawn>(true))
+                for (Transform t = s.transform; t != null; t = t.parent)
+                {
+                    if (!keep.Contains(t)) keep.Add(t);
+                    if (t == u) break;
+                }
+            if (keep.Count == 0) { Object.DestroyImmediate(u.gameObject); return; }
+            foreach (Transform t in keep.ToArray())
+            {
+                List<Transform> children = new List<Transform>();
+                foreach (Transform child in t) children.Add(child);
+                foreach (Transform child in children) if (!keep.Contains(child)) Object.DestroyImmediate(child.gameObject);
+            }
+            foreach (Transform t in keep)
+            {
+                for (int pass = 0; pass < 4; pass++)
+                {
+                    int gone = 0;
+                    foreach (Component comp in t.GetComponents<Component>())
+                    {
+                        if (comp is Transform || comp is RandomSpawn) continue;
+                        Object.DestroyImmediate(comp);
+                        gone++;
+                    }
+                    if (gone == 0) break;
+                }
+            }
         }
 
         static float Reach(Cluster c)
@@ -313,7 +368,12 @@ namespace IslandsOfValheim
                 found.GetZDO().SetPosition(to);
                 Plugin.Debug(name + ": " + names[i] + " set down onto the ground at " + to.ToString("F1"));
             }
-            if (left == 0 || Time.time > until) CancelInvoke("Look");
+            if (left == 0 || Time.time > until)
+            {
+                CancelInvoke("Look");
+                for (int i = 0; i < names.Length; i++)
+                    if (!done[i]) Plugin.Debug(name + ": " + names[i] + " not found where 2.3.0 put it (" + transform.TransformPoint(was[i]).ToString("F1") + "): gone already, or not this player's to move");
+            }
         }
     }
 }
