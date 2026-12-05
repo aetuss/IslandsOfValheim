@@ -43,7 +43,8 @@ namespace IslandsOfValheim
             // Nothing under it yet, or only the sea floor under a thing above the sea: an islet still loading.
             // Looked at again next time, and it doesn't fall meanwhile.
             float sea = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : 30f;
-            if (!any || (highest < sea - 2f && p.y > sea - 1f)) return false;
+            // (also one well above the sea floor, under the water: a part sunk at the islet's edge, the Fable review)
+            if (!any || (highest < sea - 2f && (p.y > sea - 1f || p.y > highest + 1f))) return false;
             elsewhere.Add(id);
             return true;
         }
