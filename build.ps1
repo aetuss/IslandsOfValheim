@@ -94,6 +94,9 @@ Write-Output "Built: $out\IslandsOfValheim.dll"
 # Zipped by hand: Compress-Archive in Windows PowerShell writes backslashes into the paths of files in
 # folders (Translations\English\...), which other tools don't read as folders.
 $version = (Get-Content (Join-Path $root "package\manifest.json") -Raw | ConvertFrom-Json).version_number
+# The dll's own version (Plugin.Version, in its [BepInPlugin]) must be the manifest's: Hexium warned of 2.3.0 in 2.3.1's dll.
+$pluginVersion = [regex]::Match((Get-Content (Join-Path $root "src\Plugin.cs") -Raw), 'const string Version = "([^"]+)"').Groups[1].Value
+if ($pluginVersion -ne $version) { throw "Plugin.Version is $pluginVersion but manifest.json says $version" }
 $stage = Join-Path $tmp "package"
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item (Join-Path $root "package\*") $stage -Recurse -Force
