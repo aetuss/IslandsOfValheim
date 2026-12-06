@@ -17,17 +17,19 @@ namespace IslandsOfValheim
     static class IsletPhysics
     {
         static readonly HashSet<int> onIslet = new HashSet<int>(), elsewhere = new HashSet<int>();
-        static int mask;
+        static readonly Dictionary<int, float> waiting = new Dictionary<int, float>();
+        static readonly Collider[] around = new Collider[1024];
+        static int mask, solidMask;
 
         // (a new world: those looked at before are gone; and never more than so many kept in a long game)
-        internal static void Reset() { onIslet.Clear(); elsewhere.Clear(); }
+        internal static void Reset() { onIslet.Clear(); elsewhere.Clear(); waiting.Clear(); }
 
         static bool Prefix(StaticPhysics __instance)
         {
             int id = __instance.GetInstanceID();
             if (onIslet.Contains(id)) return false;
             if (elsewhere.Contains(id)) return true;
-            if (onIslet.Count + elsewhere.Count > 50000) Reset();
+            if (onIslet.Count + elsewhere.Count + waiting.Count > 50000) Reset();
             if (mask == 0) mask = LayerMask.GetMask("static_solid", "terrain");
             Vector3 p = __instance.transform.position;
             bool any = false, islet = false;
@@ -44,9 +46,28 @@ namespace IslandsOfValheim
             // Looked at again next time, and it doesn't fall meanwhile.
             float sea = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : 30f;
             // (also one well above the sea floor, under the water: a part sunk at the islet's edge, the Fable review)
-            if (!any || (highest < sea - 2f && (p.y > sea - 1f || p.y > highest + 1f))) return false;
+            if (!any || (highest < sea - 2f && (p.y > sea - 1f || p.y > highest + 1f)))
+            {
+                // (2.3.2: by an islet's ground, at its edge: it stays. Anywhere else, out at sea, it waits a minute
+                // for an islet to load under it, then falls as the game has it: things on a raft or a platform
+                // another mod builds over the sea were held up for good.)
+                if (NearIslet(p)) { onIslet.Add(id); return false; }
+                float since;
+                if (!waiting.TryGetValue(id, out since)) { waiting[id] = Time.time; return false; }
+                if (Time.time - since < 60f) return false;
+                waiting.Remove(id);
+            }
             elsewhere.Add(id);
             return true;
+        }
+
+        static bool NearIslet(Vector3 p)
+        {
+            if (solidMask == 0) solidMask = LayerMask.GetMask("static_solid");
+            int n = Physics.OverlapSphereNonAlloc(p, 40f, around, solidMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+                if (around[i] != null && around[i].name == "IoV_Ground") return true;
+            return false;
         }
     }
 }

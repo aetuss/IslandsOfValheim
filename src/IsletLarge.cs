@@ -205,7 +205,8 @@ namespace IslandsOfValheim
 
         internal static void RegisterLargeIslets()
         {
-            if (Plugin.LargeIslets.Value <= 0) return;
+            // (2.3.2: always made, the setting only says how many new ones a world gets. Before, 0 left them unmade:
+            // the islets already in a world lost their ground, and a player who'd set 0 saw none on a server.)
             foreach (LargeKind kind in LargeKinds)
             {
                 // The old ones stay known to the game (quantity 0), so those already built keep coming back

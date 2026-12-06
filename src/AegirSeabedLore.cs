@@ -195,7 +195,7 @@ namespace IslandsOfValheim
                 // its colours from a little picture of them (2.1.50 gave them by the mesh's own colours, which the
                 // shader here doesn't take: the net came out white), drawn among the drowned, each in the order of
                 // how far it is, so one behind it is behind it
-                netMaterial = new Material(ValhallaClouds.Find("Sprites/Default"));
+                netMaterial = new Material(ValhallaClouds.Sprite());
                 netMaterial.mainTexture = NetPalette();
                 netMaterial.renderQueue = SeaDrowned.Queue;
             }

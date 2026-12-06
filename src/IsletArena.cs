@@ -154,7 +154,7 @@ namespace IslandsOfValheim
             LocationConfig config = new LocationConfig();
             config.Biome = Heightmap.Biome.Ocean;
             config.BiomeArea = Heightmap.BiomeArea.Median;
-            config.Quantity = bare ? 0 : StorySpots;
+            config.Quantity = bare ? 0 : StoryQuantity(StorySpots);
             config.Priotized = !bare;
             config.Unique = !bare;
             config.SnapToWater = true;

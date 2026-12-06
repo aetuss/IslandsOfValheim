@@ -13,12 +13,12 @@ namespace IslandsOfValheim
 {
     [BepInPlugin(Guid, ModName, Version)]
     [BepInDependency("com.jotunn.jotunn")]
-    [NetworkCompatibility(CompatibilityLevel.EveryoneMustHaveMod, VersionStrictness.Minor)]
+    [NetworkCompatibility(CompatibilityLevel.EveryoneMustHaveMod, VersionStrictness.Patch)]
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "IslandsOfValheim";
         public const string ModName = "IslandsOfValheim";
-        public const string Version = "2.3.1";
+        public const string Version = "2.3.2";
 
         internal static ConfigEntry<string> GroundStyle;
         internal static ConfigEntry<int> SeaTraderIslets;
@@ -51,7 +51,7 @@ namespace IslandsOfValheim
                 new ConfigDescription("How many possible spots the game picks for the sea trader's harbour islet, in the Swamp and Plains waters. Like Haldor, only the first one somebody comes near is built; the others vanish. 0: no sea trader. Only used when locations are generated (new world or genloc).",
                     new AcceptableValueRange<int>(0, 30)));
             LargeIslets = Config.Bind("1 - World generation", "LargeIsletsPerKind", 3,
-                new ConfigDescription("How many large islets of each kind the game tries to place, in the same ring as that kind's small islets. 0 turns them off. Only used when locations are generated (a new world, genloc, or the existing-world pass). Needs a restart.",
+                new ConfigDescription("How many large islets of each kind the game tries to place, in the same ring as that kind's small islets. 0 places no new ones (those already in a world stay). Only used when locations are generated (a new world, genloc, or the existing-world pass). Needs a restart.",
                     new AcceptableValueRange<int>(0, 10)));
             PlaceInExistingWorlds = Config.Bind("1 - World generation", "PlaceInExistingWorlds", true,
                 "Once per world, the server (or the host) adds the islets an existing world is missing (one made before the mod, or before a kind of islet came out): " +
@@ -82,7 +82,21 @@ namespace IslandsOfValheim
             PrefabManager.OnVanillaPrefabsAvailable += OnVanillaPrefabs;
             ZoneManager.OnVanillaLocationsAvailable += OnVanillaLocations;
 
-            new Harmony(Guid).PatchAll(typeof(Plugin).Assembly);
+            // Each patch on its own (2.3.2): one that can't be put in, say where another mod's broken patch is in
+            // the way, used to stop all those after it, and half the mod's patches were missing.
+            Harmony harmony = new Harmony(Guid);
+            foreach (System.Type type in AccessTools.GetTypesFromAssembly(typeof(Plugin).Assembly))
+            {
+                try { harmony.CreateClassProcessor(type).Patch(); }
+                catch (System.Exception e) { Log.LogError("Couldn't patch " + type.FullName + " (another mod in the way?): " + (e.InnerException ?? e).Message); }
+            }
+        }
+
+        // One part of the mod made; should it fail, the others are made all the same (2.3.2).
+        static void Step(string what, System.Action make)
+        {
+            try { make(); }
+            catch (System.Exception e) { Log.LogError("Couldn't make " + what + ": " + e); }
         }
 
         void Update()
@@ -98,44 +112,48 @@ namespace IslandsOfValheim
         void OnVanillaPrefabs()
         {
             PrefabManager.OnVanillaPrefabsAvailable -= OnVanillaPrefabs;
-            SeaChart.Register(); // before the chests, whose loot includes it
-            SeafarerGear.Register();
-            Hermod.Register(); // Hermóðr's goods (Rán's price), sold in Valhalla
-            Story.Register(); // before the trader, who sells some of its goods
-            SeaTrader.Register(); // after the goods he sells
-            SeaBoons.Register(); // kept waters and Njörðr's boons (after the goods whose icons they take)
-            IsletPrefabs.Register();
-            IsletBeacons.Register();
-            IsletFishing.Register();
-            IsletBuilder.RegisterLargePrefabs(); // after the beacons and chests
-            IsletPrefabs.ApplyLootMultiplier(); // (every chest made: ChestLootMultiplier on them all)
-            SpiritHuman.Register(); // the Brim Folk's spirits in human form (Valhalla arc, work in progress)
-            EinherjarFighter.Register(); // the einherjar of the ring's duels (Valhalla arc, work in progress)
-            RanNet.Register(); // Hafgufa, Rán's knots, the drowned and the graveyard's marker (Valhalla arc, T3)
-            Kolga.Register(); // Kólga, Rán's daughter, at sea (Rán's price, step 3)
-            SpiritsIslet.Register(); // the Brim village's altar (Valhalla arc, T4)
-            ValhallaGifts.Register(); // the rewards' resting icons (Valhalla arc)
-            ValhallaFeast.Register(); // Sæhrímnir's meat, Andhrímnir's plate for each of you once a day (Valhalla)
-            DwarfWork.Register(); // Eitri's dwarf-work, once a day (Valhalla)
+            Step("the sea chart", SeaChart.Register); // before the chests, whose loot includes it
+            Step("the seafarer's gear", SeafarerGear.Register);
+            Step("Hermóðr's goods", Hermod.Register); // (Rán's price), sold in Valhalla
+            Step("the tale's goods", Story.Register); // before the trader, who sells some of its goods
+            Step("the sea trader", SeaTrader.Register); // after the goods he sells
+            Step("the kept waters", SeaBoons.Register); // and Njörðr's boons (after the goods whose icons they take)
+            Step("the islets' prefabs", IsletPrefabs.Register);
+            Step("the beacons", IsletBeacons.Register);
+            Step("the fishing grounds", IsletFishing.Register);
+            Step("the large islets' prefabs", IsletBuilder.RegisterLargePrefabs); // after the beacons and chests
+            Step("the chests' loot", IsletPrefabs.ApplyLootMultiplier); // (every chest made: ChestLootMultiplier on them all)
+            Step("the Brim Folk's spirits", SpiritHuman.Register); // in human form (Valhalla arc)
+            Step("the einherjar", EinherjarFighter.Register); // of the ring's duels (Valhalla arc)
+            Step("Rán's net", RanNet.Register); // Hafgufa, Rán's knots, the drowned and the graveyard's marker (Valhalla arc, T3)
+            Step("Kólga", Kolga.Register); // Rán's daughter, at sea (Rán's price, step 3)
+            Step("the Brim village's altar", SpiritsIslet.Register); // (Valhalla arc, T4)
+            Step("the rewards' icons", ValhallaGifts.Register); // (Valhalla arc)
+            Step("Valhalla's feast", ValhallaFeast.Register); // Sæhrímnir's meat, Andhrímnir's plate for each of you once a day
+            Step("the dwarf-work", DwarfWork.Register); // Eitri's, once a day (Valhalla)
         }
 
         void OnVanillaLocations()
         {
             ZoneManager.OnVanillaLocationsAvailable -= OnVanillaLocations;
             foreach (IsletTier tier in IsletTier.All)
-                for (int variant = 0; variant < IsletBuilder.Variants * 2; variant++) IsletBuilder.Register(tier, variant);
+                for (int variant = 0; variant < IsletBuilder.Variants * 2; variant++)
+                {
+                    IsletTier t = tier;
+                    int v = variant;
+                    Step(t.Name + " islet " + v, () => IsletBuilder.Register(t, v));
+                }
 #if IOV_DEV
             IsletBuilder.RegisterSmallTests(); // design work: each small design on its own (iov_goto small_meadows_2)
 #endif
-            if (SeaTraderIslets.Value > 0)
-            {
-                IsletBuilder.RegisterHarbour(SeaTraderIslets.Value);
-                IsletBuilder.RegisterStoryIslets(); // the tale is his to tell
-                IsletBuilder.RegisterSpiritsIslet(); // the Brim village, near his harbour (Valhalla arc, T4)
-            }
-            IsletBuilder.RegisterLargeIslets();
-            IsletBuilder.RegisterValhallaBase(); // Valhalla (the Valhalla tale), placed when the way to it opens
-            IsletBuilder.RegisterAegirHall(); // Ægir's hall (Rán's price, step 4), placed under Kólga's whirlpool
+            // (2.3.2: always made, whatever SeaTraderIslets says; it only decides how many are placed. Every
+            // client builds a place's looks from its own copy, so one that hadn't made them saw nothing there.)
+            Step("the sea trader's harbour", () => IsletBuilder.RegisterHarbour(SeaTraderIslets.Value));
+            Step("the tale's islets", IsletBuilder.RegisterStoryIslets); // the tale is his to tell
+            Step("the Brim village", IsletBuilder.RegisterSpiritsIslet); // near his harbour (Valhalla arc, T4)
+            Step("the large islets", IsletBuilder.RegisterLargeIslets);
+            Step("Valhalla", IsletBuilder.RegisterValhallaBase); // (the Valhalla tale), placed when the way to it opens
+            Step("Ægir's hall", IsletBuilder.RegisterAegirHall); // (Rán's price, step 4), placed under Kólga's whirlpool
 #if IOV_DEV
             TerrainIsletTest.Register(); // research prototype (branch iov-terrain-test)
 #endif

@@ -210,7 +210,7 @@ namespace IslandsOfValheim
                 Bounds wb = SkyBounds(go);
                 if (wb.min.z < backFace) { backFace = wb.min.z; backThick = wb.size.z; }
             }
-            return y + row;
+            return y + Mathf.Max(row, 0.5f); // (2.3.2: never nothing: a piece measured flat would have stalled the rows for good)
         }
 
         // Within (the user's pick of the sketch, 2.1.64): Ægir's stone seat on a dais of the grey stone at the far

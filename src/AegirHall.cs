@@ -39,6 +39,10 @@ namespace IslandsOfValheim
             try { Seabed(); SeaAbout(); SeabedThings(); StaveHall(); SeaLife(); }
             finally { floorHeight = SkyHeight; }
             floor.AddComponent<AegirHallHere>();
+            // (its saved pieces' kinds, for ClearOldHall)
+            hallKinds.Clear();
+            foreach (ZNetView view in root.GetComponentsInChildren<ZNetView>(true))
+                if (view != null) hallKinds.Add(Utils.GetPrefabName(view.gameObject.name).GetStableHashCode());
 
             Location location = root.AddComponent<Location>();
             location.m_applyRandomDamage = false;
@@ -151,6 +155,75 @@ namespace IslandsOfValheim
             return false;
         }
 
+        // (the game's list keeps one place to a zone)
+        internal static bool ZoneTaken(Vector3 p)
+        {
+            return ZoneSystem.instance != null && ZoneSystem.instance.m_locationInstances.ContainsKey(ZoneSystem.GetZone(p));
+        }
+
+        // The nearest open, deep sea with a zone of its own, at most three zones off (where the whirlpool can be).
+        static bool FreeSeaNear(Vector3 p, out Vector3 free)
+        {
+            free = p;
+            if (WorldGenerator.instance == null || ZoneSystem.instance == null) return false;
+            float water = ZoneSystem.instance.m_waterLevel, best = float.MaxValue;
+            for (int dx = -3; dx <= 3; dx++)
+                for (int dz = -3; dz <= 3; dz++)
+                {
+                    if (dx == 0 && dz == 0) continue;
+                    Vector3 q = new Vector3(p.x + dx * 64f, water, p.z + dz * 64f);
+                    float d = dx * dx + dz * dz;
+                    if (d >= best || ZoneTaken(q)) continue;
+                    if (WorldGenerator.instance.GetBiome(q) != Heightmap.Biome.Ocean || RanPrice.SeaFloor(q.x, q.z) > water - 12f) continue;
+                    bool clear = true; // (and not close by the place that took the first zone, nor any other)
+                    foreach (ZoneSystem.LocationInstance other in ZoneSystem.instance.GetLocationList())
+                        if (Utils.DistanceXZ(other.m_position, q) < 100f) { clear = false; break; }
+                    if (!clear) continue;
+                    best = d;
+                    free = q;
+                }
+            return best < float.MaxValue;
+        }
+
+        // What 2.3.1 left up there, over the whirlpool's old place, where its zone was taken: the hall's own saved
+        // pieces, made again every 10 seconds (never listed, so never found). Those of the hall's own kinds go,
+        // unless something's kept in them; what players dropped or left in it (things on the floor, a grave, a
+        // chest with things in it) goes along to the hall's new place. Anything else is left alone.
+        static readonly HashSet<int> hallKinds = new HashSet<int>();
+
+        // (a chest with something in it)
+        static bool Holds(GameObject prefab, ZDO zdo)
+        {
+            if (prefab.GetComponent<Container>() == null) return false;
+            byte[] items = zdo.GetByteArray("items", null);
+            if (items == null || items.Length == 0) return false;
+            try { Inventory look = new Inventory("", null, 8, 8); look.Load(new ZPackage(items)); return look.NrOfItems() > 0; }
+            catch (System.Exception) { return true; } // (can't tell: as if there's something)
+        }
+
+        static void ClearOldHall(Vector3 old, Vector3 to)
+        {
+            if (ZDOMan.instance == null || ZNetScene.instance == null) return;
+            List<ZDO> there = new List<ZDO>();
+            foreach (ZDO zdo in SeaChart.AllZdos())
+            {
+                Vector3 p = zdo.GetPosition();
+                if (p.y < HallHeight - 150f || p.y > HallHeight + 400f || Utils.DistanceXZ(p, old) > 400f) continue;
+                there.Add(zdo);
+            }
+            Vector3 shift = new Vector3(to.x - old.x, 0f, to.z - old.z);
+            int moved = 0, cleared = 0;
+            foreach (ZDO zdo in there)
+            {
+                GameObject prefab = ZNetScene.instance.GetPrefab(zdo.GetPrefab());
+                if (prefab == null || zdo.GetLong(ZDOVars.s_creator, 0L) != 0L) continue;
+                bool kept = prefab.GetComponent<ItemDrop>() != null || prefab.GetComponent<TombStone>() != null || Holds(prefab, zdo);
+                if (kept && prefab.GetComponent<Character>() == null) { zdo.SetOwner(ZDOMan.GetSessionID()); zdo.SetPosition(zdo.GetPosition() + shift); moved++; }
+                else if (hallKinds.Contains(zdo.GetPrefab())) { zdo.SetOwner(ZDOMan.GetSessionID()); ZDOMan.instance.DestroyZDO(zdo); cleared++; }
+            }
+            if (moved + cleared > 0) Plugin.Log.LogInfo("Rán's price: over the whirlpool's old place, " + cleared + " pieces of halls made twice cleared, " + moved + " things left there moved to the new one");
+        }
+
         static float aegirWait = 12f;
 
         // On the server (or the host): once Kólga has gone down, the hall under her whirlpool (as Valhalla is
@@ -169,6 +242,18 @@ namespace IslandsOfValheim
                 if (l != null && l.m_prefabName == AegirHallName) { location = l; break; }
             if (location == null || registerValhalla == null) { Plugin.Log.LogWarning("Ægir's hall isn't registered"); aegirWait = 600f; return; }
             Vector3 spot = new Vector3(pool.x, zones.m_waterLevel, pool.z);
+            // (2.3.2: the game keeps one place to a zone. Where something else already stood in the whirlpool's
+            // zone, the hall was built but never listed, so it was built again every 10 seconds, one over another.
+            // Now the whirlpool moves to the nearest open sea with a zone of its own, and the hall goes there.)
+            if (ZoneTaken(spot))
+            {
+                Vector3 free;
+                if (!FreeSeaNear(spot, out free)) { Plugin.Log.LogWarning("Ægir's hall: no free open sea near the whirlpool at " + spot.ToString("F0")); aegirWait = 600f; return; }
+                ClearOldHall(spot, free);
+                Kolga.MovePool(free);
+                Plugin.Log.LogInfo("Rán's price: the whirlpool's zone at " + spot.ToString("F0") + " has another place in it; the whirlpool moved to " + free.ToString("F0"));
+                return; // (the hall goes there next time round)
+            }
             HashSet<Vector2s> generated = generatedZonesV != null ? generatedZonesV.GetValue(zones) as HashSet<Vector2s> : null;
             bool now = generated != null && generated.Contains(ZoneSystem.GetZone(spot));
             if (now) { if (!BuildLocationNow(location, 4242, spot, Quaternion.identity)) { aegirWait = 120f; return; } }
@@ -502,8 +587,7 @@ namespace IslandsOfValheim
         {
             if (isDoor && door != null) return door;
             if (!isDoor && window != null) return window;
-            Shader shader = ValhallaClouds.Find("Sprites/Default");
-            Material m = new Material(shader);
+            Material m = new Material(ValhallaClouds.Sprite());
             m.mainTexture = Ripple();
             // (clearer than 2.1.37's, so the sea and what swims in it show through; the way out a little brighter)
             m.color = isDoor ? new Color(0.5f, 0.9f, 0.95f, 0.5f) : new Color(0.4f, 0.8f, 0.85f, 0.32f);
@@ -591,7 +675,7 @@ namespace IslandsOfValheim
         internal static Material Surface()
         {
             if (surface != null) return surface;
-            surface = new Material(ValhallaClouds.Find("Sprites/Default"));
+            surface = new Material(ValhallaClouds.Sprite());
             surface.mainTexture = Ripple();
             surface.color = new Color(0.55f, 0.92f, 0.95f, 0.55f);
             surface.renderQueue = 2650; // (after the murk beyond, before the shafts)
@@ -614,7 +698,7 @@ namespace IslandsOfValheim
                 for (int x = 0; x < 4; x++) t.SetPixel(x, y, c);
             }
             t.Apply();
-            Material m = new Material(ValhallaClouds.Find("Sprites/Default"));
+            Material m = new Material(ValhallaClouds.Sprite());
             m.mainTexture = t;
             m.renderQueue = 2600;
             return m;
@@ -622,7 +706,7 @@ namespace IslandsOfValheim
 
         internal static Material Lid()
         {
-            Material m = new Material(ValhallaClouds.Find("Sprites/Default"));
+            Material m = new Material(ValhallaClouds.Sprite());
             m.mainTexture = Texture2D.whiteTexture;
             m.color = LidColour;
             m.renderQueue = 2600;
@@ -642,7 +726,7 @@ namespace IslandsOfValheim
                     float down = Mathf.Pow(v, 1.6f) * Mathf.SmoothStep(0f, 0.25f, v);
                     return new Color(1f, 1f, 1f, side * side * down);
                 }, TextureWrapMode.Clamp);
-            m = new Material(ValhallaClouds.Find("Sprites/Default"));
+            m = new Material(ValhallaClouds.Sprite());
             m.mainTexture = shaftTex;
             m.color = new Color(ShaftColour.r, ShaftColour.g, ShaftColour.b, strength);
             m.renderQueue = 3000;

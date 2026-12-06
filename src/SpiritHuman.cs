@@ -818,6 +818,8 @@ namespace IslandsOfValheim
             if (painted.TryGetValue(key, out made) && made != null) return made;
             if (wash && blend == null) return under;
             if (sprite == null) return under; // nothing to paint with
+            // (2.3.2: nor on a server with no screen, where it would only be work for nothing)
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return under;
             int size = under.width; // as sharp as its sharpest layer (the skin's own picture is small)
             foreach (Texture layer in over) if (layer != null) size = Mathf.Max(size, layer.width);
             size = Mathf.Clamp(size, 16, 2048);

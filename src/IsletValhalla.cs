@@ -92,6 +92,9 @@ namespace IslandsOfValheim
             return false;
         }
 
+        static ZoneSystem spotFailedIn;
+        static float spotFailedAt;
+
         internal static bool PlaceValhalla()
         {
             Vector3 at;
@@ -103,7 +106,16 @@ namespace IslandsOfValheim
                 if (l != null && l.m_prefabName == ValhallaBase) { location = l; break; }
             if (location == null || registerValhalla == null || spawnValhalla == null) { Plugin.Log.LogWarning("Valhalla isn't registered"); return false; }
             Vector3 spot;
-            if (!ValhallaSpot(out spot, ValhallaEdge + 70f, 900f)) { Plugin.Log.LogWarning("Valhalla: no open, deep sea found for it"); return false; }
+            // (a search that found nothing isn't run again for ten minutes in the same world: each one goes over
+            // the whole world's sea)
+            if (spotFailedIn == zones && Time.time - spotFailedAt < 600f) return false;
+            if (!ValhallaSpot(out spot, ValhallaEdge + 70f, 900f))
+            {
+                spotFailedIn = zones;
+                spotFailedAt = Time.time;
+                Plugin.Log.LogWarning("Valhalla: no open, deep sea found for it (tried again in ten minutes)");
+                return false;
+            }
             spot.y = zones.m_waterLevel;
             HashSet<Vector2s> generated = generatedZonesV != null ? generatedZonesV.GetValue(zones) as HashSet<Vector2s> : null;
             bool built = generated != null && generated.Contains(ZoneSystem.GetZone(spot));
@@ -121,6 +133,9 @@ namespace IslandsOfValheim
         {
             ZoneSystem zones = ZoneSystem.instance;
             if (zones == null || registerValhalla == null || spawnValhalla == null) return false;
+            // (2.3.2: a zone with a place in it already would take this one's pieces but not list it, and it would
+            // be built again the next time round)
+            if (ZoneTaken(at)) { Plugin.Log.LogWarning("Couldn't build " + location.m_prefabName + " at " + at.ToString("F0") + ": its zone already has a place in it"); return false; }
             try
             {
                 spawnValhalla.Invoke(zones, new object[] { location, seed, at, rotation, ZoneSystem.SpawnMode.Full, new List<GameObject>(), false });
@@ -150,22 +165,39 @@ namespace IslandsOfValheim
 
         // The open sea nearest the world's middle past `from`: Ocean at least 10 m deep, deep all round for
         // `reach`, well clear of every place already in the world; ring by ring outwards.
+        // (2.3.2: the places already in the world sorted into squares as wide as the distance kept from them, so
+        // each spot is held against the few nearby, not all of them: with a big modpack's tens of thousands, and no
+        // spot found, the search froze the server for seconds every two minutes)
         static bool ValhallaSpot(out Vector3 spot, float reach, float from)
         {
             float water = ZoneSystem.instance.m_waterLevel;
-            List<Vector3> taken = new List<Vector3>();
-            foreach (ZoneSystem.LocationInstance instance in ZoneSystem.instance.GetLocationList()) taken.Add(instance.m_position);
-            for (float r = from; r < 10000f; r += 64f)
+            float keep = reach + 60f;
+            Dictionary<long, List<Vector3>> taken = new Dictionary<long, List<Vector3>>();
+            foreach (ZoneSystem.LocationInstance instance in ZoneSystem.instance.GetLocationList())
+            {
+                long cell = Cell(instance.m_position, keep, 0, 0);
+                List<Vector3> list;
+                if (!taken.TryGetValue(cell, out list)) taken[cell] = list = new List<Vector3>();
+                list.Add(instance.m_position);
+            }
+            float edge = Mathf.Max(10000f, WorldSize.Radius - reach); // (further out in a bigger world)
+            for (float r = from; r < edge; r += 64f)
             {
                 int steps = Mathf.Max(16, Mathf.RoundToInt(r * 2f * Mathf.PI / 64f));
                 for (int i = 0; i < steps; i++)
                 {
                     float a = i * Mathf.PI * 2f / steps;
                     Vector3 p = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
-                    if (!DeepSea(p, water, 10f)) continue;
+                    if (!DeepSea(p, water, 10f) || ZoneTaken(p)) continue;
                     bool clear = true;
-                    foreach (Vector3 t in taken)
-                        if (Utils.DistanceXZ(t, p) < reach + 60f) { clear = false; break; }
+                    for (int dx = -1; dx <= 1 && clear; dx++)
+                        for (int dz = -1; dz <= 1 && clear; dz++)
+                        {
+                            List<Vector3> near;
+                            if (!taken.TryGetValue(Cell(p, keep, dx, dz), out near)) continue;
+                            foreach (Vector3 t in near)
+                                if (Utils.DistanceXZ(t, p) < keep) { clear = false; break; }
+                        }
                     if (!clear) continue;
                     bool open = true;
                     for (int k = 0; k < 12 && open; k++)
@@ -180,6 +212,12 @@ namespace IslandsOfValheim
             }
             spot = Vector3.zero;
             return false;
+        }
+
+        static long Cell(Vector3 p, float size, int dx, int dz)
+        {
+            long x = Mathf.FloorToInt(p.x / size) + dx, z = Mathf.FloorToInt(p.z / size) + dz;
+            return (x << 32) ^ (z & 0xffffffffL);
         }
 
         static bool DeepSea(Vector3 p, float water, float depth)
@@ -692,6 +730,20 @@ namespace IslandsOfValheim
             foreach (Shader s in Resources.FindObjectsOfTypeAll<Shader>())
                 if (s != null && s.name == name && s.isSupported) return s;
             return null;
+        }
+
+        // Sprites/Default for a material that must be made, never null: on a server with no screen no shader is
+        // "supported", and a material made from nothing throws (2.3.2: Ægir's hall then failed to register there).
+        internal static Shader Sprite()
+        {
+            Shader s = Find("Sprites/Default");
+            if (s != null) return s;
+            foreach (Shader any in Resources.FindObjectsOfTypeAll<Shader>())
+                if (any != null && any.name == "Sprites/Default") return any;
+            s = Shader.Find("Sprites/Default");
+            if (s == null) s = Shader.Find("Standard");
+            if (s == null) s = Shader.Find("Hidden/InternalErrorShader");
+            return s;
         }
     }
 

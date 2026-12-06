@@ -400,7 +400,7 @@ namespace IslandsOfValheim
         {
             if (names == null || names.Length == 0) return;
             done = new bool[names.Length];
-            until = Time.time + 30f;
+            until = Time.time + 120f; // (2.3.2: was 30 s; a part's owner could load it later than that, and it stayed unmended)
             InvokeRepeating("Look", 3f, 2f);
         }
 

@@ -12,6 +12,14 @@ namespace IslandsOfValheim
     {
         const int StorySpots = 3;
 
+        // The tale's islets are placed only with the sea trader (SeaTraderIslets above 0), but always made, so they
+        // look right in a world that has them whatever this game's own setting says (2.3.2: a player who had set 0
+        // saw Sævar's harbour and the tale's islets without their ground on a server that had them).
+        static int StoryQuantity(int spots)
+        {
+            return Plugin.SeaTraderIslets.Value > 0 ? spots : 0;
+        }
+
         internal static void RegisterStoryIslets()
         {
             OldBrimHarbour();
@@ -57,7 +65,7 @@ namespace IslandsOfValheim
             LocationConfig config = new LocationConfig();
             config.Biome = Heightmap.Biome.Ocean;
             config.BiomeArea = Heightmap.BiomeArea.Median;
-            config.Quantity = spots;
+            config.Quantity = StoryQuantity(spots);
             config.Priotized = true;
             config.Unique = true;
             config.SnapToWater = true;

@@ -145,6 +145,25 @@ namespace IslandsOfValheim
             }
         }
 
+        // (2.3.2: a fish someone else owns, picked up by hand: the game asks to own it, and once it does, hands it
+        // over here, not through ItemDrop.Pickup again. Taken looks at it then, now that this player owns it.)
+        static readonly System.Reflection.FieldInfo pickupRequester = AccessTools.Field(typeof(ItemDrop), "m_pickupRequester");
+
+        [HarmonyPatch(typeof(ItemDrop), "PickupUpdate")]
+        static class PickupUpdatePatch
+        {
+            static bool Prefix(ItemDrop __instance)
+            {
+                Fish fish = __instance != null ? __instance.GetComponent<Fish>() : null;
+                ZNetView view = fish != null ? fish.GetComponent<ZNetView>() : null;
+                if (view == null || !view.IsValid() || !view.IsOwner() || pickupRequester == null) return true;
+                Humanoid who = pickupRequester.GetValue(__instance) as Humanoid;
+                if (who == null || !Taken(fish, who)) return true;
+                __instance.CancelInvoke("PickupUpdate");
+                return false;
+            }
+        }
+
         [HarmonyPatch(typeof(Fish), "Pickup")]
         static class PickupPatch
         {
@@ -207,7 +226,9 @@ namespace IslandsOfValheim
         static bool Taken(Fish fish, Humanoid character)
         {
             ZNetView nview = fish.GetComponent<ZNetView>();
-            if (character == null || character != Player.m_localPlayer || nview == null || !nview.IsValid()) return false;
+            // (2.3.2: only on the fish's owner, as the game's own pickup: two players taking the same fish at once
+            // could each get a pouch. The other asks to own it first, the game's way, and is turned down.)
+            if (character == null || character != Player.m_localPlayer || nview == null || !nview.IsValid() || !nview.IsOwner()) return false;
             int ground = nview.GetZDO().GetInt(GroundKey, 0);
             if (ground <= 0 || ground > IsletTier.All.Count) return false;
             if (nview.GetZDO().m_uid == lastTaken) return false; // (the same fish asked for twice)

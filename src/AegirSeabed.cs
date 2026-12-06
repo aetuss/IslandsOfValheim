@@ -638,7 +638,7 @@ namespace IslandsOfValheim
                 // leaving shards in the air, the user showed): olive dark at the foot, lighter up to the tip, faded
                 // into the murk with distance by KelpSway, as the fog does everything else. Drawn after the murk all
                 // round (which would cover it) and after everything solid (which hides it where in front).
-                kelpMaterial = new Material(ValhallaClouds.Find("Sprites/Default"));
+                kelpMaterial = new Material(ValhallaClouds.Sprite());
                 Texture2D tex = new Texture2D(2, 64, TextureFormat.RGBA32, false);
                 tex.wrapMode = TextureWrapMode.Clamp;
                 for (int y = 0; y < 64; y++)

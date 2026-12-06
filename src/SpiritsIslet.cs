@@ -370,7 +370,7 @@ namespace IslandsOfValheim
             ZoneSystem zones = ZoneSystem.instance;
             ZoneSystem.ZoneLocation location = null;
             foreach (ZoneSystem.ZoneLocation l in zones.m_locations)
-                if (l.m_prefabName == IsletBuilder.SpiritsName) { location = l; break; }
+                if (l != null && l.m_prefabName == IsletBuilder.SpiritsName) { location = l; break; }
             if (location == null) { if (context != null) context.AddString("The Brim village isn't registered (no sea trader islets?)."); return false; }
             Vector3 harbour = Vector3.zero;
             bool found = false;

@@ -169,9 +169,13 @@ namespace IslandsOfValheim
         {
             at = Vector3.zero;
             if (ZoneSystem.instance == null) return false;
-            foreach (string key in ZoneSystem.instance.GetGlobalKeys())
+            // (2.3.2: should two have been set at once, from two clients, everyone takes the same one, the first
+            // in order, whatever order each has them in)
+            List<string> keys = new List<string>();
+            foreach (string key in ZoneSystem.instance.GetGlobalKeys()) if (key.StartsWith(PoolPrefix)) keys.Add(key);
+            keys.Sort(string.CompareOrdinal);
+            foreach (string key in keys)
             {
-                if (!key.StartsWith(PoolPrefix)) continue;
                 string rest = key.Substring(PoolPrefix.Length).Trim();
                 int z = rest.IndexOf('z');
                 float x, zz;
@@ -188,7 +192,19 @@ namespace IslandsOfValheim
         {
             Vector3 old;
             if (PoolAt(out old)) return; // (one, the first)
-            Story.Set(PoolPrefix + "x" + Mathf.RoundToInt(at.x).ToString(System.Globalization.CultureInfo.InvariantCulture) + "z" + Mathf.RoundToInt(at.z).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Story.Set(PoolKey(at));
+        }
+
+        static string PoolKey(Vector3 at)
+        {
+            return PoolPrefix + "x" + Mathf.RoundToInt(at.x).ToString(System.Globalization.CultureInfo.InvariantCulture) + "z" + Mathf.RoundToInt(at.z).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        // (the server: Ægir's hall can't go where she went down, so the whirlpool is a little way off)
+        internal static void MovePool(Vector3 at)
+        {
+            ClearPool();
+            Story.Set(PoolKey(at));
         }
 
         internal static void ClearPool()
@@ -211,7 +227,61 @@ namespace IslandsOfValheim
             if (KolgaFight.Near(player.transform.position, 400f) != null) return;
             devNow = false;
             nextCome = Time.time + 90f;
+            // (2.3.2: the server says who she comes to. Two players reaching the open sea within the same few
+            // seconds both called her before, each on their own client: two Kólgas.)
+            if (ZNet.instance != null && ZNet.instance.IsServer()) { if (Claim()) Start(player, ship); return; }
+            if (ZRoutedRpc.instance == null) return;
+            askingFor = player;
+            askingShip = ship;
+            askedAt = Time.time;
+            ZRoutedRpc.instance.InvokeRoutedRPC(SeaChart.ServerPeer(), ClaimRpc, new ZPackage());
+        }
+
+        const string ClaimRpc = "IoV_KolgaClaim", GrantRpc = "IoV_KolgaGrant";
+        static float claimedUntil; // (the server's: she's been given to someone this long)
+        static Player askingFor;
+        static Ship askingShip;
+        static float askedAt;
+
+        static bool Claim()
+        {
+            if (Time.time < claimedUntil) return false;
+            claimedUntil = Time.time + 30f; // (long enough for her to come up and be seen by anyone near)
+            return true;
+        }
+
+        static void Start(Player player, Ship ship)
+        {
             if (Plugin.Instance != null) Plugin.Instance.StartCoroutine(Coming(player, ship));
+        }
+
+        static void OnClaim(long sender, ZPackage request)
+        {
+            if (ZNet.instance == null || !ZNet.instance.IsServer() || ZRoutedRpc.instance == null) return;
+            ZPackage answer = new ZPackage();
+            answer.Write(Claim());
+            ZRoutedRpc.instance.InvokeRoutedRPC(sender, GrantRpc, answer);
+        }
+
+        static void OnGrant(long sender, ZPackage answer)
+        {
+            bool yes = answer.ReadBool();
+            Player player = askingFor;
+            askingFor = null;
+            if (!yes || player == null || player != Player.m_localPlayer || Time.time - askedAt > 10f) return;
+            Start(player, askingShip);
+        }
+
+        [HarmonyPatch(typeof(Game), "Start")]
+        static class ClaimRpcPatch
+        {
+            static void Postfix()
+            {
+                claimedUntil = 0f;
+                askingFor = null;
+                ZRoutedRpc.instance.Register<ZPackage>(ClaimRpc, OnClaim);
+                ZRoutedRpc.instance.Register<ZPackage>(GrantRpc, OnGrant);
+            }
         }
 
         // The sea churning ahead of the ship a while first, then she comes up out of the deep there (2.1.26 had her
@@ -242,6 +312,7 @@ namespace IslandsOfValheim
         {
             GameObject prefab = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab(Prefab) : null;
             if (prefab == null || ZoneSystem.instance == null) return;
+            if (KolgaFight.Near(at, 400f) != null) return; // (she came up for someone else meanwhile)
             float water = ZoneSystem.instance.m_waterLevel;
             at.y = water - 10f;
             for (int i = 0; i < 3; i++) BossKit.Effect("vfx_WaterImpact_VikingShip", new Vector3(at.x, water, at.z) + ahead * (i * 5f - 5f));
@@ -554,7 +625,9 @@ namespace IslandsOfValheim
 
         protected override void Run(int stage)
         {
-            if (Going || stage >= 2) return;
+            // (2.3.2: whoever runs her finishes her going down. If she changed hands while she sank, the new one
+            // never did, and she stayed there, Going, for good.)
+            if (Going || stage >= 2) { if (!sinking) DrawBack(); return; }
             Character target = Target(80f);
             if (target == null) return;
             Ship ship = NearestShip(target.transform.position, 12f);

@@ -221,9 +221,38 @@ namespace IslandsOfValheim
             internal readonly List<Vector2s> Explored = new List<Vector2s>();
         }
 
+        static ZoneSystem runningIn;
+
+        // (2.3.2) One pass at a time in a world: iov_placeislets while the pass was still going would place the same
+        // missing islets twice. And the pass stops if its world is left meanwhile (the host back at the menu and
+        // into another world): it would have gone on in the other one, and marked it done.
         static IEnumerator Run(Terminal context)
         {
             ZoneSystem zones = ZoneSystem.instance;
+            if (zones == null) yield break;
+            if (runningIn == zones)
+            {
+                if (context != null) context.AddString("Islets in existing worlds: a pass is already going on.");
+                yield break;
+            }
+            runningIn = zones;
+            try
+            {
+                IEnumerator pass = Pass(context, zones);
+                while (pass.MoveNext())
+                {
+                    yield return pass.Current;
+                    if (ZoneSystem.instance != zones) { Plugin.Log.LogInfo("Islets in existing worlds: the world was left; the pass stopped."); yield break; }
+                }
+            }
+            finally
+            {
+                if (runningIn == zones) runningIn = null;
+            }
+        }
+
+        static IEnumerator Pass(Terminal context, ZoneSystem zones)
+        {
             HashSet<Vector2s> generated = generatedZones != null ? generatedZones.GetValue(zones) as HashSet<Vector2s> : null;
             if (generated == null || registerLocation == null || spawnLocation == null)
             {
@@ -288,16 +317,24 @@ namespace IslandsOfValheim
                 for (int n = 0; n < missing; n++)
                 {
                     Vector3 spot;
-                    bool found = Next(location, unexplored, ref u, ours, byGroup, null, random, out spot);
+                    // (2.3.2: a share of the candidates at a time, a frame between: in a crowded world, where a kind
+                    // finds no room, the whole ring searched at once froze the server for seconds)
+                    int step;
+                    while ((step = Next(location, unexplored, ref u, ours, byGroup, null, random, out spot)) < 0) yield return null;
+                    bool found = step > 0;
                     bool build = false;
                     if (!found && (built < MaxBuiltPerPass || location.m_unique))
                     {
                         if (explored == null) explored = Candidates(location, sea.Explored, random);
-                        found = Next(location, explored, ref e, ours, byGroup, buildings, random, out spot);
+                        while ((step = Next(location, explored, ref e, ours, byGroup, buildings, random, out spot)) < 0) yield return null;
+                        found = step > 0;
                         build = found;
                     }
                     if (!found) { short_ += missing - n; if (location.m_unique) uniqueShort = true; break; }
                     spot.y = zones.m_waterLevel;
+                    // (2.3.2: a zone nobody had sailed when the pass began may have been reached since; listed there,
+                    // the islet would never be built. The next spot instead.)
+                    if (!build && generated.Contains(ZoneSystem.GetZone(spot))) { n--; continue; }
                     if (build)
                     {
                         // made first, listed once it's there (IsletBuilder.BuildLocationNow); one that couldn't be
@@ -367,13 +404,16 @@ namespace IslandsOfValheim
         }
 
         // The next good spot from the candidates (from where the last search stopped). buildings: only for
-        // sailed ocean, where players may have left things.
-        static bool Next(ZoneSystem.ZoneLocation location, List<Vector2s> candidates, ref int from, List<Vector3> ours,
+        // sailed ocean, where players may have left things. 1: found; 0: none left; -1: not done yet (asked again
+        // the next frame, going on from where it stopped).
+        static int Next(ZoneSystem.ZoneLocation location, List<Vector2s> candidates, ref int from, List<Vector3> ours,
             Dictionary<string, List<Vector3>> byGroup, Dictionary<Vector2s, List<Vector3>> buildings, System.Random random, out Vector3 spot)
         {
             spot = Vector3.zero;
+            int budget = 300;
             for (; from < candidates.Count; from++)
             {
+                if (budget-- <= 0) return -1;
                 if (ZoneSystem.instance.m_locationInstances.ContainsKey(candidates[from])) continue;
                 Vector3 center = ZoneSystem.GetZonePos(candidates[from]);
                 for (int tries = 0; tries < 3; tries++)
@@ -383,10 +423,10 @@ namespace IslandsOfValheim
                     if (buildings != null && (AnyNear(buildings, p, BuildingDistance) || PlayerNear(p))) continue;
                     spot = p;
                     from++;
-                    return true;
+                    return 1;
                 }
             }
-            return false;
+            return 0;
         }
 
         // Open, deep sea in the location's ring and half, all sea around it, away from the game's own

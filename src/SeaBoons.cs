@@ -171,7 +171,7 @@ namespace IslandsOfValheim
 
         // (server) The last count, kept a while: every player asks every two minutes, and each count is a look over
         // all the world's objects (the Fable review of 2026-12-01). A beacon's request forgets it (ForgetTally).
-        const float TallyKeep = 45f;
+        const float TallyKeep = 120f; // (2.3.2: was 45 s; a big world's look over all its objects is a hitch on the server)
         static int[] servedLit, servedNeeded;
         static float servedAt = -1000f;
         static ZNet servedWorld;

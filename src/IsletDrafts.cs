@@ -202,11 +202,11 @@ namespace IslandsOfValheim
             // Its own levelling and paint stay, as in the game's world: the ground under it is flattened and
             // worn the way its makers meant (the islet's terrain is the game's own, so they work the same).
             int removed = 0;
-            foreach (TerrainOp op in group.GetComponentsInChildren<TerrainOp>(true)) { Object.DestroyImmediate(op.gameObject); removed++; }
-            foreach (Vegvisir v in group.GetComponentsInChildren<Vegvisir>(true)) { Object.DestroyImmediate(v.gameObject); removed++; }
-            foreach (OfferingBowl o in group.GetComponentsInChildren<OfferingBowl>(true)) { Object.DestroyImmediate(o.gameObject); removed++; }
-            foreach (Trader t in group.GetComponentsInChildren<Trader>(true)) { Object.DestroyImmediate(t.gameObject); removed++; }
-            foreach (DungeonGenerator g in group.GetComponentsInChildren<DungeonGenerator>(true)) { Object.DestroyImmediate(g.gameObject); removed++; }
+            foreach (TerrainOp op in group.GetComponentsInChildren<TerrainOp>(true)) if (op != null) { Object.DestroyImmediate(op.gameObject); removed++; }
+            foreach (Vegvisir v in group.GetComponentsInChildren<Vegvisir>(true)) if (v != null) { Object.DestroyImmediate(v.gameObject); removed++; }
+            foreach (OfferingBowl o in group.GetComponentsInChildren<OfferingBowl>(true)) if (o != null) { Object.DestroyImmediate(o.gameObject); removed++; }
+            foreach (Trader t in group.GetComponentsInChildren<Trader>(true)) if (t != null) { Object.DestroyImmediate(t.gameObject); removed++; }
+            foreach (DungeonGenerator g in group.GetComponentsInChildren<DungeonGenerator>(true)) if (g != null) { Object.DestroyImmediate(g.gameObject); removed++; }
             // The Mistlands' mist comes with their structures: out at sea it shows as pink clouds over the islet.
             int mist = 0;
             foreach (MistEmitter m in group.GetComponentsInChildren<MistEmitter>(true)) if (m != null) { Object.DestroyImmediate(m.gameObject); mist++; }

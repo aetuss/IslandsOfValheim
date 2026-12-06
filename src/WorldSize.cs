@@ -27,12 +27,26 @@ namespace IslandsOfValheim
                 PluginInfo info;
                 if (!Chainloader.PluginInfos.TryGetValue(ExpandWorldSize, out info) || info.Instance == null) return VanillaRadius;
                 ConfigDefinition key = new ConfigDefinition("1. General", "World radius");
-                if (!info.Instance.Config.ContainsKey(key)) return VanillaRadius;
-                ConfigEntryBase entry = info.Instance.Config[key];
+                ConfigEntryBase entry = null;
+                if (info.Instance.Config.ContainsKey(key)) entry = info.Instance.Config[key];
+                else
+                {
+                    // (2.3.2: its section renamed in some version: the same setting under any section)
+                    foreach (ConfigDefinition other in info.Instance.Config.Keys)
+                        if (other.Key == "World radius") { entry = info.Instance.Config[other]; break; }
+                }
+                if (entry == null || entry.BoxedValue == null) return VanillaRadius;
                 float radius;
-                if (entry.BoxedValue != null && float.TryParse(entry.BoxedValue.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out radius) && radius > 0f)
-                    return radius;
-                return VanillaRadius;
+                // (2.3.2: a number read as the number itself, not as text: in Turkish, say, 12500.5 reads "12500,5",
+                // which didn't parse; text only as plain invariant text; and nothing out of all reason)
+                object value = entry.BoxedValue;
+                if (value is string) { if (!float.TryParse((string)value, NumberStyles.Float, CultureInfo.InvariantCulture, out radius)) return VanillaRadius; }
+                else
+                {
+                    try { radius = System.Convert.ToSingle(value, CultureInfo.InvariantCulture); }
+                    catch (System.Exception) { return VanillaRadius; }
+                }
+                return radius >= 1000f && radius <= 100000f ? radius : VanillaRadius;
             }
         }
     }
