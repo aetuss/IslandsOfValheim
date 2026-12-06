@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.3.2
+
+- Fixed: in a rare case Ægir's hall could be built again and again in the same place, and the game grew slower the longer it ran. Its whirlpool now moves a little way off to open sea, and what was left at the old place is cleared; what players left there goes along to the hall's new place.
+- Fixed: on a dedicated server, Ægir's hall might not be made at all.
+- Fixed: two players reaching the open sea at the same moment could each call Kólga, and two came. If she changed hands while she sank, she could stay there.
+- Fixed: a player who had set SeaTraderIslets or LargeIsletsPerKind to 0 saw Sævar's harbour, the tale's islets and the large islets without their ground on a server that had them. These settings now only say how many are placed in a new world; islets already in a world always stay.
+- Fixed: two players taking the same islet fish at once could both get a pouch.
+- Everyone on a server now needs exactly the same version.
+- Less freezing on big or crowded worlds while islets are added to an existing world or Valhalla's place is found.
+- Gets along better with other mods: another mod's broken patch no longer stops the rest of this mod's, things on rafts or platforms over the sea fall as usual again, and Expand World Size's world size is read more reliably.
+
 ## 2.3.1
 
 - Fixed: on some small Deep North islets, the stones of the memorial stood in the air over the slope, the beach and the sea. They now stand on the islet's ground, and those that would stand in the sea are left out. Islets already reached are set right the next time they load.
