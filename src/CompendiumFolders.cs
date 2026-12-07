@@ -164,6 +164,26 @@ namespace IslandsOfValheim
             }
         }
 
+        // (2.3.3) Interfaces that draw the compendium their own way (RuneheimUI) show a page straight away when it's
+        // clicked, without OnSelectText: there a folder never opened, and its pages couldn't be read. So a folder shown
+        // on a real press (the mouse, or the gamepad's A) opens too. Only on a press: passing a folder with the
+        // gamepad's up and down shows it but leaves it as it is. (With the game's own list, OnSelectText has toggled
+        // it already, a moment before, and Toggle doesn't toggle it twice.)
+        [HarmonyPatch(typeof(TextsDialog), "ShowText", new[] { typeof(TextsDialog.TextInfo) })]
+        [HarmonyPriority(Priority.First)]
+        static class Shown
+        {
+            static void Prefix(TextsDialog __instance, ref TextsDialog.TextInfo text)
+            {
+                int part;
+                if (refilling || text == null || !folders.TryGetValue(text, out part)) return;
+                bool pressed = ZInput.GetMouseButtonDown(0) || ZInput.GetMouseButtonUp(0) || ZInput.GetButtonDown("JoyButtonA");
+                if (!pressed) return;
+                TextsDialog.TextInfo anew = Toggle(__instance, part);
+                if (anew != null) text = anew;
+            }
+        }
+
         [HarmonyPatch(typeof(TextsDialog), "UpdateGamepadInput")]
         static class Pad
         {
