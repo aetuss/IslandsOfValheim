@@ -198,46 +198,47 @@ namespace IslandsOfValheim
             finally { Plugin.Spent("fitting the game's structures", watch); }
         }
 
-        // (2.3.3) Each of the game's structures copied from the game once (CreateClonedLocation: up to half a second
-        // for a big one, the user's loading screen measured, 2026-12-07; the Mistlands' tower was copied nine times),
-        // and every use after that copied from that first copy: the same thing, made the same way, without the game
-        // loading it again. The first copies are let go once the places are made (ForgetVanillaTemplates).
-        static readonly Dictionary<string, CustomLocation> vanillaTemplates = new Dictionary<string, CustomLocation>();
-        static GameObject templateHolder;
-
-        static bool templatesForgotten; // (after the places are made: a later use keeps no first copy)
+        // (2.3.3) A copy of one of the game's structures, its parts as the game made them. Until 2.3.2 each was a
+        // Jötunn clone (CreateClonedLocation): that loads the game's structure, instantiates it, registers the clone
+        // as a location (dropped again at once: only its parts were kept), and lets the structure go, so the next
+        // use loaded it all over again: up to half a second each for a big one (the user's loading screen, measured
+        // 2026-12-07: the Mistlands' tower was copied nine times). Now each structure is loaded once and held while
+        // the places are made, and every copy is instantiated from it straight away: the same parts, made the same
+        // way (Jötunn's clone is that same Instantiate; what it does besides is to the clone's root, which isn't kept).
+        // Let go once the places are made (ForgetVanillaTemplates).
+        static readonly Dictionary<string, ZoneSystem.ZoneLocation> heldStructures = new Dictionary<string, ZoneSystem.ZoneLocation>();
+        static GameObject copyHolder;
+        static bool structuresLetGo; // (after the places are made: a later use holds nothing)
 
         static GameObject FreshCopy(string source)
         {
-            CustomLocation template;
-            if (!vanillaTemplates.TryGetValue(source, out template) || template == null || template.Prefab == null)
+            ZoneSystem.ZoneLocation location;
+            if (!heldStructures.TryGetValue(source, out location))
             {
-                template = ZoneManager.Instance.CreateClonedLocation("IoV_Template_" + source + "_" + (vanillaCount++), source);
-                if (template == null || template.Prefab == null) return null;
-                vanillaTemplates[source] = template;
+                location = ZoneManager.Instance.GetZoneLocation(source);
+                if (location == null) return null;
+                location.m_prefab.Load();
+                heldStructures[source] = location;
             }
-            if (templateHolder == null)
+            GameObject structure = location.m_prefab.Asset;
+            if (copyHolder == null)
             {
-                // (asleep: nothing copied under it wakes)
-                templateHolder = new GameObject("IoV_VanillaCopies");
-                templateHolder.SetActive(false);
-                Object.DontDestroyOnLoad(templateHolder);
+                // (asleep, as Jötunn's own: nothing copied under it wakes)
+                copyHolder = new GameObject("IoV_VanillaCopies");
+                copyHolder.SetActive(false);
+                Object.DontDestroyOnLoad(copyHolder);
             }
-            GameObject copy = Object.Instantiate(template.Prefab, templateHolder.transform, false);
-            if (templatesForgotten) ForgetVanillaTemplates(); // (Jötunn keeps its clones: none may be left behind)
+            GameObject copy = structure != null ? Object.Instantiate(structure, copyHolder.transform, false) : null;
+            if (structuresLetGo) ForgetVanillaTemplates(); // (nothing held past the places' making)
             return copy;
         }
 
         internal static void ForgetVanillaTemplates()
         {
-            templatesForgotten = true;
-            foreach (CustomLocation template in vanillaTemplates.Values)
-            {
-                if (template == null) continue;
-                ZoneManager.Instance.DestroyCustomLocation(template.Name);
-                if (template.Prefab != null) Object.DestroyImmediate(template.Prefab);
-            }
-            vanillaTemplates.Clear();
+            structuresLetGo = true;
+            foreach (ZoneSystem.ZoneLocation location in heldStructures.Values)
+                if (location != null) location.m_prefab.Release();
+            heldStructures.Clear();
         }
 
         static GameObject VanillaFitted(GameObject copy, string source, Vector2 at, float rotY, float above)
