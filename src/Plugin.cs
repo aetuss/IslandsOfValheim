@@ -92,11 +92,33 @@ namespace IslandsOfValheim
             }
         }
 
-        // One part of the mod made; should it fail, the others are made all the same (2.3.2).
+        // One part of the mod made; should it fail, the others are made all the same (2.3.2). How long each took is
+        // kept (by its name: steps of one name add up), for one line in the log when the stage is done (2.3.3: what the
+        // mod's part of a long loading screen is, the user's question).
+        static readonly System.Collections.Generic.Dictionary<string, double> took = new System.Collections.Generic.Dictionary<string, double>();
+
         static void Step(string what, System.Action make)
         {
+            System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
             try { make(); }
             catch (System.Exception e) { Log.LogError("Couldn't make " + what + ": " + e); }
+            double had;
+            took.TryGetValue(what, out had);
+            took[what] = had + watch.Elapsed.TotalSeconds;
+        }
+
+        // "Locations made in 31.2 s (Valhalla 9.1 s, the Brim village 6.0 s, ...)": the slowest few, then forgotten.
+        static void Took(string stage)
+        {
+            double total = 0;
+            var all = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, double>>(took);
+            foreach (var step in all) total += step.Value;
+            all.Sort((a, b) => b.Value.CompareTo(a.Value));
+            var slowest = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < all.Count && i < 8; i++)
+                slowest.Add(all[i].Key + " " + all[i].Value.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " s");
+            Log.LogInfo(stage + " made in " + total.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " s (" + string.Join(", ", slowest.ToArray()) + ")");
+            took.Clear();
         }
 
         void Update()
@@ -131,6 +153,7 @@ namespace IslandsOfValheim
             Step("the rewards' icons", ValhallaGifts.Register); // (Valhalla arc)
             Step("Valhalla's feast", ValhallaFeast.Register); // Sæhrímnir's meat, Andhrímnir's plate for each of you once a day
             Step("the dwarf-work", DwarfWork.Register); // Eitri's, once a day (Valhalla)
+            Took("Items and creatures");
         }
 
         void OnVanillaLocations()
@@ -141,7 +164,7 @@ namespace IslandsOfValheim
                 {
                     IsletTier t = tier;
                     int v = variant;
-                    Step(t.Name + " islet " + v, () => IsletBuilder.Register(t, v));
+                    Step("the small " + t.Name + " islets", () => IsletBuilder.Register(t, v)); // (a tier's designs together)
                 }
 #if IOV_DEV
             IsletBuilder.RegisterSmallTests(); // design work: each small design on its own (iov_goto small_meadows_2)
@@ -157,6 +180,7 @@ namespace IslandsOfValheim
 #if IOV_DEV
             TerrainIsletTest.Register(); // research prototype (branch iov-terrain-test)
 #endif
+            Took("Places");
         }
 
         internal static void Debug(string message)
