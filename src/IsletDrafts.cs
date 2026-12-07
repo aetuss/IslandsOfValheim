@@ -190,14 +190,65 @@ namespace IslandsOfValheim
         {
             string source = FindLocation(sources);
             if (source == null) { missing++; Plugin.Log.LogWarning(locationName + ": none of the vanilla structures " + string.Join(", ", sources) + " exist."); return null; }
-            CustomLocation clone = ZoneManager.Instance.CreateClonedLocation(locationName + "_Part" + (vanillaCount++), source);
-            if (clone == null || clone.Prefab == null) return null;
+            System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+            GameObject copy = FreshCopy(source);
+            Plugin.Spent("copying the game's structures", watch);
+            watch = System.Diagnostics.Stopwatch.StartNew();
+            try { return VanillaFitted(copy, source, at, rotY, above); }
+            finally { Plugin.Spent("fitting the game's structures", watch); }
+        }
+
+        // (2.3.3) Each of the game's structures copied from the game once (CreateClonedLocation: up to half a second
+        // for a big one, the user's loading screen measured, 2026-12-07; the Mistlands' tower was copied nine times),
+        // and every use after that copied from that first copy: the same thing, made the same way, without the game
+        // loading it again. The first copies are let go once the places are made (ForgetVanillaTemplates).
+        static readonly Dictionary<string, CustomLocation> vanillaTemplates = new Dictionary<string, CustomLocation>();
+        static GameObject templateHolder;
+
+        static bool templatesForgotten; // (after the places are made: a later use keeps no first copy)
+
+        static GameObject FreshCopy(string source)
+        {
+            CustomLocation template;
+            if (!vanillaTemplates.TryGetValue(source, out template) || template == null || template.Prefab == null)
+            {
+                template = ZoneManager.Instance.CreateClonedLocation("IoV_Template_" + source + "_" + (vanillaCount++), source);
+                if (template == null || template.Prefab == null) return null;
+                vanillaTemplates[source] = template;
+            }
+            if (templateHolder == null)
+            {
+                // (asleep: nothing copied under it wakes)
+                templateHolder = new GameObject("IoV_VanillaCopies");
+                templateHolder.SetActive(false);
+                Object.DontDestroyOnLoad(templateHolder);
+            }
+            GameObject copy = Object.Instantiate(template.Prefab, templateHolder.transform, false);
+            if (templatesForgotten) ForgetVanillaTemplates(); // (Jötunn keeps its clones: none may be left behind)
+            return copy;
+        }
+
+        internal static void ForgetVanillaTemplates()
+        {
+            templatesForgotten = true;
+            foreach (CustomLocation template in vanillaTemplates.Values)
+            {
+                if (template == null) continue;
+                ZoneManager.Instance.DestroyCustomLocation(template.Name);
+                if (template.Prefab != null) Object.DestroyImmediate(template.Prefab);
+            }
+            vanillaTemplates.Clear();
+        }
+
+        static GameObject VanillaFitted(GameObject copy, string source, Vector2 at, float rotY, float above)
+        {
+            if (copy == null) return null;
             GameObject group = new GameObject("IoV_Vanilla_" + source);
             group.transform.SetParent(parent, false);
             group.transform.localPosition = new Vector3(at.x, Height(at.x, at.y) + above, at.y);
             group.transform.localRotation = Quaternion.Euler(0f, rotY, 0f);
             List<Transform> parts = new List<Transform>();
-            foreach (Transform child in clone.Prefab.transform) parts.Add(child);
+            foreach (Transform child in copy.transform) parts.Add(child);
             foreach (Transform part in parts) part.SetParent(group.transform, false);
             // Its own levelling and paint stay, as in the game's world: the ground under it is flattened and
             // worn the way its makers meant (the islet's terrain is the game's own, so they work the same).
@@ -237,8 +288,10 @@ namespace IslandsOfValheim
                 foreach (PrivateArea w in group.GetComponentsInChildren<PrivateArea>(true)) if (w != null) { Object.DestroyImmediate(w.gameObject); removed++; }
                 // (Only the component: it may sit on a part of the structure.)
                 foreach (TerrainModifier m in group.GetComponentsInChildren<TerrainModifier>(true)) if (m != null) { Object.DestroyImmediate(m); removed++; }
+                System.Diagnostics.Stopwatch settle = System.Diagnostics.Stopwatch.StartNew();
                 LogSpan(group, source);
                 SettleStructure(group, source);
+                Plugin.Spent("settling the game's structures on small islets", settle);
             }
             foreach (CreatureSpawner spawner in group.GetComponentsInChildren<CreatureSpawner>(true))
             {
@@ -246,8 +299,7 @@ namespace IslandsOfValheim
                 float ground = Height(p.x, p.z);
                 if (p.y < ground + 0.2f) spawner.transform.position = root.transform.TransformPoint(new Vector3(p.x, ground + 0.3f, p.z));
             }
-            ZoneManager.Instance.DestroyCustomLocation(clone.Name);
-            if (clone.Prefab != null) Object.DestroyImmediate(clone.Prefab);
+            Object.DestroyImmediate(copy); // (its parts are the islet's now)
             FixShaders(group, source);
             built++;
             Plugin.Debug(locationName + ": " + source + " at " + at.ToString("F0") + ", " + parts.Count + " parts, " + removed + " left out");

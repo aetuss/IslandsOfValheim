@@ -119,6 +119,24 @@ namespace IslandsOfValheim
                 slowest.Add(all[i].Key + " " + all[i].Value.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " s");
             Log.LogInfo(stage + " made in " + total.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " s (" + string.Join(", ", slowest.ToArray()) + ")");
             took.Clear();
+            if (inside.Count == 0) return;
+            var parts = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, double>>(inside);
+            parts.Sort((a, b) => b.Value.CompareTo(a.Value));
+            var most = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < parts.Count && i < 14; i++)
+                most.Add(parts[i].Key + " " + parts[i].Value.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " s");
+            Log.LogInfo(stage + ", the slowest work in them: " + string.Join(", ", most.ToArray()));
+            inside.Clear();
+        }
+
+        // Time spent on one kind of work within the steps (copying a game's structure, a dungeon...), added up.
+        static readonly System.Collections.Generic.Dictionary<string, double> inside = new System.Collections.Generic.Dictionary<string, double>();
+
+        internal static void Spent(string what, System.Diagnostics.Stopwatch watch)
+        {
+            double had;
+            inside.TryGetValue(what, out had);
+            inside[what] = had + watch.Elapsed.TotalSeconds;
         }
 
         void Update()
@@ -167,7 +185,7 @@ namespace IslandsOfValheim
                     Step("the small " + t.Name + " islets", () => IsletBuilder.Register(t, v)); // (a tier's designs together)
                 }
 #if IOV_DEV
-            IsletBuilder.RegisterSmallTests(); // design work: each small design on its own (iov_goto small_meadows_2)
+            Step("the small test islets", IsletBuilder.RegisterSmallTests); // design work: each small design on its own (iov_goto small_meadows_2)
 #endif
             // (2.3.2: always made, whatever SeaTraderIslets says; it only decides how many are placed. Every
             // client builds a place's looks from its own copy, so one that hadn't made them saw nothing there.)
@@ -178,8 +196,9 @@ namespace IslandsOfValheim
             Step("Valhalla", IsletBuilder.RegisterValhallaBase); // (the Valhalla tale), placed when the way to it opens
             Step("Ægir's hall", IsletBuilder.RegisterAegirHall); // (Rán's price, step 4), placed under Kólga's whirlpool
 #if IOV_DEV
-            TerrainIsletTest.Register(); // research prototype (branch iov-terrain-test)
+            Step("the terrain test islet", TerrainIsletTest.Register); // research prototype (branch iov-terrain-test)
 #endif
+            IsletBuilder.ForgetVanillaTemplates(); // (the first copies of the game's structures, done with)
             Took("Places");
         }
 

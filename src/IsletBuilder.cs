@@ -110,14 +110,18 @@ namespace IslandsOfValheim
             built = 0;
             missing = 0;
 
+            System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
             Material rockMaterial = BuildGround();
             PlaceRocks();
+            Plugin.Spent("the small islets' ground and rocks", watch);
+            watch = System.Diagnostics.Stopwatch.StartNew();
             if (templated) PlaceTemplates(onlyDesign);
             else
             {
                 PlaceRuins();
                 if (tier.DvergrOutpost) PlaceDvergrWard();
             }
+            Plugin.Spent((templated ? "the small " : "the old small ") + tier.Name + " islets' designs", watch);
             if (tier.Raiders != null) PlaceRaiders();
             PlaceHints();
             PlaceBeaconTower();

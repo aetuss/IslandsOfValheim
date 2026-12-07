@@ -276,6 +276,7 @@ namespace IslandsOfValheim
             if (source != null && kind.Shaped) ReadCuts(source, dungeonAt, dungeonTurn, locationName);
             else if (source != null && dungeonAt != Vector2.zero)
                 cuts.Add(new TerrainCut { X = dungeonAt.x, Z = dungeonAt.y, Y = PlateauHeight - 0.05f, Level = 12f, Smooth = 19f });
+            System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
             if (terrain)
             {
                 GameObject ground = new GameObject("IoV_BakedGround");
@@ -287,11 +288,16 @@ namespace IslandsOfValheim
             }
             else BuildGround();
             PlaceRocks();
+            Plugin.Spent("the large islets' ground and rocks", watch);
+            watch = System.Diagnostics.Stopwatch.StartNew();
             DungeonInterior interior = source != null ? AddDungeon(source, dungeonAt, dungeonTurn, locationName, kind.Shaped) : null;
+            Plugin.Spent("the large islets' dungeons", watch);
+            watch = System.Diagnostics.Stopwatch.StartNew();
             // The old mesh islet keeps its old layout (it's built anew each time from here, over what players
             // left on it); a land one has its design's draft, or the old layout while it has none.
             if (!bare && kind.Custom != null) kind.Custom(kind);
             else if (!bare && !(terrain && BuildDraft(kind))) Inhabit(kind, interior);
+            if (!bare) Plugin.Spent(kind.Custom != null ? "the Brim village's houses" : "what stands on the large islets", watch);
 
             if (terrain)
             {
