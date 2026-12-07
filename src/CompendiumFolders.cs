@@ -164,24 +164,60 @@ namespace IslandsOfValheim
             }
         }
 
-        // (2.3.3) Interfaces that draw the compendium their own way (RuneheimUI) show a page straight away when it's
-        // clicked, without OnSelectText: there a folder never opened, and its pages couldn't be read. So a folder shown
-        // on a real press (the mouse, or the gamepad's A) opens too. Only on a press: passing a folder with the
-        // gamepad's up and down shows it but leaves it as it is. (With the game's own list, OnSelectText has toggled
-        // it already, a moment before, and Toggle doesn't toggle it twice.)
-        [HarmonyPatch(typeof(TextsDialog), "ShowText", new[] { typeof(TextsDialog.TextInfo) })]
-        [HarmonyPriority(Priority.First)]
-        static class Shown
+        // ---- RuneheimUI (2.3.3) ----
+        // It draws the compendium in a window of its own: its list is made from the game's (UpdateTextsList, so the
+        // folders are there), but a row clicked goes to its own Pick, never to the game's OnSelectText, so a folder
+        // never opened and its pages couldn't be read (the user saw it in a streamer's modpack, 2026-12-07). With
+        // it installed, its Pick of one of our folders on a click opens or closes it: its list made again (its
+        // Reload), and the folder chosen in it. Only when it's chosen, not when its Reload picks the last topic again.
+        static System.Reflection.MethodInfo runeReload, runePick;
+        static bool runeTried, inRunePick;
+
+        [HarmonyPatch(typeof(Game), "Start")]
+        static class RuneheimHook
         {
-            static void Prefix(TextsDialog __instance, ref TextsDialog.TextInfo text)
+            static void Postfix()
             {
-                int part;
-                if (refilling || text == null || !folders.TryGetValue(text, out part)) return;
-                bool pressed = ZInput.GetMouseButtonDown(0) || ZInput.GetMouseButtonUp(0) || ZInput.GetButtonDown("JoyButtonA");
-                if (!pressed) return;
-                TextsDialog.TextInfo anew = Toggle(__instance, part);
-                if (anew != null) text = anew;
+                if (runeTried) return;
+                runeTried = true;
+                System.Type window = AccessTools.TypeByName("RuneheimUI.CompendiumWindow");
+                if (window == null) return;
+                runePick = AccessTools.Method(window, "Pick", new[] { typeof(TextsDialog.TextInfo) });
+                runeReload = AccessTools.Method(window, "Reload");
+                if (runePick == null || runeReload == null) { Plugin.Log.LogWarning("RuneheimUI's compendium isn't the one the mod knows: its folders open only in the game's own list."); return; }
+                try
+                {
+                    Harmony harmony = new Harmony(Plugin.Guid + ".runeheim");
+                    harmony.Patch(runeReload, prefix: new HarmonyMethod(typeof(CompendiumFolders), "RuneReloadPrefix"), postfix: new HarmonyMethod(typeof(CompendiumFolders), "RuneReloadPostfix"));
+                    harmony.Patch(runePick, prefix: new HarmonyMethod(typeof(CompendiumFolders), "RunePickPrefix"));
+                    Plugin.Log.LogInfo("RuneheimUI's compendium: the tale's folders open in it too");
+                }
+                catch (System.Exception e) { Plugin.Log.LogWarning("Couldn't hook RuneheimUI's compendium: " + e.Message); }
             }
+        }
+
+        // (its own Reload picks the last topic again by itself: not a click, nothing toggled)
+        static bool inRuneReload;
+        static void RuneReloadPrefix() { inRuneReload = true; }
+        static void RuneReloadPostfix() { inRuneReload = false; }
+
+        static bool RunePickPrefix(object __instance, TextsDialog.TextInfo __0)
+        {
+            int part;
+            if (inRunePick || inRuneReload || __0 == null || !folders.TryGetValue(__0, out part)) return true;
+            if (UnityEngine.Time.unscaledTime - toggledAt < 0.25f) return true;
+            toggledAt = UnityEngine.Time.unscaledTime;
+            if (!open.Remove(part)) open.Add(part);
+            inRunePick = true;
+            try
+            {
+                runeReload.Invoke(__instance, null); // (its list anew, from the game's, our folders in it as they are now)
+                foreach (KeyValuePair<TextsDialog.TextInfo, int> f in folders)
+                    if (f.Value == part) { runePick.Invoke(__instance, new object[] { f.Key }); break; }
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning("RuneheimUI's compendium: " + (e.InnerException ?? e).Message); }
+            finally { inRunePick = false; }
+            return false;
         }
 
         [HarmonyPatch(typeof(TextsDialog), "UpdateGamepadInput")]
