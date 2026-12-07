@@ -170,6 +170,7 @@ namespace IslandsOfValheim
         // never opened and its pages couldn't be read (the user saw it in a streamer's modpack, 2026-12-07). With
         // it installed, its Pick of one of our folders on a click opens or closes it: its list made again (its
         // Reload), and the folder chosen in it. Only when it's chosen, not when its Reload picks the last topic again.
+        const string RuneheimGuid = "daytreee.runeheimui";
         static System.Reflection.MethodInfo runeReload, runePick;
         static bool runeTried, inRunePick;
 
@@ -180,15 +181,18 @@ namespace IslandsOfValheim
             {
                 if (runeTried) return;
                 runeTried = true;
-                System.Type window = AccessTools.TypeByName("RuneheimUI.CompendiumWindow");
-                if (window == null) return;
-                runePick = AccessTools.Method(window, "Pick", new[] { typeof(TextsDialog.TextInfo) });
-                runeReload = AccessTools.Method(window, "Reload");
-                if (runePick == null || runeReload == null) { Plugin.Log.LogWarning("RuneheimUI's compendium isn't the one the mod knows: its folders open only in the game's own list."); return; }
+                // (only where RuneheimUI is installed, its type looked for in its own assembly: a search of every
+                // assembly would put a warning in everyone else's log, the Fable review of 2026-12-07)
+                BepInEx.PluginInfo info;
+                if (!BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue(RuneheimGuid, out info) || info.Instance == null) return;
                 try
                 {
+                    System.Type window = info.Instance.GetType().Assembly.GetType("RuneheimUI.CompendiumWindow");
+                    runePick = window != null ? AccessTools.Method(window, "Pick", new[] { typeof(TextsDialog.TextInfo) }) : null;
+                    runeReload = window != null ? AccessTools.Method(window, "Reload", new System.Type[0]) : null;
+                    if (runePick == null || runeReload == null) { Plugin.Log.LogWarning("RuneheimUI's compendium isn't the one the mod knows: the tale's folders open only in the game's own list."); return; }
                     Harmony harmony = new Harmony(Plugin.Guid + ".runeheim");
-                    harmony.Patch(runeReload, prefix: new HarmonyMethod(typeof(CompendiumFolders), "RuneReloadPrefix"), postfix: new HarmonyMethod(typeof(CompendiumFolders), "RuneReloadPostfix"));
+                    harmony.Patch(runeReload, prefix: new HarmonyMethod(typeof(CompendiumFolders), "RuneReloadPrefix"), finalizer: new HarmonyMethod(typeof(CompendiumFolders), "RuneReloadFinalizer"));
                     harmony.Patch(runePick, prefix: new HarmonyMethod(typeof(CompendiumFolders), "RunePickPrefix"));
                     Plugin.Log.LogInfo("RuneheimUI's compendium: the tale's folders open in it too");
                 }
@@ -199,7 +203,8 @@ namespace IslandsOfValheim
         // (its own Reload picks the last topic again by itself: not a click, nothing toggled)
         static bool inRuneReload;
         static void RuneReloadPrefix() { inRuneReload = true; }
-        static void RuneReloadPostfix() { inRuneReload = false; }
+        // (a finalizer: run however Reload ends, so the flag can't stay set if it throws; its exception goes on)
+        static System.Exception RuneReloadFinalizer(System.Exception __exception) { inRuneReload = false; return __exception; }
 
         static bool RunePickPrefix(object __instance, TextsDialog.TextInfo __0)
         {
