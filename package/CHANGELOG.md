@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.3
+
+- Fixed: with RuneheimUI, the tale's folders in the compendium (Islands of Valheim I, II and III) didn't open, so the tale's pages couldn't be read. They open now, as in the game's own compendium.
+
 ## 2.3.2
 
 - Fixed: in a rare case Ægir's hall could be built again and again in the same place, and the game grew slower the longer it ran. Its whirlpool now moves a little way off to open sea, and what was left at the old place is cleared; what players left there goes along to the hall's new place.
