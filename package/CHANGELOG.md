@@ -3,6 +3,8 @@
 ## 2.3.3
 
 - Fixed: with RuneheimUI, the tale's folders in the compendium (Islands of Valheim I, II and III) didn't open, so the tale's pages couldn't be read. They open now, as in the game's own compendium.
+- Worlds load faster: the islets are made about a quarter quicker as a world loads, as each of the game's structures they use is now loaded once instead of every time.
+- The log says how long the mod's part of loading a world took.
 
 ## 2.3.2
 
