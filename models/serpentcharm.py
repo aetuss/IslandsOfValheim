@@ -103,5 +103,8 @@ link("Cord", flat_tube(loop, 0.0021, sides=4, closed=True), cord, smooth=False)
 for side in (-1, 1):
     for k in (0.45, 0.75):
         marks.append(stroke([(x * k, side * 0.0068 * (1 - k * 0.6), MIDDLE + z * k) for x, z in outline + outline[:1]], 0.0020, (0.08, 0.26, 0.30), part="Scale", facing=(0, side, 0), facing_min=0.2))
-export(out, "serpentcharm", icon_from=(0.18, -0.62, 0.22), icon_roll=-14.0, size=0.24, marks=marks, texture=256)  # (beside the game's things: Fable's scale chart)  # (the game's serpent scale it stands in for is small: on the ground it was hard to see)
+# laid down on its back: made standing, it stood on its edge on the ground, a green line (the user's game, 2026-12-12)
+from mathutils import Matrix
+marks = turn_all(Matrix.Translation((0, 0, 0.0075)) @ Matrix.Rotation(math.radians(-90), 4, "X") @ Matrix.Translation((0, 0, -MIDDLE)), marks)
+export(out, "serpentcharm", icon_from=(0.18, -0.45, 0.85), icon_roll=-14.0, length=0.24, marks=marks, texture=256)  # (beside the game's things: Fable's scale chart)  # (the game's serpent scale it stands in for is small: on the ground it was hard to see)
 pictures(out, "serpentcharm", (0.0, 0.0, MIDDLE + 0.006), 0.12)

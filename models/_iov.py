@@ -64,6 +64,22 @@ def glyph(origin, u, v, strokes, scale, width, colour, glow=None, part=None, fac
     o, u, v = Vector(origin), Vector(u).normalized(), Vector(v).normalized()
     return [stroke([tuple(o + u * x * scale + v * y * scale) for (x, y) in s], width, colour, glow, part, facing) for s in strokes]
 
+def turn_all(m, marks):
+    # every part and every mark turned by the matrix m (a model made standing, laid down at the end)
+    for ob in scene().objects:
+        if ob.type == "MESH":
+            ob.data.transform(m)
+            ob.data.update()
+    for mk in marks:
+        for key in ("near",):
+            if mk.get(key) is not None:
+                mk[key] = tuple(m @ Vector(mk[key]))
+        if mk.get("points") is not None:
+            mk["points"] = [tuple(m @ Vector(p)) for p in mk["points"]]
+        if mk.get("facing") is not None:
+            mk["facing"] = tuple(m.to_3x3() @ Vector(mk["facing"]))
+    return marks
+
 def from_library(name, entry, glow=(0.0, 0.0, 0.0)):
     colour, roughness, metallic = entry
     return material(name, colour, roughness, metallic, glow)
