@@ -212,7 +212,7 @@ class Garment:
 
     def write_objects(self, out, name, body, objects, adjust=None):
         # the skin from Blender objects laid in the player's space as they are (painted: each corner with its place
-        # on the picture): "p Part", then each triangle's corners "v x y z  b0 w0 b1 w1 b2 w2 b3 w3  u v"
+        # on the picture): "p Part", then each triangle's corners "v x y z  b0 w0 b1 w1 b2 w2 b3 w3  u v  nx ny nz"
         lines = ["# skin of " + name + ": the body's bones " + " ".join(body.bones)]
         count = 0
         for ob in objects:
@@ -235,7 +235,9 @@ class Garment:
                         w = cache[vi]
                         m = body.to_mesh @ p
                         u, v = (uv[li].uv[0], uv[li].uv[1]) if uv else (0.0, 0.0)
-                        lines.append("v %.7g %.7g %.7g  %d %.4f %d %.4f %d %.4f %d %.4f  %.5f %.5f" % (m.x, m.y, m.z, w[0][0], w[0][1], w[1][0], w[1][1], w[2][0], w[2][1], w[3][0], w[3][1], u, v))
+                        # its normal as shaded (smooth, hard at creases: _iov.smooth_shading), in the body mesh's space
+                        n = (body.to_mesh.to_3x3() @ me.corner_normals[li].vector).normalized()
+                        lines.append("v %.7g %.7g %.7g  %d %.4f %d %.4f %d %.4f %d %.4f  %.5f %.5f  %.4f %.4f %.4f" % (m.x, m.y, m.z, w[0][0], w[0][1], w[1][0], w[1][1], w[2][0], w[2][1], w[3][0], w[3][1], u, v, n.x, n.y, n.z))
                     count += 1
         with open(os.path.join(out, name + "_skin.txt"), "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(lines) + "\n")

@@ -134,6 +134,7 @@ namespace IslandsOfValheim
             List<Vector3> points = new List<Vector3>();
             List<BoneWeight> weights = new List<BoneWeight>();
             List<Vector2> uvs = new List<Vector2>();
+            List<Vector3> normals = new List<Vector3>();
             List<List<int>> triangles = new List<List<int>>();
             System.Globalization.CultureInfo c = System.Globalization.CultureInfo.InvariantCulture;
             System.Globalization.NumberStyles n = System.Globalization.NumberStyles.Float;
@@ -157,6 +158,9 @@ namespace IslandsOfValheim
                 float u = 0f, v = 0f;
                 if (f.Length >= 14) { float.TryParse(f[12], n, c, out u); float.TryParse(f[13], n, c, out v); }
                 uvs.Add(new Vector2(u, v));
+                float nx = 0f, ny = 0f, nz = 0f;
+                if (f.Length >= 17) { float.TryParse(f[14], n, c, out nx); float.TryParse(f[15], n, c, out ny); float.TryParse(f[16], n, c, out nz); }
+                normals.Add(new Vector3(nx, ny, nz));
             }
             if (points.Count == 0) return null;
             Mesh mesh = new Mesh();
@@ -168,7 +172,10 @@ namespace IslandsOfValheim
             mesh.subMeshCount = triangles.Count;
             for (int i = 0; i < triangles.Count; i++) mesh.SetTriangles(triangles[i], i);
             mesh.bindposes = bindposes;
-            mesh.RecalculateNormals(); // (each triangle its own corners: flat, as the game's low-poly things)
+            // its own normals (smooth, hard at creases, as every model now); none written: flat, each triangle its own
+            bool shaded = normals.Count == points.Count && normals.TrueForAll(x => x.sqrMagnitude > 0.5f);
+            if (shaded) mesh.SetNormals(normals);
+            else mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
         }

@@ -1,7 +1,7 @@
 # What the mod's model scripts share (models/<name>.py import it; build-models.ps1 skips files starting with _).
 # Valheim's look (the user's, 2026-12-11): few sides, thick shapes, matt, a little uneven as if made by hand;
 # a few hundred to about a thousand triangles, as the game's own small things.
-import bpy, bmesh, math, os, sys, random
+import bpy, bmesh, math, os, sys, random, colorsys
 from mathutils import Vector
 
 TAU = math.tau
@@ -18,9 +18,38 @@ def scene():
 def srgb(c):
     return tuple(x ** 2.2 for x in c)
 
+def tame(colour, glowing=False):
+    # the game's palette: dirty mid-values, nothing pure (Fable's review of the set, 2026-12-11: mint, lemon, pure
+    # white and neon orange read as another game). Saturation at most 0.55, value between 0.12 and 0.82; a part with
+    # a light of its own (runes, embers) may go to 0.75 and 0.95.
+    h, s, v = colorsys.rgb_to_hsv(*colour)
+    s = min(s, 0.75 if glowing else 0.55)
+    v = max(0.12, min(v, 0.95 if glowing else 0.82))
+    return colorsys.hsv_to_rgb(h, s, v)
+
+# The shared materials (one wood, one leather... for every model: Fable's review), as (colour, roughness, metallic)
+WOOD = ((0.50, 0.35, 0.21), 0.88, 0.0)
+DARK_WOOD = ((0.36, 0.25, 0.16), 0.88, 0.0)
+LEATHER = ((0.36, 0.24, 0.15), 0.82, 0.0)
+DARK_LEATHER = ((0.24, 0.16, 0.10), 0.82, 0.0)
+IRON = ((0.32, 0.31, 0.30), 0.55, 0.65)
+BRONZE = ((0.62, 0.46, 0.26), 0.50, 0.75)
+GOLD = ((0.76, 0.60, 0.30), 0.45, 0.80)
+ROPE = ((0.56, 0.48, 0.34), 1.0, 0.0)
+CLAY = ((0.52, 0.34, 0.22), 0.88, 0.0)
+LINEN = ((0.62, 0.58, 0.49), 0.95, 0.0)
+BONE = ((0.78, 0.73, 0.62), 0.75, 0.0)
+WOOL_BLUE = ((0.22, 0.26, 0.32), 0.92, 0.0)
+
+def from_library(name, entry, glow=(0.0, 0.0, 0.0)):
+    colour, roughness, metallic = entry
+    return material(name, colour, roughness, metallic, glow)
+
 def material(name, colour, roughness=0.9, metallic=0.0, glow=(0.0, 0.0, 0.0)):
-    # colour as the game shows it (sRGB). The part's look in the game is this material's: export writes it into
-    # <name>_looks.txt, which goes into the bundle, and the mod reads it there (one place for a model's colours).
+    # colour as the game shows it (sRGB), kept in the game's palette (tame). The part's look in the game is this
+    # material's: export writes it into <name>_looks.txt, which goes into the bundle, and the mod reads it there
+    # (one place for a model's colours).
+    colour = tame(colour, glowing=max(glow) > 0)
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     b = m.node_tree.nodes.get("Principled BSDF")
@@ -211,10 +240,21 @@ def fix_normals():
         ob.data.update()
     return turned
 
+def smooth_shading(objects=None, angle=45.0):
+    # one rule for every model: smooth, hard only at real creases (Fable's review: some models smooth, others cut like
+    # gems, side by side they looked like different games)
+    for ob in (objects if objects is not None else scene().objects):
+        if ob.type != "MESH":
+            continue
+        for p in ob.data.polygons:
+            p.use_smooth = True
+        ob.data.set_sharp_from_angle(angle=math.radians(angle))
+
 def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None, length=None, fit=False, seat=None, texture=256, painted=False, turn_outwards=True):
     print("IoV model triangles:", triangles())
     if turn_outwards:  # (not for a garment lying with both sides of its cloth drawn: its two sides make closed pieces)
         print("IoV normals: pieces turned outwards:", fix_normals())
+    smooth_shading()  # (before the painting: its shading follows the normals)
     if not painted:
         # its painted texture (and the unwrapping it needs, which the fbx carries): _paint.py
         from _paint import paint
@@ -222,7 +262,7 @@ def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None,
     write_looks(out, name, icon=list(icon_from) + [icon_roll], size=size, length=length, fit=fit, seat=seat)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.fbx(filepath=os.path.join(out, name + ".fbx"), use_selection=True, axis_forward="-Z", axis_up="Y",
-                             apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS", mesh_smooth_type="FACE", add_leaf_bones=False)
+                             apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS", mesh_smooth_type="OFF", add_leaf_bones=False)  # (the normals themselves: smooth, hard at creases)
 
 def _look_at(cam, at, target, roll=0.0):
     cam.location = at

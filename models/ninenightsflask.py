@@ -58,5 +58,5 @@ for side in (-1, 1):
         sign.append(tube([tuple(a0), tuple(a1)], 0.0024, 4))
 link("Sign", merge(sign), material("IoV_FlaskSignBlue", (0.36, 0.40, 0.70), 0.6, glow=(0.06, 0.07, 0.16)), smooth=False)
 
-export(out, "ninenightsflask", icon_from=(0.25, -0.70, 0.22), icon_roll=-12.0)
+export(out, "ninenightsflask", icon_from=(0.25, -0.70, 0.22), icon_roll=-12.0, length=0.30)  # (as tall as the game's mead, round as it is, it was a cartwheel beside the other things)
 pictures(out, "ninenightsflask", (0.0, 0.0, MID), 0.28)
