@@ -30,9 +30,11 @@ def material(name, colour, roughness=0.9, metallic=0.0, glow=(0.0, 0.0, 0.0)):
     m["iov_look"] = list(colour) + [1.0 - roughness, metallic] + list(glow)
     return m
 
-def write_looks(out, name, looks=None):
+def write_looks(out, name, looks=None, icon=None, size=None):
     # One line a part: its name, then r g b (sRGB), gloss, metallic, glow r g b. From the parts' materials, or
-    # given (part: (colour, gloss, metallic, glow)) for a script that makes its own.
+    # given (part: (colour, gloss, metallic, glow)) for a script that makes its own. And "@icon x y z roll": where
+    # the icon's eye is (Blender's axes, the way from the thing to the eye) and how far it leans (Unity draws the
+    # icon, models/unity/IoVRender.cs, with the very materials the game uses; the mod skips the line).
     lines = []
     if looks:
         for part, (colour, gloss, metallic, glow) in looks.items():
@@ -42,9 +44,14 @@ def write_looks(out, name, looks=None):
             if ob.type != "MESH" or not ob.data.materials or "iov_look" not in ob.data.materials[0]:
                 continue
             lines.append(" ".join([ob.name] + ["%.4f" % x for x in ob.data.materials[0]["iov_look"]]))
+    if icon:
+        lines.append("@icon " + " ".join("%.4f" % x for x in icon))
+    if size:
+        # its height in the game, in metres, for a model of another shape than the game's thing it dresses (the mod
+        # then gives it a box of its own shape to rest on); without it, as tall as that thing
+        lines.append("@size %.4f" % size)
     with open(os.path.join(out, name + "_looks.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
-
 def link(name, bm, mat, smooth=True):
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
@@ -105,6 +112,32 @@ def tube(points, radius, sides=4, closed=False):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return bm
 
+def flat_tube(points, radii, normal=(0.0, 1.0, 0.0), sides=6, closed=False):
+    # A tube along points lying in one plane (normal: the plane's), each ring its own radius; its rings keep
+    # their turn along the way (tube's turn by the up axis twists where the way runs upright).
+    bm = bmesh.new()
+    rings = []
+    n = len(points)
+    up = Vector(normal).normalized()
+    for k, p in enumerate(points):
+        p = Vector(p)
+        if closed:
+            d = (Vector(points[(k + 1) % n]) - Vector(points[(k - 1) % n])).normalized()
+        else:
+            d = (Vector(points[min(k + 1, n - 1)]) - Vector(points[max(k - 1, 0)])).normalized()
+        v = d.cross(up).normalized()
+        r = radii[k] if isinstance(radii, (list, tuple)) else radii
+        rings.append([bm.verts.new(p + (up * math.cos(TAU * s / sides + TAU / (2 * sides)) + v * math.sin(TAU * s / sides + TAU / (2 * sides))) * r) for s in range(sides)])
+    pairs = list(zip(rings, rings[1:])) + ([(rings[-1], rings[0])] if closed else [])
+    for a, b in pairs:
+        for s in range(sides):
+            t = (s + 1) % sides
+            bm.faces.new((a[s], a[t], b[t], b[s]))
+    if not closed:
+        bm.faces.new(list(reversed(rings[0])))
+        bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
 def box(centre, size, turn=0.0):
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
@@ -169,24 +202,13 @@ def fix_normals():
         ob.data.update()
     return turned
 
-def export(out, name):
+def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None):
     print("IoV model triangles:", triangles())
     print("IoV normals: pieces turned outwards:", fix_normals())
-    write_looks(out, name)
+    write_looks(out, name, icon=list(icon_from) + [icon_roll], size=size)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.fbx(filepath=os.path.join(out, name + ".fbx"), use_selection=True, axis_forward="-Z", axis_up="Y",
                              apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS", mesh_smooth_type="FACE", add_leaf_bones=False)
-
-def _lamp(name, energy, at, target, colour=(1, 1, 1)):
-    data = bpy.data.lights.new(name, "AREA")
-    data.energy = energy
-    data.color = colour
-    data.size = 0.4
-    ob = bpy.data.objects.new(name, data)
-    ob.location = at
-    ob.rotation_euler = (Vector(target) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
-    scene().collection.objects.link(ob)
-    return ob
 
 def _look_at(cam, at, target, roll=0.0):
     cam.location = at
@@ -195,79 +217,23 @@ def _look_at(cam, at, target, roll=0.0):
         e.rotate_axis("Z", math.radians(roll))
     cam.rotation_euler = e
 
-def pictures(out, name, centre, size, icon_from=(0.40, -0.60, 0.36), icon_roll=-22.0, icon_scale=None):
-    # Two previews (on a dark floor) and the inventory icon in the game's way: solid colours, lit from the upper
-    # left, a dark line round it, leaning a little, filling the square. centre: the model's middle; size: its height.
+def pictures(out, name, centre, size):
+    # One picture as the game draws faces: only their fronts, so anything turned the wrong way shows (for me to
+    # look at). How it looks in the game, and its icon, Unity draws (models/unity/IoVRender.cs).
     sc = scene()
-    world = bpy.data.worlds.new("World")
-    sc.world = world
-    world.use_nodes = True
-    world.node_tree.nodes["Background"].inputs[0].default_value = (0.05, 0.06, 0.07, 1)
-    world.node_tree.nodes["Background"].inputs[1].default_value = 0.5
     k = size / 0.22
-    lamps = [_lamp("Key", 40 * k * k, (0.45 * k, -0.5 * k, 0.55 * k), centre), _lamp("Fill", 12 * k * k, (-0.55 * k, -0.3 * k, 0.25 * k), centre, (0.7, 0.85, 1.0)),
-             _lamp("Rim", 25 * k * k, (0.0, 0.6 * k, 0.45 * k), centre, (0.8, 1.0, 0.95))]
-    floor = bpy.data.meshes.new("Floor")
-    bm = bmesh.new()
-    bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=2.0)
-    bm.to_mesh(floor)
-    bm.free()
-    floor_ob = bpy.data.objects.new("Floor", floor)
-    floor.materials.append(material("Floor", (0.12, 0.12, 0.12), 0.8))
-    sc.collection.objects.link(floor_ob)
     cam_data = bpy.data.cameras.new("Camera")
     cam_data.lens = 85
     cam = bpy.data.objects.new("Camera", cam_data)
     sc.collection.objects.link(cam)
     sc.camera = cam
-    sc.render.engine = "CYCLES"
-    sc.cycles.device = "CPU"
-    sc.cycles.samples = 48
-    sc.cycles.use_denoising = True
-    sc.render.resolution_x = 640
-    sc.render.resolution_y = 640
-    sc.view_settings.view_transform = "Standard"
-    for view, at in (("front", (0.55 * k, -0.75 * k, centre[2] + 0.18 * k)), ("top", (0.25 * k, -0.45 * k, centre[2] + 0.58 * k))):
-        _look_at(cam, at, centre)
-        sc.render.filepath = os.path.join(out, name + "_preview_" + view + ".png")
-        bpy.ops.render.render(write_still=True)
-
-    # and one as the game draws: only the fronts of faces, so anything turned the wrong way shows (for me to look at)
+    sc.render.resolution_x = 480
+    sc.render.resolution_y = 480
     sc.render.engine = "BLENDER_WORKBENCH"
     sc.display.shading.show_backface_culling = True
     sc.display.shading.light = "STUDIO"
     sc.display.shading.color_type = "MATERIAL"
     _look_at(cam, (0.55 * k, -0.75 * k, centre[2] + 0.40 * k), centre)
     sc.render.filepath = os.path.join(out, name + "_check.png")
-    bpy.ops.render.render(write_still=True)
-    sc.render.engine = "CYCLES"
-
-    for ob in lamps:
-        ob.hide_render = True
-    _lamp("IconKey", 32 * k * k, (-0.35 * k, -0.45 * k, 0.65 * k), centre)
-    _lamp("IconFill", 10 * k * k, (0.5 * k, -0.4 * k, 0.2 * k), centre, (0.85, 0.95, 1.0))
-    world.node_tree.nodes["Background"].inputs[1].default_value = 0.35
-    floor_ob.hide_render = True
-    sc.render.film_transparent = True
-    sc.render.resolution_x = 128
-    sc.render.resolution_y = 128
-    sc.cycles.samples = 64
-    sc.render.use_freestyle = True
-    sc.render.line_thickness_mode = "ABSOLUTE"
-    sc.render.line_thickness = 1.3
-    fs = bpy.context.view_layer.freestyle_settings
-    lineset = fs.linesets[0] if fs.linesets else fs.linesets.new("Lines")
-    lineset.select_by_visibility = True
-    lineset.select_silhouette = True
-    lineset.select_border = True
-    lineset.select_crease = False
-    if lineset.linestyle is None:
-        lineset.linestyle = bpy.data.linestyles.new("IoVLine")
-    lineset.linestyle.color = (0.04, 0.03, 0.02)
-    lineset.linestyle.thickness = 1.3
-    cam_data.type = "ORTHO"
-    cam_data.ortho_scale = icon_scale if icon_scale else size * 1.35
-    _look_at(cam, (centre[0] + icon_from[0] * k, centre[1] + icon_from[1] * k, centre[2] + icon_from[2] * k), centre, icon_roll)
-    sc.render.filepath = os.path.join(out, name + "_icon.png")
     bpy.ops.render.render(write_still=True)
     print("IoV model done:", out)

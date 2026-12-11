@@ -1,4 +1,6 @@
-# The Serpent Charm: a disc of bone the dvergr carved, a serpent coiled on its face, a ring at the top to hang it.
+# The Serpent Charm: a sea serpent curled round biting its own tail, holding in its ring a great serpent scale
+# (the charm is made of serpent scales), hung on a leather cord. The same from either face, as it may fall on
+# either (the user's, 2026-12-11: the first, a bone disc with a serpent coiled on it, didn't please).
 #   blender --background --factory-startup --python models/serpentcharm.py -- <out folder>
 import os, sys, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -8,63 +10,95 @@ from mathutils import Vector
 
 out = begin()
 
-# colours as the game shows them (the same as Models.SerpentCharm in the mod)
-bone = material("IoV_CharmBone", (0.74, 0.67, 0.52), 0.85)
-serpent = material("IoV_CharmSerpent", (0.20, 0.42, 0.36), 0.6)
-iron = material("IoV_CharmRing", (0.32, 0.30, 0.28), 0.5, 0.7)
+body = material("IoV_CharmSerpent", (0.20, 0.38, 0.26), 0.75)
+belly = material("IoV_CharmBelly", (0.66, 0.58, 0.34), 0.80)
+scale = material("IoV_CharmScale", (0.14, 0.44, 0.52), 0.55, glow=(0.012, 0.050, 0.062))
+cord = material("IoV_CharmCord", (0.34, 0.22, 0.12), 0.95)
 
-R, THICK, MIDDLE = 0.040, 0.009, 0.050  # the disc's radius and thickness, its middle's height (standing up)
+MIDDLE = 0.050        # the charm's middle's height (standing; its faces look to -Y and +Y)
+RING = 0.034          # the serpent's ring's radius, to the middle of its body
+def at(a, r=RING, y=0.0):
+    # a point round the ring, a measured from the top, going round to the right
+    return (r * math.sin(a), y, MIDDLE + r * math.cos(a))
 
-# the disc, standing upright (its face towards -Y), twelve-sided with a raised rim, a little uneven
-disc = lathe([(0.0, -THICK / 2), (R, -THICK / 2), (R + 0.002, 0.0), (R, THICK / 2), (R * 0.86, THICK / 2 + 0.002), (0.0, THICK / 2 + 0.001)], 12)
-for v in disc.verts:
-    x, y, z = v.co.x, v.co.y, v.co.z
-    v.co = Vector((x, -z, y + MIDDLE))  # lay the turned disc on its edge: its face looks to -Y
-link("Disc", disc, bone, smooth=False)
-
-# the serpent: coiled on the face, its tail thin in the middle, thickening outwards to its head at the rim
-points = []
-turns = 1.5
-steps = 26
+# the serpent: from its tail (thin, at the top, a little left of it) round to the right and down, up the left,
+# thickening to its neck, its head on its tail at the top
+TAIL, NECK = -0.55, TAU - 1.0
+steps = 30
+points, radii = [], []
 for s in range(steps + 1):
     t = s / steps
-    a = math.tau * turns * t + 2.2
-    r = 0.004 + (R * 0.72 - 0.004) * t
-    points.append((r * math.cos(a), -(THICK / 2 + 0.004), MIDDLE + r * math.sin(a)))
-body = tube(points, 0.0046, 5)
-for i, v in enumerate(body.verts):
-    ring = min(i // 5, steps)
-    p = Vector(points[ring])
-    k = 0.35 + 0.65 * (ring / steps)
-    v.co = p + (v.co - p) * k
-# the head: a wedge at the end of the coil, pointing on round the way it was going
-hx, hy, hz = points[-1]
-px, py, pz = points[-2]
-d = Vector((hx - px, 0.0, hz - pz)).normalized()
-side = Vector((-d.z, 0.0, d.x))
-head = bmesh.new()
-tip = Vector((hx, hy, hz)) + d * 0.014
-back_l = Vector((hx, hy, hz)) + side * 0.0075 - d * 0.002
-back_r = Vector((hx, hy, hz)) - side * 0.0075 - d * 0.002
-top = Vector((hx, hy - 0.006, hz)) + d * 0.003
-vs = [head.verts.new(p) for p in (tip, back_l, back_r, top)]
-head.faces.new((vs[0], vs[1], vs[3]))
-head.faces.new((vs[0], vs[3], vs[2]))
-head.faces.new((vs[1], vs[2], vs[3]))
-head.faces.new((vs[0], vs[2], vs[1]))
-bmesh.ops.recalc_face_normals(head, faces=head.faces)
-# and the same serpent on the back, so whichever face it falls on, the serpent shows (the user's look in the game:
-# lying on its back it was a bare disc)
-def mirrored(bm):
-    copy = bm.copy()
-    for v in copy.verts:
-        v.co.y = -v.co.y
-    bmesh.ops.reverse_faces(copy, faces=copy.faces[:])
-    return copy
-link("Serpent", merge([body, head, mirrored(body), mirrored(head)]), serpent, smooth=False)
-# the ring at the top, to hang it by
-ring = [(0.008 * math.cos(math.tau * i / 8), 0.0, MIDDLE + R + 0.008 + 0.008 * math.sin(math.tau * i / 8)) for i in range(8)]
-link("Ring", tube(ring, 0.0018, 4, closed=True), iron, smooth=False)
+    a = TAIL + (NECK - TAIL) * t
+    points.append(at(a))
+    radii.append(0.0012 + 0.0040 * math.sin(min(1.0, t * 1.35) * math.pi / 2) - 0.0008 * max(0.0, t - 0.88) / 0.12)
+link("Serpent", flat_tube(points, radii, sides=6), body, smooth=False)
 
-export(out, "serpentcharm")
-pictures(out, "serpentcharm", (0.0, 0.0, MIDDLE + 0.005), 0.11, icon_from=(0.10, -0.62, 0.30), icon_roll=-18.0)
+# the dark bands across its back, every few rings, as a sea serpent's (so it reads as a serpent, not a hoop)
+bands = []
+for s in range(3, steps - 1, 3):
+    seg = [points[s], tuple(Vector(points[s]) + (Vector(points[s + 1]) - Vector(points[s])) * 0.55)]
+    bands.append(flat_tube(seg, radii[s] * 1.12, sides=6))
+link("Bands", merge(bands), material("IoV_CharmBands", (0.09, 0.19, 0.14), 0.8), smooth=False)
+
+# its belly: a band of pale scales along the ring's inside, where the body meets the scale it holds
+inner = [at(TAIL + (NECK - TAIL) * s / steps, RING - radii[s] * 0.62) for s in range(4, steps)]
+link("Belly", flat_tube(inner, [radii[s] * 0.48 for s in range(4, steps)], sides=4), belly, smooth=False)
+
+# the head: a long wedge from the neck, leaning in, its jaw over the tail's tip; a ridge for its brow
+neck = Vector(points[-1])
+ahead = (Vector(at(NECK + 0.05)) - Vector(at(NECK - 0.05))).normalized()
+inward = (Vector((0.0, 0.0, MIDDLE)) - neck)
+inward.y = 0.0
+inward.normalize()
+across = Vector((0.0, 1.0, 0.0))
+head = bmesh.new()
+w, h = 0.0075, 0.0072
+back = [neck + across * sy * w + (-inward) * sz * h for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+mid = [neck + ahead * 0.010 + across * sy * w * 1.25 + (-inward) * sz * h * 1.05 + inward * 0.0015 for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+tip = [neck + ahead * 0.024 + across * sy * w * 0.40 + (-inward) * sz * h * 0.30 + inward * 0.0045 for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+rings = [[head.verts.new(p) for p in ring] for ring in (back, mid, tip)]
+for a, b in zip(rings, rings[1:]):
+    for s in range(4):
+        t = (s + 1) % 4
+        head.faces.new((a[s], a[t], b[t], b[s]))
+head.faces.new(list(reversed(rings[0])))
+head.faces.new(rings[-1])
+bmesh.ops.recalc_face_normals(head, faces=head.faces)
+link("Head", head, material("IoV_CharmHead", (0.15, 0.30, 0.21), 0.75), smooth=False)
+
+# its eyes: a small gold bead on each side of the head
+eyes = []
+for side in (-1, 1):
+    c = neck + ahead * 0.011 + across * side * w * 1.22 + (-inward) * h * 0.35
+    eyes.append(box(tuple(c), (0.0034, 0.0020, 0.0034)))
+link("Eyes", merge(eyes), material("IoV_CharmEyes", (0.92, 0.70, 0.22), 0.5, glow=(0.10, 0.06, 0.01)), smooth=False)
+
+# the scale it holds: a broad scale, round above and pointed below, ridged down its middle on both faces
+outline = []
+n = 12
+for i in range(n):
+    a = TAU * i / n
+    r = 0.0285 * (1.0 - 0.18 * max(0.0, -math.cos(a)) ** 2)
+    x, z = r * math.sin(a), r * math.cos(a)
+    if math.cos(a) < -0.3:
+        x *= 0.78
+    outline.append((x, z))
+sc = bmesh.new()
+edge = [sc.verts.new((x, 0.0, MIDDLE + z)) for x, z in outline]
+faces_rings = []
+for side in (-1, 1):
+    mid_ring = [sc.verts.new((x * 0.55, side * 0.0045, MIDDLE + z * 0.62)) for x, z in outline]
+    top = sc.verts.new((0.0, side * 0.0068, MIDDLE + 0.002))
+    for i in range(n):
+        j = (i + 1) % n
+        sc.faces.new((edge[i], edge[j], mid_ring[j], mid_ring[i]))
+        sc.faces.new((mid_ring[i], mid_ring[j], top))
+bmesh.ops.recalc_face_normals(sc, faces=sc.faces)
+link("Scale", sc, scale, smooth=False)
+
+# the cord: a leather loop from the top of the ring, to hang it by
+loop = [(0.0085 * math.sin(TAU * i / 8), 0.0, MIDDLE + RING + 0.012 + 0.0105 * math.cos(TAU * i / 8)) for i in range(8)]
+link("Cord", flat_tube(loop, 0.0021, sides=4, closed=True), cord, smooth=False)
+
+export(out, "serpentcharm", icon_from=(0.18, -0.62, 0.22), icon_roll=-14.0)
+pictures(out, "serpentcharm", (0.0, 0.0, MIDDLE + 0.006), 0.12)

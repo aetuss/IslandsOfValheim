@@ -80,6 +80,19 @@ namespace IslandsOfValheim
             return looks;
         }
 
+        // A model's own height in the game (its looks' "@size h" line), or 0: as tall as the game's thing it dresses.
+        static float Size(string model)
+        {
+            TextAsset text = Bundle != null ? Bundle.LoadAsset<TextAsset>(model + "_looks") : null;
+            if (text == null) return 0f;
+            foreach (string line in text.text.Split('\n'))
+            {
+                string[] f = line.Trim().Split(' ');
+                float h;
+                if (f.Length >= 2 && f[0] == "@size" && float.TryParse(f[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out h) && h > 0f) return h;
+            }
+            return 0f;
+        }
         // Dress one of the mod's things by its prefab's name; its icon for its status effect too, if it has one.
         internal static void Dress(string prefab, string model, StatusEffect effect)
         {
@@ -120,10 +133,22 @@ namespace IslandsOfValheim
             Bounds rests;
             bool hasCollider = ColliderBounds(thing.transform, out rests);
             Bounds stand = hasCollider ? rests : was;
-            float scale = was.size.y / now.size.y;
+            // Or, for a model of another shape than the game's thing it stands in for (the caulking kit is the game's
+            // hammer: a bucket as long as a hammer would be huge), its own height (its looks' "@size"), and a box to
+            // rest on of its own shape in place of the old thing's.
+            float own = Size(model);
+            float scale = own > 0f ? own / now.size.y : was.size.y / now.size.y;
             made.transform.localScale *= scale;
             Vector3 foot = new Vector3(now.center.x, now.min.y, now.center.z) * scale;
-            made.transform.localPosition += new Vector3(stand.center.x, stand.min.y, stand.center.z) - foot;
+            if (own > 0f)
+            {
+                made.transform.localPosition -= foot;
+                foreach (Collider c in thing.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+                BoxCollider box = thing.AddComponent<BoxCollider>();
+                box.size = now.size * scale;
+                box.center = new Vector3(0f, now.size.y * scale / 2f, 0f);
+            }
+            else made.transform.localPosition += new Vector3(stand.center.x, stand.min.y, stand.center.z) - foot;
             Plugin.Debug(thing.name + ": the old look " + was.min.y.ToString("F3") + ".." + was.max.y.ToString("F3") + ", its collider " +
                 (hasCollider ? rests.min.y.ToString("F3") + ".." + rests.max.y.ToString("F3") : "none"));
 

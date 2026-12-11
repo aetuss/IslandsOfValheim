@@ -84,6 +84,7 @@ namespace IslandsOfValheim
             // Mid-strength voyage food: weaker than a good cooked meal, but it lasts.
             Food(SaltedFish, new[] { "FishCooked" }, "iov_saltedfish", 25f, 50f, 2400f, 2f, Recolor.Pale(0.45f, 1.1f));
             Food(Hardtack, new[] { "Bread" }, "iov_hardtack", 35f, 35f, 3600f, 2f, Recolor.ToHue(0.1f, 0.28f, 1.2f)); // dry and pale, baked hard
+            Models.Dress(Hardtack, "hardtack", null); // (its own model: a stack of ship's biscuits tied with twine)
 
             Simple(Lure, new[] { "FishingBaitOcean", "FishingBait" }, "iov_lure", 50, 0.1f, Recolor.ToHue(0.11f, 0.7f, 1.1f));
             CustomItem caulk = Simple(Caulk, new[] { "Tar" }, "iov_caulk", 10, 2f, Recolor.Lift(0.08f, 0.55f, 0.35f));
@@ -92,6 +93,7 @@ namespace IslandsOfValheim
                 caulk.ItemDrop.m_itemData.m_shared.m_itemType = ItemDrop.ItemData.ItemType.Misc;
                 // Tar, oakum and a mallet: the game's hammer, stained with tar (it still works as the kit).
                 Reskin(caulk.ItemPrefab, caulk.ItemDrop.m_itemData.m_shared, "Hammer", BossKit.Cast(new Color(0.16f, 0.11f, 0.08f), 0.5f, 0.9f));
+                Models.Dress(Caulk, "caulkingkit", null); // (its own model: a tar bucket, a spatula, oakum; in place of the hammer)
             }
             Glow(Lure, new Color(1f, 0.72f, 0.3f), 1.9f, 1.5f, 1f); // old amber, carved: it catches the light
 
