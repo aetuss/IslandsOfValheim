@@ -1,0 +1,110 @@
+# The Deckhand's Trousers ("tarred canvas: water runs off it like off a gull"): dark tarred canvas trousers, a
+# little sheen to them, to mid-calf where they are rolled up; leather patches stitched on the knees; a rope
+# drawstring at the waist, knotted at the front, its ends hanging. Made as the vest is (on the game's skeleton,
+# proved in poses, painted); worn under the vest, its tabs over them. On the ground they lie flat.
+#   blender --background --factory-startup --python models/deckhandtrousers.py -- <out folder>
+import os, sys, math, random
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _iov import *
+from _garment import Body, Garment, ring_loft, lean_to
+from _tailor import Tailor, lie_down
+import bmesh
+from mathutils import Vector, Matrix
+
+out = begin()
+body = Body()
+g = Garment()
+t = Tailor(body, g)
+rnd = random.Random(11)
+
+HIPS = {0, 1, 45, 49}
+
+# the seat: round the hips from the waist down to the fork, then each leg on its own
+seat_levels = [1.045, 1.00, 0.955, 0.915]
+seat = [t.ring(y, 0.012, bones=HIPS, count=20) for y in seat_levels]
+ring_loft(g, "Canvas", seat, t.from_spine, closed=False)
+
+# the legs: from inside the seat down the thigh, past the knee to the middle of the calf
+for up, knee, foot, tb, sb in (("LeftUpLeg", "LeftLeg", "LeftFoot", {45, 46}, {46, 47}), ("RightUpLeg", "RightLeg", "RightFoot", {49, 50}, {50, 51})):
+    thigh, thigh_axis = t.limb(up, knee, tb, far=0.3, inside=True)
+    shin, shin_axis = t.limb(knee, foot, sb, far=0.3, inside=True)
+    N = 10
+    rings = [[thigh(tt, math.tau * k / N, 0.014 + 0.004 * (1 - tt)) for k in range(N)] for tt in (0.05, 0.22, 0.42, 0.62, 0.82, 0.97)]
+    rings += [[shin(tt, math.tau * k / N, 0.016) for k in range(N)] for tt in (0.10, 0.25, 0.40)]
+    ring_loft(g, "Canvas", rings[:6], thigh_axis)
+    ring_loft(g, "Canvas", rings[5:], shin_axis)
+    # rolled up at mid-calf: a thick fold
+    roll = [[shin(tt, math.tau * k / N, e) for k in range(N)] for tt, e in ((0.36, 0.018), (0.40, 0.030), (0.48, 0.030), (0.52, 0.018))]
+    ring_loft(g, "Rolled", roll, shin_axis)
+    # a leather patch on the knee, its edge stitched
+    patch = [[thigh(tt, math.radians(-55 + 110 * k / 4), 0.022) for k in range(5)] for tt in (0.84, 0.92, 1.0)]
+    patch += [[shin(tt, math.radians(-55 + 110 * k / 4), 0.024) for k in range(5)] for tt in (0.06, 0.13)]
+    for r0, r1 in zip(patch, patch[1:]):
+        for k in range(4):
+            mid = (r0[k] + r0[k + 1] + r1[k] + r1[k + 1]) / 4
+            g.quad("Patch", r0[k], r0[k + 1], r1[k + 1], r1[k], lambda m: thigh_axis(m) if m.y > body.at[knee].y else shin_axis(m))
+    edge = [r[0] for r in patch] + list(patch[-1]) + [r[-1] for r in reversed(patch)] + list(reversed(patch[0]))
+    t.trim(edge, "Stitches", r=0.0035)
+
+# the rope drawstring round the waist, knotted at the front, its two ends hanging
+waist = t.ring(1.040, 0.024, bones=HIPS, count=20)
+t.trim(waist, "Rope", r=0.0075, sides=5)
+knot = t.ring(1.040, 0.032, start=0.0, end=0.0, count=1, bones=HIPS)[0]
+t.block("Rope", knot, (0.028, 0.026, 0.020))
+for side in (-1, 1):
+    end = [knot + Vector((side * 0.008, -0.010, 0.006)), knot + Vector((side * 0.018, -0.060, 0.010)), knot + Vector((side * 0.022, -0.105, 0.008))]
+    t.trim(end, "Rope", r=0.0055, sides=5)
+
+def legs_follow(part, p, w):
+    # the drawstring's hanging ends hang from the hips, not from a thigh
+    if part == "Rope" and p.y < 1.03:
+        return lean_to(w, 0, 0.85)
+    return w
+
+looks = {"Canvas": material("IoV_TrousersTarredCanvas", (0.21, 0.19, 0.16), 0.62),
+         "Rolled": material("IoV_TrousersCanvasRolled", (0.30, 0.27, 0.22), 0.80),
+         "Patch": material("IoV_TrousersLeatherPatch", (0.36, 0.24, 0.14), 0.85),
+         "Stitches": material("IoV_TrousersStitchLinen", (0.58, 0.52, 0.40), 1.0),
+         "Rope": material("IoV_TrousersRope", (0.52, 0.45, 0.32), 1.0)}
+
+g.lay(looks, link, bmesh, Matrix.Identity(4))
+from _paint import paint
+paint(out, "deckhandtrousers", 1024, up=(0.0, 1.0, 0.0))
+g.write_objects(out, "deckhandtrousers", body, [o for o in scene().objects if o.type == "MESH"], adjust=legs_follow)
+
+proof = os.environ.get("IOV_PROOF")
+if proof:
+    bm = bmesh.new()
+    vs = [bm.verts.new(p) for p in body.points]
+    for f in body.faces:
+        try:
+            bm.faces.new([vs[i] for i in f])
+        except ValueError:
+            pass
+    skin_mat = material("IoV_ProofSkin", (0.72, 0.52, 0.42), 0.9)
+    skin_mat.diffuse_color = (0.55, 0.36, 0.27, 1.0)
+    link("ProofBody", bm, skin_mat, smooth=True)
+    sc = scene()
+    cam_data = bpy.data.cameras.new("ProofCam")
+    cam_data.type = "ORTHO"
+    cam_data.ortho_scale = 1.3
+    cam = bpy.data.objects.new("ProofCam", cam_data)
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    sc.render.engine = "BLENDER_WORKBENCH"
+    sc.display.shading.light = "STUDIO"
+    sc.display.shading.color_type = "TEXTURE"
+    sc.display.shading.show_backface_culling = True
+    sc.render.resolution_x = 600
+    sc.render.resolution_y = 900
+    for nm, at in (("front", (0.0, 0.6, 4.0)), ("back", (0.0, 0.6, -4.0)), ("three", (2.8, 0.9, 2.8))):
+        cam.location = at
+        cam.rotation_euler = (Vector((0.0, 0.6, 0.0)) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
+        sc.render.filepath = os.path.join(proof, "trousers_" + nm + ".png")
+        bpy.ops.render.render(write_still=True)
+    bpy.data.objects.remove(bpy.data.objects["ProofBody"])
+    bpy.data.objects.remove(cam)
+
+lie_down(scene(), bmesh, Vector)
+export(out, "deckhandtrousers", icon_from=(0.0, -0.25, 0.97), icon_roll=0.0, length=0.95, painted=True, turn_outwards=False)
+pictures(out, "deckhandtrousers", (0.0, 0.0, 0.08), 1.0)

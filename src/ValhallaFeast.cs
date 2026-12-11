@@ -20,6 +20,7 @@ namespace IslandsOfValheim
             if (item == null) return;
             shared = item.ItemDrop.m_itemData.m_shared;
             shared.m_maxStackSize = 5;
+            Models.Dress(Meat, "saehrimnirmeat", null); // (its own model: the boar's roast haunch on a trencher)
         }
 
         // By the strongest boss this world has beaten (0 none ... 7 Fader): health 35 to 88, stamina 15 to 29,

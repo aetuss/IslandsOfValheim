@@ -87,6 +87,12 @@ class Body:
         hit = self.surface(bones).ray_cast(origin + d * far, -d, far)
         return (far - hit[3]) if hit[0] is not None else 0.0
 
+    def from_inside(self, origin, direction, far=0.4):
+        # from a point inside the body (a limb's bone), how far out its own surface is that way: the first of the
+        # body's triangles met (all of them, whatever bone: a limb's skin is many bones' near its joints)
+        tree = self.surface(set(range(len(self.bones))))
+        hit = tree.ray_cast(origin, direction.normalized(), far)
+        return hit[3] if hit[0] is not None else 0.0
     def reach(self, centre, height, angle, bones, band=0.035):
         # how far the body reaches from centre (x, z) at a height, round angle (0 = the face's way, +z)
         return self.outermost(Vector((centre[0], height, centre[1])), Vector((math.sin(angle), 0.0, math.cos(angle))), bones)

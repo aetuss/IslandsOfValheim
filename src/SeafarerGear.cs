@@ -56,6 +56,8 @@ namespace IslandsOfValheim
             Models.Dress(Vest, "seafarervest", null); // (its own model on the ground,
             Models.Wear(Vest, "seafarervest");        //  and worn: made on the body's bones)
             Armor(Trousers, new[] { "ArmorLeatherLegs" }, "iov_trousers", 10f, 5f, trousers, Tarred);
+            Models.Dress(Trousers, "deckhandtrousers", null); // (its own model on the ground,
+            Models.Wear(Trousers, "deckhandtrousers");        //  and worn)
             // The deer hide cape takes our colour; the linen cape's red isn't in the textures we can change.
             Armor(Cape, new[] { "CapeDeerHide", "CapeLinen" }, "iov_cape", 1f, 1f, cape, OiledWool);
             Gloss(Trousers, 0.65f); // tar shines
@@ -79,6 +81,7 @@ namespace IslandsOfValheim
                 ran.m_startEffects = Effects("fx_float_hitwater", "sfx_land_water");
             }
             Mead(StormMead, new[] { "MeadFrostResist" }, "iov_stormmead", storm, Recolor.ToHue(0.6f, 0.45f, 0.75f));
+            Models.Dress(StormMead, "stormmead", storm); // (its own model: a storm-glazed stoneware jug)
             Mead(RansBlessing, new[] { "MeadStaminaLingering", "MeadTasty" }, "iov_ransblessing", ran, Recolor.ToHue(0.48f, 0.6f, 0.9f));
             // (its own flask, the mod's first model: Models)
             Models.Dress(RansBlessing, "ransblessing", ran);
