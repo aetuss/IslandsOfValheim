@@ -31,13 +31,11 @@ cap = lathe([(0.0, 0.156), (0.030, 0.150), (0.033, 0.156), (0.022, 0.172), (0.0,
             wobble=lambda a, z: 1.0 + 0.16 * max(0.0, math.sin(4 * a)) * max(0.0, 0.162 - z) * 60)
 link("Leather", cap, material("IoV_OilCapLeather", (0.30, 0.19, 0.11), 0.8), smooth=False)
 cord = [(0.0215 * math.cos(math.tau * i / 10), 0.0215 * math.sin(math.tau * i / 10), 0.154) for i in range(10)]
-link("Cord", merge([tube(cord, 0.0026, 4, closed=True), tube([(0.0, -0.022, 0.154), (0.004, -0.030, 0.140), (0.002, -0.034, 0.124)], 0.0022, 4)]),
+link("Cord", merge([tube(cord, 0.0045, 5, closed=True), tube([(0.0, -0.024, 0.154), (0.005, -0.032, 0.140), (0.003, -0.036, 0.124)], 0.0040, 5)]),
      material("IoV_OilCordRope", (0.60, 0.52, 0.36), 1.0), smooth=False)
 
-# the oil: glistening round the lip where it was poured, and one short drip run down from it, close on the clay
+# the oil: one drip run down from the lip, close on the clay (its glistening round the lip is painted: marks)
 oil = []
-lip = [(0.0235 * math.cos(math.tau * i / 12), 0.0235 * math.sin(math.tau * i / 12), 0.1585) for i in range(12)]
-oil.append(tube(lip, 0.0032, 4, closed=True))
 a0 = 0.7
 pts = []
 for k in range(6):
@@ -51,13 +49,17 @@ for i, v in enumerate(drip.verts):  # (thicker at its end, as a drop gathers)
     v.co = p + (v.co - p) * (0.7 + 0.6 * ring / (len(pts) - 1))
 oil.append(drip)
 link("Oil", merge(oil), material("IoV_OilAmber", (0.92, 0.58, 0.16), 0.25, glow=(0.25, 0.12, 0.02)), smooth=False)
-# a flame scratched into its belly, filled with the oil
-flame = [(0.0, 0.034), (-0.010, 0.052), (-0.004, 0.066), (0.002, 0.058), (0.008, 0.078), (0.012, 0.056), (0.006, 0.040), (0.0, 0.034)]
+# a flame scratched into its belly, filled with the oil: painted, glowing (Fable's review: as a hair-thin tube it
+# was illegible); and the oil's sheen round the lip
+flame = [(0.0, 0.030), (-0.014, 0.050), (-0.006, 0.068), (0.002, 0.058), (0.010, 0.084), (0.016, 0.056), (0.008, 0.036), (0.0, 0.030)]
 pts = []
 for x, z in flame:
-    r = r_at(z) * by_hand(-math.pi / 2, z) + 0.002
+    r = r_at(z) * by_hand(-math.pi / 2, z)
     pts.append((x, -r, z))
-link("Flame", tube(pts, 0.0026, 4), material("IoV_OilFlame", (1.00, 0.66, 0.22), 0.5, glow=(0.55, 0.26, 0.04)), smooth=False)
+marks = [stroke(pts, 0.0075, (0.95, 0.62, 0.20), glow=(0.55, 0.26, 0.04), part="Clay", facing=(0, -1, 0)),
+         stroke([(0.002, -r_at(z) * by_hand(-math.pi / 2, z), z) for z in (0.040, 0.052, 0.064)], 0.007, (0.95, 0.62, 0.20), glow=(0.55, 0.26, 0.04), part="Clay", facing=(0, -1, 0)),
+         band((0, 0, 1), 0.140, 0.163, (0.80, 0.50, 0.14), part="Clay", glow=(0.18, 0.08, 0.01)),
+         patch((0.03, 0.03, 0.13), 0.035, (0.70, 0.42, 0.12), 0.6, part="Clay")]
 
-export(out, "brimoil", icon_from=(0.30, -0.65, 0.35), icon_roll=-14.0)
+export(out, "brimoil", icon_from=(0.30, -0.65, 0.35), icon_roll=-14.0, size=0.26, marks=marks)  # (as tall as the game's mead)
 pictures(out, "brimoil", (0.0, 0.0, 0.085), 0.18)

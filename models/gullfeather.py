@@ -54,7 +54,7 @@ def bend(bm):
         v.co.z += 0.008 * t * t + 0.004
     return bm
 
-link("Vane", bend(vane(-0.10, 0.075, 12, (-0.02, 0.035))), material("IoV_FeatherWhite", (0.92, 0.92, 0.90), 0.9), smooth=False)
+link("Vane", bend(vane(-0.10, 0.075, 12, (-0.02, 0.035))), material("IoV_FeatherWhite", (0.78, 0.78, 0.76), 0.9), smooth=False)
 link("Tip", bend(vane(0.075, L, 5, ())), material("IoV_FeatherTip", (0.22, 0.23, 0.25), 0.85), smooth=False)
 shaft = [(x, 0.0, 0.0) for x in (-L, -0.12, -0.10, -0.04, 0.03, 0.09, L - 0.01)]
 quill = tube(shaft, 0.0032, 6)
@@ -65,5 +65,17 @@ for v in quill.verts:
     v.co.z *= k
 link("Quill", bend(quill), material("IoV_FeatherQuill", (0.86, 0.82, 0.70), 0.7), smooth=False)
 
-export(out, "gullfeather", icon_from=(0.30, -0.45, 0.85), icon_roll=-35.0, length=0.30)
+# its barbs painted, slanting out from the quill, and the grey creeping in towards the tip (Fable's review: too
+# white, too clean)
+marks = []
+for k in range(16):
+    x = -0.095 + 0.0105 * k
+    for sgn in (1, -1):
+        w = width_top(x) if sgn > 0 else width_bottom(x)
+        t0, t1 = x / L, (x + 0.016) / L
+        marks.append(stroke([(x, 0.012 * t0 * t0, 0.008 * t0 * t0 + 0.004 + H), (x + 0.016, sgn * w * 0.9 + 0.012 * t1 * t1, 0.008 * t1 * t1 + 0.004 + H)],
+                            0.0018, (0.60, 0.60, 0.60), part="FeatherWhite"))
+marks.append(patch((0.07, 0.01, 0.01), 0.04, (0.48, 0.48, 0.50), 0.6, part="FeatherWhite"))
+marks.append(patch((-0.06, 0.0, 0.01), 0.03, (0.66, 0.62, 0.54), 0.4, part="FeatherWhite"))
+export(out, "gullfeather", icon_from=(0.30, -0.45, 0.85), icon_roll=-35.0, length=0.38, marks=marks, texture=256)  # (beside the game's feathers: Fable's scale chart)
 pictures(out, "gullfeather", (0.0, 0.0, 0.01), 0.12)

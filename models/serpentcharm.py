@@ -12,7 +12,7 @@ out = begin()
 
 body = material("IoV_CharmSerpent", (0.20, 0.38, 0.26), 0.75)
 belly = material("IoV_CharmBelly", (0.66, 0.58, 0.34), 0.80)
-scale = material("IoV_CharmScale", (0.14, 0.44, 0.52), 0.55, glow=(0.012, 0.050, 0.062))
+scale = material("IoV_CharmScale", (0.17, 0.33, 0.37), 0.55, glow=(0.010, 0.036, 0.044))  # (a sea serpent's, dark: not candy cyan)
 cord = material("IoV_CharmCord", (0.34, 0.22, 0.12), 0.95)
 
 MIDDLE = 0.050        # the charm's middle's height (standing; its faces look to -Y and +Y)
@@ -33,17 +33,17 @@ for s in range(steps + 1):
     radii.append(0.0012 + 0.0040 * math.sin(min(1.0, t * 1.35) * math.pi / 2) - 0.0008 * max(0.0, t - 0.88) / 0.12)
 link("Serpent", flat_tube(points, radii, sides=6), body, smooth=False)
 
-# the dark bands across its back, every few rings, as a sea serpent's (so it reads as a serpent, not a hoop)
-bands = []
+# its dark bands across its back and its pale belly along the ring's inside: painted (as geometry they were
+# rings stuck on a hoop: Fable's review)
+marks = []
 for s in range(3, steps - 1, 3):
-    seg = [points[s], tuple(Vector(points[s]) + (Vector(points[s + 1]) - Vector(points[s])) * 0.55)]
-    bands.append(flat_tube(seg, radii[s] * 1.12, sides=6))
-link("Bands", merge(bands), material("IoV_CharmBands", (0.09, 0.19, 0.14), 0.8), smooth=False)
-
-# its belly: a band of pale scales along the ring's inside, where the body meets the scale it holds
-inner = [at(TAIL + (NECK - TAIL) * s / steps, RING - radii[s] * 0.62) for s in range(4, steps)]
-link("Belly", flat_tube(inner, [radii[s] * 0.48 for s in range(4, steps)], sides=4), belly, smooth=False)
-
+    p, q = Vector(points[s]), Vector(points[s + 1])
+    d = (q - p).normalized()
+    out_dir = Vector((p.x, 0.0, p.z - MIDDLE)).normalized()
+    marks.append(stroke([tuple(p + out_dir * radii[s] * 1.2 + d * 0.001), tuple(p - out_dir * radii[s] * 0.2 + d * 0.001)], 0.0030, (0.09, 0.19, 0.14), part="Serpent", depth=0.008))
+    for y in (-1, 1):
+        marks.append(stroke([tuple(p + Vector((0, y * radii[s], 0)) + out_dir * radii[s] * 0.8), tuple(p + Vector((0, y * radii[s], 0)) - out_dir * radii[s] * 0.6)], 0.0030, (0.09, 0.19, 0.14), part="Serpent", depth=0.006))
+marks.append(stroke([at(TAIL + (NECK - TAIL) * s / steps, RING - radii[s]) for s in range(4, steps)], 0.0040, (0.66, 0.58, 0.34), part="Serpent", depth=0.006))
 # the head: a long wedge from the neck, leaning in, its jaw over the tail's tip; a ridge for its brow
 neck = Vector(points[-1])
 ahead = (Vector(at(NECK + 0.05)) - Vector(at(NECK - 0.05))).normalized()
@@ -55,8 +55,9 @@ head = bmesh.new()
 w, h = 0.0075, 0.0072
 back = [neck + across * sy * w + (-inward) * sz * h for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
 mid = [neck + ahead * 0.010 + across * sy * w * 1.25 + (-inward) * sz * h * 1.05 + inward * 0.0015 for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-tip = [neck + ahead * 0.024 + across * sy * w * 0.40 + (-inward) * sz * h * 0.30 + inward * 0.0045 for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-rings = [[head.verts.new(p) for p in ring] for ring in (back, mid, tip)]
+snout = [neck + ahead * 0.020 + across * sy * w * 0.85 + (-inward) * sz * h * 0.62 + inward * 0.0030 for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+tip = [neck + ahead * 0.028 + across * sy * w * 0.45 + (-inward) * sz * h * 0.34 + inward * 0.0045 for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+rings = [[head.verts.new(p) for p in ring] for ring in (back, mid, snout, tip)]
 for a, b in zip(rings, rings[1:]):
     for s in range(4):
         t = (s + 1) % 4
@@ -66,13 +67,11 @@ head.faces.new(rings[-1])
 bmesh.ops.recalc_face_normals(head, faces=head.faces)
 link("Head", head, material("IoV_CharmHead", (0.15, 0.30, 0.21), 0.75), smooth=False)
 
-# its eyes: a small gold bead on each side of the head
-eyes = []
+# its eyes, gold and a little alight, and its mouth's line: painted on the head
 for side in (-1, 1):
-    c = neck + ahead * 0.011 + across * side * w * 1.22 + (-inward) * h * 0.35
-    eyes.append(box(tuple(c), (0.0034, 0.0020, 0.0034)))
-link("Eyes", merge(eyes), material("IoV_CharmEyes", (0.92, 0.70, 0.22), 0.5, glow=(0.10, 0.06, 0.01)), smooth=False)
-
+    c = neck + ahead * 0.011 + across * side * w * 1.25 + (-inward) * h * 0.35
+    marks.append(dots(tuple(c), 0.003, 1, 0.0028, (0.86, 0.66, 0.24), glow=(0.10, 0.06, 0.01), part="Head", facing=(0, side, 0)))
+    marks.append(stroke([tuple(neck + ahead * 0.006 + across * side * w * 1.2 + inward * h * 0.2), tuple(neck + ahead * 0.027 + across * side * w * 0.5 + inward * h * 0.1)], 0.0018, (0.06, 0.12, 0.09), part="Head", facing=(0, side, 0)))
 # the scale it holds: a broad scale, round above and pointed below, ridged down its middle on both faces
 outline = []
 n = 12
@@ -100,5 +99,9 @@ link("Scale", sc, scale, smooth=False)
 loop = [(0.0085 * math.sin(TAU * i / 8), 0.0, MIDDLE + RING + 0.012 + 0.0105 * math.cos(TAU * i / 8)) for i in range(8)]
 link("Cord", flat_tube(loop, 0.0021, sides=4, closed=True), cord, smooth=False)
 
-export(out, "serpentcharm", icon_from=(0.18, -0.62, 0.22), icon_roll=-14.0, size=0.17)  # (the game's serpent scale it stands in for is small: on the ground it was hard to see)
+# the scale's ridges painted, round its middle (smooth now, not cut as a gem: Fable's review)
+for side in (-1, 1):
+    for k in (0.45, 0.75):
+        marks.append(stroke([(x * k, side * 0.0068 * (1 - k * 0.6), MIDDLE + z * k) for x, z in outline + outline[:1]], 0.0020, (0.08, 0.26, 0.30), part="Scale", facing=(0, side, 0), facing_min=0.2))
+export(out, "serpentcharm", icon_from=(0.18, -0.62, 0.22), icon_roll=-14.0, size=0.24, marks=marks, texture=256)  # (beside the game's things: Fable's scale chart)  # (the game's serpent scale it stands in for is small: on the ground it was hard to see)
 pictures(out, "serpentcharm", (0.0, 0.0, MIDDLE + 0.006), 0.12)

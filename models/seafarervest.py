@@ -109,25 +109,12 @@ for k in range(6):
     ring_loft(g, "Tabs", rows, from_spine, closed=False)
     trim([r[0] for r in rows] + list(rows[-1]) + [r[-1] for r in reversed(rows)], r=0.0075)
 
-# the fur collar: a thick ruff round the neck, tufts standing out of it
-low = ring(TOP - 0.010, 0.050, bones=NECKBONES)
-high = ring(NECK + 0.006, 0.050, bones=NECKBONES)
-crown = ring(NECK + 0.030, 0.020, bones={3, 4, 7, 26})
+# the fur collar: a thick ruff round the neck, lower than it was (the beard went through it, Fable's review), its
+# fur painted, not tufts (they read as thorns)
+low = ring(TOP - 0.012, 0.050, bones=NECKBONES)
+high = ring(NECK - 0.006, 0.048, bones=NECKBONES)
+crown = ring(NECK + 0.012, 0.026, bones={3, 4, 7, 26})
 ring_loft(g, "Fur", [low, high, crown], from_spine, closed=False)
-for i in range(len(high) - 1):
-    for row, lift in ((low, 0.0), (high, 0.012)):
-        p = row[i] + (row[i + 1] - row[i]) * rnd.uniform(0.2, 0.8)
-        c = from_spine(p)
-        out_dir = p - c
-        out_dir.y = 0
-        out_dir.normalize()
-        s = rnd.uniform(0.010, 0.017)
-        across = out_dir.cross(Vector((0, 1, 0)))
-        base = [p + Vector((0, dy, 0)) + across * dx for dx, dy in ((-s, -s * 0.6), (s, -s * 0.6), (0, s * 0.8))]
-        tip = p + out_dir * s * 1.2 + Vector((0, s * 0.9 + lift, 0))  # (short, lying up and out, as fur does: long ones read as teeth)
-        for a, b in ((0, 1), (1, 2), (2, 0)):
-            g.tri("Fur", base[a], base[b], tip, lambda m, c=c: c)
-
 # the belt over it all, its buckle and a pouch
 ring_loft(g, "Belt", [ring(0.985, 0.048), ring(1.045, 0.046)], from_spine, closed=False)
 front = ring(BELT, 0.052, start=0.0, end=0.0, count=1)[0]
@@ -197,7 +184,20 @@ looks = {"Wool": material("IoV_VestWool", (0.22, 0.26, 0.32), 0.92),
 g.lay(looks, link, bmesh, Matrix.Identity(4))
 smooth_shading()  # (one rule for every model; the skin carries these normals)
 from _paint import paint
-paint(out, "seafarervest", 256, up=(0.0, 1.0, 0.0))
+# painted: the fur's strands, light and dark, lying up and out; the back's seam down its middle with its stitches
+# and a yoke across the shoulders (Fable's review: the back was an empty blue slab); wear at the belt
+neck = Vector((0.0, (TOP + NECK) / 2, centre_z(TOP)))
+marks = [dots(tuple(neck), 0.25, 520, 0.0042, (0.44, 0.36, 0.27), part="Fur"),
+         dots(tuple(neck), 0.25, 420, 0.0040, (0.25, 0.19, 0.13), part="Fur")]
+seam = [ring(y, 0.034, start=math.pi, end=math.pi, count=1)[0] for y in levels]
+marks.append(stroke([tuple(p) for p in seam], 0.0120, (0.13, 0.15, 0.19), part="Wool", depth=0.03))
+for side in (-1, 1):
+    marks.append(stroke([tuple(p + Vector((side * 0.008, 0, 0))) for p in seam], 0.0022, (0.42, 0.38, 0.30), part="Wool", depth=0.02))
+yoke = ring(1.47, 0.034, start=math.pi - 1.25, end=math.pi + 1.25, count=12)
+marks.append(stroke([tuple(p) for p in yoke], 0.0120, (0.13, 0.15, 0.19), part="Wool", depth=0.03))
+marks.append(stroke([tuple(p + Vector((0, -0.008, 0))) for p in yoke], 0.0022, (0.42, 0.38, 0.30), part="Wool", depth=0.02))
+marks.append(band((0, 1, 0), 1.47, TOP + 0.02, (0.15, 0.17, 0.21), 0.9, part="Wool", facing=(0, 0, -1), facing_min=0.2))
+paint(out, "seafarervest", 512, up=(0.0, 1.0, 0.0), marks=marks)  # (512: at 256 a texel was 7 mm, too coarse for the seam and the fur's strands)
 g.write_objects(out, "seafarervest", body, [o for o in scene().objects if o.type == "MESH"], adjust=skirt_on_hips)
 
 # a proof as worn, painted, on the game's body (local only, IOV_PROOF: the body is the game's, from the rig dump)

@@ -84,6 +84,7 @@ namespace IslandsOfValheim
             Shader shader = StandardShader();
             if (shader == null) shader = body.sharedMaterial != null ? body.sharedMaterial.shader : null;
             Texture2D painted = Bundle.LoadAsset<Texture2D>(model + "_tex");
+            Texture2D glowMap = Bundle.LoadAsset<Texture2D>(model + "_glow");
             Material[] materials = new Material[parts.Count];
             for (int i = 0; i < parts.Count; i++)
             {
@@ -93,7 +94,7 @@ namespace IslandsOfValheim
                 m.name = "IoV_" + model + "_" + parts[i];
                 if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", painted != null ? painted : Texture2D.whiteTexture);
                 if (m.HasProperty("_Color")) m.SetColor("_Color", painted != null ? Color.white : look.Colour);
-                if (look.Glow.maxColorComponent > 0f && m.HasProperty("_EmissionColor")) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", look.Glow); }
+                Glow(m, look, glowMap);
                 if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", look.Gloss);
                 if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", look.Metallic);
                 Opaque(m);

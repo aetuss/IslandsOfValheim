@@ -53,7 +53,7 @@ for rows_end in (0, STEPS):
         bm.faces.new((front[rows_end][l], front[rows_end][l + 1], back[rows_end][l + 1], back[rows_end][l]))
 bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-link("Felt", bm, material("IoV_HatFelt", (0.13, 0.16, 0.30), 0.9), smooth=False)
+link("Felt", bm, material("IoV_HatFelt", (0.16, 0.18, 0.27), 0.9), smooth=False)
 
 # gold braid along the top edge, on both faces
 braid = []
@@ -80,5 +80,12 @@ link("Button", button, material("IoV_HatButton", (0.12, 0.14, 0.26), 0.6), smoot
 
 # seated at the hairline: the head in the hat's space runs -0.13..0.14 up, -0.12..0.12 front to back (from the game's
 # skeleton, models/../RigDump; 2026-12-11: at the old hat's bottom it sat at the nose)
-export(out, "captainhat", icon_from=(0.25, -0.75, 0.30), icon_roll=-10.0, fit=True, seat=(0.0, 0.065, 0.0))
+# painted: the felt worn paler along its bottom edge and at its horns' tips, a salt stain dried on one side, its
+# nap (Fable's review: on the ground and as an icon it was a smooth navy pod)
+marks = [band((0, 0, 1), -0.01, 0.014, (0.28, 0.30, 0.36), 0.7, part="Felt"),
+         patch((W / 2 - 0.02, 0.0, 0.06), 0.035, (0.30, 0.32, 0.38), 0.6, part="Felt"),
+         patch((-W / 2 + 0.02, 0.0, 0.06), 0.035, (0.30, 0.32, 0.38), 0.6, part="Felt"),
+         patch((0.08, -0.05, 0.10), 0.040, (0.44, 0.45, 0.48), 0.45, part="Felt", facing=(0, -1, 0)),
+         patch((-0.10, 0.05, 0.08), 0.030, (0.40, 0.41, 0.44), 0.40, part="Felt", facing=(0, 1, 0))]
+export(out, "captainhat", icon_from=(0.30, -0.62, 0.62), icon_roll=-8.0, fit=True, seat=(0.0, 0.065, 0.0), marks=marks)  # (its icon from above and in front: its horns' outline reads, Fable's review)
 pictures(out, "captainhat", (0.0, 0.0, H / 2), 0.4)

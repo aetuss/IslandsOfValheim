@@ -30,27 +30,23 @@ def on_heap(x, y):
     r = math.hypot(x / 0.074, y / 0.070)
     return 0.020 + 0.060 * math.sqrt(max(0.0, 1 - r * r)) * 0.95
 
-# cracks across it with embers in them, alight
-cracks = []
-for k in range(4):
+# cracks across it with embers in them, alight, and grey ash lying on it: painted (Fable's review: thin glowing
+# tubes and flakes read as a gem's facets, not tar)
+marks = []
+for k in range(5):
     a = rnd.uniform(0, math.tau)
     pts = []
-    for s in range(5):
-        t = 0.08 + 0.18 * s
-        x = math.cos(a) * 0.062 * t + rnd.uniform(-0.004, 0.004)
-        y = math.sin(a) * 0.058 * t + rnd.uniform(-0.004, 0.004)
-        pts.append((x, y, on_heap(x, y) - 0.0004))  # (in the tar, not on it)
-        a += rnd.uniform(-0.35, 0.35)
-    cracks.append(tube(pts, 0.0019, 4))
-link("Embers", merge(cracks), material("IoV_TarEmbers", (1.00, 0.40, 0.10), 0.5, glow=(0.85, 0.22, 0.03)), smooth=False)
+    for s in range(6):
+        t = 0.06 + 0.17 * s
+        x = math.cos(a) * 0.066 * t + rnd.uniform(-0.004, 0.004)
+        y = math.sin(a) * 0.062 * t + rnd.uniform(-0.004, 0.004)
+        pts.append((x, y, on_heap(x, y)))
+        a += rnd.uniform(-0.4, 0.4)
+    marks.append(stroke(pts, 0.0050, (0.95, 0.42, 0.10), glow=(0.85, 0.22, 0.03), part="Tar"))
+marks.append(dots((0.0, 0.0, 0.08), 0.05, 18, 0.0055, (0.50, 0.48, 0.46), part="Tar", facing=(0, 0, 1)))
+marks.append(patch((0.01, 0.01, 0.08), 0.03, (0.36, 0.34, 0.33), 0.45, part="Tar"))
+marks.append(band((0, 0, 1), 0.032, 0.05, (0.10, 0.08, 0.07), 0.8, part="Wood"))  # (the rim scorched black)
+link("Ash", box((0.02, -0.03, on_heap(0.02, -0.03) - 0.002), (0.016, 0.012, 0.006), 0.6), material("IoV_TarAshGrey", (0.56, 0.54, 0.52), 1.0))  # (one chunk of ash, big enough to read)
 
-# ash on top: grey flakes
-flakes = []
-for k in range(12):
-    x, y = rnd.uniform(-0.04, 0.04), rnd.uniform(-0.04, 0.04)
-    s = rnd.uniform(0.006, 0.012)
-    flakes.append(box((x, y, on_heap(x, y) + 0.001), (s, s * 0.8, 0.0025), rnd.uniform(0, math.tau)))
-link("Ash", merge(flakes), material("IoV_TarAshGrey", (0.56, 0.54, 0.52), 1.0), smooth=False)
-
-export(out, "ashtar", icon_from=(0.30, -0.55, 0.65), icon_roll=-14.0, length=0.26)  # (as tall as the game's tar lump it was over half a metre across)
+export(out, "ashtar", icon_from=(0.30, -0.55, 0.65), icon_roll=-14.0, length=0.32, marks=marks, texture=256)  # (beside the game's things: Fable's scale chart)
 pictures(out, "ashtar", (0.0, 0.0, 0.04), 0.2)

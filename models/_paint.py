@@ -35,12 +35,22 @@ def kind_of(name):
             return kind
     return "plain"
 
-def paint(out, name, size=128, up=(0.0, 0.0, 1.0)):
+def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None):
     sc = bpy.context.scene
     meshes = [o for o in sc.objects if o.type == "MESH"]
     if not meshes:
         return
     span = max((max(v.co[i] for o in meshes for v in o.data.vertices) - min(v.co[i] for o in meshes for v in o.data.vertices)) for i in range(3)) or 0.1
+    # its faces joined where they meet (a garment's are each made apart, _garment.py: each was its own little piece
+    # of the picture, a dot of flat colour, and a seam or the fur's strands had no room to be painted)
+    import bmesh
+    for o in meshes:
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        bm.to_mesh(o.data)
+        bm.free()
+        o.data.update()
     # one unwrapping for them all: big pieces (a wide angle), each at the same density, packed into one picture
     for o in meshes:
         o.select_set(True)
@@ -62,25 +72,263 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0)):
     image = bpy.data.images.new(name + "_tex", size, size, alpha=False)
     image.generated_color = (*[c ** 2.2 for c in mean], 1.0)
     upv = Vector(up)
-    done = set()
+    mats = []
     for o in meshes:
         for m in o.data.materials:
-            if m is None or m.name in done:
-                continue
-            done.add(m.name)
-            look = m.get("iov_look")
-            base = list(look[:3]) if look else [0.6, 0.6, 0.6]
-            _build(m, base, kind_of(m.name), span, upv, image)
+            if m is not None and m not in mats:
+                mats.append(m)
     sc.render.engine = "CYCLES"
     sc.cycles.device = "CPU"
-    sc.cycles.samples = 32
     sc.render.bake.margin = max(3, size // 32)
     sc.view_settings.view_transform = "Standard"
+    # where each of the picture's pixels lies on the model, which way it faces and which part it is (the marks are
+    # painted by these, and the glow map's parts found)
+    lo = Vector([min(v.co[i] for o in meshes for v in o.data.vertices) for i in range(3)])
+    where = _data_pass(sc, mats, size, "where", lambda nt, geo, m: _scaled_position(nt, geo, lo, span))
+    facing = _data_pass(sc, mats, size, "facing", lambda nt, geo, m: _half_normal(nt, geo))
+    which = _data_pass(sc, mats, size, "which", lambda nt, geo, m: _part_id(nt, mats.index(m)))
+    for m in mats:
+        look = m.get("iov_look")
+        base = list(look[:3]) if look else [0.6, 0.6, 0.6]
+        _build(m, base, kind_of(m.name), span, upv, image)
+    sc.cycles.samples = 32
     bpy.ops.object.bake(type="EMIT")
+    glow = _marks_and_glow(image, where, facing, which, mats, lo, span, marks or [], size)
     image.filepath_raw = os.path.join(out, name + "_tex.png")
     image.file_format = "PNG"
     image.save()
-    print("IoV painted:", name, size)
+    if glow is not None:
+        glow.filepath_raw = os.path.join(out, name + "_glow.png")
+        glow.file_format = "PNG"
+        glow.save()
+    print("IoV painted:", name, size, "marks", len(marks or []), "glow map" if glow is not None else "no glow")
+    if os.environ.get("IOV_LOOK"):
+        _look(os.environ["IOV_LOOK"], name, mats, image, glow, meshes, span)
+
+# ---- the data passes: one float picture each, baked on the same unwrapping ----
+def _data_pass(sc, mats, size, what, make):
+    img = bpy.data.images.new("iov_" + what, size, size, alpha=False, float_buffer=True)
+    img.colorspace_settings.name = "Non-Color"
+    for m in mats:
+        nt = m.node_tree
+        for n in list(nt.nodes):
+            nt.nodes.remove(n)
+        geo = nt.nodes.new("ShaderNodeNewGeometry")
+        emit = nt.nodes.new("ShaderNodeEmission")
+        nt.links.new(make(nt, geo, m), emit.inputs["Color"])
+        outn = nt.nodes.new("ShaderNodeOutputMaterial")
+        nt.links.new(emit.outputs[0], outn.inputs["Surface"])
+        tex = nt.nodes.new("ShaderNodeTexImage")
+        tex.image = img
+        tex.interpolation = "Closest"
+        nt.nodes.active = tex
+    sc.cycles.samples = 1
+    bpy.ops.object.bake(type="EMIT")
+    return img
+
+def _scaled_position(nt, geo, lo, span):
+    sub = nt.nodes.new("ShaderNodeVectorMath")
+    sub.operation = "SUBTRACT"
+    nt.links.new(geo.outputs["Position"], sub.inputs[0])
+    sub.inputs[1].default_value = tuple(lo)
+    sc = nt.nodes.new("ShaderNodeVectorMath")
+    sc.operation = "SCALE"
+    nt.links.new(sub.outputs[0], sc.inputs[0])
+    sc.inputs["Scale"].default_value = 1.0 / span
+    return sc.outputs[0]
+
+def _half_normal(nt, geo):
+    ma = nt.nodes.new("ShaderNodeVectorMath")
+    ma.operation = "MULTIPLY_ADD"
+    nt.links.new(geo.outputs["Normal"], ma.inputs[0])
+    ma.inputs[1].default_value = (0.5, 0.5, 0.5)
+    ma.inputs[2].default_value = (0.5, 0.5, 0.5)
+    return ma.outputs[0]
+
+def _part_id(nt, index):
+    rgb = nt.nodes.new("ShaderNodeRGB")
+    rgb.outputs[0].default_value = ((index + 1) / 64.0, 0.0, 0.0, 1.0)
+    return rgb.outputs[0]
+
+def _pixels(img, size):
+    import numpy as np
+    a = np.empty(size * size * 4, dtype=np.float32)
+    img.pixels.foreach_get(a)
+    return a.reshape(size * size, 4)
+
+# ---- the marks: what was tiny geometry (salt, rivets, rune strokes, embers: Fable's review) painted in ----
+def _marks_and_glow(image, where, facing, which, mats, lo, span, marks, size):
+    import numpy as np
+    colour = _pixels(image, size)
+    pos = _pixels(where, size)[:, :3] * span + np.array(lo)
+    nrm = _pixels(facing, size)[:, :3] * 2.0 - 1.0
+    part = np.rint(_pixels(which, size)[:, 0] * 64.0).astype(int) - 1
+    glow = np.zeros((size * size, 3), dtype=np.float32)
+    any_glow = False
+    for i, m in enumerate(mats):
+        look = m.get("iov_look")
+        if look and max(look[5:8]) > 0:
+            glow[part == i] = look[5:8]
+            any_glow = True
+    rng = np.random.default_rng(7)
+    lit = colour[:, :3].mean(axis=1) / np.clip(_part_mean(colour, part), 0.05, None)
+    for mk in marks:
+        sel = np.ones(size * size, dtype=bool)
+        if mk.get("part"):
+            names = [i for i, m in enumerate(mats) if mk["part"].lower() in m.name.lower()]
+            sel = np.isin(part, names)
+        if mk.get("facing") is not None:
+            f = np.array(mk["facing"], dtype=np.float32)
+            f /= np.linalg.norm(f)
+            sel &= nrm @ f > mk.get("facing_min", 0.35)
+        hit = np.zeros(size * size, dtype=np.float32)  # (0 none .. 1 full)
+        kind = mk["kind"]
+        if kind == "dots":
+            near = np.array(mk["near"])
+            cand = np.where(sel & (np.linalg.norm(pos - near, axis=1) < mk["radius"]))[0]
+            if len(cand):
+                for c in rng.choice(cand, size=min(mk["count"], len(cand)), replace=False):
+                    d = np.linalg.norm(pos - pos[c], axis=1)
+                    hit = np.maximum(hit, (d < mk["size"] * rng.uniform(0.7, 1.3)).astype(np.float32))
+        elif kind == "stroke":
+            # its width measured along the surface (across it, the stroke may be up to depth off the surface: its
+            # points needn't lie exactly on a wobbled or curved shape)
+            pts = [np.array(p) for p in mk["points"]]
+            d = np.full(size * size, 1e9, dtype=np.float32)
+            depth = mk.get("depth", 0.012)
+            for a, b in zip(pts, pts[1:]):
+                ab = b - a
+                t = np.clip(((pos - a) @ ab) / max(ab @ ab, 1e-12), 0.0, 1.0)
+                off = pos - (a + t[:, None] * ab)
+                across = np.abs(np.sum(off * nrm, axis=1))
+                along = np.linalg.norm(off - np.sum(off * nrm, axis=1)[:, None] * nrm, axis=1)
+                d = np.minimum(d, np.where(across < depth, along, 1e9))
+            hit = (d < mk["width"] * 0.5).astype(np.float32)
+        elif kind == "patch":
+            near = np.array(mk["near"])
+            d = np.linalg.norm(pos - near, axis=1) / mk["radius"]
+            k = 2.2 / mk["radius"]  # (its edge wavy at its own size, not the model's: small patches came out chequered)
+            rough = 1.0 + 0.30 * np.sin(pos[:, 0] * k) * np.sin(pos[:, 1] * k * 0.9 + 1.3) * np.sin(pos[:, 2] * k * 1.1 + 0.7)
+            hit = np.clip((1.0 - d * rough) * 2.5, 0.0, 1.0) * mk.get("strength", 0.7)
+        elif kind == "band":
+            # a band round the model: where the pixels' height along axis lies between lo and hi
+            ax = np.array(mk["axis"], dtype=np.float32)
+            h = pos @ (ax / np.linalg.norm(ax))
+            hit = ((h > mk["lo"]) & (h < mk["hi"])).astype(np.float32) * mk.get("strength", 1.0)
+        hit *= sel
+        if not hit.any():
+            print("IoV mark painted nowhere:", kind, mk.get("part"), "(its part's pixels: %d)" % int(sel.sum()),
+                  ("nearest %.4f" % float(np.min(np.linalg.norm(pos[sel] - np.array(mk["points"][0]), axis=1)))) if kind == "stroke" and sel.any() else "")
+            continue
+        if mk.get("colour") is not None:
+            from _iov import tame
+            c = np.array(tame(mk["colour"], glowing=mk.get("glow") is not None))
+            if mk.get("multiply"):
+                c = colour[:, :3] * np.array(mk["colour"])[None, :]
+                colour[:, :3] = colour[:, :3] * (1 - hit[:, None]) + c * hit[:, None]
+            else:
+                # the mark's colour with the picture's own light and shade kept in it (each pixel's value against
+                # its part's mean, as the bake gave it)
+                shade = np.clip(lit, 0.55, 1.35)[:, None] if mk.get("shaded", True) else 1.0
+                colour[:, :3] = colour[:, :3] * (1 - hit[:, None]) + np.clip(c[None, :] * shade, 0, 1) * hit[:, None]
+        if mk.get("glow") is not None:
+            glow = glow * (1 - hit[:, None]) + np.array(mk["glow"])[None, :] * hit[:, None]
+            any_glow = True
+    # the gaps between the pieces filled with their nearest piece's colour, spread outwards pixel by pixel (they
+    # were black: the bake clears the picture, and far off the game draws it made small, where black ran into
+    # the pieces' colours and made them dark, the user's pictures of the flask and the honey pot)
+    filled = part >= 0
+    print("IoV paint: %.0f%% of the picture on the model" % (100.0 * filled.mean()))
+    grid = colour.reshape(size, size, 4)
+    have = filled.reshape(size, size)
+    for _ in range(size):
+        if have.all():
+            break
+        acc = np.zeros_like(grid)
+        cnt = np.zeros((size, size), dtype=np.float32)
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            sh = np.roll(grid, (dy, dx), axis=(0, 1))
+            hv = np.roll(have, (dy, dx), axis=(0, 1)).astype(np.float32)
+            acc += sh * hv[:, :, None]
+            cnt += hv
+        new = (~have) & (cnt > 0)
+        grid[new] = acc[new] / cnt[new][:, None]
+        have = have | new
+    grid[:, :, 3] = 1.0
+    colour = grid.reshape(size * size, 4)
+    image.pixels.foreach_set(colour.reshape(-1))
+    image.update()
+    if not any_glow:
+        return None
+    g = bpy.data.images.new(image.name.replace("_tex", "_glow"), size, size, alpha=False)
+    flat = np.ones((size * size, 4), dtype=np.float32)
+    flat[:, :3] = np.clip(glow, 0.0, 1.0)
+    g.pixels.foreach_set(flat.reshape(-1))
+    g.update()
+    return g
+
+def _part_mean(colour, part):
+    # each pixel's part's mean value (so a mark keeps the light and shade the bake gave that spot)
+    import numpy as np
+    v = colour[:, :3].mean(axis=1)
+    out = np.ones_like(v)
+    for p in np.unique(part):
+        sel = part == p
+        out[sel] = v[sel].mean()
+    return out
+
+# ---- with IOV_LOOK=<folder>: the model drawn with its picture, to look at before Unity (two views) ----
+def _look(folder, name, mats, image, glow, meshes, span):
+    sc = bpy.context.scene
+    for m in mats:
+        nt = m.node_tree
+        for n in list(nt.nodes):
+            nt.nodes.remove(n)
+        tex = nt.nodes.new("ShaderNodeTexImage")
+        tex.image = image
+        tex.interpolation = "Closest"
+        b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+        nt.links.new(tex.outputs["Color"], b.inputs["Base Color"])
+        look = m.get("iov_look")
+        if look:
+            b.inputs["Roughness"].default_value = 1.0 - look[3]
+            b.inputs["Metallic"].default_value = look[4]
+        if glow is not None:
+            gt = nt.nodes.new("ShaderNodeTexImage")
+            gt.image = glow
+            gt.interpolation = "Closest"
+            nt.links.new(gt.outputs["Color"], b.inputs["Emission Color"])
+            b.inputs["Emission Strength"].default_value = 2.0
+        o = nt.nodes.new("ShaderNodeOutputMaterial")
+        nt.links.new(b.outputs[0], o.inputs["Surface"])
+    lo = Vector([min((ob.matrix_world @ v.co)[i] for ob in meshes for v in ob.data.vertices) for i in range(3)])
+    hi = Vector([max((ob.matrix_world @ v.co)[i] for ob in meshes for v in ob.data.vertices) for i in range(3)])
+    centre = (lo + hi) / 2
+    world = bpy.data.worlds.new("look")
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.55, 0.60, 0.68, 1.0)
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.55
+    sc.world = world
+    sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+    sun.data.energy = 3.2
+    sun.rotation_euler = (math.radians(45), 0, math.radians(35))
+    sc.collection.objects.link(sun)
+    cam = bpy.data.objects.new("lookcam", bpy.data.cameras.new("lookcam"))
+    cam.data.type = "ORTHO"
+    cam.data.ortho_scale = span * 1.35
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    sc.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items] else "BLENDER_EEVEE"
+    sc.render.resolution_x = 420
+    sc.render.resolution_y = 420
+    sc.render.film_transparent = False
+    sc.view_settings.view_transform = "Standard"
+    for i, d in enumerate([(0.55, -0.75, 0.45), (-0.6, 0.7, 0.35), (0.05, -0.15, 1.0)]):
+        dv = Vector(d).normalized()
+        cam.location = centre + dv * span * 3
+        cam.rotation_euler = (-dv).to_track_quat("-Z", "Z" if abs(dv.z) > 0.95 else "Y").to_euler()
+        sc.render.filepath = os.path.join(folder, "%s_look%d.png" % (name, i))
+        bpy.ops.render.render(write_still=True)
 
 def _build(m, base, kind, span, upv, image):
     nt = m.node_tree

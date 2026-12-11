@@ -26,7 +26,7 @@ link("Leather", body, material("IoV_FlaskLeather", (0.30, 0.19, 0.11), 0.75), sm
 
 # the stitched seam round its rim, and nine brass studs on it
 seam = [(R * 1.005 * math.cos(math.tau * i / 24), 0.0, MID + R * 1.005 * math.sin(math.tau * i / 24)) for i in range(24)]
-link("Stitches", tube(seam, 0.0035, 4, closed=True), material("IoV_FlaskStitchLinen", (0.66, 0.58, 0.42), 1.0), smooth=False)
+# (its stitches painted on it: marks)
 studs = []
 for k in range(9):
     a = math.pi / 2 + math.radians(40) + math.radians(280) * k / 8  # (round the rim, leaving the neck's place at the top free)
@@ -44,19 +44,26 @@ top = MID + R * 0.97
 link("Wood", lathe([(0.0, top - 0.010), (0.020, top - 0.010), (0.018, top + 0.022), (0.023, top + 0.026), (0.018, top + 0.030),
                     (0.014, top + 0.030), (0.016, top + 0.050), (0.012, top + 0.056), (0.0, top + 0.057)], 8), material("IoV_FlaskWood", (0.46, 0.32, 0.18), 0.85), smooth=False)
 loop = [(R * 0.55 * math.cos(math.radians(a)), 0.0, MID + R * 0.95 * math.sin(math.radians(a)) + 0.02) for a in range(30, 151, 15)]
-link("Strap", tube(loop, 0.006, 4), material("IoV_FlaskStrapLeather", (0.22, 0.14, 0.08), 0.8), smooth=False)
+link("Strap", tube(loop, 0.0085, 5), material("IoV_FlaskStrapLeather", (0.22, 0.14, 0.08), 0.8), smooth=False)
 
-# Sleipnir's sign on its face: a ring and eight short legs out of it, burnt in blue, both faces
-sign = []
+# Sleipnir's sign on its faces, burnt in blue, a little alight, and the pale stitches round its rim: painted
+# (Fable's review: as thin sticks the sign was illegible)
+marks = []
 for side in (-1, 1):
-    y = side * (T / 2 + 0.0015)
-    ring = [(0.026 * math.cos(math.tau * i / 10), y, MID + 0.026 * math.sin(math.tau * i / 10)) for i in range(10)]
-    sign.append(tube(ring, 0.0028, 4, closed=True))
+    y = side * T / 2
+    face = (0, side, 0)
+    ring = [(0.026 * math.cos(math.tau * i / 12), y, MID + 0.026 * math.sin(math.tau * i / 12)) for i in range(13)]
+    marks.append(stroke(ring, 0.0075, (0.36, 0.42, 0.70), glow=(0.06, 0.08, 0.18), part="Leather", facing=face))
     for k in range(8):
         a = math.tau * k / 8 + math.pi / 8
-        a0, a1 = Vector((0.030 * math.cos(a), y, MID + 0.030 * math.sin(a))), Vector((0.050 * math.cos(a + 0.25), y, MID + 0.050 * math.sin(a + 0.25)))
-        sign.append(tube([tuple(a0), tuple(a1)], 0.0024, 4))
-link("Sign", merge(sign), material("IoV_FlaskSignBlue", (0.36, 0.40, 0.70), 0.6, glow=(0.06, 0.07, 0.16)), smooth=False)
+        marks.append(stroke([(0.030 * math.cos(a), y, MID + 0.030 * math.sin(a)), (0.054 * math.cos(a + 0.28), y, MID + 0.054 * math.sin(a + 0.28))],
+                            0.0065, (0.36, 0.42, 0.70), glow=(0.06, 0.08, 0.18), part="Leather", facing=face))
+    for k in range(28):
+        a = math.tau * (k + 0.5) / 28
+        r = R * 0.74
+        marks.append(stroke([(r * math.cos(a), y, MID + r * math.sin(a)), (r * math.cos(a + 0.10), y, MID + r * math.sin(a + 0.10))],
+                            0.0045, (0.68, 0.60, 0.44), part="Leather", facing=face))
+marks.append(patch((0.04, -T / 2, MID + 0.05), 0.05, (0.42, 0.30, 0.18), 0.5, part="Leather"))
 
-export(out, "ninenightsflask", icon_from=(0.25, -0.70, 0.22), icon_roll=-12.0, length=0.30)  # (as tall as the game's mead, round as it is, it was a cartwheel beside the other things)
+export(out, "ninenightsflask", icon_from=(0.25, -0.70, 0.22), icon_roll=-12.0, length=0.30, marks=marks, texture=256)  # (as tall as the game's mead)
 pictures(out, "ninenightsflask", (0.0, 0.0, MID), 0.28)

@@ -9,8 +9,8 @@ from _iov import *
 
 out = begin()
 
-water = material("IoV_RanWater", (0.07, 0.42, 0.44), 0.72, glow=(0.010, 0.060, 0.065))
-glass = material("IoV_RanGlass", (0.50, 0.70, 0.66), 0.65)
+water = material("IoV_RanWater", (0.11, 0.30, 0.33), 0.72, glow=(0.010, 0.045, 0.050))  # (deep sea, not mint: Fable's review)
+glass = material("IoV_RanGlass", (0.46, 0.58, 0.56), 0.65)
 cork = material("IoV_RanCork", (0.48, 0.34, 0.20), 0.95)
 shell = material("IoV_RanShell", (0.88, 0.82, 0.70), 0.8)
 rope = material("IoV_RanNet", (0.36, 0.26, 0.15), 1.0)
@@ -46,19 +46,19 @@ link("Shell", lathe(SHELL, 8, twist=160.0, wobble=whorl), shell, smooth=False)
 
 # Rán's net: three thick rings round the belly and cords crossing in big diamonds, square in section
 net = []
-for z, r in ((0.022, 0.068), (0.070, 0.074), (0.118, 0.066)):
-    net.append(tube([(r * math.cos(TAU * i / SIDES), r * math.sin(TAU * i / SIDES), z) for i in range(SIDES)], 0.0032, 4, closed=True))
+for z, r in ((0.022, 0.070), (0.070, 0.077), (0.118, 0.068)):
+    net.append(tube([(r * math.cos(TAU * i / SIDES), r * math.sin(TAU * i / SIDES), z) for i in range(SIDES)], 0.0055, 5, closed=True))
 for direction in (1, -1):
-    for k in range(6):
+    for k in range(4):
         pts = []
         for s in range(7):
             z = 0.022 + (0.118 - 0.022) * s / 6
-            a = TAU * k / 6 + direction * (z - 0.022) * 6.5
-            r = radius_at(z) * 1.02 + 0.003
+            a = TAU * k / 4 + direction * (z - 0.022) * 6.5
+            r = radius_at(z) * 1.02 + 0.005
             pts.append((r * math.cos(a), r * math.sin(a), z))
-        net.append(tube(pts, 0.0026, 4))
+        net.append(tube(pts, 0.0048, 5))
 # and a cord tied round the neck, for carrying
-net.append(tube([(0.0235 * math.cos(TAU * i / 8), 0.0235 * math.sin(TAU * i / 8), 0.184) for i in range(8)], 0.0032, 4, closed=True))
+net.append(tube([(0.0260 * math.cos(TAU * i / 8), 0.0260 * math.sin(TAU * i / 8), 0.184) for i in range(8)], 0.0050, 5, closed=True))
 link("Net", merge(net), rope, smooth=False)
 
 export(out, "ransblessing", icon_from=(0.40, -0.60, 0.30), icon_roll=-20.0)

@@ -72,7 +72,7 @@ public static class IoVRender
     }
 
     // ---- a model dressed as Models.Dress dresses it in the game ----
-    static GameObject Dressed(GameObject source, string looks, Texture2D painted)
+    static GameObject Dressed(GameObject source, string looks, Texture2D painted, Texture2D glow = null)
     {
         GameObject made = Object.Instantiate(source);
         Shader standard = Shader.Find("Standard");
@@ -84,7 +84,8 @@ public static class IoVRender
             if (painted != null) m.mainTexture = painted;
             m.SetFloat("_Glossiness", look[3]);
             m.SetFloat("_Metallic", look[4]);
-            if (look[5] + look[6] + look[7] > 0f) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", new Color(look[5], look[6], look[7])); }
+            if (glow != null) { m.EnableKeyword("_EMISSION"); m.SetTexture("_EmissionMap", glow); m.SetColor("_EmissionColor", Color.white); } // (its glow painted: models/_paint.py, the parts' and the marks')
+            else if (look[5] + look[6] + look[7] > 0f) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", new Color(look[5], look[6], look[7])); }
             r.sharedMaterial = m;
             r.shadowCastingMode = ShadowCastingMode.Off;
         }
@@ -287,7 +288,8 @@ public static class IoVRender
             GameObject asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
             if (asset == null || !File.Exists(looksPath)) { Debug.LogError("IoV icon: " + model + " has no model or no looks"); continue; }
             string looks = File.ReadAllText(looksPath);
-            GameObject made = Dressed(asset, looks, AssetDatabase.LoadAssetAtPath<Texture2D>(Path.Combine(source, model + "_tex.png").Replace('\\', '/')));
+            GameObject made = Dressed(asset, looks, AssetDatabase.LoadAssetAtPath<Texture2D>(Path.Combine(source, model + "_tex.png").Replace('\\', '/')),
+                AssetDatabase.LoadAssetAtPath<Texture2D>(Path.Combine(source, model + "_glow.png").Replace('\\', '/')));
             Texture2D icon = MakeIcon(made, looks);
             Object.DestroyImmediate(made);
             string iconPath = Path.Combine(source, model + "_icon.png");
@@ -318,7 +320,7 @@ public static class IoVRender
             List<Texture2D> cells = new List<Texture2D>();
             foreach (Vector3 turn in new[] { Vector3.zero, new Vector3(90f, 0f, 0f), new Vector3(-90f, 0f, 0f), new Vector3(0f, 180f, 0f) })
             {
-                GameObject made = Dressed(source, looks.text, painted);
+                GameObject made = Dressed(source, looks.text, painted, bundle.LoadAsset<Texture2D>(model + "_glow"));
                 made.transform.rotation = Quaternion.Euler(turn);
                 cells.Add(Shoot(made, eye, 0f, Cell, ground, 0.80f, false));
                 Object.DestroyImmediate(made);

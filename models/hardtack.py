@@ -10,7 +10,7 @@ from mathutils import Vector
 out = begin()
 
 biscuit = material("IoV_TackBiscuit", (0.80, 0.68, 0.48), 0.95)  # (0.84 0.78 0.64 read as white beside the game's ground)
-crust = material("IoV_TackCrust", (0.66, 0.48, 0.28), 0.95)
+crust = material("IoV_TackCrust", (0.60, 0.46, 0.31), 0.95)  # (less orange: Fable's review)
 holes = material("IoV_TackHoles", (0.40, 0.28, 0.17), 1.0)
 twine = material("IoV_TackTwine", (0.55, 0.42, 0.26), 1.0)
 
@@ -51,10 +51,10 @@ for k, (dx, dy, turn) in enumerate(stack):
             for j in (-1.5, -0.5, 0.5, 1.5):
                 x, y = i * 0.0125, j * 0.0125
                 c, s = math.cos(turn), math.sin(turn)
-                pricks.append(box((dx + x * c - y * s, dy + x * s + y * c, z0 + T + 0.0005), (0.0030, 0.0030, 0.0010), turn))
+                pricks.append(dots((dx + x * c - y * s, dy + x * s + y * c, z0 + T), 0.004, 1, 0.0026, (0.40, 0.28, 0.17), part="Biscuit", facing=(0, 0, 1)))
 link("Crust", merge(sides), crust, smooth=False)
 link("Biscuit", merge(tops), biscuit, smooth=False)
-link("Holes", merge(pricks), holes, smooth=False)
+# (the holes painted: marks)
 
 # the twine: two bands crossing over the top and under the stack
 height = len(stack) * (T + 0.001)
@@ -64,8 +64,9 @@ for turn in (0.0, TAU / 4):
     half = S / 2 + 0.0015
     path = [(-half, -0.0015), (-half, height + 0.0015), (half, height + 0.0015), (half, -0.0015)]
     pts = [(u * c, u * s, z) for u, z in path]
-    bands.append(tube(pts, 0.0026, 4, closed=True))
+    bands.append(tube(pts, 0.0040, 5, closed=True))
 link("Twine", merge(bands), twine, smooth=False)
 
-export(out, "hardtack", icon_from=(0.40, -0.55, 0.55), icon_roll=-12.0, size=0.10)  # (a loaf of the game's bread is taller than a stack of biscuits)
+marks = pricks + [patch((0.02, -0.02, 0.0), 0.04, (0.42, 0.30, 0.18), 0.5, part="Crust")]
+export(out, "hardtack", icon_from=(0.40, -0.55, 0.55), icon_roll=-12.0, size=0.15, marks=marks)  # (a loaf of the game's bread is taller than a stack of biscuits)
 pictures(out, "hardtack", (0.0, 0.0, height / 2), 0.09)

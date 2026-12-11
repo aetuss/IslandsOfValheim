@@ -27,6 +27,13 @@ namespace IslandsOfValheim
         // the game's own, beside ours on the ground (how big, how bright, how coloured theirs are)
         static readonly string[] Theirs = { "MeadHealthMinor", "CookedMeat", "FishCooked", "Bread", "Hammer", "ArmorLeatherChest", "HelmetLeather", "Honey" };
 
+        static readonly string[][] Pairs =
+        {
+            new[] { SeafarerGear.Hardtack, "Bread" }, new[] { SeafarerGear.SaltedFish, "FishCooked" }, new[] { ValhallaFeast.Meat, "CookedMeat" },
+            new[] { Hermod.Honey, "Honey" }, new[] { SeafarerGear.StormMead, "MeadHealthMinor" }, new[] { SeafarerGear.Caulk, "Hammer" },
+            new[] { SeafarerGear.Vest, "ArmorLeatherChest" }, new[] { SeafarerGear.Hat, "HelmetLeather" },
+        };
+
         static System.Action<string> note;
         static List<ItemDrop.ItemData> before; // (what the character carried: used as it is, never taken away)
         static string into;
@@ -117,10 +124,18 @@ namespace IslandsOfValheim
                 string when = night == 0 ? "day" : "night";
                 yield return Look("ground_" + when + "_all", middle - fwd * 6.5f + Vector3.up * 4.2f, middle);
                 yield return Look("ground_" + when + "_low", middle - fwd * 5f + Vector3.up * 1.2f, middle + Vector3.up * 0.2f);
+                // ours beside the game's own like it, each pair in one picture (how big, how bright, how coloured
+                // against the game's: Fable's check sheet)
+                foreach (string[] pair in Pairs)
+                {
+                    int a = names.IndexOf(pair[0]), b = names.IndexOf(pair[1]);
+                    if (a < 0 || b < 0 || laid[a] == null || laid[b] == null) continue;
+                    Vector3 pa = laid[a].transform.position, pb = laid[b].transform.position, mid = (pa + pb) * 0.5f;
+                    yield return Look("pair_" + when + "_" + Short(pair[0]), mid - fwd * 3.2f + right * 0.6f + Vector3.up * 2.0f, mid, Zoom(Vector3.Distance(pa, pb) + 0.9f, 3.8f));
+                }
                 for (int i = 0; i < laid.Count; i++)
                 {
                     if (laid[i] == null) { note(names[i] + " is gone from the ground"); continue; }
-                    if (night == 1 && i >= Ours.Length) continue;
                     // (from 3 m off and 1.8 m up, zoomed in: a camera low and near went under the shore's water, and
                     // the game's own things' bounds hold far-off parts, so where the item stands is looked at)
                     Bounds b = BoundsOf(laid[i]);
@@ -178,23 +193,29 @@ namespace IslandsOfValheim
             }
             Day(0.5f);
 
-            // 4) each thing that can be held or worn otherwise, in turn
-            foreach (string held in new[] { SeafarerGear.Caulk, SeafarerGear.Lure, Hermod.Shoe, Hermod.Flask, Story.StormGlass, Story.SerpentCharm, Story.GullFeather, Story.BrimHeart, Story.BrimOil, SeaChart.PrefabName })
+            // 4) each of our things that is worn otherwise (the rest are kept in the bag: the kit, the lure, the
+            // flask...), in turn, close where it sits and as a whole
+            foreach (string held in Ours)
             {
                 GameObject prefab = ObjectDB.instance.GetItemPrefab(held);
                 if (prefab == null) { note("no item " + held); continue; }
+                if (held == SeafarerGear.Vest || held == SeafarerGear.Trousers || held == SeafarerGear.Hat) continue;
+                ItemDrop.ItemData.SharedData kind = prefab.GetComponent<ItemDrop>().m_itemData.m_shared;
+                if (kind.m_itemType != ItemDrop.ItemData.ItemType.Trinket && kind.m_itemType != ItemDrop.ItemData.ItemType.Utility && kind.m_itemType != ItemDrop.ItemData.ItemType.Shoulder) continue;
                 ItemDrop.ItemData item = Add(inventory, prefab);
                 if (item == null) continue;
-                bool on = player.EquipItem(item, false);
-                if (on)
+                if (player.EquipItem(item, false) && player.IsItemEquiped(item))
                 {
                     yield return Wait(1.5f);
-                    note(held + " worn, as " + item.m_shared.m_itemType);
-                    yield return Look("held_" + Short(held) + "_front", body + (pf + pr * 0.6f).normalized * 3f + Vector3.up * 0.2f, body, Zoom(1.5f, 3f));
-                    yield return Look("held_" + Short(held) + "_back", body - (pf - pr * 0.6f).normalized * 3f + Vector3.up * 0.2f, body, Zoom(1.5f, 3f));
+                    // where on the body it is now (its look's middle), looked at closely and with the body round it
+                    Vector3 at = body;
+                    foreach (Transform t in player.GetComponentsInChildren<Transform>()) if (t.name == "IoV_Model_" + Model(held)) { at = BoundsOf(t.gameObject).center; break; }
+                    note(held + " worn (" + kind.m_itemType + ") at " + (at - stood).ToString("F2"));
+                    yield return Look("held_" + Short(held) + "_close", at + (pf + pr * 0.5f).normalized * 3f + Vector3.up * 0.3f, at, Zoom(0.5f, 3f));
+                    yield return Look("held_" + Short(held) + "_front", body + (pf + pr * 0.6f).normalized * 3f + Vector3.up * 0.2f, body, Zoom(1.8f, 3f));
                     player.UnequipItem(item, false);
                 }
-                else note(held + " isn't worn or held");
+                else note(held + " couldn't be worn");
                 Take(inventory, item);
                 yield return Wait(0.5f);
             }
@@ -281,6 +302,15 @@ namespace IslandsOfValheim
             }
             return b;
         }
+
+        // a prefab's model's name (Models.Dress names the model's object IoV_Model_<model>)
+        static string Model(string prefab)
+        {
+            if (prefab == HermodShoe) return "sleipnirshoe";
+            if (prefab == Story.BrimHeart) return "brimheart";
+            return prefab.Substring(4).ToLowerInvariant();
+        }
+        const string HermodShoe = Hermod.Shoe;
 
         static string Short(string prefab) { return prefab.StartsWith("IoV_") ? prefab.Substring(4) : "vanilla_" + prefab; }
 

@@ -1,128 +1,194 @@
-# The six fragments of the Brim Folk's broken heart (brimpiece1..6.py call make(n)): each a shard of one thick,
-# round shell, warm light in its hollow side, its own shape (so they look like pieces of one thing, not six
-# copies) and each marked by where it lay: salt from a fish's belly, gone dark in Ormr's keeping, bound by the
-# dvergr's runed iron, scorched in the ashes, cold in Hafdís's hand.
+# The Brim Folk's heart and its six fragments (brimpiece1..6.py call make(n); brimheart.py builds the heart whole).
+# The heart was one thick round shell of dark sea-stone, a knotwork band carved round it; broken, each fragment is
+# a curved piece of that shell, its knotwork running on across the pieces, its broken edges thick and jagged with
+# the heart's amber showing in them and veined over its hollow side; and each is marked by where it lay: salt from
+# a fish's belly (2), gone dark in Ormr's keeping (3), clamped by the dvergr's runed iron (4), scorched in the ashes
+# (5), frosted in Hafdís's hand (6); the first just as it was found, its light the brightest. (Fable's review,
+# 2026-12-12: the first fragments were faceted nuggets, cheese, butter, amethyst, lava and ice, nothing saying
+# "a shard of one heart".)
 import os, sys, math, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _iov import *
 import bmesh
 from mathutils import Vector, Matrix
 
-R, T = 0.060, 0.016  # the whole shell's radius and thickness
+R, T = 0.060, 0.020   # the heart's shell: its radius and thickness
+SHELL = (0.33, 0.35, 0.31)
+AMBER = (0.42, 0.26, 0.12)
+VEIN = (0.86, 0.60, 0.26)
+GROOVE = (0.15, 0.16, 0.14)
 
-LOOKS = {
-    # shell colour, its roughness, core colour, core glow
-    1: ((0.62, 0.46, 0.22), 0.55, (0.96, 0.74, 0.40), (0.36, 0.22, 0.06)),
-    2: ((0.62, 0.50, 0.30), 0.70, (0.98, 0.84, 0.52), (0.40, 0.28, 0.10)),
-    3: ((0.24, 0.20, 0.26), 0.60, (0.46, 0.34, 0.56), (0.08, 0.04, 0.12)),
-    4: ((0.58, 0.46, 0.26), 0.55, (0.90, 0.80, 0.50), (0.36, 0.26, 0.08)),
-    5: ((0.14, 0.11, 0.10), 0.85, (1.00, 0.42, 0.14), (0.70, 0.18, 0.04)),
-    6: ((0.72, 0.80, 0.86), 0.45, (0.86, 0.95, 1.00), (0.20, 0.30, 0.40)),
-}
+def direction(n):
+    # where on the heart fragment n was: six round its middle, a little above and below the knotwork in turn
+    a = math.radians(60 * (n - 1) + 12)
+    return Vector((math.cos(a), math.sin(a), 0.28 if n % 2 else -0.28)).normalized()
 
-def shard(seed):
-    # a patch of the shell round a direction, bounded by an uneven outline, its hollow side up
-    rnd = random.Random(seed)
-    n = 7
-    c = Vector((0, 0, -1))
-    u, v = Vector((1, 0, 0)), Vector((0, 1, 0))
-    reach = [rnd.uniform(0.48, 0.78) for _ in range(n)]
-    turn = [TAU * k / n + rnd.uniform(-0.25, 0.25) for k in range(n)]
-    def way(a, t):
-        d = c * math.cos(a) + (u * math.cos(t) + v * math.sin(t)) * math.sin(a)
-        return d.normalized()
+def basis(d):
+    u = d.cross(Vector((0, 0, 1)))
+    if u.length < 1e-4:
+        u = d.cross(Vector((1, 0, 0)))
+    u.normalize()
+    return u, d.cross(u).normalized()
+
+def outline(n):
+    # the fragment's broken edge round its middle: (how far from its middle in radians, which way), jagged
+    rnd = random.Random(1000 + 37 * n)
+    k = 11
+    return [(rnd.uniform(0.40, 0.55) + (0.12 if i % 2 else 0.0), TAU * i / k + rnd.uniform(-0.12, 0.12)) for i in range(k)]
+
+def way(d, reach, turn):
+    u, v = basis(d)
+    return (d * math.cos(reach) + (u * math.cos(turn) + v * math.sin(turn)) * math.sin(reach)).normalized()
+
+def knotwork(place):
+    # the carved band round the heart's middle: two strands crossing, and a line either side; place(p) puts a
+    # point of the whole heart where it is now
+    marks = []
+    ts = [TAU * i / 240 for i in range(241)]
+    for strand in (1, -1):
+        marks.append(stroke([tuple(place(Vector((math.cos(t), math.sin(t), strand * 0.16 * math.sin(6 * t))).normalized() * R)) for t in ts], 0.0060, GROOVE, part="Shell"))
+    for z in (0.27, -0.27):
+        marks.append(stroke([tuple(place(Vector((math.cos(t), math.sin(t), z)).normalized() * R)) for t in ts], 0.0032, GROOVE, part="Shell"))
+    return marks
+
+def fragment_mesh(n, outer):
+    # the shell's piece in the heart's own space: its carved outer face (outer), or its hollow inner face and the
+    # thick broken edge round it
+    d = direction(n)
+    edge = outline(n)
+    rnd = random.Random(77 + n)
+    jitter = [rnd.uniform(-0.003, 0.003) for _ in edge]
     bm = bmesh.new()
-    def layer(r):
-        mid = bm.verts.new(c * r)
-        half = [bm.verts.new(way(reach[k] * 0.5, turn[k]) * r) for k in range(n)]
-        rim = [bm.verts.new(way(reach[k], turn[k]) * r) for k in range(n)]
-        return mid, half, rim
-    om, oh, orim = layer(R)
-    im, ih, irim = layer(R - T)
-    for k in range(n):
-        j = (k + 1) % n
-        bm.faces.new((om, oh[k], oh[j]))
-        bm.faces.new((oh[k], orim[k], orim[j], oh[j]))
-        bm.faces.new((im, ih[j], ih[k]))
-        bm.faces.new((ih[k], ih[j], irim[j], irim[k]))
-        bm.faces.new((orim[k], irim[k], irim[j], orim[j]))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    edge = [(orim[k].co + irim[k].co) / 2 for k in range(n)]  # (the broken edge's middle, round the shard)
-    return bm, rnd, edge
+    def layer(r, inner):
+        mid = bm.verts.new(d * r)
+        half = [bm.verts.new(way(d, reach * 0.4, turn) * r) for reach, turn in edge]
+        near = [bm.verts.new(way(d, reach * 0.75, turn) * r) for reach, turn in edge]
+        rim = []
+        for k, (reach, turn) in enumerate(edge):
+            p = way(d, reach, turn) * r
+            if inner:  # (the break a little uneven through its thickness)
+                p += p.normalized().cross(d).normalized() * jitter[k]
+            rim.append(bm.verts.new(p))
+        return mid, half, near, rim
+    k = len(edge)
+    om, oh, on, orim = layer(R, False)
+    if outer:
+        for i in range(k):
+            j = (i + 1) % k
+            bm.faces.new((om, oh[i], oh[j]))
+            bm.faces.new((oh[i], on[i], on[j], oh[j]))
+            bm.faces.new((on[i], orim[i], orim[j], on[j]))
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    else:
+        im, ih, inn, irim = layer(R - T, True)
+        for i in range(k):
+            j = (i + 1) % k
+            bm.faces.new((im, ih[j], ih[i]))
+            bm.faces.new((ih[i], ih[j], inn[j], inn[i]))
+            bm.faces.new((inn[i], inn[j], irim[j], irim[i]))
+            bm.faces.new((orim[i], irim[i], irim[j], orim[j]))
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    # outwards: away from the heart's middle for the outer face, towards it for the hollow, the edge's round it
+    for f in bm.faces:
+        c = f.calc_center_median()
+        if c.length > R - T * 0.25:
+            want = c.normalized()
+        elif c.length < R - T * 0.75:
+            want = -c.normalized()
+        else:
+            want = (c - d * c.dot(d)).normalized()
+        if f.normal.dot(want) < 0:
+            f.normal_flip()
+    return bm
 
 def make(n):
     out = begin()
-    shell_colour, rough, core_colour, glow = LOOKS[n]
-    bm, rnd, edge = shard(1000 + 37 * n)
-    # the hollow side's faces are the core's (its light); the outside and the broken edges the shell's: split by
-    # whether a face looks inwards to the shell's middle
-    core_bm = bm.copy()
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().length < R - T * 0.75 and f.normal.dot(f.calc_center_median()) < 0], context="FACES")
-    bmesh.ops.delete(core_bm, geom=[f for f in core_bm.faces if not (f.calc_center_median().length < R - T * 0.75 and f.normal.dot(f.calc_center_median()) < 0)], context="FACES")
-    # (lift the core a hair, so it never fights the shell for the same place)
-    for v in core_bm.verts:
-        v.co = v.co * 0.999
-    # sit it on the ground: its lowest point at 0
-    low = min(v.co.z for v in bm.verts)
+    d = direction(n)
+    # it lies with its carved face up, tilted a little towards whoever looks (the icon's eye is to -y)
+    lie = d.rotation_difference(Vector((0.0, -0.35, 1.0)).normalized()).to_matrix().to_4x4()
+    shell = fragment_mesh(n, True)
+    core = fragment_mesh(n, False)
+    shell.transform(lie)
+    core.transform(lie)
+    low = min(min(v.co.z for v in shell.verts), min(v.co.z for v in core.verts))
     shift = Matrix.Translation((0, 0, -low))
-    bm.transform(shift)
-    core_bm.transform(shift)
-    edge = [p + Vector((0, 0, -low)) for p in edge]
-    rim_pts = sorted([v.co.copy() for v in bm.verts], key=lambda p: -p.z)[:10]
-    top_z = max(v.co.z for v in bm.verts)
-    reach_x = max(abs(v.co.x) for v in bm.verts)  # (for the bands: as wide as the shard, not the whole shell)
-    reach_y = max(abs(v.co.y) for v in bm.verts)
-    hollow = sorted([v.co.copy() for v in core_bm.verts], key=lambda p: p.z)[:6]  # (the hollow's deepest points)
+    shell.transform(shift)
+    core.transform(shift)
+    place = lambda p: shift @ (lie @ Vector(p))
+    link("Shell", shell, material("IoV_Piece%dShell" % n, SHELL, 0.75))
+    link("Core", core, material("IoV_Piece%dCoreAmber" % n, AMBER, 0.45, glow=(0.20, 0.11, 0.02) if n == 1 else (0.10, 0.05, 0.01)))
 
-    link("Shell", bm, material("IoV_Piece%dShell" % n, shell_colour, rough), smooth=False)
-    link("Core", core_bm, material("IoV_Piece%dCore" % n, core_colour, 0.4, glow=glow), smooth=False)
+    marks = knotwork(place)
+    rnd = random.Random(5 + n)
+    # the amber's veins over its hollow side, a little alight
+    for k in range(9 if n == 1 else 6):
+        p = way(d, rnd.uniform(0.0, 0.45), rnd.uniform(0, TAU))
+        a = rnd.uniform(0, TAU)
+        pts = []
+        for s in range(6):
+            pts.append(tuple(place(p * (R - T))))
+            p = way(p, 0.05, a)
+            a += rnd.uniform(-0.8, 0.8)
+        marks.append(stroke(pts, 0.0040, VEIN, glow=(0.32, 0.18, 0.04) if n == 1 else (0.20, 0.11, 0.02), part="Core"))
+    rim = [place(way(d, reach * 0.94, turn) * R) for reach, turn in outline(n)]
 
     if n == 2:
-        # salt: white crusts along its edges, from years in a fish's belly
-        crust = []
-        for p in rim_pts[:10] + edge:
-            for k in range(2):
-                s = rnd.uniform(0.0030, 0.0055)
-                crust.append(box((p.x + rnd.uniform(-0.004, 0.004), p.y + rnd.uniform(-0.004, 0.004), p.z + s * 0.1), (s, s * 0.8, s * 0.45), rnd.uniform(0, TAU)))
-        link("Salt", merge(crust), material("IoV_Piece2Salt", (0.93, 0.93, 0.90), 0.9), smooth=False)
+        # salt crusted over one side of it, white in grains, from years in a fish's belly
+        c = rim[3]
+        marks += [patch(tuple(c), 0.032, (0.70, 0.69, 0.64), 0.65, part="Shell"), dots(tuple(c), 0.035, 90, 0.0016, (0.86, 0.85, 0.80), part="Shell")]
+    if n == 3:
+        # gone dark in Ormr's keeping: a black-violet stain spread over most of it, its light low
+        marks += [patch(tuple(place(d * R)), 0.050, (0.12, 0.08, 0.14), 0.9, part="Shell"), patch(tuple(place(d * (R - T))), 0.045, (0.18, 0.10, 0.16), 0.7, part="Core")]
     if n == 4:
-        # the dvergr's iron round its broken edge, a band hugging it all round, its runes alight
-        ring, runes = [], []
-        for k in range(len(edge)):
-            p, q = edge[k], edge[(k + 1) % len(edge)]
-            for s in range(3):
-                m = p + (q - p) * (s / 3)
-                out_ = Vector((m.x, m.y, 0)).normalized() * 0.0035
-                ring.append(tuple(m + out_))
-        for k in range(0, len(ring), 3):
-            p = Vector(ring[k])
-            out_ = Vector((p.x, p.y, 0)).normalized()
-            runes.append(box(tuple(p + out_ * 0.0034), (0.0022, 0.0022, 0.0055), math.atan2(out_.y, out_.x)))
-        link("Band", flat_tube(ring, 0.0034, normal=(0.0, 0.0, 1.0), sides=4, closed=True), material("IoV_Piece4Band", (0.32, 0.31, 0.30), 0.5, 0.7), smooth=False)
-        link("Runes", merge(runes), material("IoV_Piece4Runes", (0.45, 0.80, 1.00), 0.5, glow=(0.20, 0.45, 0.70)), smooth=False)
+        # the dvergr's iron clamp across its edge: a strap over the outside, round the break and under, two fat
+        # rivets, its runes struck in it and alight
+        reach, turn = outline(n)[2]
+        w = way(d, reach, turn)
+        normal = d.cross(w).normalized()
+        path = [way(d, reach - 0.26, turn) * (R + 0.002), way(d, reach - 0.12, turn) * (R + 0.002), way(d, reach + 0.02, turn) * (R + 0.001),
+                way(d, reach + 0.06, turn) * (R - T * 0.5), way(d, reach + 0.02, turn) * (R - T - 0.001), way(d, reach - 0.12, turn) * (R - T - 0.002), way(d, reach - 0.22, turn) * (R - T - 0.002)]
+        strap = flat_tube([tuple(place(p)) for p in path], 0.0055, normal=tuple((lie.to_3x3() @ normal).normalized()), sides=4)
+        rivets = []
+        for p, out_ in ((path[0], 1), (path[-1], -1)):
+            r = lathe([(0.0, 0.0), (0.0065, 0.0), (0.0055, 0.0030), (0.0, 0.0045)], 8)
+            turn_m = Vector((0, 0, 1)).rotation_difference(lie.to_3x3() @ (p.normalized() * out_)).to_matrix().to_4x4()
+            r.transform(Matrix.Translation(place(p * (1 + out_ * 0.05))) @ turn_m)
+            rivets.append(r)
+        link("Iron", merge([strap] + rivets), from_library("IoV_Piece4Iron", IRON))
+        for t in (0.35, 0.55):
+            p = place(way(d, reach - 0.26 + 0.28 * t, turn) * (R + 0.006))
+            marks.append(dots(tuple(p), 0.005, 1, 0.0030, (0.42, 0.66, 0.80), glow=(0.16, 0.36, 0.56), part="Iron"))
     if n == 5:
-        # embers on its hollow side, still alight
-        chips = []
-        for p in hollow:
-            s = rnd.uniform(0.0025, 0.0045)
-            chips.append(box((p.x * 0.8, p.y * 0.8, p.z + 0.002), (s, s, s * 0.6), rnd.uniform(0, TAU)))
-        link("Embers", merge(chips), material("IoV_Piece5Embers", (1.00, 0.55, 0.20), 0.6, glow=(0.90, 0.30, 0.05)), smooth=False)
+        # scorched in the ashes: blackened over half, and embers glowing in cracks across the black
+        c = rim[0]
+        marks.append(patch(tuple(c), 0.055, (0.06, 0.05, 0.05), 0.95, part="Shell"))
+        for k in range(3):
+            p = way(d, rnd.uniform(0.1, 0.4), rnd.uniform(0, TAU))
+            a = rnd.uniform(0, TAU)
+            pts = []
+            for s in range(8):
+                pts.append(tuple(place(p * R)))
+                p = way(p, 0.045, a)
+                a += rnd.uniform(-1.0, 1.0)
+            marks.append(stroke(pts, 0.0028, (0.95, 0.42, 0.12), glow=(0.80, 0.22, 0.03), part="Shell"))
     if n == 6:
-        # frost on its edges, small and sharp
-        frost = []
-        for p in rim_pts[:9]:
-            s = rnd.uniform(0.004, 0.008)
+        # frosted in Hafdís's cold hand: a pale rim of frost along its edge and three ice spikes grown out of it
+        for c in rim:
+            marks.append(patch(tuple(c), 0.011, (0.70, 0.76, 0.80), 0.75, part="Shell"))
+        ice = []
+        for c in (rim[1], rim[4], rim[8]):
+            s = 0.011
             f = bmesh.new()
-            a = f.verts.new((p.x, p.y, p.z + s * 1.4))
-            b = [f.verts.new((p.x + s * 0.5 * math.cos(TAU * i / 3 + p.x * 40), p.y + s * 0.5 * math.sin(TAU * i / 3 + p.x * 40), p.z - s * 0.2)) for i in range(3)]
-            for i in range(3):
-                f.faces.new((a, b[i], b[(i + 1) % 3]))
-            f.faces.new((b[2], b[1], b[0]))
+            tipv = f.verts.new(tuple(c + Vector((0, 0, s * 1.4))))
+            base = [f.verts.new(tuple(c + Vector((s * 0.45 * math.cos(TAU * i / 4 + c.x * 30), s * 0.45 * math.sin(TAU * i / 4 + c.x * 30), -s * 0.2)))) for i in range(4)]
+            for i in range(4):
+                f.faces.new((tipv, base[i], base[(i + 1) % 4]))
+            f.faces.new(tuple(reversed(base)))
             bmesh.ops.recalc_face_normals(f, faces=f.faces)
-            frost.append(f)
-        link("Frost", merge(frost), material("IoV_Piece6Frost", (0.95, 0.98, 1.00), 0.4, glow=(0.10, 0.14, 0.18)), smooth=False)
+            ice.append(f)
+        link("Ice", merge(ice), material("IoV_Piece6Ice", (0.70, 0.78, 0.84), 0.5, glow=(0.06, 0.09, 0.12)))
 
     name = "brimpiece%d" % n
     height = max(v.co.z for ob in scene().objects if ob.type == "MESH" for v in ob.data.vertices)
-    export(out, name, icon_from=(0.45, -0.60, 0.75), icon_roll=-14.0, length=0.15)
+    export(out, name, icon_from=(0.40, -0.70, 0.75), icon_roll=-14.0, length=0.22, marks=marks, texture=256, turn_outwards=False)  # (beside the game's things: Fable's scale chart; its faces turned by hand: open pieces)
     pictures(out, name, (0.0, 0.0, height / 2), 0.12)

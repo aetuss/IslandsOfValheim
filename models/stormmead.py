@@ -59,17 +59,19 @@ link("Handle", tube(pts, 0.011, 6), material("IoV_MeadGlazeHandle", (0.20, 0.25,
 # the stopper, wax over it, twine round the neck
 link("Wax", lathe([(0.0, 0.212), (0.036, 0.212), (0.040, 0.228), (0.034, 0.242), (0.0, 0.246)], 10,
                   wobble=lambda a, z: 1.0 + 0.10 * math.sin(4 * a + 1.3) * max(0.0, 0.232 - z) * 40), material("IoV_MeadWax", (0.30, 0.10, 0.08), 0.55), smooth=False)
-twine = [(0.0335 * math.cos(math.tau * i / 10), 0.0335 * math.sin(math.tau * i / 10), 0.200) for i in range(10)]
-link("Twine", merge([tube(twine, 0.0028, 4, closed=True), tube([(0.0, -0.034, 0.200), (0.004, -0.040, 0.182), (0.002, -0.044, 0.160)], 0.0024, 4)]),
+twine = [(0.0345 * math.cos(math.tau * i / 10), 0.0345 * math.sin(math.tau * i / 10), 0.200) for i in range(10)]
+link("Twine", merge([tube(twine, 0.0045, 5, closed=True), tube([(0.0, -0.036, 0.200), (0.005, -0.043, 0.182), (0.003, -0.047, 0.160)], 0.0040, 5)]),
      material("IoV_MeadTwine", (0.58, 0.50, 0.36), 1.0), smooth=False)
 
-# the lightning rune on its front, scratched through the glaze, a little alight
-bolt = [(-0.012, 0.150), (0.006, 0.128), (-0.004, 0.124), (0.012, 0.098)]
-pts = []
-for x, z in bolt:
-    r = r_at(z) * 1.035 + 0.0075  # (on the glaze's surface)
-    pts.append((x, -r, z))
-link("Rune", tube(pts, 0.0035, 4), material("IoV_MeadRuneGold", (0.95, 0.80, 0.40), 0.5, glow=(0.35, 0.28, 0.08)), smooth=False)
+# the lightning rune on its front, scratched through the glaze, a little alight: painted (Fable's review: the tube
+# stuck on looked neon), and the glaze's runs a little paler at their ends
+bolt = [(-0.016, 0.156), (0.008, 0.130), (-0.006, 0.124), (0.016, 0.094)]
+pts = [(x, -(r_at(z) * 1.035 + 0.004), z) for x, z in bolt]
+marks = [stroke(pts, 0.0085, (0.90, 0.76, 0.40), glow=(0.30, 0.24, 0.07), part="Glaze", facing=(0, -1, 0))]
+for k in range(5):
+    a = math.tau * k / 5 + 0.4
+    z = drip(a)
+    marks.append(patch(((r_at(z) * 1.035 + 0.004) * math.cos(a), (r_at(z) * 1.035 + 0.004) * math.sin(a), z + 0.004), 0.014, (0.34, 0.40, 0.48), 0.5, part="Glaze"))
 
-export(out, "stormmead", icon_from=(0.30, -0.65, 0.35), icon_roll=-16.0)
+export(out, "stormmead", icon_from=(0.30, -0.65, 0.35), icon_roll=-16.0, marks=marks)
 pictures(out, "stormmead", (0.0, 0.0, 0.12), 0.26)

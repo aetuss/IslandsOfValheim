@@ -41,6 +41,29 @@ LINEN = ((0.62, 0.58, 0.49), 0.95, 0.0)
 BONE = ((0.78, 0.73, 0.62), 0.75, 0.0)
 WOOL_BLUE = ((0.22, 0.26, 0.32), 0.92, 0.0)
 
+# ---- marks: small detail painted into the texture, not modelled (models/_paint.py paints them; Fable's review:
+# salt cubes, rivets, rune sticks and thorns as tiny geometry shimmered and looked glued on). Positions in the
+# model's own space, metres; part: a word of the material's name to keep the mark on; facing: only where the
+# surface faces about that way; glow: the mark gives light (the glow map) ----
+def dots(near, radius, count, size, colour, glow=None, part=None, facing=None, **more):
+    return dict(kind="dots", near=near, radius=radius, count=count, size=size, colour=colour, glow=glow, part=part, facing=facing, **more)
+
+def stroke(points, width, colour, glow=None, part=None, facing=None, **more):
+    # (more: facing_min, how square to facing the surface must be, 0.35; depth, how far off the surface the
+    # stroke may run, 0.012)
+    return dict(kind="stroke", points=points, width=width, colour=colour, glow=glow, part=part, facing=facing, **more)
+
+def patch(near, radius, colour, strength=0.7, part=None, facing=None, multiply=False, glow=None, **more):
+    return dict(kind="patch", near=near, radius=radius, colour=colour, strength=strength, part=part, facing=facing, multiply=multiply, glow=glow, **more)
+
+def band(axis, lo, hi, colour, strength=1.0, part=None, glow=None, facing=None, **more):
+    return dict(kind="band", axis=axis, lo=lo, hi=hi, colour=colour, strength=strength, part=part, glow=glow, facing=facing, **more)
+
+def glyph(origin, u, v, strokes, scale, width, colour, glow=None, part=None, facing=None):
+    # strokes drawn in a flat square (-1..1 both ways) laid on the model: origin its middle, u and v its two ways
+    o, u, v = Vector(origin), Vector(u).normalized(), Vector(v).normalized()
+    return [stroke([tuple(o + u * x * scale + v * y * scale) for (x, y) in s], width, colour, glow, part, facing) for s in strokes]
+
 def from_library(name, entry, glow=(0.0, 0.0, 0.0)):
     colour, roughness, metallic = entry
     return material(name, colour, roughness, metallic, glow)
@@ -250,7 +273,7 @@ def smooth_shading(objects=None, angle=45.0):
             p.use_smooth = True
         ob.data.set_sharp_from_angle(angle=math.radians(angle))
 
-def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None, length=None, fit=False, seat=None, texture=128, painted=False, turn_outwards=True):
+def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None, length=None, fit=False, seat=None, texture=128, painted=False, turn_outwards=True, marks=None):
     print("IoV model triangles:", triangles())
     if turn_outwards:  # (not for a garment lying with both sides of its cloth drawn: its two sides make closed pieces)
         print("IoV normals: pieces turned outwards:", fix_normals())
@@ -258,7 +281,7 @@ def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None,
     if not painted:
         # its painted texture (and the unwrapping it needs, which the fbx carries): _paint.py
         from _paint import paint
-        paint(out, name, texture)
+        paint(out, name, texture, marks=marks)
     write_looks(out, name, icon=list(icon_from) + [icon_roll], size=size, length=length, fit=fit, seat=seat)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.fbx(filepath=os.path.join(out, name + ".fbx"), use_selection=True, axis_forward="-Z", axis_up="Y",

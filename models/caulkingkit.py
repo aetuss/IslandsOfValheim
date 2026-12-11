@@ -32,10 +32,10 @@ link("Tar", lathe([(0.0, 0.066), (R1 - 0.0075, 0.066), (R1 - 0.0065, tar_top), (
 # two iron hoops round it, and the handle: an iron bail from side to side, standing up
 def r_at(z):
     return R0 + (R1 - R0) * z / H
-hoops = [tube([(r_at(z) * 1.04 * math.cos(TAU * i / SIDES), r_at(z) * 1.04 * math.sin(TAU * i / SIDES), z) for i in range(SIDES)], 0.0028, 4, closed=True)
+hoops = [tube([(r_at(z) * 1.04 * math.cos(TAU * i / SIDES), r_at(z) * 1.04 * math.sin(TAU * i / SIDES), z) for i in range(SIDES)], 0.0045, 5, closed=True)
          for z in (0.016, 0.068)]
 bail = [(R1 * 1.06 * math.cos(math.pi * i / 10), 0.0, H - 0.008 + 0.045 * math.sin(math.pi * i / 10)) for i in range(11)]
-hoops.append(flat_tube(bail, 0.0022, normal=(0.0, 1.0, 0.0), sides=4))
+hoops.append(flat_tube(bail, 0.0040, normal=(0.0, 1.0, 0.0), sides=5))
 link("Iron", merge(hoops), iron, smooth=False)
 
 # the spatula: a flat blade standing in the tar, leaning out over the rim, its handle round
@@ -59,5 +59,12 @@ for i in range(15):
     coil.append(tuple(base + Vector((-0.016 * math.sin(a), 0.010 * math.sin(2 * a) * 0.4, 0.012 * math.cos(a) - 0.012 - 0.020 * t * t))))
 link("Oakum", tube(coil, 0.0052, 5), oakum, smooth=False)
 
-export(out, "caulkingkit", icon_from=(0.45, -0.60, 0.40), icon_roll=-16.0, size=0.34)  # (it stands in for the game's hammer)
+# the staves' joints and tar run down over the rim, painted
+marks = []
+for i in range(SIDES):
+    a = TAU * (i + 0.5) / SIDES
+    marks.append(stroke([(r_at(z) * 1.03 * math.cos(a), r_at(z) * 1.03 * math.sin(a), z) for z in (0.002, H - 0.002)], 0.0030, (0.26, 0.17, 0.10), part="Wood"))
+for a in (0.9, 2.6, 4.4):
+    marks.append(stroke([(r_at(z) * 1.03 * math.cos(a), r_at(z) * 1.03 * math.sin(a), z) for z in (H, H - 0.012, H - 0.020)], 0.0070, (0.08, 0.07, 0.06), part="Wood"))
+export(out, "caulkingkit", icon_from=(0.45, -0.60, 0.40), icon_roll=-16.0, size=0.34, marks=marks)  # (it stands in for the game's hammer)
 pictures(out, "caulkingkit", (0.0, 0.0, 0.06), 0.14)

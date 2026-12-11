@@ -29,9 +29,9 @@ public static class IoVBuild
         {
             string path = AssetDatabase.GUIDToAssetPath(guid);
             TextureImporter texture = (TextureImporter)AssetImporter.GetAtPath(path);
-            if (path.EndsWith("_tex.png"))
+            if (path.EndsWith("_tex.png") || path.EndsWith("_glow.png"))
             {
-                // a model's painted texture (models/_paint.py): a plain texture, with mipmaps, compressed
+                // a model's painted texture or its glow map (models/_paint.py): a plain texture, with mipmaps, compressed
                 texture.textureType = TextureImporterType.Default;
                 texture.sRGBTexture = true;
                 texture.mipmapEnabled = true;

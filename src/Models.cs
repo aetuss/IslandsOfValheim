@@ -230,6 +230,7 @@ namespace IslandsOfValheim
                 (hasCollider ? rests.min.y.ToString("F3") + ".." + rests.max.y.ToString("F3") : "none"));
 
             Texture2D painted = Bundle.LoadAsset<Texture2D>(model + "_tex"); // (its painted texture, models/_paint.py: its colours are in it)
+            Texture2D glowMap = Bundle.LoadAsset<Texture2D>(model + "_glow"); // (and where it gives light, if anywhere: its runes, embers, cracks)
             foreach (Renderer r in mine)
             {
                 Look look;
@@ -241,11 +242,7 @@ namespace IslandsOfValheim
                 m.name = "IoV_" + model + "_" + r.gameObject.name;
                 if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", painted != null ? painted : Texture2D.whiteTexture);
                 if (m.HasProperty("_Color")) m.SetColor("_Color", painted != null ? Color.white : look.Colour);
-                if (look.Glow.maxColorComponent > 0f && m.HasProperty("_EmissionColor"))
-                {
-                    m.EnableKeyword("_EMISSION");
-                    m.SetColor("_EmissionColor", look.Glow);
-                }
+                Glow(m, look, glowMap);
                 if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", look.Gloss);
                 if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", look.Metallic);
                 Opaque(m); // (the mead's own is see-through: drawn so, the parts sorted by distance anew as you moved, and the net hid behind the glass, the user saw)
@@ -294,6 +291,24 @@ namespace IslandsOfValheim
             if (icon != null && shared != null) shared.m_icons = new[] { icon };
             Plugin.Log.LogInfo(thing.name + ": its own model " + model + " (" + mine.Count + " parts, " + scale.ToString("F2") + " of the model's size, on the game's " + shader.name + ", its queue " + basis.renderQueue + " made solid), " + (icon != null ? "its own icon" : "the old icon"));
             return true;
+        }
+
+        // A part's own light: its painted glow map if the model has one (the light is in it, where the runes and
+        // cracks are, models/_paint.py), else its look's glow colour over the whole part.
+        static void Glow(Material m, Look look, Texture2D glowMap)
+        {
+            if (!m.HasProperty("_EmissionColor")) return;
+            if (glowMap != null && m.HasProperty("_EmissionMap"))
+            {
+                m.EnableKeyword("_EMISSION");
+                m.SetTexture("_EmissionMap", glowMap);
+                m.SetColor("_EmissionColor", Color.white);
+            }
+            else if (look.Glow.maxColorComponent > 0f)
+            {
+                m.EnableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", look.Glow);
+            }
         }
 
         // A Standard-like material (the game's mead is on Autodesk Interactive, see-through) made solid: drawn
