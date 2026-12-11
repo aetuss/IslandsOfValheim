@@ -37,6 +37,7 @@ namespace IslandsOfValheim
                 ItemDrop.ItemData.SharedData shared = trinket.ItemDrop.m_itemData.m_shared;
                 shared.m_equipStatusEffect = shoe;
                 shared.m_maxQuality = 1;
+                Models.Dress(Shoe, "sleipnirshoe", null); // (its own model: the great horseshoe, eight gold nails)
                 shoe.m_icon = trinket.ItemDrop.m_itemData.GetIcon();
             }
 

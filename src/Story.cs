@@ -204,6 +204,7 @@ namespace IslandsOfValheim
             tailwind.m_ttl = 300f;
             tailwind.m_attributes = StatusEffect.StatusAttribute.SailingPower;
             Consumable(GullFeather, new[] { "Feathers" }, "iov_gullfeather", 0.1f, SeafarerGear.GullWhite, tailwind);
+            Models.Dress(GullFeather, "gullfeather", tailwind); // (its own model)
             // Ormr's crew hunted serpents.
             // Long at sea: salt-greyed, the chitin gone pale (not a new weapon's colours).
             CustomItem harpoon = SeafarerGear.Clone(Harpoon, new[] { "SpearChitin" }, "iov_harpoon", BossKit.Cast(new Color(0.62f, 0.66f, 0.68f), 0.4f, 0.95f));
@@ -252,6 +253,7 @@ namespace IslandsOfValheim
                 light.intensity = 0.9f;
                 light.shadows = LightShadows.None;
                 light.renderMode = LightRenderMode.ForcePixel; // a small light: not dropped among brighter ones
+                Models.Dress(BrimHeart, "brimheart", null); // (its own model: the sea-green stone in silver; its light stays)
                 heart.m_icon = trinket.ItemDrop.m_itemData.GetIcon();
             }
             heartEffect = heart.NameHash();
@@ -280,6 +282,7 @@ namespace IslandsOfValheim
             // Left lying (dropped by a boss you fell to before picking it up, or by its stand with your bag full), it
             // stays: the game clears away loose things after an hour, and with it the tale's only one (2.1.1).
             piece.ItemDrop.m_autoDestroy = false;
+            Models.Dress(name, name.Substring(4).ToLowerInvariant(), null); // (its own model: brimpiece1..6)
         }
 
         // Something used up for a status effect, with the item's icon on it.

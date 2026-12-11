@@ -83,6 +83,7 @@ namespace IslandsOfValheim
 
             // Mid-strength voyage food: weaker than a good cooked meal, but it lasts.
             Food(SaltedFish, new[] { "FishCooked" }, "iov_saltedfish", 25f, 50f, 2400f, 2f, Recolor.Pale(0.45f, 1.1f));
+            Models.Dress(SaltedFish, "saltedfish", null); // (its own model: a split, dried, salted fish tied at the tail)
             Food(Hardtack, new[] { "Bread" }, "iov_hardtack", 35f, 35f, 3600f, 2f, Recolor.ToHue(0.1f, 0.28f, 1.2f)); // dry and pale, baked hard
             Models.Dress(Hardtack, "hardtack", null); // (its own model: a stack of ship's biscuits tied with twine)
 

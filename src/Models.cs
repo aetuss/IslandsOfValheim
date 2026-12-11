@@ -89,8 +89,28 @@ namespace IslandsOfValheim
                 if (s != null && s.name == "Standard") { standard = s; break; }
             return standard;
         }
+        // Under one of the thing's "attach" children: its look when worn or held, not on the ground
+        static bool Attached(Transform t, Transform root)
+        {
+            for (; t != null && t != root; t = t.parent)
+                if (t.name.StartsWith("attach")) return true;
+            return false;
+        }
+
+        // A model's own longest side in the game (its looks' "@length l": for a flat thing, a feather or a horseshoe,
+        // whose height is only its thickness), or 0
+        static float Length(string model)
+        {
+            return Number(model, "@length");
+        }
+
         // A model's own height in the game (its looks' "@size h" line), or 0: as tall as the game's thing it dresses.
         static float Size(string model)
+        {
+            return Number(model, "@size");
+        }
+
+        static float Number(string model, string key)
         {
             TextAsset text = Bundle != null ? Bundle.LoadAsset<TextAsset>(model + "_looks") : null;
             if (text == null) return 0f;
@@ -98,7 +118,7 @@ namespace IslandsOfValheim
             {
                 string[] f = line.Trim().Split(' ');
                 float h;
-                if (f.Length >= 2 && f[0] == "@size" && float.TryParse(f[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out h) && h > 0f) return h;
+                if (f.Length >= 2 && f[0] == key && float.TryParse(f[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out h) && h > 0f) return h;
             }
             return 0f;
         }
@@ -118,9 +138,11 @@ namespace IslandsOfValheim
             Dictionary<string, Look> looks = Looks(model);
             if (source == null || looks.Count == 0) { Plugin.Log.LogWarning("No model " + model + " (or no looks for it) in the bundle: " + thing.name + " keeps the game's look"); return false; }
 
+            // (only the thing's look on the ground: what it shows when worn or held, under its "attach" children,
+            // stays as it is)
             List<Renderer> old = new List<Renderer>();
             foreach (Renderer r in thing.GetComponentsInChildren<Renderer>(true))
-                if (r is MeshRenderer || r is SkinnedMeshRenderer) old.Add(r);
+                if ((r is MeshRenderer || r is SkinnedMeshRenderer) && !Attached(r.transform, thing.transform)) old.Add(r);
             Bounds was;
             if (!LocalBounds(thing.transform, old, out was)) { Plugin.Log.LogWarning(thing.name + ": no mesh of its own to measure; it keeps the game's look"); return false; }
             // The parts' material: the game's own, the one the thing had (its shader lit as the game's things are,
@@ -151,6 +173,8 @@ namespace IslandsOfValheim
             // hammer: a bucket as long as a hammer would be huge), its own height (its looks' "@size"), and a box to
             // rest on of its own shape in place of the old thing's.
             float own = Size(model);
+            float longest = Length(model);
+            if (longest > 0f) own = longest * now.size.y / Mathf.Max(now.size.x, Mathf.Max(now.size.y, now.size.z));
             float scale = own > 0f ? own / now.size.y : was.size.y / now.size.y;
             made.transform.localScale *= scale;
             Vector3 foot = new Vector3(now.center.x, now.min.y, now.center.z) * scale;
@@ -199,7 +223,7 @@ namespace IslandsOfValheim
                 SkinnedMeshRenderer skinned = r as SkinnedMeshRenderer;
                 if (skinned != null) skinned.sharedMesh = null;
             }
-            foreach (LODGroup lod in thing.GetComponentsInChildren<LODGroup>(true)) lod.enabled = false;
+            foreach (LODGroup lod in thing.GetComponentsInChildren<LODGroup>(true)) if (!Attached(lod.transform, thing.transform)) lod.enabled = false;
             made.AddComponent<ModelSeen>().model = model; // (with DebugLog: what the game made of it, once each)
             Sprite icon = Bundle.LoadAsset<Sprite>(model + "_icon");
             if (icon != null && shared != null) shared.m_icons = new[] { icon };

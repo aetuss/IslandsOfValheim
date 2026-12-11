@@ -19,6 +19,8 @@ Copy-Item (Join-Path $root "unity\IoVBuild.cs"), (Join-Path $root "unity\IoVRend
 foreach ($script in Get-ChildItem $root -Filter *.py | Where-Object { -not $_.Name.StartsWith("_") })
 {
     $name = $script.BaseName
+    # (the last run's files out of the way first: a script that fails must not leave its old model standing in)
+    Remove-Item (Join-Path $Previews "$name.fbx"), (Join-Path $Previews "${name}_looks.txt") -ErrorAction SilentlyContinue
     & $Blender --background --factory-startup --python $script.FullName -- $Previews | Out-Null
     if (-not (Test-Path (Join-Path $Previews "$name.fbx"))) { throw "Blender made no $name.fbx" }
     Copy-Item (Join-Path $Previews "$name.fbx") $assets -Force
