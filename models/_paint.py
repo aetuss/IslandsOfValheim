@@ -15,6 +15,7 @@ GRAIN = {
     "iron": (70.0, 0.16, False), "steel": (70.0, 0.12, False), "brass": (70.0, 0.10, False), "gold": (70.0, 0.08, False),
     "canvas": (110.0, 0.20, False), "fur": (170.0, 0.34, True), "clay": (40.0, 0.20, False), "glaze": (30.0, 0.10, False), "meat": (35.0, 0.30, False),
     "stone": (55.0, 0.26, False), "barnacle": (120.0, 0.20, False), "weed": (90.0, 0.20, True), "oil": (30.0, 0.08, False),
+    "honey": (25.0, 0.06, False), "tar": (40.0, 0.10, False), "ash": (140.0, 0.30, False), "birch": (18.0, 0.26, True), "cloth": (110.0, 0.20, False),
     "rope": (150.0, 0.24, True), "net": (150.0, 0.24, True), "twine": (150.0, 0.24, True), "lacing": (150.0, 0.24, True),
 }
 
