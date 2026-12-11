@@ -52,7 +52,9 @@ namespace IslandsOfValheim
         {
             internal Color Colour;
             internal float Gloss;
-            internal Look(float r, float g, float b, float gloss) { Colour = new Color(r, g, b); Gloss = gloss; }
+            internal Color Glow; // (a light of its own, as a glowing thing's: black for none)
+            internal Look(float r, float g, float b, float gloss) { Colour = new Color(r, g, b); Gloss = gloss; Glow = Color.black; }
+            internal Look(float r, float g, float b, float gloss, Color glow) { Colour = new Color(r, g, b); Gloss = gloss; Glow = glow; }
         }
 
         // Rán's Blessing: a flask of sea glass in Rán's net, a cork and a small shell on it (models/ransblessing.py).
@@ -70,8 +72,8 @@ namespace IslandsOfValheim
         {
             { "Frame", new Look(0.40f, 0.27f, 0.16f, 0.05f) },
             { "Brass", new Look(0.66f, 0.50f, 0.24f, 0.55f) },
-            { "Glass", new Look(0.30f, 0.48f, 0.60f, 0.6f) },
-            { "Crystals", new Look(0.93f, 0.96f, 0.98f, 0.3f) },
+            { "Glass", new Look(0.30f, 0.48f, 0.60f, 0.6f, new Color(0.6f, 0.82f, 1f) * 0.30f) }, // (its calm light: the item's glow)
+            { "Crystals", new Look(0.93f, 0.96f, 0.98f, 0.3f, new Color(0.6f, 0.82f, 1f) * 0.45f) },
         };
 
         // The Serpent Charm: a bone disc with a serpent coiled on it and an iron ring (models/serpentcharm.py).
@@ -133,14 +135,18 @@ namespace IslandsOfValheim
             {
                 Look look;
                 if (!looks.TryGetValue(r.gameObject.name, out look)) look = new Look(0.6f, 0.6f, 0.6f, 0.2f);
-                Material m = new Material(basis);
+                // A new material on the game's shader, nothing of the old one's in it (2.3.x's first models copied the
+                // old material: its other maps, its glow and its colouring came along, and the storm glass and the
+                // charm showed blue all over, the user saw)
+                Material m = new Material(basis.shader);
                 m.name = "IoV_" + model + "_" + r.gameObject.name;
                 if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", Texture2D.whiteTexture);
-                if (m.HasProperty("_BumpMap")) m.SetTexture("_BumpMap", null); // (the old picture's bumps don't fit our parts)
-                if (m.HasProperty("_MetallicGlossMap")) m.SetTexture("_MetallicGlossMap", null);
-                if (m.HasProperty("_EmissionMap")) m.SetTexture("_EmissionMap", null);
-                if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", Color.black);
                 if (m.HasProperty("_Color")) m.SetColor("_Color", look.Colour);
+                if (look.Glow.maxColorComponent > 0f && m.HasProperty("_EmissionColor"))
+                {
+                    m.EnableKeyword("_EMISSION");
+                    m.SetColor("_EmissionColor", look.Glow);
+                }
                 if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", look.Gloss);
                 if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
                 Opaque(m); // (the mead's own is see-through: drawn so, the parts sorted by distance anew as you moved, and the net hid behind the glass, the user saw)

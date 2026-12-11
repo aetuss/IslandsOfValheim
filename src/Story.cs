@@ -195,8 +195,8 @@ namespace IslandsOfValheim
             SE_Stats calm = SeafarerGear.Effect("IoV_SE_StormGlass", "iov_se_calm", false);
             calm.m_ttl = 600f;
             Consumable(StormGlass, new[] { "Crystal" }, "iov_stormglass", 0.3f, Recolor.ToHue(0.55f, 0.5f, 1.1f), calm);
-            Models.Dress(StormGlass, "stormglass", Models.StormGlass, calm); // (its own model; before its glow, which lights the model's colours too)
             SeafarerGear.Glow(StormGlass, new Color(0.6f, 0.82f, 1f), 1.6f, 0.9f, 1.2f); // a calm, slow light inside it
+            Models.Dress(StormGlass, "stormglass", Models.StormGlass, calm); // (its own model, after the glow: only its glass and crystals glow, Models.StormGlass)
             calmEffect = calm.NameHash();
 
             // Sigrún's: the wind behind the sail, the way Moder's power does it.
