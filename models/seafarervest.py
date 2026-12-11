@@ -163,7 +163,21 @@ for arm, fore, shoulder in (("LeftArm", "LeftForeArm", "LeftShoulder"), ("RightA
             p = layer[1][k]
             block("Iron", p + (p - from_arm(p)).normalized() * 0.004, (0.010, 0.010, 0.010))
 
+NECK_ONLY = {2, 3, 4, 7, 26}
 def skirt_on_hips(part, p, w):
+    # round the neck: the neck's, the chest's and the shoulders' alone, never the head's or the jaw's (the collar's
+    # front, near the chin, took the jaw's and moved with the beard, the user saw)
+    if p.y > 1.45:
+        # (even the neck's own skin carries some of the head's weight: that share moved to the neck)
+        sums = {}
+        for b, x in body.weights_at(p, bones=NECK_ONLY):
+            if x > 0:
+                b = 4 if b in (5, 6) else b
+                sums[b] = sums.get(b, 0.0) + x
+        best = sorted(sums.items(), key=lambda kv: -kv[1])[:4]
+        total = sum(x for b, x in best) or 1.0
+        best = [(b, x / total) for b, x in best]
+        return best + [(0, 0.0)] * (4 - len(best))
     # what hangs below the belt follows the hips, the thighs only a little (else its hem went round the knees)
     if p.y >= 1.02:
         return w
