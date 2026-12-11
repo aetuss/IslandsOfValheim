@@ -10,8 +10,10 @@ public static class IoVCheck
         AssetBundle bundle = AssetBundle.LoadFromMemory(File.ReadAllBytes("Bundles/iov_models"));
         if (bundle == null) { Debug.LogError("IoV check: the bundle doesn't open"); return; }
         foreach (string name in bundle.GetAllAssetNames()) Debug.Log("IoV check: has " + name);
-        foreach (string model in new[] { "ransblessing" })
+        foreach (string asset in bundle.GetAllAssetNames())
         {
+            if (!asset.EndsWith(".fbx")) continue;
+            string model = Path.GetFileNameWithoutExtension(asset);
             GameObject go = bundle.LoadAsset<GameObject>(model);
             Sprite icon = bundle.LoadAsset<Sprite>(model + "_icon");
             string parts = "";

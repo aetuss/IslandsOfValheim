@@ -16,7 +16,7 @@ $editor = Join-Path $Project "Assets\Editor"
 New-Item -ItemType Directory -Force $assets, $editor, $Previews | Out-Null
 Copy-Item (Join-Path $root "unity\IoVBuild.cs") $editor -Force
 
-foreach ($script in Get-ChildItem $root -Filter *.py)
+foreach ($script in Get-ChildItem $root -Filter *.py | Where-Object { -not $_.Name.StartsWith("_") })
 {
     $name = $script.BaseName
     & $Blender --background --factory-startup --python $script.FullName -- $Previews | Out-Null

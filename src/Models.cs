@@ -65,6 +65,31 @@ namespace IslandsOfValheim
             { "Net", new Look(0.36f, 0.26f, 0.15f, 0.0f) },
         };
 
+        // The Storm Glass: clear water in a wooden frame with brass bands, frost-like crystals on it (models/stormglass.py).
+        internal static readonly Dictionary<string, Look> StormGlass = new Dictionary<string, Look>
+        {
+            { "Frame", new Look(0.40f, 0.27f, 0.16f, 0.05f) },
+            { "Brass", new Look(0.66f, 0.50f, 0.24f, 0.55f) },
+            { "Glass", new Look(0.30f, 0.48f, 0.60f, 0.6f) },
+            { "Crystals", new Look(0.93f, 0.96f, 0.98f, 0.3f) },
+        };
+
+        // The Serpent Charm: a bone disc with a serpent coiled on it and an iron ring (models/serpentcharm.py).
+        internal static readonly Dictionary<string, Look> SerpentCharm = new Dictionary<string, Look>
+        {
+            { "Disc", new Look(0.74f, 0.67f, 0.52f, 0.1f) },
+            { "Serpent", new Look(0.20f, 0.42f, 0.36f, 0.35f) },
+            { "Ring", new Look(0.32f, 0.30f, 0.28f, 0.5f) },
+        };
+
+        // Dress one of the mod's things by its prefab's name; its icon for its status effect too, if it has one.
+        internal static void Dress(string prefab, string model, Dictionary<string, Look> looks, StatusEffect effect)
+        {
+            GameObject thing = Jotunn.Managers.PrefabManager.Instance.GetPrefab(prefab);
+            ItemDrop drop = thing != null ? thing.GetComponent<ItemDrop>() : null;
+            if (drop != null && Dress(thing, model, looks, drop.m_itemData.m_shared) && effect != null) effect.m_icon = drop.m_itemData.GetIcon();
+        }
+
         // The thing's own look hidden and the model put in its place, as big as the game's was and standing where
         // it stood; its icon too, if the bundle has one. False (the game's look kept) if the model isn't there.
         internal static bool Dress(GameObject thing, string model, Dictionary<string, Look> looks, ItemDrop.ItemData.SharedData shared)
