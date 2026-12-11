@@ -28,7 +28,7 @@ def depth(x, y):
     u = 2 * x / W
     span = max(0.0, 1 - u * u) ** 0.5
     k = (y - bottom(x)) / max(0.001, top(x) - bottom(x))
-    return (0.012 + 0.058 * span) * (1 - k) + 0.010 * k
+    return (0.014 + 0.090 * span) * (1 - k) + 0.010 * k  # (its base as deep as the head's crown, so it caps it)
 
 bm = bmesh.new()
 LEVELS = 4
@@ -78,5 +78,7 @@ for v in button.verts:
     v.co = Vector((cx + v.co.x, cz - 0.007 - v.co.z, cy + v.co.y))
 link("Button", button, material("IoV_HatButton", (0.12, 0.14, 0.26), 0.6), smooth=False)
 
-export(out, "captainhat", icon_from=(0.25, -0.75, 0.30), icon_roll=-10.0, fit=True)
+# seated at the hairline: the head in the hat's space runs -0.13..0.14 up, -0.12..0.12 front to back (from the game's
+# skeleton, models/../RigDump; 2026-12-11: at the old hat's bottom it sat at the nose)
+export(out, "captainhat", icon_from=(0.25, -0.75, 0.30), icon_roll=-10.0, fit=True, seat=(0.0, 0.065, 0.0))
 pictures(out, "captainhat", (0.0, 0.0, H / 2), 0.4)

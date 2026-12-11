@@ -120,6 +120,23 @@ namespace IslandsOfValheim
             return Number(model, "@size");
         }
 
+        // A hat's seat in its "attach" child's space (its looks' "@seat x y z": metres, y up, +z the face's way)
+        static bool Seat(string model, out Vector3 seat)
+        {
+            seat = Vector3.zero;
+            TextAsset text = Bundle != null ? Bundle.LoadAsset<TextAsset>(model + "_looks") : null;
+            if (text == null) return false;
+            System.Globalization.CultureInfo c = System.Globalization.CultureInfo.InvariantCulture;
+            System.Globalization.NumberStyles n = System.Globalization.NumberStyles.Float;
+            foreach (string line in text.text.Split('\n'))
+            {
+                string[] f = line.Trim().Split(' ');
+                float x, y, z;
+                if (f.Length >= 4 && f[0] == "@seat" && float.TryParse(f[1], n, c, out x) && float.TryParse(f[2], n, c, out y) && float.TryParse(f[3], n, c, out z)) { seat = new Vector3(x, y, z); return true; }
+            }
+            return false;
+        }
+
         static float Number(string model, string key)
         {
             TextAsset text = Bundle != null ? Bundle.LoadAsset<TextAsset>(model + "_looks") : null;
@@ -257,9 +274,18 @@ namespace IslandsOfValheim
                 made.transform.localPosition = Vector3.zero;
                 made.transform.localRotation = Quaternion.identity;
                 made.transform.localScale = Vector3.one;
+                // its bottom's middle on the old hat's, or where its looks' "@seat x y z" says (the head measured in
+                // the hat's space from the game's skeleton, 2026-12-11: the old hat's bottom is at the nose, its brim
+                // hanging; a bicorne's bottom goes at the hairline)
                 Bounds sits;
+                Vector3 seat;
+                if (!Seat(model, out seat)) seat = new Vector3(hat.center.x, hat.min.y, hat.center.z);
                 if (LocalBounds(holder, mine, out sits))
-                    made.transform.localPosition = new Vector3(hat.center.x - sits.center.x, hat.min.y - sits.min.y, hat.center.z - sits.center.z);
+                    made.transform.localPosition = seat - new Vector3(sits.center.x, sits.min.y, sits.center.z);
+                // and what it rests on, on the ground, moved with it (or it would float above its old place)
+                Vector3 moved = seat - new Vector3(hat.center.x, hat.min.y, hat.center.z);
+                foreach (Collider c in holder.GetComponentsInChildren<Collider>(true))
+                    if (c.transform.parent == holder) c.transform.localPosition += moved;
             }
             else if (holder != null) made.transform.SetParent(holder, true);
             made.AddComponent<ModelSeen>().model = model; // (with DebugLog: what the game made of it, once each)
