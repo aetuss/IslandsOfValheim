@@ -72,7 +72,7 @@ public static class IoVRender
     }
 
     // ---- a model dressed as Models.Dress dresses it in the game ----
-    static GameObject Dressed(GameObject source, string looks)
+    static GameObject Dressed(GameObject source, string looks, Texture2D painted)
     {
         GameObject made = Object.Instantiate(source);
         Shader standard = Shader.Find("Standard");
@@ -80,7 +80,8 @@ public static class IoVRender
         {
             float[] look = Look(looks, r.gameObject.name);
             Material m = new Material(standard);
-            m.color = new Color(look[0], look[1], look[2]);
+            m.color = painted != null ? Color.white : new Color(look[0], look[1], look[2]); // (a painted model: its colours are in its picture)
+            if (painted != null) m.mainTexture = painted;
             m.SetFloat("_Glossiness", look[3]);
             m.SetFloat("_Metallic", look[4]);
             if (look[5] + look[6] + look[7] > 0f) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", new Color(look[5], look[6], look[7])); }
@@ -286,7 +287,7 @@ public static class IoVRender
             GameObject asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
             if (asset == null || !File.Exists(looksPath)) { Debug.LogError("IoV icon: " + model + " has no model or no looks"); continue; }
             string looks = File.ReadAllText(looksPath);
-            GameObject made = Dressed(asset, looks);
+            GameObject made = Dressed(asset, looks, AssetDatabase.LoadAssetAtPath<Texture2D>(Path.Combine(source, model + "_tex.png").Replace('\\', '/')));
             Texture2D icon = MakeIcon(made, looks);
             Object.DestroyImmediate(made);
             string iconPath = Path.Combine(source, model + "_icon.png");
@@ -312,11 +313,12 @@ public static class IoVRender
             GameObject source = bundle.LoadAsset<GameObject>(model);
             TextAsset looks = bundle.LoadAsset<TextAsset>(model + "_looks");
             Sprite iconSprite = bundle.LoadAsset<Sprite>(model + "_icon");
+            Texture2D painted = bundle.LoadAsset<Texture2D>(model + "_tex");
             if (source == null || looks == null) { Debug.LogError("IoV render: " + model + " has no model or no looks"); continue; }
             List<Texture2D> cells = new List<Texture2D>();
             foreach (Vector3 turn in new[] { Vector3.zero, new Vector3(90f, 0f, 0f), new Vector3(-90f, 0f, 0f), new Vector3(0f, 180f, 0f) })
             {
-                GameObject made = Dressed(source, looks.text);
+                GameObject made = Dressed(source, looks.text, painted);
                 made.transform.rotation = Quaternion.Euler(turn);
                 cells.Add(Shoot(made, eye, 0f, Cell, ground, 0.80f, false));
                 Object.DestroyImmediate(made);

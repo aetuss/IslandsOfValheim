@@ -229,6 +229,7 @@ namespace IslandsOfValheim
             Plugin.Debug(thing.name + ": the old look " + was.min.y.ToString("F3") + ".." + was.max.y.ToString("F3") + ", its collider " +
                 (hasCollider ? rests.min.y.ToString("F3") + ".." + rests.max.y.ToString("F3") : "none"));
 
+            Texture2D painted = Bundle.LoadAsset<Texture2D>(model + "_tex"); // (its painted texture, models/_paint.py: its colours are in it)
             foreach (Renderer r in mine)
             {
                 Look look;
@@ -238,8 +239,8 @@ namespace IslandsOfValheim
                 // charm showed blue all over, the user saw)
                 Material m = new Material(shader);
                 m.name = "IoV_" + model + "_" + r.gameObject.name;
-                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", Texture2D.whiteTexture);
-                if (m.HasProperty("_Color")) m.SetColor("_Color", look.Colour);
+                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", painted != null ? painted : Texture2D.whiteTexture);
+                if (m.HasProperty("_Color")) m.SetColor("_Color", painted != null ? Color.white : look.Colour);
                 if (look.Glow.maxColorComponent > 0f && m.HasProperty("_EmissionColor"))
                 {
                     m.EnableKeyword("_EMISSION");

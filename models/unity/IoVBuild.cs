@@ -25,12 +25,25 @@ public static class IoVBuild
             model.assetBundleName = Bundle;
             model.SaveAndReimport();
         }
-        // the icons, drawn here from the models in the game's own materials (IoVRender), not in Blender
-        IoVRender.Icons(Source);
         foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", new[] { Source }))
         {
             string path = AssetDatabase.GUIDToAssetPath(guid);
             TextureImporter texture = (TextureImporter)AssetImporter.GetAtPath(path);
+            if (path.EndsWith("_tex.png"))
+            {
+                // a model's painted texture (models/_paint.py): a plain texture, with mipmaps, compressed
+                texture.textureType = TextureImporterType.Default;
+                texture.sRGBTexture = true;
+                texture.mipmapEnabled = true;
+                texture.wrapMode = TextureWrapMode.Clamp;
+                texture.filterMode = FilterMode.Bilinear;
+                texture.alphaSource = TextureImporterAlphaSource.None;
+                texture.isReadable = false;
+                texture.textureCompression = TextureImporterCompression.CompressedHQ;
+                texture.assetBundleName = Bundle;
+                texture.SaveAndReimport();
+                continue;
+            }
             texture.textureType = TextureImporterType.Sprite;
             texture.spriteImportMode = SpriteImportMode.Single;
             texture.alphaIsTransparency = true;
@@ -39,6 +52,23 @@ public static class IoVBuild
             texture.textureCompression = TextureImporterCompression.Uncompressed;
             texture.assetBundleName = Bundle;
             texture.SaveAndReimport();
+        }
+        // the icons, drawn here from the models in the game's own materials and their painted textures (IoVRender),
+        // not in Blender; then made sprites like any icon
+        IoVRender.Icons(Source);
+        foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", new[] { Source }))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            if (!path.EndsWith("_icon.png")) continue;
+            TextureImporter icon = (TextureImporter)AssetImporter.GetAtPath(path);
+            icon.textureType = TextureImporterType.Sprite;
+            icon.spriteImportMode = SpriteImportMode.Single;
+            icon.alphaIsTransparency = true;
+            icon.mipmapEnabled = false;
+            icon.isReadable = true;
+            icon.textureCompression = TextureImporterCompression.Uncompressed;
+            icon.assetBundleName = Bundle;
+            icon.SaveAndReimport();
         }
         // each model's parts' looks (<name>_looks.txt, written by Blender), read by the mod from the bundle
         foreach (string guid in AssetDatabase.FindAssets("t:TextAsset", new[] { Source }))

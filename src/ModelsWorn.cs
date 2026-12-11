@@ -83,6 +83,7 @@ namespace IslandsOfValheim
             Dictionary<string, Look> looks = Looks(model);
             Shader shader = StandardShader();
             if (shader == null) shader = body.sharedMaterial != null ? body.sharedMaterial.shader : null;
+            Texture2D painted = Bundle.LoadAsset<Texture2D>(model + "_tex");
             Material[] materials = new Material[parts.Count];
             for (int i = 0; i < parts.Count; i++)
             {
@@ -90,8 +91,8 @@ namespace IslandsOfValheim
                 if (!looks.TryGetValue(parts[i], out look)) { look.Colour = new Color(0.6f, 0.6f, 0.6f); look.Gloss = 0.2f; }
                 Material m = new Material(shader);
                 m.name = "IoV_" + model + "_" + parts[i];
-                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", Texture2D.whiteTexture);
-                if (m.HasProperty("_Color")) m.SetColor("_Color", look.Colour);
+                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", painted != null ? painted : Texture2D.whiteTexture);
+                if (m.HasProperty("_Color")) m.SetColor("_Color", painted != null ? Color.white : look.Colour);
                 if (look.Glow.maxColorComponent > 0f && m.HasProperty("_EmissionColor")) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", look.Glow); }
                 if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", look.Gloss);
                 if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", look.Metallic);
@@ -108,7 +109,8 @@ namespace IslandsOfValheim
             bounds.Expand(bounds.size * 0.25f); // (a little more than the body: what it wears stands out from it)
             r.localBounds = bounds;
             r.enabled = false;
-            drop.m_itemData.m_shared.m_armorMaterial = null;
+            // (the game's painting of the body for this armour is kept, in our colours (the item's recolouring): where the
+            // skin would show at a joint bent hard, cloth shows; the posed proof found a little at the shoulders)
             Plugin.Log.LogInfo(thing.name + ": its own worn model " + model + " (" + mesh.vertexCount / 3 + " triangles, " + parts.Count + " parts, on the body's " + bodyBones.Length + " bones)");
             return true;
         }
@@ -131,6 +133,7 @@ namespace IslandsOfValheim
             parts = new List<string>();
             List<Vector3> points = new List<Vector3>();
             List<BoneWeight> weights = new List<BoneWeight>();
+            List<Vector2> uvs = new List<Vector2>();
             List<List<int>> triangles = new List<List<int>>();
             System.Globalization.CultureInfo c = System.Globalization.CultureInfo.InvariantCulture;
             System.Globalization.NumberStyles n = System.Globalization.NumberStyles.Float;
@@ -151,6 +154,9 @@ namespace IslandsOfValheim
                 triangles[triangles.Count - 1].Add(points.Count);
                 points.Add(new Vector3(x, y, z));
                 weights.Add(w);
+                float u = 0f, v = 0f;
+                if (f.Length >= 14) { float.TryParse(f[12], n, c, out u); float.TryParse(f[13], n, c, out v); }
+                uvs.Add(new Vector2(u, v));
             }
             if (points.Count == 0) return null;
             Mesh mesh = new Mesh();
@@ -158,6 +164,7 @@ namespace IslandsOfValheim
             if (points.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(points);
             mesh.boneWeights = weights.ToArray();
+            mesh.SetUVs(0, uvs);
             mesh.subMeshCount = triangles.Count;
             for (int i = 0; i < triangles.Count; i++) mesh.SetTriangles(triangles[i], i);
             mesh.bindposes = bindposes;

@@ -211,9 +211,14 @@ def fix_normals():
         ob.data.update()
     return turned
 
-def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None, length=None, fit=False, seat=None):
+def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None, length=None, fit=False, seat=None, texture=256, painted=False, turn_outwards=True):
     print("IoV model triangles:", triangles())
-    print("IoV normals: pieces turned outwards:", fix_normals())
+    if turn_outwards:  # (not for a garment lying with both sides of its cloth drawn: its two sides make closed pieces)
+        print("IoV normals: pieces turned outwards:", fix_normals())
+    if not painted:
+        # its painted texture (and the unwrapping it needs, which the fbx carries): _paint.py
+        from _paint import paint
+        paint(out, name, texture)
     write_looks(out, name, icon=list(icon_from) + [icon_roll], size=size, length=length, fit=fit, seat=seat)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.fbx(filepath=os.path.join(out, name + ".fbx"), use_selection=True, axis_forward="-Z", axis_up="Y",
