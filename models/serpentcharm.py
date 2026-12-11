@@ -100,5 +100,5 @@ link("Scale", sc, scale, smooth=False)
 loop = [(0.0085 * math.sin(TAU * i / 8), 0.0, MIDDLE + RING + 0.012 + 0.0105 * math.cos(TAU * i / 8)) for i in range(8)]
 link("Cord", flat_tube(loop, 0.0021, sides=4, closed=True), cord, smooth=False)
 
-export(out, "serpentcharm", icon_from=(0.18, -0.62, 0.22), icon_roll=-14.0)
+export(out, "serpentcharm", icon_from=(0.18, -0.62, 0.22), icon_roll=-14.0, size=0.17)  # (the game's serpent scale it stands in for is small: on the ground it was hard to see)
 pictures(out, "serpentcharm", (0.0, 0.0, MIDDLE + 0.006), 0.12)

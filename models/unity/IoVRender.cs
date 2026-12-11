@@ -153,7 +153,7 @@ public static class IoVRender
             // game, 2026-12-11: the storm glass's cap in the sun 0.67 0.38 0.19 for its 0.40 0.27 0.16, its posts
             // in shade 0.15 0.12 0.08)
             sun.transform.rotation = Quaternion.Euler(50f, -40f, 0f);
-            sun.intensity = 1.6f;
+            sun.intensity = 1.35f;
             Ambient(0.40f);
         }
         cam.clearFlags = CameraClearFlags.SolidColor;
@@ -194,8 +194,8 @@ public static class IoVRender
         RenderSettings.ambientGroundColor = new Color(0.45f, 0.38f, 0.28f) * k;
     }
 
-    // the game's colour grading, roughly: its colours come out fuller than the materials' (the flask's 0.36 0.72
-    // 0.66 showed 0.14 0.63 0.61 in its shade)
+    // the game's colour grading, roughly: a little fuller than the materials' (measured, 2026-12-11: a lit spatula's
+    // 0.66 0.50 0.30 showed 0.73 0.56 0.30, a biscuit's 0.84 0.78 0.64 showed 0.72 0.65 0.53; 1.3 had them orange)
     static void Grade(Texture2D t)
     {
         Color[] px = t.GetPixels();
@@ -203,7 +203,7 @@ public static class IoVRender
         {
             Color c = px[i];
             float grey = (c.r + c.g + c.b) / 3f;
-            px[i] = new Color(Mathf.Clamp01(grey + (c.r - grey) * 1.3f), Mathf.Clamp01(grey + (c.g - grey) * 1.3f), Mathf.Clamp01(grey + (c.b - grey) * 1.3f), c.a);
+            px[i] = new Color(Mathf.Clamp01(grey + (c.r - grey) * 1.1f), Mathf.Clamp01(grey + (c.g - grey) * 1.1f), Mathf.Clamp01(grey + (c.b - grey) * 1.1f), c.a);
         }
         t.SetPixels(px);
         t.Apply();

@@ -9,9 +9,9 @@ from mathutils import Vector
 
 out = begin()
 
-biscuit = material("IoV_TackBiscuit", (0.84, 0.78, 0.64), 0.95)
-crust = material("IoV_TackCrust", (0.70, 0.58, 0.42), 0.95)
-holes = material("IoV_TackHoles", (0.50, 0.38, 0.26), 1.0)
+biscuit = material("IoV_TackBiscuit", (0.80, 0.68, 0.48), 0.95)  # (0.84 0.78 0.64 read as white beside the game's ground)
+crust = material("IoV_TackCrust", (0.66, 0.48, 0.28), 0.95)
+holes = material("IoV_TackHoles", (0.40, 0.28, 0.17), 1.0)
 twine = material("IoV_TackTwine", (0.55, 0.42, 0.26), 1.0)
 
 S, T = 0.070, 0.015  # a biscuit's side and thickness

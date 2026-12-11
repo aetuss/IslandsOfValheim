@@ -80,6 +80,15 @@ namespace IslandsOfValheim
             return looks;
         }
 
+        // The game's own Standard shader (Shader.Find doesn't find it in the game: it is in the game's loaded things)
+        static Shader standard;
+        static Shader StandardShader()
+        {
+            if (standard != null) return standard;
+            foreach (Shader s in Resources.FindObjectsOfTypeAll<Shader>())
+                if (s != null && s.name == "Standard") { standard = s; break; }
+            return standard;
+        }
         // A model's own height in the game (its looks' "@size h" line), or 0: as tall as the game's thing it dresses.
         static float Size(string model)
         {
@@ -121,6 +130,11 @@ namespace IslandsOfValheim
             foreach (Renderer r in old) if (r.sharedMaterial != null) { basis = r.sharedMaterial; break; }
             if (basis == null) { Plugin.Log.LogWarning(thing.name + ": no material of its own to start from; it keeps the game's look"); return false; }
 
+            // The game's Standard shader, whatever the old thing had (the caulking kit's, the hammer's, is the
+            // creatures' shader: its shade fell black on half the bucket, the user saw, 2026-12-11); the models are
+            // drawn on Standard before anyone plays them (models/unity/IoVRender.cs). The old one if it can't be found.
+            Shader shader = StandardShader();
+            if (shader == null) shader = basis.shader;
             GameObject made = Object.Instantiate(source, thing.transform, false);
             made.name = "IoV_Model_" + model;
             int layer = old.Count > 0 ? old[0].gameObject.layer : thing.layer;
@@ -159,7 +173,7 @@ namespace IslandsOfValheim
                 // A new material on the game's shader, nothing of the old one's in it (2.3.x's first models copied the
                 // old material: its other maps, its glow and its colouring came along, and the storm glass and the
                 // charm showed blue all over, the user saw)
-                Material m = new Material(basis.shader);
+                Material m = new Material(shader);
                 m.name = "IoV_" + model + "_" + r.gameObject.name;
                 if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", Texture2D.whiteTexture);
                 if (m.HasProperty("_Color")) m.SetColor("_Color", look.Colour);
@@ -189,7 +203,7 @@ namespace IslandsOfValheim
             made.AddComponent<ModelSeen>().model = model; // (with DebugLog: what the game made of it, once each)
             Sprite icon = Bundle.LoadAsset<Sprite>(model + "_icon");
             if (icon != null && shared != null) shared.m_icons = new[] { icon };
-            Plugin.Log.LogInfo(thing.name + ": its own model " + model + " (" + mine.Count + " parts, " + scale.ToString("F2") + " of the model's size, on the game's " + basis.shader.name + ", its queue " + basis.renderQueue + " made solid), " + (icon != null ? "its own icon" : "the old icon"));
+            Plugin.Log.LogInfo(thing.name + ": its own model " + model + " (" + mine.Count + " parts, " + scale.ToString("F2") + " of the model's size, on the game's " + shader.name + ", its queue " + basis.renderQueue + " made solid), " + (icon != null ? "its own icon" : "the old icon"));
             return true;
         }
 
