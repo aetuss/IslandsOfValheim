@@ -97,11 +97,13 @@ namespace IslandsOfValheim
             return false;
         }
 
-        // The thing's "attach" child holding t, if any (a tool's or a trinket's look, held or worn by it)
+        // The thing's "attach" or "attach_<joint>" child holding t, if any: a tool's look, held by "attach", or a
+        // trinket's, worn by "attach_<joint>" (the game puts a copy of that child on the body: the model has to be
+        // in it, or the worn trinket shows nothing, its old meshes taken away; Fable's review, 2026-12-11)
         static Transform HeldBy(Transform t, Transform root)
         {
             for (; t != null && t != root; t = t.parent)
-                if (t.name == "attach" && t.parent == root) return t;
+                if (t.parent == root && (t.name == "attach" || (t.name.StartsWith("attach_") && t.name != "attach_skin"))) return t;
             return null;
         }
 
@@ -141,6 +143,13 @@ namespace IslandsOfValheim
         // it stood; its icon too, if the bundle has one. False (the game's look kept) if the model isn't there.
         internal static bool Dress(GameObject thing, string model, ItemDrop.ItemData.SharedData shared)
         {
+            // (whatever goes wrong, the thing keeps the game's look and the items after it are still made)
+            try { return DressOrThrow(thing, model, shared); }
+            catch (System.Exception e) { Plugin.Log.LogWarning((thing != null ? thing.name : model) + ": its model failed (" + e.Message + "); it keeps the game's look"); return false; }
+        }
+
+        static bool DressOrThrow(GameObject thing, string model, ItemDrop.ItemData.SharedData shared)
+        {
             if (thing == null || Bundle == null) return false;
             GameObject source = Bundle.LoadAsset<GameObject>(model);
             Dictionary<string, Look> looks = Looks(model);
@@ -164,7 +173,7 @@ namespace IslandsOfValheim
             // The game's Standard shader, whatever the old thing had (the caulking kit's, the hammer's, is the
             // creatures' shader: its shade fell black on half the bucket, the user saw, 2026-12-11); the models are
             // drawn on Standard before anyone plays them (models/unity/IoVRender.cs). The old one if it can't be found.
-            Shader shader = StandardShader();
+            Shader shader = basis.shader.name == "Standard" ? basis.shader : StandardShader();
             if (shader == null) shader = basis.shader;
             GameObject made = Object.Instantiate(source, thing.transform, false);
             Transform holder = null; // (the thing's "attach" child, if its look was there: the model goes there at the end)
@@ -194,8 +203,8 @@ namespace IslandsOfValheim
                 made.transform.localPosition -= foot;
                 foreach (Collider c in thing.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
                 BoxCollider box = thing.AddComponent<BoxCollider>();
-                box.size = now.size * scale;
-                box.center = new Vector3(0f, now.size.y * scale / 2f, 0f);
+                box.size = Vector3.Max(now.size * scale, Vector3.one * 0.05f); // (at least 5 cm through: a feather's or a horseshoe's own thinness could slip through a floor)
+                box.center = new Vector3(0f, box.size.y / 2f, 0f);
             }
             else made.transform.localPosition += new Vector3(stand.center.x, stand.min.y, stand.center.z) - foot;
             Plugin.Debug(thing.name + ": the old look " + was.min.y.ToString("F3") + ".." + was.max.y.ToString("F3") + ", its collider " +
@@ -234,7 +243,8 @@ namespace IslandsOfValheim
                 SkinnedMeshRenderer skinned = r as SkinnedMeshRenderer;
                 if (skinned != null) skinned.sharedMesh = null;
             }
-            foreach (LODGroup lod in thing.GetComponentsInChildren<LODGroup>(true)) if (!Attached(lod.transform, thing.transform)) lod.enabled = false;
+            foreach (LODGroup lod in thing.GetComponentsInChildren<LODGroup>(true))
+                if (!Attached(lod.transform, thing.transform) && (thing.transform.worldToLocalMatrix * lod.transform.localToWorldMatrix).MultiplyPoint3x4(Vector3.zero).magnitude < 10f) lod.enabled = false; // (not the far piece's: it culls it as before)
             if (holder != null) made.transform.SetParent(holder, true);
             made.AddComponent<ModelSeen>().model = model; // (with DebugLog: what the game made of it, once each)
             Sprite icon = Bundle.LoadAsset<Sprite>(model + "_icon");

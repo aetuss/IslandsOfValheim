@@ -29,18 +29,32 @@ foreach ($script in Get-ChildItem $root -Filter *.py | Where-Object { -not $_.Na
     Write-Output "Made $name (previews in $Previews)"
 }
 
+# Assets/IoV holds only this run's models (a removed or renamed one must not stay in the bundle), and the last
+# bundle is gone before Unity builds (a failed build must not leave the old one to be checked and shipped:
+# Fable's review, 2026-12-11)
+$names = @(Get-ChildItem $root -Filter *.py | Where-Object { -not $_.Name.StartsWith("_") } | ForEach-Object { $_.BaseName })
+Add-Type -AssemblyName Microsoft.VisualBasic
+foreach ($file in Get-ChildItem $assets -File)
+{
+    $base = ($file.Name -replace '\.meta$', '' -replace '\.[^.]+$', '') -replace '(_icon|_looks)$', ''
+    if ($names -notcontains $base) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($file.FullName, 'OnlyErrorDialogs', 'SendToRecycleBin'); Write-Output "Removed from the Unity project: $($file.Name)" }
+}
+$bundle = Join-Path $Project "Bundles\iov_models"
+Remove-Item $bundle, "$bundle.manifest" -ErrorAction SilentlyContinue
+$env:IOV_MODELS = $names -join ","
 $log = Join-Path $Previews "unity.log"
 & $Unity -batchmode -quit -projectPath $Project -executeMethod IoVBuild.Build -logFile $log | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Unity's build failed (exit $LASTEXITCODE); see $log" }
 Select-String -Path $log -Pattern "IoV icon" | ForEach-Object { Write-Output $_.Line }
-$bundle = Join-Path $Project "Bundles\iov_models"
 if (-not (Test-Path $bundle)) { throw "Unity made no bundle; see $log" }
 # opened the way the mod opens it, and each model and icon looked for in it
 Copy-Item (Join-Path $root "unity\IoVCheck.cs") $editor -Force
 $check = Join-Path $Previews "unity-check.log"
 & $Unity -batchmode -quit -nographics -projectPath $Project -executeMethod IoVCheck.Check -logFile $check | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Unity's check failed (exit $LASTEXITCODE); see $check" }
 $checked = Select-String -Path $check -Pattern "IoV check" | ForEach-Object { $_.Line }
 $checked | ForEach-Object { Write-Output $_ }
-if (-not $checked -or ($checked | Where-Object { $_ -match "MISSING|doesn't open" })) { throw "The bundle failed its check; see $check" }
+if (-not $checked -or ($checked | Where-Object { $_ -match "MISSING|doesn't open|NO LOOK" })) { throw "The bundle failed its check; see $check" }
 # and each model drawn as the game draws it (Renders, for looking at before anyone plays it)
 $render = Join-Path $Previews "unity-render.log"
 & $Unity -batchmode -quit -projectPath $Project -executeMethod IoVRender.Render -logFile $render | Out-Null
