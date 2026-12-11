@@ -87,6 +87,20 @@ class Body:
         hit = self.surface(bones).ray_cast(origin + d * far, -d, far)
         return (far - hit[3]) if hit[0] is not None else 0.0
 
+    def limb_surface(self, include, exclude):
+        # a limb's whole skin: every triangle touching its bones' points, none touching the bones left out (the
+        # other leg): measured from outside, nothing else is in the way
+        key = ("limb", frozenset(include), frozenset(exclude))
+        if key not in self._bvh:
+            polys = [f for f in self.faces if any(self.bone(i) in include for i in f) and not any(self.bone(i) in exclude for i in f)]
+            self._polys[key] = polys
+            self._bvh[key] = BVHTree.FromPolygons([tuple(p) for p in self.points], polys)
+        return self._bvh[key]
+
+    def outermost_of(self, tree, origin, direction, far=0.3):
+        d = direction.normalized()
+        hit = tree.ray_cast(origin + d * far, -d, far)
+        return (far - hit[3]) if hit[0] is not None else 0.0
     def from_inside(self, origin, direction, far=0.4):
         # from a point inside the body (a limb's bone), how far out its own surface is that way: the first of the
         # body's triangles met (all of them, whatever bone: a limb's skin is many bones' near its joints)
@@ -108,14 +122,18 @@ class Body:
         up = side.cross(axis)
         r = self.outermost(here, side * math.sin(angle) + up * math.cos(angle), bones, far=0.5)
         return r, here, axis, side, up
-    def weights_at(self, p, k=6):
+    def weights_at(self, p, k=6, bones=None):
         # the weights the body has right under p: the nearest point on its surface, its triangle's three corners'
         # weights mixed as that point lies between them (so the garment bends exactly as the skin under it does;
         # the first vest mixed the nearest six points: its sleeves let the skin through when the arms moved, and
         # its pouch followed a hand, the user saw)
-        everything = set(range(len(self.bones)))
+        # (bones: only the surface of those bones' points: a trouser leg's corner takes its own leg's weights,
+        # never the other leg's, however near: a cuff's inner side once followed the other leg, a bar between them)
+        everything = set(bones) if bones else set(range(len(self.bones)))
         tree = self.surface(everything)
         polys = self._polys[frozenset(everything)]
+        if not polys:
+            return self.weights_at(p, k)
         near, normal, index, dist = tree.find_nearest(p)
         if near is None:
             return [(0, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]

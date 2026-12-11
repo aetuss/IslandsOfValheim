@@ -50,7 +50,7 @@ class Tailor:
     def from_spine(self, m):
         return Vector((0.0, m.y, self.centre_z(m.y)))
 
-    def limb(self, top, bottom, bones, front=Vector((0, 0, 1)), far=0.5, inside=False):
+    def limb(self, top, bottom, bones, front=Vector((0, 0, 1)), far=0.5, inside=False, exclude=None):
         # (inside: measured out from the bone, the first skin met: a leg's, never the other leg's)
         # a limb's bone from joint top to joint bottom: a frame round it (ahead: the way of `front` across it) and
         # a function for a point round it at t along it, at an angle from ahead, extra beyond the body
@@ -79,11 +79,28 @@ class Tailor:
         def around(t, ang, extra, least=0.045):
             here = a + (b - a) * t
             d = ahead * math.cos(ang) + side * math.sin(ang)
-            r = body.from_inside(here, d, far) if inside else body.outermost(here, d, bones, far=far)
+            r = measure(here, d)
             return here + d * (max(r, least) + extra)
+        skin = body.limb_surface(bones, exclude) if exclude else None
+        def measure(here, d):
+            # (exclude given: from outside, against this limb's own skin alone, the other leg left out)
+            if skin is not None:
+                return body.outermost_of(skin, here, d, far)
+            return body.from_inside(here, d, far) if inside else body.outermost(here, d, bones, far=far)
         def from_axis(m):
             return a + axis * (m - a).dot(axis)
-        return around, from_axis
+        def ring(t, n, extra, least=0.045):
+            # a whole ring round the limb at t: each way measured, and any far off the ring's middling reach taken
+            # back to it (a way that misses the skin came back far too long: a rolled cuff jutted out behind the
+            # calf, and from behind the two cuffs met as a bar, the user saw)
+            here = middle(t) if False else a + (b - a) * t
+            ways = [ahead * math.cos(math.tau * k / n) + side * math.sin(math.tau * k / n) for k in range(n)]
+            rs = [measure(here, d) for d in ways]
+            good = sorted(r for r in rs if r > 0)
+            mid = good[len(good) // 2] if good else least
+            rs = [mid if (r <= 0 or r > mid * 1.35 or r < mid * 0.6) else r for r in rs]
+            return [here + d * (max(r, least) + extra) for d, r in zip(ways, rs)]
+        return around, from_axis, ring
 
     def trim(self, points, part, r=0.0085, sides=4):
         for a, b in zip(points, points[1:]):

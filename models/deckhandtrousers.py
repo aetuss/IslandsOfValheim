@@ -1,5 +1,5 @@
-# The Deckhand's Trousers ("tarred canvas: water runs off it like off a gull"): dark tarred canvas trousers, a
-# little sheen to them, to mid-calf where they are rolled up; leather patches stitched on the knees; a rope
+# The Deckhand's Trousers ("tarred canvas: water runs off it like off a gull"): dark tarred canvas breeches, a
+# little sheen to them, to just below the knee where they are rolled up; leather patches stitched on the knees; a rope
 # drawstring at the waist, knotted at the front, its ends hanging. Made as the vest is (on the game's skeleton,
 # proved in poses, painted); worn under the vest, its tabs over them. On the ground they lie flat.
 #   blender --background --factory-startup --python models/deckhandtrousers.py -- <out folder>
@@ -25,16 +25,16 @@ seat = [t.ring(y, 0.012, bones=HIPS, count=20) for y in seat_levels]
 ring_loft(g, "Canvas", seat, t.from_spine, closed=False)
 
 # the legs: from inside the seat down the thigh, past the knee to the middle of the calf
-for up, knee, foot, tb, sb in (("LeftUpLeg", "LeftLeg", "LeftFoot", {45, 46}, {46, 47}), ("RightUpLeg", "RightLeg", "RightFoot", {49, 50}, {50, 51})):
-    thigh, thigh_axis = t.limb(up, knee, tb, far=0.3, inside=True)
-    shin, shin_axis = t.limb(knee, foot, sb, far=0.3, inside=True)
+for up, knee, foot, tb, sb, other in (("LeftUpLeg", "LeftLeg", "LeftFoot", {45, 46}, {46, 47}, {49, 50, 51, 52}), ("RightUpLeg", "RightLeg", "RightFoot", {49, 50}, {50, 51}, {45, 46, 47, 48})):
+    thigh, thigh_axis, thigh_ring = t.limb(up, knee, tb, far=0.3, exclude=other)
+    shin, shin_axis, shin_ring = t.limb(knee, foot, sb, far=0.3, exclude=other)
     N = 10
-    rings = [[thigh(tt, math.tau * k / N, 0.014 + 0.004 * (1 - tt)) for k in range(N)] for tt in (0.05, 0.22, 0.42, 0.62, 0.82, 0.97)]
-    rings += [[shin(tt, math.tau * k / N, 0.016) for k in range(N)] for tt in (0.10, 0.25, 0.40)]
+    rings = [thigh_ring(tt, N, 0.014 + 0.004 * (1 - tt)) for tt in (0.05, 0.22, 0.42, 0.62, 0.82, 0.97)]
+    rings += [shin_ring(tt, N, 0.012) for tt in (0.08, 0.17)]  # (to just below the knee: at mid-calf the legs all but touch, and the two cuffs met as a bar, the user saw)
     ring_loft(g, "Canvas", rings[:6], thigh_axis)
     ring_loft(g, "Canvas", rings[5:], shin_axis)
     # rolled up at mid-calf: a thick fold
-    roll = [[shin(tt, math.tau * k / N, e) for k in range(N)] for tt, e in ((0.36, 0.018), (0.40, 0.030), (0.48, 0.030), (0.52, 0.018))]
+    roll = [shin_ring(tt, N, e) for tt, e in ((0.14, 0.013), (0.17, 0.021), (0.23, 0.021), (0.26, 0.013))]
     ring_loft(g, "Rolled", roll, shin_axis)
     # a leather patch on the knee, its edge stitched
     patch = [[thigh(tt, math.radians(-55 + 110 * k / 4), 0.022) for k in range(5)] for tt in (0.84, 0.92, 1.0)]
@@ -55,10 +55,14 @@ for side in (-1, 1):
     end = [knot + Vector((side * 0.008, -0.010, 0.006)), knot + Vector((side * 0.018, -0.060, 0.010)), knot + Vector((side * 0.022, -0.105, 0.008))]
     t.trim(end, "Rope", r=0.0055, sides=5)
 
+LEFT_LEG, RIGHT_LEG = {0, 45, 46, 47}, {0, 49, 50, 51}
 def legs_follow(part, p, w):
     # the drawstring's hanging ends hang from the hips, not from a thigh
     if part == "Rope" and p.y < 1.03:
         return lean_to(w, 0, 0.85)
+    # below the fork, each leg's own: the weights of its own leg's skin only (the left leg is at -x)
+    if p.y < 0.93:
+        return body.weights_at(p, bones=LEFT_LEG if p.x < 0 else RIGHT_LEG)
     return w
 
 looks = {"Canvas": material("IoV_TrousersTarredCanvas", (0.21, 0.19, 0.16), 0.62),
