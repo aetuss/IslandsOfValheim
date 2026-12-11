@@ -53,6 +53,7 @@ namespace IslandsOfValheim
                 ItemDrop.ItemData.SharedData shared = flask.ItemDrop.m_itemData.m_shared;
                 shared.m_consumeStatusEffect = nights;
                 shared.m_maxStackSize = 10;
+                Models.Dress(Flask, "ninenightsflask", null); // (its own model: a rider's flat leather flask, nine brass studs)
                 nights.m_icon = flask.ItemDrop.m_itemData.GetIcon();
             }
         }

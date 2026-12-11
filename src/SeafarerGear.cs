@@ -103,6 +103,7 @@ namespace IslandsOfValheim
                 Models.Dress(Caulk, "caulkingkit", null); // (its own model: a tar bucket, a spatula, oakum; in place of the hammer)
             }
             Glow(Lure, new Color(1f, 0.72f, 0.3f), 1.9f, 1.5f, 1f); // old amber, carved: it catches the light
+            Models.Dress(Lure, "ancientlure", null); // (its own model: a fish carved in amber; its light stays)
 
             hatEffect = Hash(hat); vestEffect = Hash(vest); trousersEffect = Hash(trousers); capeEffect = Hash(cape);
             setEffect = Hash(set); stormEffect = Hash(storm); ranEffect = Hash(ran);
