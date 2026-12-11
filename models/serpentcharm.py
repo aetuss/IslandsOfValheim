@@ -53,7 +53,15 @@ head.faces.new((vs[0], vs[3], vs[2]))
 head.faces.new((vs[1], vs[2], vs[3]))
 head.faces.new((vs[0], vs[2], vs[1]))
 bmesh.ops.recalc_face_normals(head, faces=head.faces)
-link("Serpent", merge([body, head]), serpent, smooth=False)
+# and the same serpent on the back, so whichever face it falls on, the serpent shows (the user's look in the game:
+# lying on its back it was a bare disc)
+def mirrored(bm):
+    copy = bm.copy()
+    for v in copy.verts:
+        v.co.y = -v.co.y
+    bmesh.ops.reverse_faces(copy, faces=copy.faces[:])
+    return copy
+link("Serpent", merge([body, head, mirrored(body), mirrored(head)]), serpent, smooth=False)
 # the ring at the top, to hang it by
 ring = [(0.008 * math.cos(math.tau * i / 8), 0.0, MIDDLE + R + 0.008 + 0.008 * math.sin(math.tau * i / 8)) for i in range(8)]
 link("Ring", tube(ring, 0.0018, 4, closed=True), iron, smooth=False)

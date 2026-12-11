@@ -18,15 +18,32 @@ def scene():
 def srgb(c):
     return tuple(x ** 2.2 for x in c)
 
-def material(name, colour, roughness=0.9, metallic=0.0):
-    # colour as the game shows it (sRGB, as Models.Look in the mod)
+def material(name, colour, roughness=0.9, metallic=0.0, glow=(0.0, 0.0, 0.0)):
+    # colour as the game shows it (sRGB). The part's look in the game is this material's: export writes it into
+    # <name>_looks.txt, which goes into the bundle, and the mod reads it there (one place for a model's colours).
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     b = m.node_tree.nodes.get("Principled BSDF")
     b.inputs["Base Color"].default_value = (*srgb(colour), 1.0)
     b.inputs["Roughness"].default_value = roughness
     b.inputs["Metallic"].default_value = metallic
+    m["iov_look"] = list(colour) + [1.0 - roughness, metallic] + list(glow)
     return m
+
+def write_looks(out, name, looks=None):
+    # One line a part: its name, then r g b (sRGB), gloss, metallic, glow r g b. From the parts' materials, or
+    # given (part: (colour, gloss, metallic, glow)) for a script that makes its own.
+    lines = []
+    if looks:
+        for part, (colour, gloss, metallic, glow) in looks.items():
+            lines.append(" ".join([part] + ["%.4f" % x for x in list(colour) + [gloss, metallic] + list(glow)]))
+    else:
+        for ob in scene().objects:
+            if ob.type != "MESH" or not ob.data.materials or "iov_look" not in ob.data.materials[0]:
+                continue
+            lines.append(" ".join([ob.name] + ["%.4f" % x for x in ob.data.materials[0]["iov_look"]]))
+    with open(os.path.join(out, name + "_looks.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
 
 def link(name, bm, mat, smooth=True):
     me = bpy.data.meshes.new(name)
@@ -110,8 +127,52 @@ def merge(bms):
 def triangles():
     return sum(sum(len(p.vertices) - 2 for p in ob.data.polygons) for ob in scene().objects if ob.type == "MESH")
 
+def fix_normals():
+    # Every closed piece turned to face outwards (the game draws only a face's front: one turned inwards shows
+    # unlit, the sky's blue; Blender's previews light both sides and hid it: the charm, 2026-12-11). Faces with no
+    # area dropped. Returns how many pieces had to be turned.
+    turned = 0
+    for ob in scene().objects:
+        if ob.type != "MESH":
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        bmesh.ops.dissolve_degenerate(bm, dist=1e-7, edges=bm.edges[:])
+        bm.faces.ensure_lookup_table()
+        seen = set()
+        for start in bm.faces:
+            if start in seen:
+                continue
+            island, todo = [], [start]
+            seen.add(start)
+            while todo:
+                f = todo.pop()
+                island.append(f)
+                for e in f.edges:
+                    for g in e.link_faces:
+                        if g not in seen:
+                            seen.add(g)
+                            todo.append(g)
+            closed = all(len(e.link_faces) == 2 for f in island for e in f.edges)
+            if not closed:
+                continue
+            centre = Vector((0, 0, 0))
+            for f in island:
+                centre += f.calc_center_median()
+            centre /= len(island)
+            volume = sum((f.calc_center_median() - centre).dot(f.normal) * f.calc_area() for f in island)
+            if volume < 0:
+                bmesh.ops.reverse_faces(bm, faces=island)
+                turned += 1
+        bm.to_mesh(ob.data)
+        bm.free()
+        ob.data.update()
+    return turned
+
 def export(out, name):
     print("IoV model triangles:", triangles())
+    print("IoV normals: pieces turned outwards:", fix_normals())
+    write_looks(out, name)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.fbx(filepath=os.path.join(out, name + ".fbx"), use_selection=True, axis_forward="-Z", axis_up="Y",
                              apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS", mesh_smooth_type="FACE", add_leaf_bones=False)
@@ -170,6 +231,16 @@ def pictures(out, name, centre, size, icon_from=(0.40, -0.60, 0.36), icon_roll=-
         _look_at(cam, at, centre)
         sc.render.filepath = os.path.join(out, name + "_preview_" + view + ".png")
         bpy.ops.render.render(write_still=True)
+
+    # and one as the game draws: only the fronts of faces, so anything turned the wrong way shows (for me to look at)
+    sc.render.engine = "BLENDER_WORKBENCH"
+    sc.display.shading.show_backface_culling = True
+    sc.display.shading.light = "STUDIO"
+    sc.display.shading.color_type = "MATERIAL"
+    _look_at(cam, (0.55 * k, -0.75 * k, centre[2] + 0.40 * k), centre)
+    sc.render.filepath = os.path.join(out, name + "_check.png")
+    bpy.ops.render.render(write_still=True)
+    sc.render.engine = "CYCLES"
 
     for ob in lamps:
         ob.hide_render = True

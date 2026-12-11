@@ -23,6 +23,8 @@ foreach ($script in Get-ChildItem $root -Filter *.py | Where-Object { -not $_.Na
     if (-not (Test-Path (Join-Path $Previews "$name.fbx"))) { throw "Blender made no $name.fbx" }
     Copy-Item (Join-Path $Previews "$name.fbx") $assets -Force
     if (Test-Path (Join-Path $Previews "${name}_icon.png")) { Copy-Item (Join-Path $Previews "${name}_icon.png") $assets -Force }
+    if (-not (Test-Path (Join-Path $Previews "${name}_looks.txt"))) { throw "Blender wrote no ${name}_looks.txt" }
+    Copy-Item (Join-Path $Previews "${name}_looks.txt") $assets -Force
     Write-Output "Made $name (previews in $Previews)"
 }
 
@@ -37,6 +39,12 @@ $check = Join-Path $Previews "unity-check.log"
 $checked = Select-String -Path $check -Pattern "IoV check" | ForEach-Object { $_.Line }
 $checked | ForEach-Object { Write-Output $_ }
 if (-not $checked -or ($checked | Where-Object { $_ -match "MISSING|doesn't open" })) { throw "The bundle failed its check; see $check" }
+# and each model drawn as the game draws it (Renders, for looking at before anyone plays it)
+Copy-Item (Join-Path $root "unity\IoVRender.cs") $editor -Force
+$render = Join-Path $Previews "unity-render.log"
+& $Unity -batchmode -quit -projectPath $Project -executeMethod IoVRender.Render -logFile $render | Out-Null
+Select-String -Path $render -Pattern "IoV render" | ForEach-Object { Write-Output $_.Line }
+Copy-Item (Join-Path $Project "Renders\*.png") $Previews -Force
 $out = Join-Path $root "bundle"
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item $bundle (Join-Path $out "iov_models") -Force

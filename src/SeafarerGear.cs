@@ -78,10 +78,8 @@ namespace IslandsOfValheim
             Mead(StormMead, new[] { "MeadFrostResist" }, "iov_stormmead", storm, Recolor.ToHue(0.6f, 0.45f, 0.75f));
             Mead(RansBlessing, new[] { "MeadStaminaLingering", "MeadTasty" }, "iov_ransblessing", ran, Recolor.ToHue(0.48f, 0.6f, 0.9f));
             // (its own flask, the mod's first model: Models)
-            GameObject blessing = PrefabManager.Instance.GetPrefab(RansBlessing);
-            ItemDrop blessingDrop = blessing != null ? blessing.GetComponent<ItemDrop>() : null;
-            if (blessingDrop != null && Models.Dress(blessing, "ransblessing", Models.RansBlessing, blessingDrop.m_itemData.m_shared) && ran != null)
-                ran.m_icon = blessingDrop.m_itemData.GetIcon();
+            Models.Dress(RansBlessing, "ransblessing", ran);
+
 
             // Mid-strength voyage food: weaker than a good cooked meal, but it lasts.
             Food(SaltedFish, new[] { "FishCooked" }, "iov_saltedfish", 25f, 50f, 2400f, 2f, Recolor.Pale(0.45f, 1.1f));

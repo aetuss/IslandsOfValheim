@@ -47,58 +47,54 @@ namespace IslandsOfValheim
             }
         }
 
-        // How one part of a model looks: its colour and how glossy it is (0 matt, 1 a mirror).
+        // How one part of a model looks: its colour (as the game shows it), how glossy (0 matt, 1 a mirror), how
+        // metallic, and a light of its own (black for none).
         internal struct Look
         {
-            internal Color Colour;
-            internal float Gloss;
-            internal Color Glow; // (a light of its own, as a glowing thing's: black for none)
-            internal Look(float r, float g, float b, float gloss) { Colour = new Color(r, g, b); Gloss = gloss; Glow = Color.black; }
-            internal Look(float r, float g, float b, float gloss, Color glow) { Colour = new Color(r, g, b); Gloss = gloss; Glow = glow; }
+            internal Color Colour, Glow;
+            internal float Gloss, Metallic;
         }
 
-        // Rán's Blessing: a flask of sea glass in Rán's net, a cork and a small shell on it (models/ransblessing.py).
-        internal static readonly Dictionary<string, Look> RansBlessing = new Dictionary<string, Look>
+        // A model's parts' looks, from the bundle (<model>_looks.txt, written by Blender from the model's own
+        // materials: one place for a model's colours, so the game can't show other ones than its script says).
+        static Dictionary<string, Look> Looks(string model)
         {
-            { "Flask", new Look(0.36f, 0.72f, 0.66f, 0.55f) },
-            { "Liquid", new Look(0.06f, 0.30f, 0.38f, 0.4f) },
-            { "Cork", new Look(0.48f, 0.34f, 0.20f, 0.05f) },
-            { "Shell", new Look(0.88f, 0.82f, 0.70f, 0.2f) },
-            { "Net", new Look(0.36f, 0.26f, 0.15f, 0.0f) },
-        };
-
-        // The Storm Glass: clear water in a wooden frame with brass bands, frost-like crystals on it (models/stormglass.py).
-        internal static readonly Dictionary<string, Look> StormGlass = new Dictionary<string, Look>
-        {
-            { "Frame", new Look(0.40f, 0.27f, 0.16f, 0.05f) },
-            { "Brass", new Look(0.66f, 0.50f, 0.24f, 0.55f) },
-            { "Glass", new Look(0.30f, 0.48f, 0.60f, 0.6f, new Color(0.6f, 0.82f, 1f) * 0.30f) }, // (its calm light: the item's glow)
-            { "Crystals", new Look(0.93f, 0.96f, 0.98f, 0.3f, new Color(0.6f, 0.82f, 1f) * 0.45f) },
-        };
-
-        // The Serpent Charm: a bone disc with a serpent coiled on it and an iron ring (models/serpentcharm.py).
-        internal static readonly Dictionary<string, Look> SerpentCharm = new Dictionary<string, Look>
-        {
-            { "Disc", new Look(0.74f, 0.67f, 0.52f, 0.1f) },
-            { "Serpent", new Look(0.20f, 0.42f, 0.36f, 0.35f) },
-            { "Ring", new Look(0.32f, 0.30f, 0.28f, 0.5f) },
-        };
+            Dictionary<string, Look> looks = new Dictionary<string, Look>();
+            TextAsset text = Bundle != null ? Bundle.LoadAsset<TextAsset>(model + "_looks") : null;
+            if (text == null) return looks;
+            foreach (string line in text.text.Split('\n'))
+            {
+                string[] f = line.Trim().Split(' ');
+                if (f.Length < 9) continue;
+                float[] v = new float[8];
+                bool ok = true;
+                for (int i = 0; i < 8 && ok; i++) ok = float.TryParse(f[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v[i]);
+                if (!ok) continue;
+                Look look = new Look();
+                look.Colour = new Color(v[0], v[1], v[2]);
+                look.Gloss = v[3];
+                look.Metallic = v[4];
+                look.Glow = new Color(v[5], v[6], v[7]);
+                looks[f[0]] = look;
+            }
+            return looks;
+        }
 
         // Dress one of the mod's things by its prefab's name; its icon for its status effect too, if it has one.
-        internal static void Dress(string prefab, string model, Dictionary<string, Look> looks, StatusEffect effect)
+        internal static void Dress(string prefab, string model, StatusEffect effect)
         {
             GameObject thing = Jotunn.Managers.PrefabManager.Instance.GetPrefab(prefab);
             ItemDrop drop = thing != null ? thing.GetComponent<ItemDrop>() : null;
-            if (drop != null && Dress(thing, model, looks, drop.m_itemData.m_shared) && effect != null) effect.m_icon = drop.m_itemData.GetIcon();
+            if (drop != null && Dress(thing, model, drop.m_itemData.m_shared) && effect != null) effect.m_icon = drop.m_itemData.GetIcon();
         }
-
         // The thing's own look hidden and the model put in its place, as big as the game's was and standing where
         // it stood; its icon too, if the bundle has one. False (the game's look kept) if the model isn't there.
-        internal static bool Dress(GameObject thing, string model, Dictionary<string, Look> looks, ItemDrop.ItemData.SharedData shared)
+        internal static bool Dress(GameObject thing, string model, ItemDrop.ItemData.SharedData shared)
         {
             if (thing == null || Bundle == null) return false;
             GameObject source = Bundle.LoadAsset<GameObject>(model);
-            if (source == null) { Plugin.Log.LogWarning("No model " + model + " in the bundle: " + thing.name + " keeps the game's look"); return false; }
+            Dictionary<string, Look> looks = Looks(model);
+            if (source == null || looks.Count == 0) { Plugin.Log.LogWarning("No model " + model + " (or no looks for it) in the bundle: " + thing.name + " keeps the game's look"); return false; }
 
             List<Renderer> old = new List<Renderer>();
             foreach (Renderer r in thing.GetComponentsInChildren<Renderer>(true))
@@ -134,7 +130,7 @@ namespace IslandsOfValheim
             foreach (Renderer r in mine)
             {
                 Look look;
-                if (!looks.TryGetValue(r.gameObject.name, out look)) look = new Look(0.6f, 0.6f, 0.6f, 0.2f);
+                if (!looks.TryGetValue(r.gameObject.name, out look)) { Plugin.Log.LogWarning(model + ": no look for its part " + r.gameObject.name + "; grey"); look.Colour = new Color(0.6f, 0.6f, 0.6f); look.Gloss = 0.2f; }
                 // A new material on the game's shader, nothing of the old one's in it (2.3.x's first models copied the
                 // old material: its other maps, its glow and its colouring came along, and the storm glass and the
                 // charm showed blue all over, the user saw)
@@ -148,7 +144,7 @@ namespace IslandsOfValheim
                     m.SetColor("_EmissionColor", look.Glow);
                 }
                 if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", look.Gloss);
-                if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+                if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", look.Metallic);
                 Opaque(m); // (the mead's own is see-through: drawn so, the parts sorted by distance anew as you moved, and the net hid behind the glass, the user saw)
                 Material[] all = new Material[Mathf.Max(1, r.sharedMaterials.Length)];
                 for (int i = 0; i < all.Length; i++) all[i] = m;
@@ -165,7 +161,7 @@ namespace IslandsOfValheim
                 if (skinned != null) skinned.sharedMesh = null;
             }
             foreach (LODGroup lod in thing.GetComponentsInChildren<LODGroup>(true)) lod.enabled = false;
-
+            made.AddComponent<ModelSeen>().model = model; // (with DebugLog: what the game made of it, once each)
             Sprite icon = Bundle.LoadAsset<Sprite>(model + "_icon");
             if (icon != null && shared != null) shared.m_icons = new[] { icon };
             Plugin.Log.LogInfo(thing.name + ": its own model " + model + " (" + mine.Count + " parts, " + scale.ToString("F2") + " of the model's size, on the game's " + basis.shader.name + ", its queue " + basis.renderQueue + " made solid), " + (icon != null ? "its own icon" : "the old icon"));
@@ -247,6 +243,39 @@ namespace IslandsOfValheim
                 }
             }
             return any;
+        }
+    }
+
+    // With DebugLog, the first of each model the game shows, as it is then: every part's shader, colour, gloss,
+    // metallic, its material still ours or not; and what else on the thing draws. For a model that looks other in
+    // the game than in its pictures (the serpent charm showed blue, 2026-12-11).
+    class ModelSeen : MonoBehaviour
+    {
+        public string model;
+        static readonly HashSet<string> told = new HashSet<string>();
+
+        void Start()
+        {
+            if (Plugin.DebugLog == null || !Plugin.DebugLog.Value || model == null || !told.Add(model)) return;
+            System.Text.StringBuilder s = new System.Text.StringBuilder("Model " + model + " as the game shows it:");
+            foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
+            {
+                Material m = r.sharedMaterial;
+                s.Append("\n  " + r.gameObject.name + ": " + (r.enabled ? "on" : "off") + ", " + (m == null ? "no material" : m.name + " (" + m.shader.name + ")" +
+                    (m.HasProperty("_Color") ? " colour " + m.GetColor("_Color") : "") + (m.HasProperty("_Glossiness") ? " gloss " + m.GetFloat("_Glossiness") : "") +
+                    (m.HasProperty("_Metallic") ? " metallic " + m.GetFloat("_Metallic") : "") + " keywords [" + string.Join(" ", m.shaderKeywords) + "] queue " + m.renderQueue));
+                MaterialPropertyBlock block = new MaterialPropertyBlock();
+                r.GetPropertyBlock(block);
+                if (!block.isEmpty) s.Append(" (and a property block on it)");
+            }
+            Transform thing = transform.parent;
+            if (thing != null)
+                foreach (Renderer r in thing.GetComponentsInChildren<Renderer>(true))
+                    if (!r.transform.IsChildOf(transform)) s.Append("\n  the thing's own " + r.GetType().Name + " " + r.gameObject.name + ": " + (r.enabled ? "on" : "off"));
+            if (thing != null)
+                foreach (Component c in thing.GetComponentsInChildren<Component>(true))
+                    if (c != null && !(c is Transform) && !(c is Renderer) && !(c is MeshFilter) && !c.transform.IsChildOf(transform)) s.Append("\n  on the thing: " + c.GetType().Name + " (" + c.gameObject.name + ")");
+            Plugin.Log.LogInfo(s.ToString());
         }
     }
 }

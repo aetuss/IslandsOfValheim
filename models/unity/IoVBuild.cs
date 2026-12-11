@@ -25,6 +25,13 @@ public static class IoVBuild
             texture.assetBundleName = Bundle;
             texture.SaveAndReimport();
         }
+        // each model's parts' looks (<name>_looks.txt, written by Blender), read by the mod from the bundle
+        foreach (string guid in AssetDatabase.FindAssets("t:TextAsset", new[] { Source }))
+        {
+            AssetImporter text = AssetImporter.GetAtPath(AssetDatabase.GUIDToAssetPath(guid));
+            text.assetBundleName = Bundle;
+            text.SaveAndReimport();
+        }
         foreach (string guid in AssetDatabase.FindAssets("t:Model", new[] { Source }))
         {
             string path = AssetDatabase.GUIDToAssetPath(guid);

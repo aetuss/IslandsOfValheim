@@ -196,7 +196,7 @@ namespace IslandsOfValheim
             calm.m_ttl = 600f;
             Consumable(StormGlass, new[] { "Crystal" }, "iov_stormglass", 0.3f, Recolor.ToHue(0.55f, 0.5f, 1.1f), calm);
             SeafarerGear.Glow(StormGlass, new Color(0.6f, 0.82f, 1f), 1.6f, 0.9f, 1.2f); // a calm, slow light inside it
-            Models.Dress(StormGlass, "stormglass", Models.StormGlass, calm); // (its own model, after the glow: only its glass and crystals glow, Models.StormGlass)
+            Models.Dress(StormGlass, "stormglass", calm); // (its own model, after the glow: only its glass and crystals glow, as its looks say)
             calmEffect = calm.NameHash();
 
             // Sigrún's: the wind behind the sail, the way Moder's power does it.
@@ -219,7 +219,7 @@ namespace IslandsOfValheim
             SE_Stats ward = SeafarerGear.Effect("IoV_SE_SerpentWard", "iov_se_serpentward", false);
             ward.m_ttl = 600f;
             Consumable(SerpentCharm, new[] { "SerpentScale" }, "iov_serpentcharm", 0.2f, Recolor.ToHue(0.45f, 0.5f, 0.9f), ward);
-            Models.Dress(SerpentCharm, "serpentcharm", Models.SerpentCharm, ward); // (its own model)
+            Models.Dress(SerpentCharm, "serpentcharm", ward); // (its own model)
             wardEffect = ward.NameHash();
             // What Hafdís's crew tarred their hulls with: the burning sea doesn't hurt the ship you're on.
             SE_Stats tar = SeafarerGear.Effect("IoV_SE_AshTar", "iov_se_ashtar", false);

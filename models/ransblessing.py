@@ -159,6 +159,16 @@ bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.fbx(filepath=os.path.join(out, "ransblessing.fbx"), use_selection=True, axis_forward="-Z", axis_up="Y",
                          apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS", mesh_smooth_type="FACE", add_leaf_bones=False)
 
+# the parts' looks in the game, for the mod (it reads them from the bundle)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _iov import write_looks
+write_looks(out, "ransblessing", {
+    "Flask": ((0.36, 0.72, 0.66), 0.55, 0.0, (0, 0, 0)),
+    "Liquid": ((0.06, 0.30, 0.38), 0.40, 0.0, (0, 0, 0)),
+    "Cork": ((0.48, 0.34, 0.20), 0.05, 0.0, (0, 0, 0)),
+    "Shell": ((0.88, 0.82, 0.70), 0.20, 0.0, (0, 0, 0)),
+    "Net": ((0.36, 0.26, 0.15), 0.0, 0.0, (0, 0, 0)),
+})
 # ---- previews ----
 world = bpy.data.worlds.new("World")
 scene.world = world

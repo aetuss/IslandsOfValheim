@@ -13,8 +13,8 @@ rnd = random.Random(2203)
 # colours as the game shows them (the same as Models.StormGlass in the mod)
 wood = material("IoV_StormWood", (0.40, 0.27, 0.16), 0.95)
 brass = material("IoV_StormBrass", (0.66, 0.50, 0.24), 0.45, 0.6)
-glass = material("IoV_StormGlassGlass", (0.30, 0.48, 0.60), 0.35)
-crystal = material("IoV_StormCrystal", (0.93, 0.96, 0.98), 0.6)
+glass = material("IoV_StormGlassGlass", (0.30, 0.48, 0.60), 0.35, glow=(0.18, 0.246, 0.30))  # (its calm light, as the item's glow)
+crystal = material("IoV_StormCrystal", (0.93, 0.96, 0.98), 0.6, glow=(0.27, 0.369, 0.45))
 
 # the frame: an eight-sided foot and cap, four posts between them
 foot = lathe([(0.0, 0.0), (0.046, 0.0), (0.048, 0.010), (0.044, 0.020), (0.0, 0.020)], 8)
