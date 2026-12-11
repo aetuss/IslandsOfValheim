@@ -89,12 +89,20 @@ namespace IslandsOfValheim
                 if (s != null && s.name == "Standard") { standard = s; break; }
             return standard;
         }
-        // Under one of the thing's "attach" children: its look when worn or held, not on the ground
+        // Under armour's "attach_skin": what it shows worn, bent with the body (not a look the model replaces)
         static bool Attached(Transform t, Transform root)
         {
             for (; t != null && t != root; t = t.parent)
-                if (t.name.StartsWith("attach")) return true;
+                if (t.name == "attach_skin") return true;
             return false;
+        }
+
+        // The thing's "attach" child holding t, if any (a tool's or a trinket's look, held or worn by it)
+        static Transform HeldBy(Transform t, Transform root)
+        {
+            for (; t != null && t != root; t = t.parent)
+                if (t.name == "attach" && t.parent == root) return t;
+            return null;
         }
 
         // A model's own longest side in the game (its looks' "@length l": for a flat thing, a feather or a horseshoe,
@@ -138,11 +146,12 @@ namespace IslandsOfValheim
             Dictionary<string, Look> looks = Looks(model);
             if (source == null || looks.Count == 0) { Plugin.Log.LogWarning("No model " + model + " (or no looks for it) in the bundle: " + thing.name + " keeps the game's look"); return false; }
 
-            // (only the thing's look on the ground: what it shows when worn or held, under its "attach" children,
-            // stays as it is)
+            // (not what armour shows worn, its skinned "attach_skin"; a tool's or a trinket's look on the ground is
+            // its "attach" child, the one it is held or worn by, and the model goes in there with it: the 2026-12-11
+            // try that left "attach" alone left the caulking kit a hammer and the fish the game's, the user saw)
             List<Renderer> old = new List<Renderer>();
             foreach (Renderer r in thing.GetComponentsInChildren<Renderer>(true))
-                if ((r is MeshRenderer || r is SkinnedMeshRenderer) && !Attached(r.transform, thing.transform)) old.Add(r);
+                if ((r is MeshRenderer || r is SkinnedMeshRenderer) && !Attached(r.transform, thing.transform) && (thing.transform.worldToLocalMatrix * r.transform.localToWorldMatrix).MultiplyPoint3x4(Vector3.zero).magnitude < 10f) old.Add(r); // (not a piece kept far under it: the cooked fish's and the bread's, 50 m down, left as they are)
             Bounds was;
             if (!LocalBounds(thing.transform, old, out was)) { Plugin.Log.LogWarning(thing.name + ": no mesh of its own to measure; it keeps the game's look"); return false; }
             // The parts' material: the game's own, the one the thing had (its shader lit as the game's things are,
@@ -158,6 +167,8 @@ namespace IslandsOfValheim
             Shader shader = StandardShader();
             if (shader == null) shader = basis.shader;
             GameObject made = Object.Instantiate(source, thing.transform, false);
+            Transform holder = null; // (the thing's "attach" child, if its look was there: the model goes there at the end)
+            foreach (Renderer r in old) { holder = HeldBy(r.transform, thing.transform); if (holder != null) break; }
             made.name = "IoV_Model_" + model;
             int layer = old.Count > 0 ? old[0].gameObject.layer : thing.layer;
             foreach (Transform t in made.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
@@ -224,6 +235,7 @@ namespace IslandsOfValheim
                 if (skinned != null) skinned.sharedMesh = null;
             }
             foreach (LODGroup lod in thing.GetComponentsInChildren<LODGroup>(true)) if (!Attached(lod.transform, thing.transform)) lod.enabled = false;
+            if (holder != null) made.transform.SetParent(holder, true);
             made.AddComponent<ModelSeen>().model = model; // (with DebugLog: what the game made of it, once each)
             Sprite icon = Bundle.LoadAsset<Sprite>(model + "_icon");
             if (icon != null && shared != null) shared.m_icons = new[] { icon };
@@ -270,6 +282,7 @@ namespace IslandsOfValheim
                 else if (mesh != null && mesh.sharedMesh != null) b = mesh.sharedMesh.bounds;
                 else continue;
                 Matrix4x4 m = toRoot * c.transform.localToWorldMatrix;
+                if (m.MultiplyPoint3x4(b.center).magnitude > 10f) continue; // (as for the looks: something 50 m under it)
                 for (int i = 0; i < 8; i++)
                 {
                     Vector3 corner = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
@@ -297,6 +310,7 @@ namespace IslandsOfValheim
                 if (mesh == null) continue;
                 Matrix4x4 m = toRoot * r.transform.localToWorldMatrix;
                 Bounds b = mesh.bounds;
+                if (m.MultiplyPoint3x4(b.center).magnitude > 10f) continue; // (the game's cooked fish and bread have a piece 50 m under them: not their look)
                 for (int i = 0; i < 8; i++)
                 {
                     Vector3 corner = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
