@@ -178,6 +178,8 @@ namespace IslandsOfValheim
             GameObject made = Object.Instantiate(source, thing.transform, false);
             Transform holder = null; // (the thing's "attach" child, if its look was there: the model goes there at the end)
             foreach (Renderer r in old) { holder = HeldBy(r.transform, thing.transform); if (holder != null) break; }
+            Bounds hat = new Bounds(); // (the old look in its "attach" child, measured before it is taken away: for a hat)
+            bool seated = holder != null && Number(model, "@fit") > 0f && LocalBounds(holder, old, out hat);
             made.name = "IoV_Model_" + model;
             int layer = old.Count > 0 ? old[0].gameObject.layer : thing.layer;
             foreach (Transform t in made.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
@@ -245,7 +247,21 @@ namespace IslandsOfValheim
             }
             foreach (LODGroup lod in thing.GetComponentsInChildren<LODGroup>(true))
                 if (!Attached(lod.transform, thing.transform) && (thing.transform.worldToLocalMatrix * lod.transform.localToWorldMatrix).MultiplyPoint3x4(Vector3.zero).magnitude < 10f) lod.enabled = false; // (not the far piece's: it culls it as before)
-            if (holder != null) made.transform.SetParent(holder, true);
+            if (seated)
+            {
+                // A hat: the game puts its "attach" child on the head (Helmet_attach, as it is, rotation none), so the
+                // model is seated in that child where the game's hat was: the bottoms and middles matched, its own
+                // size kept (the model is made in metres, as the hat's space is). On the ground it lies as the
+                // game's hat lay.
+                made.transform.SetParent(holder, false);
+                made.transform.localPosition = Vector3.zero;
+                made.transform.localRotation = Quaternion.identity;
+                made.transform.localScale = Vector3.one;
+                Bounds own;
+                if (LocalBounds(holder, mine, out own))
+                    made.transform.localPosition = new Vector3(hat.center.x - own.center.x, hat.min.y - own.min.y, hat.center.z - own.center.z);
+            }
+            else if (holder != null) made.transform.SetParent(holder, true);
             made.AddComponent<ModelSeen>().model = model; // (with DebugLog: what the game made of it, once each)
             Sprite icon = Bundle.LoadAsset<Sprite>(model + "_icon");
             if (icon != null && shared != null) shared.m_icons = new[] { icon };

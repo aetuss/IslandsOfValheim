@@ -30,7 +30,7 @@ def material(name, colour, roughness=0.9, metallic=0.0, glow=(0.0, 0.0, 0.0)):
     m["iov_look"] = list(colour) + [1.0 - roughness, metallic] + list(glow)
     return m
 
-def write_looks(out, name, looks=None, icon=None, size=None, length=None):
+def write_looks(out, name, looks=None, icon=None, size=None, length=None, fit=False):
     # One line a part: its name, then r g b (sRGB), gloss, metallic, glow r g b. From the parts' materials, or
     # given (part: (colour, gloss, metallic, glow)) for a script that makes its own. And "@icon x y z roll": where
     # the icon's eye is (Blender's axes, the way from the thing to the eye) and how far it leans (Unity draws the
@@ -53,6 +53,9 @@ def write_looks(out, name, looks=None, icon=None, size=None, length=None):
     if length:
         # or its longest side, for a flat thing (a feather: its height is only its thickness)
         lines.append("@length %.4f" % length)
+    if fit:
+        # a hat: seated in its "attach" child where the game's hat was, its own size (the mod: Models.Dress)
+        lines.append("@fit 1")
     with open(os.path.join(out, name + "_looks.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
 def link(name, bm, mat, smooth=True):
@@ -205,10 +208,10 @@ def fix_normals():
         ob.data.update()
     return turned
 
-def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None, length=None):
+def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None, length=None, fit=False):
     print("IoV model triangles:", triangles())
     print("IoV normals: pieces turned outwards:", fix_normals())
-    write_looks(out, name, icon=list(icon_from) + [icon_roll], size=size, length=length)
+    write_looks(out, name, icon=list(icon_from) + [icon_roll], size=size, length=length, fit=fit)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.fbx(filepath=os.path.join(out, name + ".fbx"), use_selection=True, axis_forward="-Z", axis_up="Y",
                              apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS", mesh_smooth_type="FACE", add_leaf_bones=False)

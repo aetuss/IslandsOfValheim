@@ -51,6 +51,7 @@ namespace IslandsOfValheim
             // (The gull's feather on the hat was tried and dropped: the game's feathers are a bundle, and
             // on a hat they read as a dark blot. A captain's gold band instead.)
             Armor(Hat, new[] { "HelmetFishingHat", "HelmetHat4", "HelmetHat10", "HelmetLeather" }, "iov_hat", 6f, 1f, hat, NavyAndGold);
+            Models.Dress(Hat, "captainhat", null); // (its own model, a navy bicorne: on the head where the game's hat sat)
             Armor(Vest, new[] { "ArmorLeatherChest" }, "iov_vest", 10f, 5f, vest, NavyAndSailcloth);
             Armor(Trousers, new[] { "ArmorLeatherLegs" }, "iov_trousers", 10f, 5f, trousers, Tarred);
             // The deer hide cape takes our colour; the linen cape's red isn't in the textures we can change.
