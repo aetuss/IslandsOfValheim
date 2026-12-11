@@ -48,7 +48,7 @@ foreach ($dir in Get-ChildItem $langRoot -Directory) {
 $used = @()
 foreach ($file in Get-ChildItem (Join-Path $root "src") -Filter *.cs) {
     $code = [IO.File]::ReadAllText($file.FullName)
-    $used += [regex]::Matches($code, '"\$?(iov_[a-z0-9_]+)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notin @("iov_info", "iov_goto", "iov_light", "iov_placeislets", "iov_spirits", "iov_tree", "iov_sky", "iov_people", "iov_gate", "iov_call", "iov_music", "iov_sfx", "iov_duel", "iov_t2", "iov_t3", "iov_t4", "iov_t5", "iov_gifts", "iov_perf", "iov_p3", "iov_statues", "iov_float") -and -not $_.EndsWith("_") }
+    $used += [regex]::Matches($code, '"\$?(iov_[a-z0-9_]+)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notin @("iov_info", "iov_goto", "iov_light", "iov_placeislets", "iov_spirits", "iov_tree", "iov_sky", "iov_people", "iov_gate", "iov_call", "iov_music", "iov_sfx", "iov_duel", "iov_t2", "iov_t3", "iov_t4", "iov_t5", "iov_gifts", "iov_perf", "iov_p3", "iov_statues", "iov_float", "iov_models") -and -not $_.EndsWith("_") }
     # Items and effects add _desc / _tooltip to their token; the trader's lines are numbered.
     $used += [regex]::Matches($code, '\(\w+, new\[\] \{[^}]*\}, "(iov_[a-z0-9_]+)"') | ForEach-Object { $_.Groups[1].Value + "_desc" }
     $used += [regex]::Matches($code, 'Effect\("[^"]+", "(iov_[a-z0-9_]+)"') | ForEach-Object { $_.Groups[1].Value + "_tooltip" }
@@ -71,13 +71,17 @@ $refs = @(
     "$Managed\UnityEngine.dll", "$Managed\UnityEngine.CoreModule.dll", "$Managed\assembly_valheim.dll", "$Managed\assembly_utils.dll",
     "$BepInExCore\BepInEx.dll", "$BepInExCore\0Harmony.dll", $Jotunn,
     "$Managed\UnityEngine.PhysicsModule.dll", "$Managed\UnityEngine.ParticleSystemModule.dll", "$Managed\SoftReferenceableAssets.dll",
-    "$Managed\assembly_guiutils.dll", "$Managed\UnityEngine.UI.dll", "$Managed\UnityEngine.AnimationModule.dll", "$Managed\UnityEngine.AudioModule.dll", "$Managed\UnityEngine.ClothModule.dll", "$Managed\Unity.TextMeshPro.dll", "$Managed\UnityEngine.ScreenCaptureModule.dll"
+    "$Managed\UnityEngine.AssetBundleModule.dll", "$Managed\assembly_guiutils.dll", "$Managed\UnityEngine.UI.dll", "$Managed\UnityEngine.AnimationModule.dll", "$Managed\UnityEngine.AudioModule.dll", "$Managed\UnityEngine.ClothModule.dll", "$Managed\Unity.TextMeshPro.dll", "$Managed\UnityEngine.ScreenCaptureModule.dll"
 ) | ForEach-Object { "/r:$_" }
 
 # The translations go into the dll too (Texts.LoadOwn), so the texts are there however the mod is installed.
 $resources = Get-ChildItem $langRoot -Directory | ForEach-Object { "/resource:" + (Join-Path $_.FullName "IslandsOfValheim.json") + ",IoV.Translations." + $_.Name + ".json" }
 # The large islets' drafts (what stands on each design, laid out in the game with the dev tool).
 $resources += Get-ChildItem (Join-Path $root "drafts") -Filter *.json -ErrorAction SilentlyContinue | ForEach-Object { "/resource:" + $_.FullName + ",IoV.Drafts." + $_.Name }
+# The mod's own models (models/build-models.ps1 makes the bundle; it's kept in the repository, so this build needs
+# neither Blender nor Unity).
+$bundle = Join-Path $root "models\bundle\iov_models"
+if (Test-Path $bundle) { $resources += "/resource:" + $bundle + ",IoV.Models.iov_models" }
 
 $defines = @()
 if ($Dev) { $defines += "/define:IOV_DEV" }
