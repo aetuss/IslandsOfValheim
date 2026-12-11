@@ -3,3 +3,6 @@ bin/
 dist/
 *.zip
 package/*.dll
+
+# Python's compiled files (Blender's model scripts)
+__pycache__/
