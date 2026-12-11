@@ -53,6 +53,8 @@ namespace IslandsOfValheim
             Armor(Hat, new[] { "HelmetFishingHat", "HelmetHat4", "HelmetHat10", "HelmetLeather" }, "iov_hat", 6f, 1f, hat, NavyAndGold);
             Models.Dress(Hat, "captainhat", null); // (its own model, a navy bicorne: on the head where the game's hat sat)
             Armor(Vest, new[] { "ArmorLeatherChest" }, "iov_vest", 10f, 5f, vest, NavyAndSailcloth);
+            Models.Dress(Vest, "seafarervest", null); // (its own model on the ground,
+            Models.Wear(Vest, "seafarervest");        //  and worn: made on the body's bones)
             Armor(Trousers, new[] { "ArmorLeatherLegs" }, "iov_trousers", 10f, 5f, trousers, Tarred);
             // The deer hide cape takes our colour; the linen cape's red isn't in the textures we can change.
             Armor(Cape, new[] { "CapeDeerHide", "CapeLinen" }, "iov_cape", 1f, 1f, cape, OiledWool);

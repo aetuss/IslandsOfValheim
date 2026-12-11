@@ -10,7 +10,7 @@ namespace IslandsOfValheim
     // shader, part by part (each part of a model is its own object, named in its script).
     // A thing keeps its prefab, its name and all it does: only its look changes. One already in a player's bag
     // or on the ground looks the new way the next time it loads.
-    static class Models
+    static partial class Models
     {
         static AssetBundle bundle;
         static bool tried;
