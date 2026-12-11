@@ -192,6 +192,7 @@ namespace IslandsOfValheim
                 shared.m_consumeStatusEffect = null;
             }
             SeafarerGear.Glow(BrimOil, new Color(1f, 0.62f, 0.28f), 2.2f, 1.5f, 2.6f); // the warmth of a beacon's fuel
+            Models.Dress(BrimOil, "brimoil", null); // (its own model: a clay oil flask, the oil run down it; its light stays)
             SE_Stats calm = SeafarerGear.Effect("IoV_SE_StormGlass", "iov_se_calm", false);
             calm.m_ttl = 600f;
             Consumable(StormGlass, new[] { "Crystal" }, "iov_stormglass", 0.3f, Recolor.ToHue(0.55f, 0.5f, 1.1f), calm);

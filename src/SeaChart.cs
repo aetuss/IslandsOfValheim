@@ -47,6 +47,7 @@ namespace IslandsOfValheim
             shared.m_teleportable = true;
             ItemManager.Instance.AddItem(item);
             Prefab = item.ItemPrefab;
+            Models.Dress(PrefabName, "seachart", null); // (its own model: a sea-worn runestone shard, the wayfinder alight on it)
         }
 
         internal static long ServerPeer()
