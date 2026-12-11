@@ -58,5 +58,5 @@ cloth.append(box((-0.012, -0.052, 0.068), (0.010, 0.004, 0.026), 0.2))
 cloth.append(box((0.004, -0.053, 0.064), (0.010, 0.004, 0.030), -0.25))
 link("Cloth", merge(cloth), material("IoV_HoneyClothRed", (0.62, 0.18, 0.14), 0.95), smooth=False)
 
-export(out, "hermodhoney", icon_from=(0.30, -0.65, 0.45), icon_roll=-14.0)
+export(out, "hermodhoney", icon_from=(0.30, -0.65, 0.45), icon_roll=-14.0, length=0.20)  # (as small as the game's honey it was lost on the ground)
 pictures(out, "hermodhoney", (0.0, 0.0, 0.07), 0.18)

@@ -52,5 +52,5 @@ for k in range(12):
     flakes.append(box((x, y, on_heap(x, y) + 0.001), (s, s * 0.8, 0.0025), rnd.uniform(0, math.tau)))
 link("Ash", merge(flakes), material("IoV_TarAshGrey", (0.56, 0.54, 0.52), 1.0), smooth=False)
 
-export(out, "ashtar", icon_from=(0.30, -0.55, 0.65), icon_roll=-14.0)
+export(out, "ashtar", icon_from=(0.30, -0.55, 0.65), icon_roll=-14.0, length=0.26)  # (as tall as the game's tar lump it was over half a metre across)
 pictures(out, "ashtar", (0.0, 0.0, 0.04), 0.2)

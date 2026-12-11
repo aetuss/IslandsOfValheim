@@ -41,7 +41,13 @@ def paint(out, name, size=256, up=(0.0, 0.0, 1.0)):
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.035, scale_to_bounds=False)
     bpy.ops.uv.pack_islands(margin=0.02)
     bpy.ops.object.mode_set(mode="OBJECT")
+    # the picture's empty ground the model's own mean colour, not black: far off, the game draws a model with its
+    # picture made small, and black between the pieces ran into their colours (the honey pot showed dark green, the
+    # user saw)
+    looks = [m.get("iov_look") for o in meshes for m in o.data.materials if m is not None and m.get("iov_look")]
+    mean = [sum(l[i] for l in looks) / len(looks) for i in range(3)] if looks else [0.5, 0.5, 0.5]
     image = bpy.data.images.new(name + "_tex", size, size, alpha=False)
+    image.generated_color = (*[c ** 2.2 for c in mean], 1.0)
     done = set()
     for o in meshes:
         for m in o.data.materials:
