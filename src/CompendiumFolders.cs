@@ -225,6 +225,112 @@ namespace IslandsOfValheim
             return false;
         }
 
+        // ---- ImmersiveTrader (1.7.3) ----
+        // Its "Valheim Compendium" window does as RuneheimUI's did (and stands in for the game's list where RuneheimUI
+        // isn't installed): its list is copied from the game's (its Collect, so the folders are there, as titles and
+        // texts), and a row clicked goes to its own Pick(index), never to the game's: a folder showed only what's in
+        // it and never opened (the user saw it in the streamer's new pack, 2026-12-11). With it installed, its Pick of
+        // one of our folders opens or closes it: its list made again (Collect, ShowTab) and the folder chosen in it.
+        // Not when its ShowTab or its gamepad's Step picks (showing a tab, or passing a row: passing a folder mustn't
+        // open it, as in the game's own list).
+        const string ImmersiveTraderGuid = "p0kahontazz.immersivetrader";
+        static System.Reflection.MethodInfo itCollect, itShowTab, itPick;
+        static System.Reflection.FieldInfo itPages, itTab, itTitle;
+        static bool itTried, inItPick, inItShow;
+
+        [HarmonyPatch(typeof(Game), "Start")]
+        static class ImmersiveTraderHook
+        {
+            static void Postfix()
+            {
+                if (itTried) return;
+                itTried = true;
+                BepInEx.PluginInfo info;
+                if (!BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue(ImmersiveTraderGuid, out info) || info.Instance == null) return;
+                try
+                {
+                    System.Type window = info.Instance.GetType().Assembly.GetType("ImmersiveTrader.CompendiumWindow");
+                    System.Type topic = window != null ? window.GetNestedType("Topic", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic) : null;
+                    itCollect = window != null ? AccessTools.Method(window, "Collect", new System.Type[0]) : null;
+                    itShowTab = window != null ? AccessTools.Method(window, "ShowTab", new[] { typeof(int) }) : null;
+                    itPick = window != null ? AccessTools.Method(window, "Pick", new[] { typeof(int) }) : null;
+                    itPages = window != null ? AccessTools.Field(window, "Pages") : null;
+                    itTab = window != null ? AccessTools.Field(window, "tab") : null;
+                    itTitle = topic != null ? AccessTools.Field(topic, "Title") : null;
+                    System.Reflection.MethodInfo step = window != null ? AccessTools.Method(window.GetNestedType("GamepadKeys", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic), "Step") : null;
+                    if (itCollect == null || itShowTab == null || itPick == null || itPages == null || itTab == null || itTitle == null || !itPick.IsStatic)
+                    {
+                        Plugin.Log.LogWarning("ImmersiveTrader's compendium isn't the one the mod knows: the tale's folders open only in the game's own list.");
+                        return;
+                    }
+                    Harmony harmony = new Harmony(Plugin.Guid + ".immersivetrader");
+                    HarmonyMethod quietPrefix = new HarmonyMethod(typeof(CompendiumFolders), "ItShowPrefix"), quietFinalizer = new HarmonyMethod(typeof(CompendiumFolders), "ItShowFinalizer");
+                    harmony.Patch(itShowTab, prefix: quietPrefix, finalizer: quietFinalizer);
+                    if (step != null) harmony.Patch(step, prefix: quietPrefix, finalizer: quietFinalizer);
+                    harmony.Patch(itPick, prefix: new HarmonyMethod(typeof(CompendiumFolders), "ItPickPrefix"));
+                    Plugin.Log.LogInfo("ImmersiveTrader's compendium: the tale's folders open in it too");
+                }
+                catch (System.Exception e) { Plugin.Log.LogWarning("Couldn't hook ImmersiveTrader's compendium: " + e.Message); }
+            }
+        }
+
+        // (its ShowTab and its gamepad's Step pick by themselves: not a click, nothing toggled)
+        static void ItShowPrefix() { inItShow = true; }
+        static System.Exception ItShowFinalizer(System.Exception __exception) { inItShow = false; return __exception; }
+
+        // Which of our folders a row of its list is (by the title it copied from the game's list), or -1.
+        static int ItFolder(int index)
+        {
+            System.Collections.IList[] pages = itPages.GetValue(null) as System.Collections.IList[];
+            int tab = (int)itTab.GetValue(null);
+            if (pages == null || tab < 0 || tab >= pages.Length || pages[tab] == null || index < 0 || index >= pages[tab].Count) return -1;
+            string title = itTitle.GetValue(pages[tab][index]) as string;
+            if (title == null) return -1;
+            foreach (KeyValuePair<TextsDialog.TextInfo, int> f in folders)
+                if (title == f.Key.m_topic || title == Localization.instance.Localize(f.Key.m_topic)) return f.Value;
+            return -1;
+        }
+
+#if IOV_DEV
+        // (the dev tour: a click on one of our folders in ImmersiveTrader's window, as the player's; false if it isn't there)
+        internal static bool ItClick(int part)
+        {
+            if (itPick == null) return false;
+            System.Collections.IList[] pages = itPages.GetValue(null) as System.Collections.IList[];
+            int tab = (int)itTab.GetValue(null);
+            if (pages == null || tab >= pages.Length || pages[tab] == null) return false;
+            for (int i = 0; i < pages[tab].Count; i++)
+                if (ItFolder(i) == part) { toggledAt = -100f; itPick.Invoke(null, new object[] { i }); return true; }
+            return false;
+        }
+#endif
+
+        static bool ItPickPrefix(int __0)
+        {
+            if (inItPick || inItShow || folders.Count == 0) return true;
+            int part;
+            try { part = ItFolder(__0); }
+            catch (System.Exception e) { Plugin.Log.LogWarning("ImmersiveTrader's compendium: " + e.Message); return true; }
+            if (part < 0) return true;
+            if (UnityEngine.Time.unscaledTime - toggledAt < 0.25f) return true;
+            toggledAt = UnityEngine.Time.unscaledTime;
+            if (!open.Remove(part)) open.Add(part);
+            inItPick = true;
+            try
+            {
+                int tab = (int)itTab.GetValue(null);
+                itCollect.Invoke(null, null);                 // (its list anew, from the game's, our folders in it as they are now)
+                itShowTab.Invoke(null, new object[] { tab }); // (its rows drawn anew)
+                System.Collections.IList[] pages = itPages.GetValue(null) as System.Collections.IList[];
+                if (pages != null && tab < pages.Length && pages[tab] != null)
+                    for (int i = 0; i < pages[tab].Count; i++)
+                        if (ItFolder(i) == part) { itPick.Invoke(null, new object[] { i }); break; }
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning("ImmersiveTrader's compendium: " + (e.InnerException ?? e).Message); }
+            finally { inItPick = false; }
+            return false;
+        }
+
         [HarmonyPatch(typeof(TextsDialog), "UpdateGamepadInput")]
         static class Pad
         {

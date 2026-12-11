@@ -519,6 +519,19 @@ namespace IslandsOfValheim
             TextsDialog dialog = InventoryGui.instance.m_textsDialog;
             ScreenCapture.CaptureScreenshot(Path.Combine(dir, "texts_0_folders.png"));
             yield return Wait(1f);
+            // (ImmersiveTrader's own window, if it's the one shown: each folder clicked there, opened, then closed)
+            for (int n = 0; n < 3; n++)
+            {
+                if (!CompendiumFolders.ItClick(n)) { Note("ImmersiveTrader's window: no folder " + n); continue; }
+                yield return Wait(1.5f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "texts_it_" + n + "_opened.png"));
+                Note("ImmersiveTrader's window: folder " + n + " clicked");
+                yield return Wait(1f);
+                CompendiumFolders.ItClick(n);
+                yield return Wait(1f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "texts_it_" + n + "_closed.png"));
+                yield return Wait(0.8f);
+            }
             for (int n = 0; n < 3 && dialog != null; n++)
             {
                 List<TextsDialog.TextInfo> texts = Traverse.Create(dialog).Field("m_texts").GetValue<List<TextsDialog.TextInfo>>();
