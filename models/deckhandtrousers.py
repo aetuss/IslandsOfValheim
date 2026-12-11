@@ -74,7 +74,7 @@ looks = {"Canvas": material("IoV_TrousersTarredCanvas", (0.21, 0.19, 0.16), 0.62
 g.lay(looks, link, bmesh, Matrix.Identity(4))
 smooth_shading()  # (one rule for every model; the skin carries these normals)
 from _paint import paint
-paint(out, "deckhandtrousers", 1024, up=(0.0, 1.0, 0.0))
+paint(out, "deckhandtrousers", 256, up=(0.0, 1.0, 0.0))
 g.write_objects(out, "deckhandtrousers", body, [o for o in scene().objects if o.type == "MESH"], adjust=legs_follow)
 
 proof = os.environ.get("IOV_PROOF")

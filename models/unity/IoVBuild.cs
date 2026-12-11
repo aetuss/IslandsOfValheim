@@ -36,7 +36,7 @@ public static class IoVBuild
                 texture.sRGBTexture = true;
                 texture.mipmapEnabled = true;
                 texture.wrapMode = TextureWrapMode.Clamp;
-                texture.filterMode = FilterMode.Bilinear;
+                texture.filterMode = FilterMode.Point; // (pixel by pixel, as the game's own pictures)
                 texture.alphaSource = TextureImporterAlphaSource.None;
                 texture.isReadable = false;
                 texture.textureCompression = TextureImporterCompression.CompressedHQ;

@@ -1,53 +1,63 @@
-# Each model's own painted texture, in the game's way (its things are painted, not flat colour: the user's,
-# 2026-12-11, of the first worn vest: "a toy"): every part's colour, darkened where the shape closes in on itself
-# (ambient occlusion), lit a little from above, its edges caught lighter, and a grain of its own over it (wool,
-# wood, leather, metal...), all baked by Cycles into one picture, <name>_tex.png, on the model's own unwrapping.
+# Each model's own painted texture, in the game's way: small and crisp (the game's things have low pictures, shown
+# pixel by pixel), and what makes them look made and used is in the picture, not in the shape (Fable's review of
+# the set, 2026-12-11: "the texture carries nothing"). Baked by Cycles into <name>_tex.png on the model's own
+# unwrapping (big pieces, all at one density), each part's colour times:
+#   - its shade where the shape closes in (ambient occlusion) and its worn edges caught lighter (occlusion from
+#     inside: the convex edges);
+#   - big blotches of lighter and darker, and a fine grain;
+#   - a little light from above, and dirtier low down;
+#   - what its material shows: wood its grain lines, cloth its weave and stains, leather its scuffs, metal its rust
+#     in the hollows, clay its runs, stone its cracks;
+#   - and its shade a little cool, its light a little warm.
 # The game shows the picture as it is (the mod's material: the texture, white colour); the looks keep only each
 # part's gloss, metal and glow.
 import bpy, os, math
 from mathutils import Vector
 
-GRAIN = {
-    # a part's grain by its material's name: (noise scale per model size, how strong, streaks along x)
-    "wool": (90.0, 0.22, False), "felt": (90.0, 0.16, False), "tunic": (120.0, 0.14, False), "linen": (120.0, 0.14, False),
-    "wood": (18.0, 0.30, True), "frame": (18.0, 0.30, True), "cork": (60.0, 0.30, False), "bucket": (18.0, 0.30, True),
-    "leather": (45.0, 0.20, False), "belt": (45.0, 0.20, False), "trim": (45.0, 0.18, False), "pouch": (45.0, 0.20, False),
-    "iron": (70.0, 0.16, False), "steel": (70.0, 0.12, False), "brass": (70.0, 0.10, False), "gold": (70.0, 0.08, False),
-    "canvas": (110.0, 0.20, False), "fur": (170.0, 0.34, True), "clay": (40.0, 0.20, False), "glaze": (30.0, 0.10, False), "meat": (35.0, 0.30, False),
-    "stone": (55.0, 0.26, False), "barnacle": (120.0, 0.20, False), "weed": (90.0, 0.20, True), "oil": (30.0, 0.08, False),
-    "honey": (25.0, 0.06, False), "tar": (40.0, 0.10, False), "ash": (140.0, 0.30, False), "birch": (18.0, 0.26, True), "cloth": (110.0, 0.20, False),
-    "rope": (150.0, 0.24, True), "net": (150.0, 0.24, True), "twine": (150.0, 0.24, True), "lacing": (150.0, 0.24, True),
-}
+# a part's kind by the words in its material's name (the first that fits)
+KINDS = [
+    ("wood", ("wood", "frame", "bucket", "birch", "cork", "spatula", "dipper", "plug", "trencher", "lid")),
+    ("metal", ("iron", "steel", "brass", "gold", "bronze", "nails", "studs", "buckle", "silver", "band")),
+    ("rope", ("rope", "net", "twine", "lacing", "cord", "stitch", "oakum", "braid", "quill")),
+    ("leather", ("leather", "belt", "trim", "pouch", "strap", "patch", "cap", "wax")),
+    ("cloth", ("wool", "felt", "tunic", "linen", "canvas", "cloth", "rolled", "tabs", "sleeve", "cockade", "button")),
+    ("clay", ("clay", "glaze", "jug")),
+    ("stone", ("stone", "shell", "bone", "barnacle", "shard", "piece", "salt")),
+    ("fur", ("fur", "feather", "weed", "herbs")),
+]
+GRAIN = {"wood": (22.0, 0.10), "metal": (60.0, 0.06), "rope": (140.0, 0.12), "leather": (50.0, 0.08), "cloth": (120.0, 0.07),
+         "clay": (40.0, 0.08), "stone": (60.0, 0.10), "fur": (150.0, 0.16), "plain": (50.0, 0.06)}
 
-def _grain(name):
+def kind_of(name):
     low = name.lower()
-    for key, g in GRAIN.items():
-        if key in low:
-            return g
-    return (50.0, 0.14, False)
+    for kind, words in KINDS:
+        if any(w in low for w in words):
+            return kind
+    return "plain"
 
-def paint(out, name, size=256, up=(0.0, 0.0, 1.0)):
+def paint(out, name, size=128, up=(0.0, 0.0, 1.0)):
     sc = bpy.context.scene
     meshes = [o for o in sc.objects if o.type == "MESH"]
     if not meshes:
         return
     span = max((max(v.co[i] for o in meshes for v in o.data.vertices) - min(v.co[i] for o in meshes for v in o.data.vertices)) for i in range(3)) or 0.1
-    # one unwrapping for them all, packed into one picture
+    # one unwrapping for them all: big pieces (a wide angle), each at the same density, packed into one picture
     for o in meshes:
         o.select_set(True)
     bpy.context.view_layer.objects.active = meshes[0]
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.035, scale_to_bounds=False)
-    bpy.ops.uv.pack_islands(margin=0.02)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(72), island_margin=0.03, scale_to_bounds=False)
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(rotate=True, margin=0.025)
     bpy.ops.object.mode_set(mode="OBJECT")
-    # the picture's empty ground the model's own mean colour, not black: far off, the game draws a model with its
-    # picture made small, and black between the pieces ran into their colours (the honey pot showed dark green, the
-    # user saw)
+    # the picture's empty ground the model's own mean colour, not black (far off the game draws the picture made
+    # small, and black between the pieces ran into their colours)
     looks = [m.get("iov_look") for o in meshes for m in o.data.materials if m is not None and m.get("iov_look")]
     mean = [sum(l[i] for l in looks) / len(looks) for i in range(3)] if looks else [0.5, 0.5, 0.5]
     image = bpy.data.images.new(name + "_tex", size, size, alpha=False)
     image.generated_color = (*[c ** 2.2 for c in mean], 1.0)
+    upv = Vector(up)
     done = set()
     for o in meshes:
         for m in o.data.materials:
@@ -56,97 +66,166 @@ def paint(out, name, size=256, up=(0.0, 0.0, 1.0)):
             done.add(m.name)
             look = m.get("iov_look")
             base = list(look[:3]) if look else [0.6, 0.6, 0.6]
-            glow = list(look[5:8]) if look and len(look) >= 8 else [0, 0, 0]
-            scale, strength, streaks = _grain(m.name)
-            nt = m.node_tree
-            for n in list(nt.nodes):
-                nt.nodes.remove(n)
-            outn = nt.nodes.new("ShaderNodeOutputMaterial")
-            emit = nt.nodes.new("ShaderNodeEmission")
-            nt.links.new(emit.outputs[0], outn.inputs["Surface"])
-            # (all in the picture's own colours, sRGB: the bake writes what it is given)
-            ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
-            ao.samples = 16
-            ao.inputs["Distance"].default_value = span * 0.18
-            geo = nt.nodes.new("ShaderNodeNewGeometry")
-            coord = nt.nodes.new("ShaderNodeTexCoord")
-            mapping = nt.nodes.new("ShaderNodeMapping")
-            mapping.inputs["Scale"].default_value = (scale / span * (0.25 if streaks else 1.0), scale / span, scale / span)
-            nt.links.new(coord.outputs["Object"], mapping.inputs["Vector"])
-            noise = nt.nodes.new("ShaderNodeTexNoise")
-            noise.inputs["Detail"].default_value = 6.0
-            nt.links.new(mapping.outputs[0], noise.inputs["Vector"])
-            # shade = 0.48 + 0.52*ao, a little lit from above, edges caught, the grain over it
-            def math_node(op, a=None, b=None, va=None, vb=None):
-                n = nt.nodes.new("ShaderNodeMath")
-                n.operation = op
-                if a is not None:
-                    nt.links.new(a, n.inputs[0])
-                else:
-                    n.inputs[0].default_value = va
-                if b is not None:
-                    nt.links.new(b, n.inputs[1])
-                else:
-                    n.inputs[1].default_value = vb
-                return n.outputs[0]
-            occl = math_node("MULTIPLY_ADD", ao.outputs["AO"], None, vb=0.70)
-            occl.node.inputs[2].default_value = 0.30
-            updot = nt.nodes.new("ShaderNodeVectorMath")
-            updot.operation = "DOT_PRODUCT"
-            nt.links.new(geo.outputs["Normal"], updot.inputs[0])
-            updot.inputs[1].default_value = up
-            lift = math_node("MULTIPLY_ADD", updot.outputs["Value"], None, vb=0.16)
-            lift.node.inputs[2].default_value = 0.94
-            edge = math_node("SUBTRACT", geo.outputs["Pointiness"], None, vb=0.5)
-            edge = math_node("MULTIPLY", edge, None, vb=2.2)
-            edge = math_node("MAXIMUM", edge, None, vb=0.0)
-            edge = math_node("MULTIPLY_ADD", edge, None, vb=0.70)
-            edge.node.inputs[2].default_value = 1.0
-            grain = math_node("SUBTRACT", noise.outputs["Fac"], None, vb=0.5)
-            grain = math_node("MULTIPLY_ADD", grain, None, vb=strength * 3)
-            grain.node.inputs[2].default_value = 1.0
-            shade = math_node("MULTIPLY", occl, lift)
-            shade = math_node("MULTIPLY", shade, edge)
-            shade = math_node("MULTIPLY", shade, grain)
-            if streaks:
-                # wood and rope: bands along the grain, as painted planks and strands have
-                wave = nt.nodes.new("ShaderNodeTexWave")
-                wave.wave_type = "BANDS"
-                wave.bands_direction = "X"
-                wave.inputs["Scale"].default_value = 6.0
-                wave.inputs["Distortion"].default_value = 6.0
-                wave.inputs["Detail"].default_value = 3.0
-                nt.links.new(mapping.outputs[0], wave.inputs["Vector"])
-                bands = math_node("MULTIPLY_ADD", wave.outputs["Fac"], None, vb=0.30)
-                bands.node.inputs[2].default_value = 0.82
-                shade = math_node("MULTIPLY", shade, bands)
-            # and darker low down, as worn things get (the lower a point, the dirtier)
-            low = nt.nodes.new("ShaderNodeVectorMath")
-            low.operation = "DOT_PRODUCT"
-            nt.links.new(coord.outputs["Object"], low.inputs[0])
-            low.inputs[1].default_value = tuple(c / span for c in up)
-            dirt = math_node("MULTIPLY_ADD", low.outputs["Value"], None, vb=0.25)
-            dirt.node.inputs[2].default_value = 0.88
-            dirt = math_node("MINIMUM", dirt, None, vb=1.05)
-            dirt = math_node("MAXIMUM", dirt, None, vb=0.70)
-            shade = math_node("MULTIPLY", shade, dirt)
-            rgb = nt.nodes.new("ShaderNodeRGB")
-            rgb.outputs[0].default_value = (*[c ** 2.2 for c in base], 1.0)  # (the bake works in linear light; the picture is saved in sRGB)
-            mix = nt.nodes.new("ShaderNodeVectorMath")
-            mix.operation = "SCALE"
-            nt.links.new(rgb.outputs[0], mix.inputs[0])
-            nt.links.new(shade, mix.inputs["Scale"])
-            nt.links.new(mix.outputs[0], emit.inputs["Color"])
-            tex = nt.nodes.new("ShaderNodeTexImage")
-            tex.image = image
-            nt.nodes.active = tex
+            _build(m, base, kind_of(m.name), span, upv, image)
     sc.render.engine = "CYCLES"
     sc.cycles.device = "CPU"
-    sc.cycles.samples = 24
-    sc.render.bake.margin = max(4, size // 64)  # (wide enough that no piece's colour bleeds into its neighbour's: white specks on the vest)
+    sc.cycles.samples = 32
+    sc.render.bake.margin = max(2, size // 64)
     sc.view_settings.view_transform = "Standard"
     bpy.ops.object.bake(type="EMIT")
     image.filepath_raw = os.path.join(out, name + "_tex.png")
     image.file_format = "PNG"
     image.save()
     print("IoV painted:", name, size)
+
+def _build(m, base, kind, span, upv, image):
+    nt = m.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    N = nt.nodes.new
+    L = nt.links.new
+
+    def math(op, a, b=None, c=None):
+        # a, b, c: sockets or numbers
+        n = N("ShaderNodeMath")
+        n.operation = op
+        for i, x in enumerate((a, b, c)):
+            if x is None:
+                continue
+            if isinstance(x, (int, float)):
+                n.inputs[i].default_value = x
+            else:
+                L(x, n.inputs[i])
+        return n.outputs[0]
+
+    def mul_add(x, k, add):
+        return math("MULTIPLY_ADD", x, k, add)
+
+    def clamp(x, lo, hi):
+        return math("MINIMUM", math("MAXIMUM", x, lo), hi)
+
+    coord = N("ShaderNodeTexCoord")
+    geo = N("ShaderNodeNewGeometry")
+
+    def scaled(k):
+        mp = N("ShaderNodeMapping")
+        mp.inputs["Scale"].default_value = (k / span, k / span, k / span)
+        L(coord.outputs["Object"], mp.inputs["Vector"])
+        return mp.outputs[0]
+
+    def noise(k, detail=4.0):
+        n = N("ShaderNodeTexNoise")
+        n.inputs["Detail"].default_value = detail
+        L(scaled(k), n.inputs["Vector"])
+        return n.outputs["Fac"]
+
+    def voronoi(k, feature="F1"):
+        n = N("ShaderNodeTexVoronoi")
+        n.feature = feature
+        L(scaled(k), n.inputs["Vector"])
+        return n.outputs["Distance"]
+
+    def wave(k, direction="X", distortion=4.0):
+        n = N("ShaderNodeTexWave")
+        n.wave_type = "BANDS"
+        n.bands_direction = direction
+        n.inputs["Scale"].default_value = 1.0
+        n.inputs["Distortion"].default_value = distortion
+        n.inputs["Detail"].default_value = 2.0
+        L(scaled(k), n.inputs["Vector"])
+        return n.outputs["Fac"]
+
+    # the shade where the shape closes in, and its worn edges (occlusion from inside: the convex edges)
+    ao = N("ShaderNodeAmbientOcclusion")
+    ao.samples = 16
+    ao.inputs["Distance"].default_value = span * 0.15
+    occl = mul_add(ao.outputs["AO"], 0.60, 0.40)
+    ao_in = N("ShaderNodeAmbientOcclusion")
+    ao_in.samples = 16
+    ao_in.inside = True
+    ao_in.inputs["Distance"].default_value = span * 0.035
+    convex = math("SUBTRACT", 1.0, ao_in.outputs["AO"])
+    edge = mul_add(clamp(math("MULTIPLY", convex, 1.6), 0.0, 1.0), 0.45, 1.0)
+    # big blotches and a fine grain
+    blotch = clamp(mul_add(math("SUBTRACT", noise(2.5, 2.0), 0.5), 0.60, 1.0), 0.72, 1.28)
+    gk, gs = GRAIN[kind]
+    grain = mul_add(math("SUBTRACT", noise(gk, 6.0), 0.5), gs * 2, 1.0)
+    # light from above, dirtier low down
+    updot = N("ShaderNodeVectorMath")
+    updot.operation = "DOT_PRODUCT"
+    L(geo.outputs["Normal"], updot.inputs[0])
+    updot.inputs[1].default_value = tuple(upv)
+    lift = mul_add(updot.outputs["Value"], 0.14, 0.94)
+    low = N("ShaderNodeVectorMath")
+    low.operation = "DOT_PRODUCT"
+    L(coord.outputs["Object"], low.inputs[0])
+    low.inputs[1].default_value = tuple(c / span for c in upv)
+    dirt = clamp(mul_add(low.outputs["Value"], 0.45, 0.86), 0.62, 1.05)
+    shade = math("MULTIPLY", math("MULTIPLY", occl, edge), math("MULTIPLY", blotch, grain))
+    shade = math("MULTIPLY", shade, math("MULTIPLY", lift, dirt))
+
+    # what its material shows
+    rust = None
+    if kind == "wood":
+        lines = math("GREATER_THAN", wave(7.0, "X", 5.0), 0.82)
+        shade = math("MULTIPLY", shade, mul_add(lines, -0.38, 1.0))
+        shade = math("MULTIPLY", shade, mul_add(wave(3.0, "X", 8.0), 0.20, 0.90))
+    elif kind == "cloth":
+        weave = math("MULTIPLY", wave(90.0, "X", 0.0), wave(90.0, "Y", 0.0))
+        shade = math("MULTIPLY", shade, mul_add(weave, 0.10, 0.93))
+        stains = math("LESS_THAN", voronoi(5.0), 0.16)
+        shade = math("MULTIPLY", shade, mul_add(stains, -0.16, 1.0))
+    elif kind == "leather":
+        scuffs = math("LESS_THAN", voronoi(14.0), 0.10)
+        shade = math("MULTIPLY", shade, mul_add(scuffs, 0.16, 1.0))
+        shade = math("MULTIPLY", shade, mul_add(ao.outputs["AO"], 0.25, 0.75))
+    elif kind == "metal":
+        rust = clamp(math("MULTIPLY", math("MULTIPLY", noise(8.0, 3.0), math("SUBTRACT", 1.0, ao.outputs["AO"])), 2.2), 0.0, 0.75)
+        dents = math("LESS_THAN", voronoi(16.0), 0.12)
+        shade = math("MULTIPLY", shade, mul_add(dents, -0.12, 1.0))
+    elif kind == "clay":
+        runs = wave(6.0, "Z", 3.0)
+        shade = math("MULTIPLY", shade, mul_add(runs, 0.16, 0.92))
+    elif kind == "stone":
+        cracks = math("LESS_THAN", voronoi(7.0, "DISTANCE_TO_EDGE"), 0.035)
+        shade = math("MULTIPLY", shade, mul_add(cracks, -0.30, 1.0))
+    elif kind == "fur" or kind == "rope":
+        strands = wave(40.0, "X", 2.0)
+        shade = math("MULTIPLY", shade, mul_add(strands, 0.22, 0.86))
+
+    rgb = N("ShaderNodeRGB")
+    rgb.outputs[0].default_value = (*[c ** 2.2 for c in base], 1.0)  # (the bake works in linear light; the picture is saved in sRGB)
+    colour = rgb.outputs[0]
+    if rust is not None:
+        r = N("ShaderNodeMix")
+        r.data_type = "RGBA"
+        L(rust, r.inputs[0])
+        L(colour, r.inputs[6])  # (the colour A and B: the mix node's float and vector ones come first)
+        r.inputs[7].default_value = (0.20, 0.07, 0.025, 1.0)
+        colour = r.outputs[2]
+    lit = N("ShaderNodeVectorMath")
+    lit.operation = "SCALE"
+    L(colour, lit.inputs[0])
+    L(shade, lit.inputs["Scale"])
+    # the shade a little cool, the light a little warm
+    cool = N("ShaderNodeVectorMath")
+    cool.operation = "MULTIPLY"
+    L(lit.outputs[0], cool.inputs[0])
+    cool.inputs[1].default_value = (0.88, 0.94, 1.08)
+    warm = N("ShaderNodeVectorMath")
+    warm.operation = "MULTIPLY"
+    L(lit.outputs[0], warm.inputs[0])
+    warm.inputs[1].default_value = (1.06, 1.00, 0.90)
+    temp = N("ShaderNodeMix")
+    temp.data_type = "RGBA"
+    L(clamp(mul_add(shade, 1.6, -0.6), 0.0, 1.0), temp.inputs[0])
+    L(cool.outputs[0], temp.inputs[6])
+    L(warm.outputs[0], temp.inputs[7])
+    emit = N("ShaderNodeEmission")
+    L(temp.outputs[2], emit.inputs["Color"])
+    outn = N("ShaderNodeOutputMaterial")
+    L(emit.outputs[0], outn.inputs["Surface"])
+    tex = N("ShaderNodeTexImage")
+    tex.image = image
+    tex.interpolation = "Closest"
+    nt.nodes.active = tex

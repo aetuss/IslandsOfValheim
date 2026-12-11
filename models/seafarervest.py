@@ -197,7 +197,7 @@ looks = {"Wool": material("IoV_VestWool", (0.22, 0.26, 0.32), 0.92),
 g.lay(looks, link, bmesh, Matrix.Identity(4))
 smooth_shading()  # (one rule for every model; the skin carries these normals)
 from _paint import paint
-paint(out, "seafarervest", 1024, up=(0.0, 1.0, 0.0))
+paint(out, "seafarervest", 256, up=(0.0, 1.0, 0.0))
 g.write_objects(out, "seafarervest", body, [o for o in scene().objects if o.type == "MESH"], adjust=skirt_on_hips)
 
 # a proof as worn, painted, on the game's body (local only, IOV_PROOF: the body is the game's, from the rig dump)

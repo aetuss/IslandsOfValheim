@@ -250,7 +250,7 @@ def smooth_shading(objects=None, angle=45.0):
             p.use_smooth = True
         ob.data.set_sharp_from_angle(angle=math.radians(angle))
 
-def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None, length=None, fit=False, seat=None, texture=256, painted=False, turn_outwards=True):
+def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None, length=None, fit=False, seat=None, texture=128, painted=False, turn_outwards=True):
     print("IoV model triangles:", triangles())
     if turn_outwards:  # (not for a garment lying with both sides of its cloth drawn: its two sides make closed pieces)
         print("IoV normals: pieces turned outwards:", fix_normals())
