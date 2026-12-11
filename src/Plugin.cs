@@ -171,6 +171,7 @@ namespace IslandsOfValheim
             Step("the rewards' icons", ValhallaGifts.Register); // (Valhalla arc)
             Step("Valhalla's feast", ValhallaFeast.Register); // Sæhrímnir's meat, Andhrímnir's plate for each of you once a day
             Step("the dwarf-work", DwarfWork.Register); // Eitri's, once a day (Valhalla)
+            Step("the game's skeletons, written out", RigDump.Run); // (DebugLog only: for making our own armour and bosses)
             Took("Items and creatures");
         }
 
