@@ -456,7 +456,9 @@ namespace IslandsOfValheim
             static void Postfix(ItemDrop.ItemData item, ref string __result)
             {
                 if (item == null || item.m_shared == null || item.m_shared.m_name != "$iov_lure" || __result == null) return;
-                __result = System.Text.RegularExpressions.Regex.Replace(__result, @"\n?\$item_knockback: <color=orange>[^<]*</color>", "");
+                // (the whole line, however it is set out: MyLittleUI rewrites the tooltip before us, in its own way, and
+                // the knockback line came back with it, the user saw)
+                __result = System.Text.RegularExpressions.Regex.Replace(__result, @"\n?[^\n]*\$item_knockback[^\n]*", "");
             }
         }
 
