@@ -257,9 +257,9 @@ namespace IslandsOfValheim
                 made.transform.localPosition = Vector3.zero;
                 made.transform.localRotation = Quaternion.identity;
                 made.transform.localScale = Vector3.one;
-                Bounds own;
-                if (LocalBounds(holder, mine, out own))
-                    made.transform.localPosition = new Vector3(hat.center.x - own.center.x, hat.min.y - own.min.y, hat.center.z - own.center.z);
+                Bounds sits;
+                if (LocalBounds(holder, mine, out sits))
+                    made.transform.localPosition = new Vector3(hat.center.x - sits.center.x, hat.min.y - sits.min.y, hat.center.z - sits.center.z);
             }
             else if (holder != null) made.transform.SetParent(holder, true);
             made.AddComponent<ModelSeen>().model = model; // (with DebugLog: what the game made of it, once each)
