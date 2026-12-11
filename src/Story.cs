@@ -216,6 +216,8 @@ namespace IslandsOfValheim
                 shared.m_damagesPerLevel = new HitData.DamageTypes();
                 shared.m_maxQuality = 1;       // bought, not crafted: nothing to upgrade it at
                 shared.m_useDurability = false; // and nothing to repair it at
+                Models.Dress(Harpoon, "brimharpoon", null); // (its own model: the Brim Folk's whaling harpoon, held as the game's spear)
+                Models.DressThrown(Harpoon, "brimharpoon", Harpoon + "_thrown"); // (and as it flies)
             }
             // From what the dvergr knew: serpents bite softer, and the angry sea sends none.
             SE_Stats ward = SeafarerGear.Effect("IoV_SE_SerpentWard", "iov_se_serpentward", false);

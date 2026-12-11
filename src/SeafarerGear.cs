@@ -62,6 +62,8 @@ namespace IslandsOfValheim
             Armor(Cape, new[] { "CapeDeerHide", "CapeLinen" }, "iov_cape", 1f, 1f, cape, OiledWool);
             Gloss(Trousers, 0.65f); // tar shines
             Gloss(Cape, 0.4f);      // so does oiled wool, a little
+            Models.Dress(Cape, "seafarercape", null); // (its own model: folded on the ground,
+            Models.WearCape(Cape, "seafarercape");    //  and worn on the game's cape cloth)
             foreach (GameObject piece in Items)
             {
                 ItemDrop.ItemData.SharedData shared = piece.GetComponent<ItemDrop>().m_itemData.m_shared;

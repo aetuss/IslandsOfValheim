@@ -116,6 +116,133 @@ namespace IslandsOfValheim
             return true;
         }
 
+        // A cape of our own, worn as the game wears its capes: on the game's cape cloth (MagicaCloth 2, on the
+        // skinned mesh under the item's "attach_skin"). Its mesh becomes ours (on the body's bones and bind poses,
+        // as Wear's); the cloth's pre-built data (made from the game's own mesh) is turned off, so the cloth is built
+        // from ours as it's put on, and the game's cape's held and moving points (its selection: points in space,
+        // matched to the mesh's by nearness) hold ours where they held the game's (models/seafarercape.py hangs it
+        // there). False: it keeps the game's worn look.
+        internal static bool WearCape(string prefab, string model)
+        {
+            try { return WearCapeOrThrow(prefab, model); }
+            catch (System.Exception e) { Plugin.Log.LogWarning(prefab + ": its worn cape failed (" + e.Message + "); it keeps the game's worn look"); return false; }
+        }
+
+        static bool WearCapeOrThrow(string prefab, string model)
+        {
+            GameObject thing = PrefabManager.Instance.GetPrefab(prefab);
+            TextAsset skin = Bundle != null ? Bundle.LoadAsset<TextAsset>(model + "_skin") : null;
+            SkinnedMeshRenderer body = PlayerBody();
+            if (thing == null || skin == null || body == null || body.sharedMesh == null) { Plugin.Log.LogWarning(prefab + ": no worn cape " + model + "; it keeps the game's"); return false; }
+            Transform skinRoot = thing.transform.Find("attach_skin");
+            Transform armature = skinRoot != null ? skinRoot.Find("Armature") : null;
+            SkinnedMeshRenderer cape = null;
+            Component cloth = null;
+            if (skinRoot != null)
+                foreach (SkinnedMeshRenderer r in skinRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    foreach (Component c in r.GetComponents<Component>())
+                        if (c != null && c.GetType().Name == "MagicaCloth") { cape = r; cloth = c; }
+            if (cape == null || armature == null) { Plugin.Log.LogWarning(prefab + ": no cape cloth to put " + model + " on; it keeps the game's"); return false; }
+            // the cloth built from our mesh, not from its pre-built data (the game's mesh's)
+            const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            System.Reflection.MethodInfo second = cloth.GetType().GetMethod("GetSerializeData2", all);
+            object data2 = second != null ? second.Invoke(cloth, null) : null;
+            object pre = data2 != null ? data2.GetType().GetField("preBuildData", all).GetValue(data2) : null;
+            System.Reflection.FieldInfo enabled = pre != null ? pre.GetType().GetField("enabled", all) : null;
+            if (enabled == null) { Plugin.Log.LogWarning(prefab + ": its cape cloth isn't the one the mod knows; it keeps the game's"); return false; }
+            List<string> parts;
+            Mesh mesh = SkinMesh(skin.text, model, body.sharedMesh.bindposes, out parts);
+            if (mesh == null || parts.Count == 0) { Plugin.Log.LogWarning(prefab + ": its worn cape " + model + " is empty"); return false; }
+            mesh = Joined(mesh); // (one cloth: unjoined, each triangle flew on its own, in strips)
+            enabled.SetValue(pre, false);
+            cape.sharedMesh = mesh;
+            Transform[] bodyBones = body.bones;
+            Transform[] bones = new Transform[bodyBones.Length];
+            for (int i = 0; i < bodyBones.Length; i++) bones[i] = bodyBones[i] != null ? Find(armature, bodyBones[i].name) : null;
+            cape.bones = bones;
+            cape.rootBone = Find(armature, "Hips");
+            Bounds bounds = body.localBounds;
+            bounds.Expand(bounds.size * 0.5f); // (a cape swings well out from the body)
+            cape.localBounds = bounds;
+            // its material: the game's cape's own (it draws both sides of the cloth: one layer of it, seen from in
+            // front through the arms or swung up, shows its inside), with our painted texture in place of its own and
+            // none of its other maps; the Standard shader if it has none
+            Dictionary<string, Look> looks = Looks(model);
+            Material capeMaterial = cape.sharedMaterial;
+            Shader shader = StandardShader();
+            Texture2D painted = Bundle.LoadAsset<Texture2D>(model + "_tex");
+            Material[] materials = new Material[parts.Count];
+            for (int i = 0; i < parts.Count; i++)
+            {
+                Look look;
+                if (!looks.TryGetValue(parts[i], out look)) { look.Colour = new Color(0.6f, 0.6f, 0.6f); look.Gloss = 0.2f; }
+                Material m = capeMaterial != null ? new Material(capeMaterial) : new Material(shader);
+                m.name = "IoV_" + model + "_" + parts[i];
+                foreach (string map in m.GetTexturePropertyNames()) if (map != "_MainTex") m.SetTexture(map, null);
+                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", painted != null ? painted : Texture2D.whiteTexture);
+                if (m.HasProperty("_Color")) m.SetColor("_Color", painted != null ? Color.white : look.Colour);
+                if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", look.Gloss);
+                if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", look.Metallic);
+                m.DisableKeyword("_EMISSION");
+                if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", Color.black);
+                materials[i] = m;
+            }
+            cape.sharedMaterials = materials;
+            Plugin.Log.LogInfo(thing.name + ": its own worn cape " + model + " (" + mesh.vertexCount / 3 + " triangles, " + parts.Count + " parts) on the game's cape cloth, built from it; its material on " + (capeMaterial != null ? capeMaterial.shader.name : "Standard"));
+            return true;
+        }
+
+        // The mesh with its triangles' corners joined where they are one point (the same place and the same place on
+        // the picture): the skin file gives each triangle its own three, which a cloth takes for triangles apart.
+        static Mesh Joined(Mesh mesh)
+        {
+            Vector3[] v = mesh.vertices;
+            Vector2[] uv = mesh.uv;
+            Vector3[] n = mesh.normals;
+            BoneWeight[] w = mesh.boneWeights;
+            Dictionary<string, int> seen = new Dictionary<string, int>();
+            List<Vector3> points = new List<Vector3>();
+            List<Vector2> uvs = new List<Vector2>();
+            List<Vector3> normals = new List<Vector3>();
+            List<BoneWeight> weights = new List<BoneWeight>();
+            int[] map = new int[v.Length];
+            for (int i = 0; i < v.Length; i++)
+            {
+                Vector2 t = i < uv.Length ? uv[i] : Vector2.zero;
+                string key = Mathf.RoundToInt(v[i].x * 1e6f) + " " + Mathf.RoundToInt(v[i].y * 1e6f) + " " + Mathf.RoundToInt(v[i].z * 1e6f) + " " + Mathf.RoundToInt(t.x * 1e4f) + " " + Mathf.RoundToInt(t.y * 1e4f);
+                int at;
+                if (!seen.TryGetValue(key, out at))
+                {
+                    at = points.Count;
+                    seen[key] = at;
+                    points.Add(v[i]);
+                    uvs.Add(t);
+                    normals.Add(Vector3.zero);
+                    weights.Add(i < w.Length ? w[i] : new BoneWeight());
+                }
+                if (i < n.Length) normals[at] += n[i];
+                map[i] = at;
+            }
+            for (int i = 0; i < normals.Count; i++) normals[i] = normals[i].sqrMagnitude > 1e-12f ? normals[i].normalized : Vector3.up;
+            Mesh joined = new Mesh();
+            joined.name = mesh.name;
+            joined.SetVertices(points);
+            joined.SetUVs(0, uvs);
+            joined.SetNormals(normals);
+            joined.boneWeights = weights.ToArray();
+            joined.bindposes = mesh.bindposes;
+            joined.subMeshCount = mesh.subMeshCount;
+            for (int s = 0; s < mesh.subMeshCount; s++)
+            {
+                int[] tris = mesh.GetTriangles(s);
+                for (int i = 0; i < tris.Length; i++) tris[i] = map[tris[i]];
+                joined.SetTriangles(tris, s);
+            }
+            joined.RecalculateBounds();
+            Plugin.Debug(mesh.name + ": " + v.Length + " corners joined into " + points.Count + " points");
+            return joined;
+        }
+
         static Transform Find(Transform root, string name)
         {
             if (root.name == name) return root;

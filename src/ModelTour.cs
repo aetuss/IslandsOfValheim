@@ -21,17 +21,18 @@ namespace IslandsOfValheim
             SeafarerGear.StormMead, SeafarerGear.RansBlessing, SeafarerGear.SaltedFish, SeafarerGear.Hardtack,
             Story.StormGlass, Story.SerpentCharm, Story.GullFeather, Story.BrimHeart, Story.BrimOil, Story.AshTar,
             Story.Piece1, Story.Piece2, Story.Piece3, Story.Piece4, Story.Piece5, Story.Piece6,
-            Hermod.Shoe, Hermod.Honey, Hermod.Flask, SeaChart.PrefabName, ValhallaFeast.Meat,
+            Hermod.Shoe, Hermod.Honey, Hermod.Flask, SeaChart.PrefabName, ValhallaFeast.Meat, SeafarerGear.Cape, Story.Harpoon,
         };
 
         // the game's own, beside ours on the ground (how big, how bright, how coloured theirs are)
-        static readonly string[] Theirs = { "MeadHealthMinor", "CookedMeat", "FishCooked", "Bread", "Hammer", "ArmorLeatherChest", "HelmetLeather", "Honey" };
+        static readonly string[] Theirs = { "MeadHealthMinor", "CookedMeat", "FishCooked", "Bread", "Hammer", "ArmorLeatherChest", "HelmetLeather", "Honey", "CapeDeerHide", "SpearChitin" };
 
         static readonly string[][] Pairs =
         {
             new[] { SeafarerGear.Hardtack, "Bread" }, new[] { SeafarerGear.SaltedFish, "FishCooked" }, new[] { ValhallaFeast.Meat, "CookedMeat" },
             new[] { Hermod.Honey, "Honey" }, new[] { SeafarerGear.StormMead, "MeadHealthMinor" }, new[] { SeafarerGear.Caulk, "Hammer" },
             new[] { SeafarerGear.Vest, "ArmorLeatherChest" }, new[] { SeafarerGear.Hat, "HelmetLeather" },
+            new[] { SeafarerGear.Cape, "CapeDeerHide" }, new[] { Story.Harpoon, "SpearChitin" },
         };
 
         static System.Action<string> note;
@@ -150,7 +151,7 @@ namespace IslandsOfValheim
 
             // 3) the vest, trousers and hat worn
             List<ItemDrop.ItemData> mine = new List<ItemDrop.ItemData>();
-            foreach (string wear in new[] { SeafarerGear.Vest, SeafarerGear.Trousers, SeafarerGear.Hat })
+            foreach (string wear in new[] { SeafarerGear.Vest, SeafarerGear.Trousers, SeafarerGear.Hat, SeafarerGear.Cape })
             {
                 GameObject prefab = ObjectDB.instance.GetItemPrefab(wear);
                 if (prefab == null) { note("no item " + wear); continue; }
@@ -190,6 +191,23 @@ namespace IslandsOfValheim
                 yield return Look("worn_crouch_legs", body + (pf - pr * 0.5f).normalized * 3f - Vector3.up * 0.3f, body - Vector3.up * 0.55f, Zoom(1f, 3f));
                 Traverse.Create(player).Field("m_crouchToggled").SetValue(false);
                 yield return Wait(1f);
+                // the cape's cloth: from the side at rest, then swung (the character turned at once, the cloth
+                // seen as it follows), and settled again
+                yield return Look("worn_cape_side", body + pr * 3f + Vector3.up * 0.2f, body - Vector3.up * 0.1f, Zoom(2.0f, 3f));
+                Quaternion was = player.transform.rotation;
+                cam.transform.SetPositionAndRotation(body - pf * 3.2f + Vector3.up * 0.3f, Quaternion.LookRotation(body - (body - pf * 3.2f + Vector3.up * 0.3f)));
+                yield return Wait(0.5f);
+                player.transform.rotation = was * Quaternion.Euler(0f, 100f, 0f);
+                Rigidbody spun = player.GetComponent<Rigidbody>();
+                if (spun != null) spun.rotation = player.transform.rotation;
+                yield return Wait(0.18f);
+                Shoot("worn_cape_swing");
+                yield return Wait(2.5f);
+                Shoot("worn_cape_swung_settled");
+                yield return Wait(0.5f);
+                player.transform.rotation = was;
+                if (spun != null) spun.rotation = was;
+                yield return Wait(2f);
             }
             Day(0.5f);
 
@@ -199,9 +217,9 @@ namespace IslandsOfValheim
             {
                 GameObject prefab = ObjectDB.instance.GetItemPrefab(held);
                 if (prefab == null) { note("no item " + held); continue; }
-                if (held == SeafarerGear.Vest || held == SeafarerGear.Trousers || held == SeafarerGear.Hat) continue;
+                if (held == SeafarerGear.Vest || held == SeafarerGear.Trousers || held == SeafarerGear.Hat || held == SeafarerGear.Cape) continue;
                 ItemDrop.ItemData.SharedData kind = prefab.GetComponent<ItemDrop>().m_itemData.m_shared;
-                if (kind.m_itemType != ItemDrop.ItemData.ItemType.Trinket && kind.m_itemType != ItemDrop.ItemData.ItemType.Utility && kind.m_itemType != ItemDrop.ItemData.ItemType.Shoulder) continue;
+                if (kind.m_itemType != ItemDrop.ItemData.ItemType.Trinket && kind.m_itemType != ItemDrop.ItemData.ItemType.Utility && kind.m_itemType != ItemDrop.ItemData.ItemType.OneHandedWeapon && kind.m_itemType != ItemDrop.ItemData.ItemType.TwoHandedWeapon) continue;
                 ItemDrop.ItemData item = Add(inventory, prefab);
                 if (item == null) continue;
                 if (player.EquipItem(item, false) && player.IsItemEquiped(item))

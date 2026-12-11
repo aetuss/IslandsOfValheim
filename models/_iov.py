@@ -98,7 +98,7 @@ def material(name, colour, roughness=0.9, metallic=0.0, glow=(0.0, 0.0, 0.0)):
     m["iov_look"] = list(colour) + [1.0 - roughness, metallic] + list(glow)
     return m
 
-def write_looks(out, name, looks=None, icon=None, size=None, length=None, fit=False, seat=None):
+def write_looks(out, name, looks=None, icon=None, size=None, length=None, fit=False, seat=None, held=False):
     # One line a part: its name, then r g b (sRGB), gloss, metallic, glow r g b. From the parts' materials, or
     # given (part: (colour, gloss, metallic, glow)) for a script that makes its own. And "@icon x y z roll": where
     # the icon's eye is (Blender's axes, the way from the thing to the eye) and how far it leans (Unity draws the
@@ -124,6 +124,9 @@ def write_looks(out, name, looks=None, icon=None, size=None, length=None, fit=Fa
     if fit:
         # a hat: seated in its "attach" child where the game's hat was, its own size (the mod: Models.Dress)
         lines.append("@fit 1")
+    if held:
+        # made as held, in the game's tool's "attach" space: put there as it is (the mod: Models.Dress)
+        lines.append("@held 1")
     if seat:
         # where its bottom's middle goes in the hat's space (Unity's axes: y up, +z the face's way; metres)
         lines.append("@seat %.4f %.4f %.4f" % tuple(seat))
@@ -289,7 +292,7 @@ def smooth_shading(objects=None, angle=45.0):
             p.use_smooth = True
         ob.data.set_sharp_from_angle(angle=math.radians(angle))
 
-def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None, length=None, fit=False, seat=None, texture=128, painted=False, turn_outwards=True, marks=None):
+def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None, length=None, fit=False, seat=None, texture=128, painted=False, turn_outwards=True, marks=None, held=False):
     print("IoV model triangles:", triangles())
     if turn_outwards:  # (not for a garment lying with both sides of its cloth drawn: its two sides make closed pieces)
         print("IoV normals: pieces turned outwards:", fix_normals())
@@ -298,7 +301,7 @@ def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None,
         # its painted texture (and the unwrapping it needs, which the fbx carries): _paint.py
         from _paint import paint
         paint(out, name, texture, marks=marks)
-    write_looks(out, name, icon=list(icon_from) + [icon_roll], size=size, length=length, fit=fit, seat=seat)
+    write_looks(out, name, icon=list(icon_from) + [icon_roll], size=size, length=length, fit=fit, seat=seat, held=held)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.fbx(filepath=os.path.join(out, name + ".fbx"), use_selection=True, axis_forward="-Z", axis_up="Y",
                              apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS", mesh_smooth_type="OFF", add_leaf_bones=False)  # (the normals themselves: smooth, hard at creases)

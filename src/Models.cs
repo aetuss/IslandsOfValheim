@@ -229,27 +229,7 @@ namespace IslandsOfValheim
             Plugin.Debug(thing.name + ": the old look " + was.min.y.ToString("F3") + ".." + was.max.y.ToString("F3") + ", its collider " +
                 (hasCollider ? rests.min.y.ToString("F3") + ".." + rests.max.y.ToString("F3") : "none"));
 
-            Texture2D painted = Bundle.LoadAsset<Texture2D>(model + "_tex"); // (its painted texture, models/_paint.py: its colours are in it)
-            Texture2D glowMap = Bundle.LoadAsset<Texture2D>(model + "_glow"); // (and where it gives light, if anywhere: its runes, embers, cracks)
-            foreach (Renderer r in mine)
-            {
-                Look look;
-                if (!looks.TryGetValue(r.gameObject.name, out look)) { Plugin.Log.LogWarning(model + ": no look for its part " + r.gameObject.name + "; grey"); look.Colour = new Color(0.6f, 0.6f, 0.6f); look.Gloss = 0.2f; }
-                // A new material on the game's shader, nothing of the old one's in it (2.3.x's first models copied the
-                // old material: its other maps, its glow and its colouring came along, and the storm glass and the
-                // charm showed blue all over, the user saw)
-                Material m = new Material(shader);
-                m.name = "IoV_" + model + "_" + r.gameObject.name;
-                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", painted != null ? painted : Texture2D.whiteTexture);
-                if (m.HasProperty("_Color")) m.SetColor("_Color", painted != null ? Color.white : look.Colour);
-                Glow(m, look, glowMap);
-                if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", look.Gloss);
-                if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", look.Metallic);
-                Opaque(m); // (the mead's own is see-through: drawn so, the parts sorted by distance anew as you moved, and the net hid behind the glass, the user saw)
-                Material[] all = new Material[Mathf.Max(1, r.sharedMaterials.Length)];
-                for (int i = 0; i < all.Length; i++) all[i] = m;
-                r.sharedMaterials = all;
-            }
+            Paint(mine, model, looks, shader);
             // The old look gone for good: its renderers off and their meshes taken away (so nothing can show them
             // again), and the thing's own levels of detail let go (they only ever switched between old looks).
             foreach (Renderer r in old)
@@ -285,6 +265,16 @@ namespace IslandsOfValheim
                 foreach (Collider c in holder.GetComponentsInChildren<Collider>(true))
                     if (c.transform.parent == holder) c.transform.localPosition += moved;
             }
+            else if (holder != null && Number(model, "@held") > 0f)
+            {
+                // A tool made as it is held (its looks' "@held"): in the game's tool's "attach" child, where the
+                // game's own look was, as it was made (a spear's hand at its middle, its head ahead): so it lies on
+                // the ground as the game's did and is held where the game's was
+                made.transform.SetParent(holder, false);
+                made.transform.localPosition = Vector3.zero;
+                made.transform.localRotation = Quaternion.identity;
+                made.transform.localScale = Vector3.one;
+            }
             else if (holder != null) made.transform.SetParent(holder, true);
             made.AddComponent<ModelSeen>().model = model; // (with DebugLog: what the game made of it, once each)
             Sprite icon = Bundle.LoadAsset<Sprite>(model + "_icon");
@@ -309,6 +299,75 @@ namespace IslandsOfValheim
                 m.EnableKeyword("_EMISSION");
                 m.SetColor("_EmissionColor", look.Glow);
             }
+        }
+
+        // Each part of a model given its material: a new one on the game's shader (nothing of the old one's in it:
+        // 2.3.x's first models copied the old material, its other maps, its glow and its colouring came along, and
+        // the storm glass and the charm showed blue all over, the user saw), its painted texture (models/_paint.py:
+        // its colours are in it), its gloss and metal, and its light.
+        static void Paint(List<Renderer> mine, string model, Dictionary<string, Look> looks, Shader shader)
+        {
+            Texture2D painted = Bundle.LoadAsset<Texture2D>(model + "_tex");
+            Texture2D glowMap = Bundle.LoadAsset<Texture2D>(model + "_glow"); // (where it gives light, if anywhere: its runes, embers, cracks)
+            foreach (Renderer r in mine)
+            {
+                Look look;
+                if (!looks.TryGetValue(r.gameObject.name, out look)) { Plugin.Log.LogWarning(model + ": no look for its part " + r.gameObject.name + "; grey"); look.Colour = new Color(0.6f, 0.6f, 0.6f); look.Gloss = 0.2f; }
+                Material m = new Material(shader);
+                m.name = "IoV_" + model + "_" + r.gameObject.name;
+                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", painted != null ? painted : Texture2D.whiteTexture);
+                if (m.HasProperty("_Color")) m.SetColor("_Color", painted != null ? Color.white : look.Colour);
+                Glow(m, look, glowMap);
+                if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", look.Gloss);
+                if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", look.Metallic);
+                Opaque(m); // (the mead's own is see-through: drawn so, the parts sorted by distance anew as you moved, and the net hid behind the glass, the user saw)
+                Material[] all = new Material[Mathf.Max(1, r.sharedMaterials.Length)];
+                for (int i = 0; i < all.Length; i++) all[i] = m;
+                r.sharedMaterials = all;
+            }
+        }
+
+        // A thrown tool's flying look (its throw's projectile, a prefab of its own) made ours too, for a tool dressed
+        // with "@held": the projectile cloned under name (the game's own is the game's weapon's too), the model put
+        // where the game's flying look is, turned as the game turns its held look into its flying one, and the clone
+        // made the tool's throw. (The harpoon flew as the game's chitin harpoon, 2026-12-12.)
+        internal static void DressThrown(string prefab, string model, string name)
+        {
+            try
+            {
+                GameObject thing = Jotunn.Managers.PrefabManager.Instance.GetPrefab(prefab);
+                ItemDrop drop = thing != null ? thing.GetComponent<ItemDrop>() : null;
+                ItemDrop.ItemData.SharedData shared = drop != null ? drop.m_itemData.m_shared : null;
+                GameObject thrown = shared != null && shared.m_attack != null ? shared.m_attack.m_attackProjectile : null;
+                GameObject source = Bundle != null ? Bundle.LoadAsset<GameObject>(model) : null;
+                Transform held = thing != null ? thing.transform.Find("attach/model") : null; // (the game's held look's place: its mesh taken away by Dress, its place kept)
+                if (thrown == null || source == null || held == null) { Plugin.Log.LogWarning(prefab + ": its throw keeps the game's look (no projectile, model or held look found)"); return; }
+                MeshRenderer flying = null;
+                foreach (MeshRenderer r in thrown.GetComponentsInChildren<MeshRenderer>(true)) { flying = r; break; }
+                if (flying == null) { Plugin.Log.LogWarning(prefab + ": its throw has no look of its own to change"); return; }
+                GameObject clone = Jotunn.Managers.PrefabManager.Instance.CreateClonedPrefab(name, thrown);
+                if (clone == null) return;
+                Transform fly = null;
+                foreach (MeshRenderer r in clone.GetComponentsInChildren<MeshRenderer>(true)) { fly = r.transform; break; }
+                // the game's held mesh in the attach child and the same mesh in the projectile: our model (made in the
+                // attach child's space) goes into the projectile as the one turns into the other
+                Matrix4x4 toFlying = Matrix4x4.TRS(fly.localPosition, fly.localRotation, fly.localScale) * Matrix4x4.TRS(held.localPosition, held.localRotation, held.localScale).inverse;
+                GameObject made = Object.Instantiate(source, fly.parent, false);
+                made.name = "IoV_Model_" + model;
+                made.transform.localPosition = toFlying.GetColumn(3);
+                made.transform.localRotation = toFlying.rotation;
+                made.transform.localScale = Vector3.one;
+                foreach (Transform t in made.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = fly.gameObject.layer;
+                Shader shader = StandardShader();
+                if (shader == null) shader = flying.sharedMaterial != null ? flying.sharedMaterial.shader : null;
+                Paint(new List<Renderer>(made.GetComponentsInChildren<MeshRenderer>(true)), model, Looks(model), shader);
+                fly.GetComponent<MeshRenderer>().enabled = false;
+                MeshFilter oldMesh = fly.GetComponent<MeshFilter>();
+                if (oldMesh != null) oldMesh.sharedMesh = null;
+                shared.m_attack.m_attackProjectile = clone;
+                Plugin.Log.LogInfo(prefab + ": its throw flies as its own model " + model);
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning(prefab + ": its throw keeps the game's look (" + e.Message + ")"); }
         }
 
         // A Standard-like material (the game's mead is on Autodesk Interactive, see-through) made solid: drawn

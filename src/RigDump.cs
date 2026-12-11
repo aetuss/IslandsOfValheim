@@ -35,7 +35,20 @@ namespace IslandsOfValheim
                 StringBuilder s = new StringBuilder(Tree(item.transform));
                 foreach (SkinnedMeshRenderer r in item.GetComponentsInChildren<SkinnedMeshRenderer>(true)) s.Append("\n").Append(Skinned(r, item.transform));
                 foreach (MeshFilter f in item.GetComponentsInChildren<MeshFilter>(true)) s.Append("\n").Append(Rigid(f));
+                foreach (Component c in item.GetComponentsInChildren<Component>(true))
+                    if (c != null && c.GetType().Name == "MagicaCloth") s.Append("\n").Append(Cloth(c, item.transform));
                 Write(Path.Combine(dir, name + ".txt"), s.ToString());
+                // a thrown weapon's flying look (its throw's projectile: a prefab of its own)
+                ItemDrop drop = item.GetComponent<ItemDrop>();
+                GameObject thrown = drop != null && drop.m_itemData.m_shared.m_secondaryAttack != null ? drop.m_itemData.m_shared.m_secondaryAttack.m_attackProjectile : null;
+                if (drop != null) Plugin.Log.LogInfo("Rig dump: " + name + " attacks: " + (drop.m_itemData.m_shared.m_attack != null ? drop.m_itemData.m_shared.m_attack.m_attackType + " " + drop.m_itemData.m_shared.m_attack.m_attackProjectile : "-") + " / " + (drop.m_itemData.m_shared.m_secondaryAttack != null ? drop.m_itemData.m_shared.m_secondaryAttack.m_attackType + " " + drop.m_itemData.m_shared.m_secondaryAttack.m_attackProjectile : "-"));
+                if (thrown == null && drop != null && drop.m_itemData.m_shared.m_attack != null) thrown = drop.m_itemData.m_shared.m_attack.m_attackProjectile;
+                if (thrown != null)
+                {
+                    StringBuilder p = new StringBuilder(Tree(thrown.transform));
+                    foreach (MeshFilter f in thrown.GetComponentsInChildren<MeshFilter>(true)) p.Append("\n").Append(Rigid(f).Split('\n')[0]).Append(" ").Append(f.sharedMesh != null ? "bounds " + V(f.sharedMesh.bounds.center) + " " + V(f.sharedMesh.bounds.size) : "").Append("\n");
+                    Write(Path.Combine(dir, name + "_thrown.txt"), p.ToString());
+                }
             }
             Plugin.Log.LogInfo("Rig dump: written to " + dir);
         }
@@ -94,6 +107,51 @@ namespace IslandsOfValheim
                 s.Append("\n");
             }
             s.Append(MeshText(mesh, true));
+            return s.ToString();
+        }
+
+        // A cape's cloth (MagicaCloth 2): how it's set up, and which of its points are held and which move (its
+        // selection: points in space with an attribute each, matched to the mesh's points by nearness), so a cape of
+        // our own can be made to hang where the game's is held.
+        static string Cloth(Component cloth, Transform root)
+        {
+            StringBuilder s = new StringBuilder("# cloth on " + cloth.gameObject.name + " local-to-item " + M(root.worldToLocalMatrix * cloth.transform.localToWorldMatrix) + "\n");
+            const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            try
+            {
+                object data = cloth.GetType().GetProperty("SerializeData", all) != null ? cloth.GetType().GetProperty("SerializeData", all).GetValue(cloth, null) : null;
+                if (data != null)
+                    foreach (System.Reflection.FieldInfo f in data.GetType().GetFields(all))
+                    {
+                        object v = f.GetValue(data);
+                        System.Collections.IList list = v as System.Collections.IList;
+                        s.Append("set ").Append(f.Name).Append(" = ").Append(list != null ? "list of " + list.Count : (v != null ? v.ToString() : "null"));
+                        if (v != null && list == null && !v.GetType().IsPrimitive && !v.GetType().IsEnum && v.GetType() != typeof(string))
+                            foreach (System.Reflection.FieldInfo g in v.GetType().GetFields(all)) s.Append(" ; ").Append(g.Name).Append("=").Append(g.GetValue(v));
+                        s.Append("\n");
+                    }
+                System.Reflection.MethodInfo second = cloth.GetType().GetMethod("GetSerializeData2", all);
+                object data2 = second != null ? second.Invoke(cloth, null) : null;
+                if (data2 != null)
+                {
+                    object pre = data2.GetType().GetField("preBuildData", all).GetValue(data2);
+                    if (pre != null) foreach (System.Reflection.FieldInfo g in pre.GetType().GetFields(all)) s.Append("prebuild ").Append(g.Name).Append(" = ").Append(g.GetValue(pre)).Append("\n");
+                    object sel = data2.GetType().GetField("selectionData", all).GetValue(data2);
+                    if (sel != null)
+                    {
+                        Array positions = sel.GetType().GetField("positions", all).GetValue(sel) as Array;
+                        Array attributes = sel.GetType().GetField("attributes", all).GetValue(sel) as Array;
+                        s.Append("selection maxConnectionDistance ").Append(sel.GetType().GetField("maxConnectionDistance", all).GetValue(sel)).Append(" points ").Append(positions != null ? positions.Length : -1).Append("\n");
+                        for (int i = 0; positions != null && i < positions.Length; i++)
+                        {
+                            object a = attributes != null && i < attributes.Length ? attributes.GetValue(i) : null;
+                            object value = a != null ? a.GetType().GetField("Value", all) != null ? a.GetType().GetField("Value", all).GetValue(a) : a : null;
+                            s.Append("sel ").Append(positions.GetValue(i)).Append(" attr ").Append(value).Append("\n");
+                        }
+                    }
+                }
+            }
+            catch (Exception e) { s.Append("cloth not read: ").Append(e.Message).Append("\n"); }
             return s.ToString();
         }
 

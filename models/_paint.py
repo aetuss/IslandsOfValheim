@@ -57,9 +57,15 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None):
     bpy.context.view_layer.objects.active = meshes[0]
     sc.tool_settings.use_uv_select_sync = True  # (the unwrapping's pieces chosen with the mesh: after a turn out of edit mode they
     # were not, and the packing left them in a corner)
+    # (a part made with its own unwrapping keeps it, iov_keep_uv: a cape's cloth is one piece, so that its points
+    # where faces meet are one point each for the game's cloth, models/seafarercape.py; it's only packed in)
+    for o in meshes:
+        keep = bool(o.get("iov_keep_uv")) and len(o.data.uv_layers) > 0
+        for p in o.data.polygons:
+            p.select = not keep
     bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(72), island_margin=0.06, scale_to_bounds=False)
+    bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.average_islands_scale()
     # (wide gaps between the pieces, each piece's colour spread into its half of the gap: far off the game draws
     # the picture made small, and narrow gaps let the trousers' pale stitches run into their canvas, the user saw)
