@@ -53,14 +53,15 @@ inward.normalize()
 across = Vector((0.0, 1.0, 0.0))
 head = bmesh.new()
 w, h = 0.0105, 0.0100  # (chunkier: Fable's second review, the serpent barely read)
-back = [neck + across * sy * w + (-inward) * sz * h for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-mid = [neck + ahead * 0.010 + across * sy * w * 1.25 + (-inward) * sz * h * 1.05 + inward * 0.0015 for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-snout = [neck + ahead * 0.020 + across * sy * w * 0.85 + (-inward) * sz * h * 0.62 + inward * 0.0030 for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-tip = [neck + ahead * 0.028 + across * sy * w * 0.45 + (-inward) * sz * h * 0.34 + inward * 0.0045 for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-rings = [[head.verts.new(p) for p in ring] for ring in (back, mid, snout, tip)]
+# a wedge, not a box (Fable's third review: "a literal green cube"): six-sided across, flat on top, wide at the
+# cheeks behind its eyes, narrowing to a blunt snout; its jaw a line along each side, painted
+SECTION = [(1.0, 0.0), (0.55, 1.0), (-0.55, 1.0), (-1.0, 0.0), (-0.55, -0.85), (0.55, -0.85)]  # (across, up)
+def section(at, wk, hk, sink):
+    return [neck + ahead * at + across * sy * w * wk + (-inward) * sz * h * hk + inward * sink for sy, sz in SECTION]
+rings = [[head.verts.new(p) for p in section(*s)] for s in ((0.0, 0.85, 0.85, 0.0), (0.008, 1.35, 1.00, 0.0010), (0.018, 1.05, 0.72, 0.0025), (0.027, 0.62, 0.46, 0.0038), (0.033, 0.30, 0.26, 0.0046))]
 for a, b in zip(rings, rings[1:]):
-    for s in range(4):
-        t = (s + 1) % 4
+    for s in range(6):
+        t = (s + 1) % 6
         head.faces.new((a[s], a[t], b[t], b[s]))
 head.faces.new(list(reversed(rings[0])))
 head.faces.new(rings[-1])
@@ -71,7 +72,7 @@ link("Head", head, material("IoV_CharmHead", (0.15, 0.30, 0.21), 0.75), smooth=F
 for side in (-1, 1):
     c = neck + ahead * 0.011 + across * side * w * 1.25 + (-inward) * h * 0.35
     marks.append(dots(tuple(c), 0.003, 1, 0.0040, (0.86, 0.66, 0.24), glow=(0.10, 0.06, 0.01), part="Head", facing=(0, side, 0)))
-    marks.append(stroke([tuple(neck + ahead * 0.006 + across * side * w * 1.2 + inward * h * 0.2), tuple(neck + ahead * 0.027 + across * side * w * 0.5 + inward * h * 0.1)], 0.0018, (0.06, 0.12, 0.09), part="Head", facing=(0, side, 0)))
+    marks.append(stroke([tuple(neck + ahead * 0.004 + across * side * w * 1.2 + inward * h * 0.25), tuple(neck + ahead * 0.016 + across * side * w * 1.0 + inward * h * 0.15), tuple(neck + ahead * 0.032 + across * side * w * 0.3 + inward * h * 0.05)], 0.0022, (0.05, 0.10, 0.07), part="Head", facing=(0, side, 0)))
 # the scale it holds: a broad scale, round above and pointed below, ridged down its middle on both faces
 outline = []
 n = 12

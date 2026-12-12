@@ -14,7 +14,7 @@ from mathutils import Vector, Matrix
 
 R, T = 0.060, 0.020   # the heart's shell: its radius and thickness
 SHELL = (0.43, 0.45, 0.40)  # (lighter: on the ground the shards were dark lumps, Fable's second review)
-AMBER = (0.42, 0.26, 0.12)
+AMBER = (0.28, 0.23, 0.19)  # (its broken faces darker and greyer: they read as terracotta or wood, Fable's third review)
 VEIN = (0.86, 0.60, 0.26)
 GROOVE = (0.15, 0.16, 0.14)
 
@@ -118,7 +118,7 @@ def make(n):
     link("Shell", shell, material("IoV_Piece%dShell" % n, SHELL, 0.75))
     link("Core", core, material("IoV_Piece%dCoreAmber" % n, AMBER, 0.45, glow=(0.20, 0.11, 0.02) if n == 1 else (0.10, 0.05, 0.01)))
 
-    marks = knotwork(place)
+    marks = []  # (the knotwork painted last, over every piece's own marks: under a stain or a scorch it went faint on some and not others, Fable's third review)
     rnd = random.Random(5 + n)
     # the amber's veins over its hollow side, a little alight
     for k in range(9 if n == 1 else 6):
@@ -178,19 +178,11 @@ def make(n):
         # frosted in Hafdís's cold hand: a pale rim of frost along its edge and three ice spikes grown out of it
         for c in rim[::3]:
             marks.append(patch(tuple(c), 0.010, (0.66, 0.72, 0.76), 0.55, part="Shell"))  # (only a rim of frost: all pale, it read as paper, Fable's second review)
-        ice = []
-        for c in (rim[1], rim[4], rim[8]):
-            s = 0.011
-            f = bmesh.new()
-            tipv = f.verts.new(tuple(c + Vector((0, 0, s * 1.4))))
-            base = [f.verts.new(tuple(c + Vector((s * 0.45 * math.cos(TAU * i / 4 + c.x * 30), s * 0.45 * math.sin(TAU * i / 4 + c.x * 30), -s * 0.2)))) for i in range(4)]
-            for i in range(4):
-                f.faces.new((tipv, base[i], base[(i + 1) % 4]))
-            f.faces.new(tuple(reversed(base)))
-            bmesh.ops.recalc_face_normals(f, faces=f.faces)
-            ice.append(f)
-        link("Ice", merge(ice), material("IoV_Piece6Ice", (0.70, 0.78, 0.84), 0.5, glow=(0.06, 0.09, 0.12)))
+        # and frost grown along its edge in crystals: painted (as three ice cones they were stuck on, Fable's third review)
+        for c in rim:
+            marks.append(dots(tuple(c), 0.010, 2, 0.0030, (0.70, 0.76, 0.80), part="Shell"))
 
+    marks += knotwork(place)
     name = "brimpiece%d" % n
     height = max(v.co.z for ob in scene().objects if ob.type == "MESH" for v in ob.data.vertices)
     export(out, name, icon_from=(0.40, -0.70, 0.75), icon_roll=-14.0, length=0.22, marks=marks, texture=256, turn_outwards=False)  # (beside the game's things: Fable's scale chart; its faces turned by hand: open pieces)

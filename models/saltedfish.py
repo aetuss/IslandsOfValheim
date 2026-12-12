@@ -25,8 +25,9 @@ def half_width(u):
 
 def thickness(u, v):
     # thickest along the spine, thin at the edges and at the tail
-    core = 0.013 * (1.0 - 0.75 * u) if u < 0.80 else 0.0035
-    return max(0.0025, core * (1.0 - 0.75 * v * v))
+    # (thicker all over, about a centimetre: it was a paper cutout, Fable's third review)
+    core = 0.017 * (1.0 - 0.45 * u) if u < 0.80 else 0.0065
+    return max(0.0065, core * (1.0 - 0.55 * v * v))
 
 def point(i, j, top):
     u = i / U
@@ -65,7 +66,7 @@ for k in range(len(edge)):
     skin.faces.new((over[i0][j0], over[i1][j1], under[i1][j1], under[i0][j0]))
 bmesh.ops.delete(skin, geom=[v for v in skin.verts if not v.link_faces], context="VERTS")
 bmesh.ops.recalc_face_normals(skin, faces=skin.faces)
-link("Skin", skin, material("IoV_FishSkinGrey", (0.36, 0.37, 0.36), 0.7))
+link("Skin", skin, material("IoV_FishSkinGrey", (0.25, 0.26, 0.26), 0.7))  # (darker, as a cod's back: Fable's third review)
 
 # the twine round the tail's root, and its loop
 tx = 0.79 * L - L * 0.45

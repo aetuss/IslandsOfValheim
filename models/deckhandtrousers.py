@@ -19,6 +19,7 @@ rnd = random.Random(11)
 
 HIPS = {0, 1, 45, 49}
 
+knees, knee_mid = [], []
 # the seat: round the hips from the waist down to the fork, then each leg on its own
 seat_levels = [1.045, 1.00, 0.955, 0.915]
 seat = [t.ring(y, 0.012, bones=HIPS, count=20) for y in seat_levels]
@@ -34,17 +35,13 @@ for up, knee, foot, tb, sb, other in (("LeftUpLeg", "LeftLeg", "LeftFoot", {45, 
     ring_loft(g, "Canvas", rings[:6], thigh_axis)
     ring_loft(g, "Canvas", rings[5:], shin_axis)
     # rolled up at mid-calf: a thick fold
-    roll = [shin_ring(tt, N, e) for tt, e in ((0.14, 0.013), (0.17, 0.021), (0.23, 0.021), (0.26, 0.013))]
+    roll = [shin_ring(tt, N, e) for tt, e in ((0.14, 0.013), (0.17, 0.018), (0.23, 0.018), (0.26, 0.013))]  # (a little thinner: at a crouch its fold stood out, Fable's third review)
     ring_loft(g, "Rolled", roll, shin_axis)
-    # a leather patch on the knee, its edge stitched
-    patch = [[thigh(tt, math.radians(-55 + 110 * k / 4), 0.022) for k in range(5)] for tt in (0.84, 0.92, 1.0)]
-    patch += [[shin(tt, math.radians(-55 + 110 * k / 4), 0.024) for k in range(5)] for tt in (0.06, 0.13)]
-    for r0, r1 in zip(patch, patch[1:]):
-        for k in range(4):
-            mid = (r0[k] + r0[k + 1] + r1[k] + r1[k + 1]) / 4
-            g.quad("Patch", r0[k], r0[k + 1], r1[k + 1], r1[k], lambda m: thigh_axis(m) if m.y > body.at[knee].y else shin_axis(m))
-    edge = [r[0] for r in patch] + list(patch[-1]) + [r[-1] for r in reversed(patch)] + list(reversed(patch[0]))
-    t.trim(edge, "Stitches", r=0.0035)
+    # a leather patch on the knee, its edge stitched: painted on the canvas (as plates over it they stood off the knee
+    # at a crouch, Fable's third review: "floating plates")
+    knees.append([thigh(tt, math.radians(-55 + 110 * k / 4), 0.014) for k in range(5) for tt in (0.84,)] + [thigh(1.0, math.radians(55), 0.014), shin(0.13, math.radians(55), 0.013)]
+                 + [shin(0.13, math.radians(55 - 110 * k / 4), 0.013) for k in range(5)] + [shin(0.13, math.radians(-55), 0.013), thigh(1.0, math.radians(-55), 0.014), thigh(0.84, math.radians(-55), 0.014)])
+    knee_mid.append(thigh(1.0, 0.0, 0.014))
 
 # the rope drawstring round the waist, knotted at the front, its two ends hanging
 waist = t.ring(1.040, 0.024, bones=HIPS, count=20)
@@ -74,24 +71,39 @@ looks = {"Canvas": material("IoV_TrousersTarredCanvas", (0.33, 0.30, 0.25), 0.85
 g.lay(looks, link, bmesh, Matrix.Identity(4))
 worn = [o for o in scene().objects if o.type == "MESH"]
 
-# ---- on the ground: the breeches rolled up and tied with their own drawstring, a knee patch showing on the roll and
-# the rolled cuffs at its ends (made apart, far off; Fable's second review: laid flat they were a hollow shell) ----
+# ---- on the ground: the breeches folded flat, their two legs side by side, the cuffs rolled at their ends, the knee
+# patches on them, the drawstring along the waist knotted, its ends lying out (made apart, far off; Fable's second
+# review: laid flat they were a hollow shell; its third: rolled, they were the cape's same cylinder) ----
 G = Vector((4.0, 0.0, 0.0))
 import _iov
-link("Canvas", _iov.roll(G, 0.40, 0.072, sides=12), looks["Canvas"])
-link("Rolled", merge([_iov.roll(G + Vector((-0.195, 0.0, -0.004)), 0.05, 0.078, sides=12), _iov.roll(G + Vector((0.195, 0.0, -0.004)), 0.05, 0.078, sides=12)]), looks["Rolled"])
-patch_bm = slab(G + Vector((0.06, -0.02, 0.112)), 0.11, 0.09, 0.006, sides=12, square=2.6)
-link("Patch", patch_bm, looks["Patch"])
-ties = []
-for x in (-0.10, 0.12):
-    ties.append(tube([tuple(G + Vector((x, 0.079 * math.cos(TAU * i / 12), 0.059 + 0.064 * math.sin(TAU * i / 12)))) for i in range(12)], 0.0060, 5, closed=True))
-ties.append(tube([tuple(G + Vector((0.12, -0.02, 0.124))), tuple(G + Vector((0.15, -0.08, 0.10))), tuple(G + Vector((0.17, -0.12, 0.05)))], 0.0055, 5))
-link("Rope", merge(ties), looks["Rope"])
+def turned(bm, a, about):
+    bm.transform(Matrix.Translation(about) @ Matrix.Rotation(a, 4, "Z") @ Matrix.Translation(-about))
+    return bm
+waist = slab(G + Vector((0.0, 0.150, 0.0)), 0.30, 0.11, 0.032, sides=16, square=3.5)
+legs, cuffs, patches = [], [], []
+for side in (-1, 1):
+    at = G + Vector((side * 0.075, -0.045, 0.0))
+    a = math.radians(-side * 5.0)
+    legs.append(turned(slab(at, 0.14, 0.31, 0.028, sides=16, square=3.5, sag=0.004), a, at))
+    cuffs.append(turned(_iov.roll(G + Vector((side * 0.075 - side * 0.016, -0.205, -0.004)), 0.15, 0.019, sides=10), a, at))
+    patches.append(turned(slab(at + Vector((0.0, -0.040, 0.028)), 0.085, 0.075, 0.005, sides=12, square=2.6), a, at))
+link("Canvas", merge([waist] + legs), looks["Canvas"])
+link("Rolled", merge(cuffs), looks["Rolled"])
+link("Patch", merge(patches), looks["Patch"])
+string = [tuple(G + Vector((-0.13 + 0.26 * i / 10, 0.200, 0.030 + 0.003 * math.sin(i)))) for i in range(11)]
+ends = [tube([tuple(G + Vector((0.0, 0.200, 0.034))), tuple(G + Vector((side * 0.02, 0.150, 0.036))), tuple(G + Vector((side * 0.04, 0.080, 0.034)))], 0.0055, 5) for side in (-1, 1)]
+link("Rope", merge([tube(string, 0.0065, 5), box(tuple(G + Vector((0.0, 0.200, 0.036))), (0.024, 0.020, 0.016))] + ends), looks["Rope"])
 ground = [o for o in scene().objects if o.type == "MESH" and o not in worn]
 
 smooth_shading()  # (one rule for every model; the skin carries these normals)
 from _paint import paint
-paint(out, "deckhandtrousers", 256, up=(0.0, 1.0, 0.0), grain=0.5)
+marks = []
+for ring_pts, mid in zip(knees, knee_mid):
+    marks.append(patch(tuple(mid), 0.070, (0.44, 0.31, 0.19), 1.0, part="Canvas", facing=(0, 0, 1), facing_min=0.1))
+for side in (-1, 1):
+    # the bundle's legs' fold lines and a stitched seam down each
+    marks.append(stroke([tuple(G + Vector((side * 0.075 + side * 0.002 * k, 0.09 - 0.05 * k, 0.029))) for k in range(6)], 0.0030, (0.24, 0.21, 0.17), part="Canvas", depth=0.02))
+paint(out, "deckhandtrousers", 256, up=(0.0, 1.0, 0.0), grain=0.5, marks=marks)
 g.write_objects(out, "deckhandtrousers", body, worn, adjust=legs_follow)
 
 proof = os.environ.get("IOV_PROOF")

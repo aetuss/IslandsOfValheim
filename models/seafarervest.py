@@ -104,7 +104,7 @@ for y0, y1 in ((1.12, 1.21), (1.21, 1.31), (1.31, 1.41)):
 # six wool tabs below the belt, edged in leather, a little apart, flaring a little
 for k in range(6):
     centre = math.radians(30 + 60 * k)
-    a0, a1 = centre - math.radians(26), centre + math.radians(26)
+    a0, a1 = centre - math.radians(29), centre + math.radians(29)  # (closer: their edging read as a dashed line, Fable's third review)
     rows = [ring(y, 0.040 + (1.0 - y) * 0.22, start=a0, end=a1, count=3) for y in (1.00, 0.93, 0.86, 0.80)]
     ring_loft(g, "Tabs", rows, from_spine, closed=False)
     trim([r[0] for r in rows] + list(rows[-1]) + [r[-1] for r in reversed(rows)], r=0.0075)
@@ -190,7 +190,16 @@ G = Vector((4.0, 0.0, 0.0))
 link("Wool", merge([slab(G + Vector((0, 0, 0.000)), 0.40, 0.30, 0.034, sag=0.02), slab(G + Vector((0.01, 0.005, 0.034)), 0.37, 0.28, 0.032, sag=0.02)]), looks["Wool"])
 link("Tunic", slab(G + Vector((-0.02, -0.01, 0.022)), 0.41, 0.305, 0.012), looks["Tunic"])  # (the linen showing between the folds)
 link("Tabs", slab(G + Vector((0.0, -0.135, 0.004)), 0.36, 0.08, 0.018), looks["Tabs"])
-link("Fur", tube([tuple(G + Vector((-0.17 + 0.34 * i / 8, 0.115 + 0.008 * math.sin(i * 1.7), 0.076))) for i in range(9)], 0.026, 7), looks["Fur"])
+# (the fur roll lumpy, its fur painted as on the collar, and the V's lacing across the top fold: Fable's third review,
+# a satchel with a log on it)
+fur = tube([tuple(G + Vector((-0.17 + 0.34 * i / 8, 0.115 + 0.008 * math.sin(i * 1.7), 0.076))) for i in range(9)], 0.026, 7)
+for v in fur.verts:
+    k = 1.0 + 0.16 * math.sin(v.co.x * 61.0) * math.cos(v.co.z * 140.0 + v.co.y * 50.0)
+    c = Vector((v.co.x, G.y + 0.115 + 0.008 * math.sin((v.co.x - G.x + 0.17) / 0.34 * 8 * 1.7), G.z + 0.076))
+    v.co = c + (v.co - c) * k
+link("Fur", fur, looks["Fur"])
+lace = [tuple(G + Vector(((0.028 if i % 2 else -0.028), -0.115 + 0.026 * i, 0.070 + 0.002 * (i % 2)))) for i in range(7)]
+link("Lacing", merge([tube(lace, 0.0050, 5), tube([tuple(G + Vector((-0.028, -0.115 + 0.026 * i, 0.069))) for i in (0, 2, 4, 6)], 0.0055, 5)]), looks["Lacing"])
 belt = [tuple(G + Vector((0.10 + 0.012 * math.sin(TAU * i / 12), 0.17 * math.cos(TAU * i / 12), 0.036 + 0.040 * math.sin(TAU * i / 12)))) for i in range(12)]
 link("Belt", flat_tube(belt, 0.022, normal=(1.0, 0.0, 0.0), sides=4, closed=True), looks["Belt"])
 link("Iron", box(tuple(G + Vector((0.10, -0.03, 0.078))), (0.050, 0.040, 0.010)), looks["Iron"])
@@ -202,8 +211,13 @@ from _paint import paint
 # painted: the fur's strands, light and dark, lying up and out; the back's seam down its middle with its stitches
 # and a yoke across the shoulders (Fable's review: the back was an empty blue slab); wear at the belt
 neck = Vector((0.0, (TOP + NECK) / 2, centre_z(TOP)))
-marks = [dots(tuple(neck), 0.25, 520, 0.0042, (0.44, 0.36, 0.27), part="Fur"),
-         dots(tuple(neck), 0.25, 420, 0.0040, (0.25, 0.19, 0.13), part="Fur")]
+# (the fur in clumps some two texels across, not specks: at the one density specks read as a chequer, Fable's third
+# review; and the same on the bundle's roll)
+fur_at = G + Vector((0.0, 0.115, 0.076))
+marks = [dots(tuple(neck), 0.25, 150, 0.0080, (0.46, 0.38, 0.29), part="Fur"),
+         dots(tuple(neck), 0.25, 120, 0.0075, (0.24, 0.18, 0.12), part="Fur"),
+         dots(tuple(fur_at), 0.22, 60, 0.0080, (0.46, 0.38, 0.29), part="Fur"),
+         dots(tuple(fur_at), 0.22, 50, 0.0075, (0.24, 0.18, 0.12), part="Fur")]
 seam = [ring(y, 0.034, start=math.pi, end=math.pi, count=1)[0] for y in levels]
 marks.append(stroke([tuple(p) for p in seam], 0.0120, (0.13, 0.15, 0.19), part="Wool", depth=0.03))
 for side in (-1, 1):
@@ -251,7 +265,9 @@ if proof:
     bpy.data.objects.remove(bpy.data.objects["ProofBody"])
     bpy.data.objects.remove(cam)
 
-# the bundle alone on the ground, its parts named as the worn ones (one look a part)
+# its icon from the vest as worn, from in front (as the trousers' and the cape's: Fable's third review, one way for
+# all); then the bundle alone on the ground, its parts named as the worn ones (one look a part)
+export_icon_shape(out, "seafarervest", worn)
 for o in worn:
     bpy.data.objects.remove(o)
 for o in ground:
@@ -259,5 +275,5 @@ for o in ground:
     o.name = o.name.split(".")[0]
     for v in o.data.vertices:
         v.co -= G
-export(out, "seafarervest", icon_from=(0.25, -0.55, 0.80), icon_roll=-10.0, length=0.48, painted=True)
+export(out, "seafarervest", icon_from=(0.30, -1.0, 0.12), icon_roll=0.0, length=0.48, painted=True)  # (the icon's view: of the worn shape)
 pictures(out, "seafarervest", (0.0, 0.0, 0.05), 0.5)
