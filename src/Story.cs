@@ -176,6 +176,7 @@ namespace IslandsOfValheim
             {
                 CustomItem item = SeafarerGear.Simple(map[0], new[] { "LeatherScraps", "TrollHide" }, map[3], 1, 0.1f, parchment);
                 if (item != null) item.ItemDrop.m_itemData.m_shared.m_itemType = ItemDrop.ItemData.ItemType.Misc;
+                Models.Dress(map[0], map[0].Substring(4).ToLowerInvariant(), null); // (its own model: a piece torn from Sævar's charts, storymap1..7, storymapgraveyard, storymapbrim)
             }
             Fragment(Piece1, "iov_piece1", Recolor.ToHue(0.13f, 0.75f, 1.25f));
             Fragment(Piece2, "iov_piece2", Recolor.ToHue(0.12f, 0.3f, 1.4f));   // salt-white

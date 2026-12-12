@@ -22,6 +22,7 @@ namespace IslandsOfValheim
             Story.StormGlass, Story.SerpentCharm, Story.GullFeather, Story.BrimHeart, Story.BrimOil, Story.AshTar,
             Story.Piece1, Story.Piece2, Story.Piece3, Story.Piece4, Story.Piece5, Story.Piece6,
             Hermod.Shoe, Hermod.Honey, Hermod.Flask, SeaChart.PrefabName, ValhallaFeast.Meat, SeafarerGear.Cape, Story.Harpoon,
+            Story.Map1, Story.Map2, Story.Map3, Story.Map4, Story.Map5, Story.Map6, Story.Map7, RanNet.Map, SpiritsIslet.Map,
         };
 
         // the game's own, beside ours on the ground (how big, how bright, how coloured theirs are)
@@ -99,7 +100,7 @@ namespace IslandsOfValheim
             fwd = fwd.sqrMagnitude > 0.01f ? fwd.normalized : Vector3.forward;
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
 
-            // 2) laid on the ground before the character: ours in three rows, theirs in a fourth
+            // 2) laid on the ground before the character: ours in rows of nine, theirs in a row after them
             List<GameObject> laid = new List<GameObject>();
             List<string> names = new List<string>();
             List<string> all = new List<string>(Ours);
@@ -108,7 +109,7 @@ namespace IslandsOfValheim
             {
                 GameObject prefab = ObjectDB.instance.GetItemPrefab(all[i]);
                 if (prefab == null) { note("no item " + all[i]); continue; }
-                int row = i < Ours.Length ? i / 9 : 3, col = i < Ours.Length ? i % 9 : i - Ours.Length;
+                int row = i < Ours.Length ? i / 9 : (Ours.Length + 8) / 9, col = i < Ours.Length ? i % 9 : i - Ours.Length;
                 Vector3 at = stood + fwd * (2.5f + row * 1.3f) + right * ((col - 4f) * 0.9f);
                 at.y = Ground(at, stood.y) + 0.25f;
                 GameObject made = Object.Instantiate(prefab, at, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
