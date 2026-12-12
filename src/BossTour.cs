@@ -29,6 +29,8 @@ namespace IslandsOfValheim
             note = notes;
             string[] words = only.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
             string ours = words.Length > 1 ? words[1] : Story.Ketill, theirs = words.Length > 2 ? words[2] : "Draugr_Elite";
+            bool sea = words.Length > 3 && words[3] == "sea"; // (a sea beast: in deep water, the cameras as far off as it is big)
+            float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : 30f;
             Player player = Player.m_localPlayer;
             if (player == null || ZNetScene.instance == null) { note("no player"); yield break; }
             List<string> keys = new List<string>(ZoneSystem.instance.GetGlobalKeys());
@@ -47,10 +49,10 @@ namespace IslandsOfValheim
             fwd.y = 0f;
             fwd = fwd.sqrMagnitude > 0.01f ? fwd.normalized : Vector3.forward;
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
-            Vector3 stage = Flat(stood, fwd);
+            Vector3 stage = sea ? Deep(stood, fwd, water) : Flat(stood, fwd);
             Quaternion facing = Quaternion.LookRotation(-fwd);
             List<GameObject> made = new List<GameObject>();
-            GameObject boss = Spawn(ours, stage, facing), host = Spawn(theirs, stage + right * 2.5f, facing);
+            GameObject boss = Spawn(ours, stage, facing), host = Spawn(theirs, stage + right * (sea ? 25f : 2.5f), facing);
             if (boss == null || host == null) { note("no " + (boss == null ? ours : theirs)); Undo(player, stood, turned, keys, made, ownFov); yield break; }
             made.Add(boss);
             made.Add(host);
@@ -59,9 +61,10 @@ namespace IslandsOfValheim
             Vector3 faces = Facing(boss, -fwd);
             note(ours + " faces " + faces.ToString("F2") + ", " + theirs + " " + Facing(host, -fwd).ToString("F2") + " (its root " + boss.transform.forward.ToString("F2") + ")");
             Vector3 across = Vector3.Cross(Vector3.up, faces);
-            Vector3 atOurs = stage - across * 1.25f, atTheirs = stage + across * 1.25f;
-            atOurs.y = Ground(atOurs, stage.y);
-            atTheirs.y = Ground(atTheirs, stage.y);
+            float apart = sea ? 14f : 1.25f;
+            Vector3 atOurs = stage - across * apart, atTheirs = stage + across * apart;
+            atOurs.y = sea ? water : Ground(atOurs, stage.y);
+            atTheirs.y = sea ? water : Ground(atTheirs, stage.y);
             Place(boss, atOurs);
             Place(host, atTheirs);
             Arm(boss);
@@ -71,6 +74,10 @@ namespace IslandsOfValheim
             Describe(boss);
             Describe(host);
             float tall = Height(boss);
+            // (k: how much further every camera stands; a 75 m serpent framed by its length)
+            float k = sea ? Mathf.Max(1f, Size(boss) / 6f) : 1f;
+            if (sea) tall = Size(boss) / 1.8f;
+            note("size " + Size(boss).ToString("F1") + " m, cameras x" + k.ToString("F1"));
             note(ours + " " + tall.ToString("F2") + " m tall, " + theirs + " " + Height(host).ToString("F2") + " m");
 
             // 1) the poses: the animator stilled, each clip held at a few moments
@@ -94,9 +101,9 @@ namespace IslandsOfValheim
                     Vector3 side = Vector3.Cross(Vector3.up, face);
                     Vector3 both = (mid + them) * 0.5f;
                     string name = "pose_" + Safe(clip.name) + "_" + Mathf.RoundToInt(f * 100f);
-                    yield return Shoot(name + "_a_front", both + face * 8f + side * 1.2f + Vector3.up * 0.6f, both, Zoom(tall * 1.5f, 8f));
-                    yield return Shoot(name + "_b_back", mid - face * 6f - side * 2f + Vector3.up * 0.8f, mid, Zoom(tall * 1.35f, 6.3f));
-                    if (f == 0.5f || f == 0f && clip.isLooping) yield return Shoot(name + "_c_below", mid + face * 4.5f + side * 0.8f - Vector3.up * (mid.y - atOurs.y - 0.35f), mid, Zoom(tall * 1.4f, 4.6f));
+                    yield return Shoot(name + "_a_front", both + (face * 8f + side * 1.2f + Vector3.up * 0.6f) * k, both, Zoom(tall * 1.5f, 8f * k));
+                    yield return Shoot(name + "_b_back", mid + (-face * 6f - side * 2f + Vector3.up * 0.8f) * k, mid, Zoom(tall * 1.35f, 6.3f * k));
+                    if (!sea && (f == 0.5f || f == 0f && clip.isLooping)) yield return Shoot(name + "_c_below", mid + face * 4.5f + side * 0.8f - Vector3.up * (mid.y - atOurs.y - 0.35f), mid, Zoom(tall * 1.4f, 4.6f));
                 }
             }
             note(seen.Count + " clips held: " + string.Join(", ", seen.ToArray()));
@@ -112,7 +119,7 @@ namespace IslandsOfValheim
             for (int night = 0; night < 2; night++)
             {
                 Day(night == 0 ? 0.5f : 0.02f);
-                if (night == 1 && ZNetScene.instance.GetPrefab("piece_groundtorch_wood") != null)
+                if (night == 1 && !sea && ZNetScene.instance.GetPrefab("piece_groundtorch_wood") != null)
                 {
                     // (a torch beside them by night: his shard's light judged next to the game's own, Fable's method)
                     Vector3 t = pair + Vector3.Cross(Vector3.up, front) * 3.2f + front * 0.8f;
@@ -126,18 +133,19 @@ namespace IslandsOfValheim
                 {
                     Vector3 c = Centre(boss), f = Facing(boss, front), left = -Vector3.Cross(Vector3.up, f);
                     Transform headBone = KetillBoss.Bone(boss.transform, "Head"), hand = KetillBoss.Bone(boss.transform, "RightHand");
-                    Vector3 head = headBone != null ? headBone.position + Vector3.up * 0.4f : c + Vector3.up;
-                    yield return Shoot("close_" + when + "_front", c + f * 5.5f + left * 1.5f + Vector3.up * 0.3f, c, Zoom(tall * 1.15f, 5.7f));
-                    yield return Shoot("close_" + when + "_face", head + f * 3.2f + Vector3.up * 0.1f, head, Zoom(1.1f, 3.2f));
-                    yield return Shoot("close_" + when + "_back", c - f * 5.5f - left * 1.2f + Vector3.up * 0.4f, c, Zoom(tall * 1.15f, 5.7f));
-                    yield return Shoot("close_" + when + "_left", c + left * 5.5f + f * 0.8f + Vector3.up * 0.4f, c, Zoom(tall * 1.15f, 5.6f));
+                    Vector3 head = headBone != null ? headBone.position + Vector3.up * 0.4f * k : c + Vector3.up;
+                    if (sea) head += f * 4f; // (a serpent's head bone is behind its skull)
+                    yield return Shoot("close_" + when + "_front", c + (f * 5.5f + left * 1.5f + Vector3.up * 0.3f) * k, c, Zoom(tall * 1.15f, 5.7f * k));
+                    yield return Shoot("close_" + when + "_face", head + (f * 3.2f + left * (sea ? 1.6f : 0f) + Vector3.up * (sea ? 0.9f : 0.1f)) * (sea ? 4f : 1f), head, Zoom(sea ? 9f : 1.1f, sea ? 14f : 3.2f));
+                    yield return Shoot("close_" + when + "_back", c + (-f * 5.5f - left * 1.2f + Vector3.up * 0.4f) * k, c, Zoom(tall * 1.15f, 5.7f * k));
+                    yield return Shoot("close_" + when + "_left", c + (left * 5.5f + f * 0.8f + Vector3.up * 0.4f) * k, c, Zoom(tall * 1.15f, 5.6f * k));
                     if (hand != null) yield return Shoot("close_" + when + "_sword", hand.position + f * 3.2f - left * 1.6f + Vector3.up * 0.6f, hand.position + f * 0.4f, Zoom(2.2f, 3.6f));
                 }
-                foreach (float d in new[] { 3f, 10f, 30f })
+                foreach (float d in sea ? new[] { 15f, 40f, 120f } : new[] { 3f, 10f, 30f })
                     foreach (int back in new[] { 0, 1 })
                     {
                         Vector3 eye;
-                        if (!StandFor(pair, back == 0 ? front : -front, d, out eye)) { if (night == 0) note("nowhere to stand " + d + " m " + (back == 0 ? "before" : "behind") + " them"); continue; }
+                        if (!StandFor(pair, back == 0 ? front : -front, d, out eye, sea)) { if (night == 0) note("nowhere to stand " + d + " m " + (back == 0 ? "before" : "behind") + " them"); continue; }
                         yield return Shoot("side_" + when + "_" + (int)d + "m" + (back == 0 ? "" : "_back"), eye, pair + Vector3.up * (d < 5f ? 1.5f : 1.3f), ownFov);
                     }
             }
@@ -273,6 +281,33 @@ namespace IslandsOfValheim
             return v.x.ToString("G7", c) + "," + v.y.ToString("G7", c) + "," + v.z.ToString("G7", c);
         }
 
+        // deep open water ahead or round about: the point and all round it 40 m off well under the sea
+        static Vector3 Deep(Vector3 stood, Vector3 fwd, float water)
+        {
+            foreach (float d in new[] { 60f, 90f, 120f, 40f })
+                for (int k = 0; k < 12; k++)
+                {
+                    Vector3 c = stood + Quaternion.Euler(0f, k * 30f, 0f) * fwd * d;
+                    bool deep = true;
+                    for (int i = 0; i < 9 && deep; i++)
+                    {
+                        Vector3 p = c + (i == 0 ? Vector3.zero : Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward * 40f);
+                        deep = Ground(p, -1000f) < water - 4f;
+                    }
+                    if (deep) { c.y = water; note("the stage at sea: " + d + " m off at " + k * 30 + " degrees"); return c; }
+                }
+            note("no deep water found: the stage ahead");
+            Vector3 s = stood + fwd * 60f;
+            s.y = water;
+            return s;
+        }
+
+        static float Size(GameObject go)
+        {
+            Bounds b = BoundsOf(go);
+            return Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
+        }
+
         static void Place(GameObject go, Vector3 at)
         {
             go.transform.position = at + Vector3.up * 0.05f;
@@ -309,17 +344,17 @@ namespace IslandsOfValheim
         // else the given way
         static Vector3 Facing(GameObject go, Vector3 otherwise)
         {
-            Transform head = KetillBoss.Bone(go.transform, "Head"), eye = KetillBoss.Bone(go.transform, "eye_r");
+            Transform head = KetillBoss.Bone(go.transform, "Head"), eye = KetillBoss.Bone(go.transform, "eye_r") ?? KetillBoss.Bone(go.transform, "Bone.004"); // (a serpent: its skull's bone ahead of its head's)
             if (head == null || eye == null) return otherwise;
             Vector3 d = eye.position - head.position;
-            d -= head.up * Vector3.Dot(d, head.up); // (the eye sits up the head: only its way forward)
+            if (eye.name == "eye_r") d -= head.up * Vector3.Dot(d, head.up); // (the eye sits up the head: only its way forward)
             d.y = 0f;
             return d.sqrMagnitude > 1e-6f ? d.normalized : otherwise;
         }
 
         // a place a player could stand to look at a point from this far, this way or near it: on land above the sea,
         // with nothing between (its eye 1.7 m over the ground)
-        static bool StandFor(Vector3 at, Vector3 way, float distance, out Vector3 eye)
+        static bool StandFor(Vector3 at, Vector3 way, float distance, out Vector3 eye, bool sea = false)
         {
             float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : 30f;
             int mask = LayerMask.GetMask("Default", "static_solid", "piece", "terrain");
@@ -328,8 +363,12 @@ namespace IslandsOfValheim
                 Vector3 d = Quaternion.Euler(0f, turn, 0f) * way;
                 Vector3 p = at + d * distance;
                 p.y = Ground(p, -1000f);
-                if (p.y < water + 0.3f) continue;
-                p.y += 1.7f;
+                if (sea) p.y = Mathf.Max(p.y, water) + 6f; // (from a ship's height, on the water)
+                else
+                {
+                    if (p.y < water + 0.3f) continue;
+                    p.y += 1.7f;
+                }
                 Vector3 target = at + Vector3.up * 1.4f;
                 if (Physics.Linecast(p, target - (target - p).normalized * 1.5f, mask, QueryTriggerInteraction.Ignore)) continue;
                 eye = p;

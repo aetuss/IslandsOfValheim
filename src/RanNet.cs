@@ -104,8 +104,13 @@ namespace IslandsOfValheim
             }
             CharacterDrop drops = go.GetComponent<CharacterDrop>();
             if (drops != null) drops.m_drops.Clear(); // (what it leaves comes later, with the arc's rewards)
-            try { HafgufaLooks.Colour(go); }
-            catch (System.Exception e) { Plugin.Log.LogWarning("Hafgufa's colours: " + e); }
+            // her own body (models/hafgufa.py, 2026-12-12: no one should know the game's serpent in her); the old
+            // repaint of the game's only if it isn't there
+            if (!Models.CreatureBody(go, "hafgufa"))
+            {
+                try { HafgufaLooks.Colour(go); }
+                catch (System.Exception e) { Plugin.Log.LogWarning("Hafgufa's colours: " + e); }
+            }
             Eyes(go);
             try { HafgufaLooks.Dress(go); }
             catch (System.Exception e) { Plugin.Log.LogWarning("Hafgufa's looks: " + e); }

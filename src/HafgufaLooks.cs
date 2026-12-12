@@ -52,6 +52,10 @@ namespace IslandsOfValheim
                 {
                     GameObject l = new GameObject("IoV_HafgufaSoul");
                     l.transform.SetParent(t, false);
+                    // (on her own body: at the net's knot by that bone, as models/hafgufa.py says where it is)
+                    Transform on;
+                    Vector3 at;
+                    if (Models.BodyPoint(go, "hafgufa", "@knot_" + t.name, t.name, out on, out at)) l.transform.position = at;
                     Light light = l.AddComponent<Light>();
                     light.type = LightType.Point;
                     light.color = RanNet.SoulColour;
