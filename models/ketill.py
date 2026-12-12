@@ -165,6 +165,7 @@ bump((0.045, 2.29, -0.14), (0.026, 0.016, 0.04), -0.018, FRONT)
 bump((0.0, 2.245, -0.15), (0.017, 0.04, 0.05), 0.04, FRONT, mirror=False)
 bump((0.0, 2.215, -0.165), (0.022, 0.015, 0.04), 0.012, FRONT, mirror=False)
 bump((0.068, 2.26, -0.11), (0.03, 0.02, 0.04), 0.012)
+bump((0.062, 2.205, -0.12), (0.028, 0.028, 0.04), -0.012)  # (the cheeks sunk under the cheekbones: drowned, gaunt)
 bump((0.0, 2.13, -0.11), (0.10, 0.08, 0.08), 0.06, V((0, -0.35, -0.94)), mirror=False)
 bump((0.075, 2.17, -0.09), (0.05, 0.06, 0.06), 0.03, V((0.5, -0.2, -0.84)))
 bump((0.0, 2.045, -0.17), (0.07, 0.06, 0.06), 0.035, V((0, -0.6, -0.8)), mirror=False)
@@ -183,8 +184,8 @@ for i, v in enumerate(body.vertices):
 # his materials (Fable's boss method: saturation at most 0.4, values 0.15-0.75, one accent hue: the amber shard's
 # alone; the family's sea-grey, iron, rope and leather; the Brim knot band). A part a material each, in the skin.
 MAT = {
-    "Skin": material("IoV_KetillSkin", (0.58, 0.56, 0.44), 0.85),           # grey-green, drowned
-    "Beard": material("IoV_KetillBeardFur", (0.22, 0.20, 0.17), 1.0),
+    "Skin": material("IoV_KetillSkin", (0.50, 0.52, 0.42), 0.85),           # grey-green, drowned
+    "Beard": material("IoV_KetillBeardFur", (0.36, 0.33, 0.27), 1.0),
     "Tunic": material("IoV_KetillTunicWool", (0.24, 0.33, 0.30), 0.95),     # the sea-green tunic
     "Trousers": material("IoV_KetillTrousersWool", (0.31, 0.32, 0.29), 0.95),
     "Boots": material("IoV_KetillBootsLeather", (0.36, 0.29, 0.22), 0.85),
@@ -427,19 +428,34 @@ def tree_of(objs):
     return BVHTree.FromPolygons([tuple(p) for p in vs], fs)
 worn = tree_of([ob, mantle, hood])  # (him as dressed: what goes over the mantle sits on it)
 
-# ---- the beard: a wedge of it hanging from the chin over the mantle's top (painted only, it read as a mask: Fable's
-# fifth review), on the head ----
-beard_rings, beard_front = [], []
-for y, w, d in ((2.18, 0.085, 0.03), (2.12, 0.082, 0.042), (2.06, 0.072, 0.046), (2.01, 0.056, 0.042), (1.97, 0.042, 0.03), (1.945, 0.03, 0.018)):  # (a blunt end: pointed, it was a beak)
-    front = outer(y, 0.0, 0.0) if y >= 2.02 else max(outer(y, 0.0, 0.0), outer(y, 0.0, 0.0, t=worn) - 0.01)
-    zc = -(front + d * 0.3)  # (sunk into the chin: standing off it, it read as a visor)
-    beard_rings.append([V((math.cos(math.tau * i / 10) * w, y + 0.008 * math.sin(math.tau * i / 10) ** 2, zc + math.sin(math.tau * i / 10) * d)) for i in range(10)])
-    beard_front.append(V((0.0, y, zc - d)))
-bm = grid(beard_rings)
-bm.verts.ensure_lookup_table()
-bm.faces.new(list(reversed([bm.verts[i] for i in range(10)])))
-bm.faces.new([bm.verts[len(bm.verts) - 10 + i] for i in range(10)])
-part("BeardWedge", "Beard", bm, lambda p: {idx["Head"]: 1.0})
+# ---- the beard: one mass on the jaw and chin, its top along the jaw line (up to the nose it was a bandana), hanging
+# below the chin with some body, its end ragged as the mantle's hem (a wedge of it was a beak, locks of it were fangs:
+# the user's pictures, 2026-12-12), on the head ----
+cols = 13
+def beard_y(c, t_, r_):
+    a = -1.1 + 2.2 * c / (cols - 1)
+    side = abs(a) / 1.1
+    # its top down from the moustache's middle to the jaw at the sides (level across the face, it was a bandana), a
+    # little ragged; its end ragged as the mantle's hem
+    y_top = 2.212 - 0.075 * min(1.0, side * 1.6) + 0.02 * max(0.0, side - 0.6) - (0.008 if c % 2 else 0.0)
+    y_bot = 2.0 + 0.10 * side * side + (0.035 if c % 2 else 0.0)
+    return y_top + (y_bot - y_top) * t_
+rows_, prev = [], None
+for r_ in range(7):
+    t_ = r_ / 6.0
+    ys = [beard_y(c, t_, r_) for c in range(cols)]
+    rs = []
+    for c in range(cols):
+        a = -1.1 + 2.2 * c / (cols - 1)
+        r = outer(ys[c], a, 0.0)
+        if prev is not None:
+            r = max(r, prev[c] - 0.012)  # (it hangs, not back along the throat)
+        rs.append(r)
+    prev = rs
+    # (its top edge sunk into the skin: standing off it, the edge was a mask's)
+    rows_.append([around(ys[c], -1.1 + 2.2 * c / (cols - 1), rs[c] - 0.004 + 0.028 * t_) for c in range(cols)])
+beard_front = [row[cols // 2] for row in rows_]
+part("Beard", "Beard", grid(rows_, closed=False), lambda p: {idx["Head"]: 1.0}, thick=0.016)
 
 # ---- the shoulder plate: one, the left (+x), rusted and barnacled, no spikes: a curved shell over the deltoid, a
 # second lame under it ----
@@ -735,9 +751,9 @@ for s in (1, -1):
     side_name = "Left" if s > 0 else "Right"
     # the eyes: deep sockets, a small pale glow in them (half the first: big white squares, Fable's fifth review); a
     # dark brow line over each, a shadow by the nose
-    marks.append(patch((s * 0.045, 2.29, -0.135), 0.035, (0.17, 0.18, 0.16), 0.9, part="Skin"))
-    marks.append(patch((s * 0.045, 2.289, -0.14), 0.011, (0.80, 0.90, 0.92), 1.0, part="Skin", glow=eye_glow))
-    marks.append(stroke([(s * 0.018, 2.312, -0.168), (s * 0.05, 2.315, -0.16), (s * 0.08, 2.305, -0.145)], 0.012, (0.18, 0.18, 0.15), part="Skin", depth=0.04, outline=False))
+    marks.append(patch((s * 0.045, 2.29, -0.135), 0.03, (0.24, 0.26, 0.21), 0.75, part="Skin"))
+    marks.append(patch((s * 0.045, 2.289, -0.14), 0.009, (0.70, 0.80, 0.72), 1.0, part="Skin", glow=eye_glow))
+    # (no brow line: drawn dark it made a cartoon of him, the user saw)
     marks.append(patch((s * 0.022, 2.24, -0.17), 0.022, (0.30, 0.31, 0.25), 0.7, part="Skin"))
     # dark creases at the joints, light on the top planes (the shoulders')
     marks.append(patch(tuple(J[side_name + "ForeArm"]), 0.07, (0.16, 0.20, 0.18), 0.5, part="Tunic"))
@@ -754,10 +770,10 @@ for s in (1, -1):
         c = a.lerp(b, t)
         marks.append(stroke([tuple(c + (u * math.cos(math.tau * i / 16) + w * math.sin(math.tau * i / 16)) * 0.12) for i in range(17)], 0.03, (0.18, 0.14, 0.11), part="Bracers", depth=0.08))
 # the beard: dark, its strands lighter down the wedge, the mouth under the moustache
-marks.append(patch((0.0, 2.12, -0.17), 0.18, (0.27, 0.24, 0.20), 1.0, part="Beard", shaded=False))
-for k in range(3):
-    x = -0.04 + 0.08 * k / 2
-    marks.append(stroke([tuple(p + V((x * (1.0 - 0.6 * i / max(1, len(beard_front) - 1)), 0.0, -0.004))) for i, p in enumerate(beard_front[:-1])], 0.016, (0.33, 0.30, 0.25), part="Beard", depth=0.05, outline=False, min_texels=1.5))
+marks.append(patch((0.0, 2.12, -0.17), 0.18, (0.34, 0.31, 0.25), 1.0, part="Beard", shaded=False))
+for k in range(0):  # (no painted strands: on the beard's faces they came out as a chequer)
+    x = -0.075 + 0.15 * k / 6
+    marks.append(stroke([tuple(p + V((x * (1.0 - 0.5 * i / max(1, len(beard_front) - 1)), 0.0, 0.0))) for i, p in enumerate(beard_front[1:-1])], 0.013, (0.47, 0.43, 0.35), part="Beard", depth=0.09, outline=False, min_texels=1.5))
 marks.append(stroke([(-0.05, 2.2, -0.16), (0.0, 2.195, -0.17), (0.05, 2.2, -0.16)], 0.014, (0.12, 0.11, 0.10), part="Beard", depth=0.05, outline=False))
 # the boots: two rope wraps at the ankle, a crease, the turned-down cuff's leather darker (not stripes up the shin)
 for lo in (0.115, 0.17):
