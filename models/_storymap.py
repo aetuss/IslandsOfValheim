@@ -11,11 +11,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _iov import *
 import bmesh
 from mathutils import Vector, Matrix
+import _iov
 
-T = 0.0035                       # the hide's thickness
-HIDE = (0.57, 0.46, 0.31)        # its smooth side, drawn on (darker than it looks in Blender: in the game's sun and at night it shone white)
-BACK = (0.45, 0.34, 0.23)        # its flesh side
-EDGE = (0.33, 0.23, 0.15)        # its torn, darkened edge
+def stroke(*a, **k):
+    # (ink: at least two texels wide, not two and a half, at the one density all models share: Fable's third review)
+    k.setdefault("min_texels", 2.0)
+    return _iov.stroke(*a, **k)
+
+T = 0.0055                       # the hide's thickness (thicker: at a low angle the maps were a paper-thin leaf, Fable's third review)
+HIDE = (0.54, 0.47, 0.37)        # its smooth side, drawn on (greyer: the brightest, most orange thing in the inventory, Fable's third review)
+BACK = (0.42, 0.35, 0.27)        # its flesh side
+EDGE = (0.31, 0.24, 0.18)        # its torn, darkened edge
 INK = (0.22, 0.15, 0.10)
 RED = (0.58, 0.22, 0.13)
 SEA = (0.38, 0.44, 0.47)
@@ -26,14 +32,15 @@ SEA = (0.38, 0.44, 0.47)
 MAPS = {
     "1": dict(size=(0.27, 0.21), torn="RT", curl=(0.010, 0.022), seed=11, land=(0.42, 0.52, 0.26), isle=(0.30, 0.05), r=0.040,
               start=(-1.05, -0.55), bends=[(-0.40, -0.70)], mark="harbour"),
-    "2": dict(size=(0.28, 0.21), torn="LB", curl=(0.020, 0.012), seed=23, land=(0.38, 0.36, 0.22), isle=(0.45, 0.25), r=0.036,
-              start=(-0.95, 0.75), bends=[(-0.40, 0.10), (0.05, 0.45)], mark="x"),
-    "3": dict(size=(0.29, 0.20), torn="RB", curl=(0.016, 0.018), seed=37, land=(0.70, 0.60, 0.30), isle=(-0.35, 0.20), r=0.038,
-              start=(0.95, -0.80), bends=[(0.45, -0.10), (0.15, 0.50)], mark="x"),
-    "4": dict(size=(0.31, 0.22), torn="LT", curl=(0.022, 0.012), seed=41, land=(0.44, 0.38, 0.50), isle=(0.55, -0.35), r=0.034,
-              start=(-0.95, -0.80), bends=[(-0.70, 0.55), (-0.20, 0.70), (0.05, -0.15), (0.30, 0.45), (0.65, 0.35)], mark="serpent"),
+    "2": dict(size=(0.29, 0.22), torn="LB", curl=(0.020, 0.012), seed=23, land=(0.38, 0.36, 0.22), isle=(-0.42, -0.22), r=0.036,
+              start=(0.48, 0.02), bends=[(0.10, 0.12)], mark="x", shape="corner", label=(-0.75, -0.95)),
+    "3": dict(size=(0.29, 0.21), torn="R", curl=(0.016, 0.018), seed=37, land=(0.70, 0.60, 0.30), isle=(-0.40, 0.25), r=0.038,
+              start=(0.95, -0.55), bends=[(0.45, 0.05), (0.15, 0.50)], mark="x", shape="bite"),
+    "4": dict(size=(0.37, 0.15), torn="LT", curl=(0.024, 0.016), seed=41, land=(0.44, 0.38, 0.50), isle=(0.78, 0.05), r=0.026,
+              start=(-1.0, -0.40), bends=[(-0.70, 0.55), (-0.40, -0.45), (-0.10, 0.55), (0.20, -0.40), (0.45, 0.30)], mark="serpent",
+              compass=(-0.88, 0.55), label=(-0.35, -1.05), long=True),
     "5": dict(size=(0.27, 0.22), torn="RTB", curl=(0.014, 0.020), seed=53, land=(0.44, 0.38, 0.50), isle=(-0.25, -0.15), r=0.042,
-              start=(0.95, 0.70), bends=[(0.50, 0.55)], mark="tower"),
+              start=(0.95, 0.70), bends=[(0.50, 0.55)], mark="tower", shape="fold"),
     "6": dict(size=(0.28, 0.22), torn="LRB", curl=(0.018, 0.016), seed=67, land=(0.52, 0.22, 0.14), isle=(0.35, 0.10), r=0.038,
               start=(-0.95, 0.70), bends=[(-0.55, 0.65)], mark="notes"),
     "7": dict(size=(0.28, 0.21), torn="LRT", curl=(0.016, 0.016), seed=79, land=(0.70, 0.75, 0.78), isle=(0.10, 0.0), r=0.030,
@@ -44,14 +51,16 @@ MAPS = {
                  start=None, bends=[], mark="village"),
 }
 
-# rune-like strokes in a -1..1 square (no real words: Sævar's hand, too small to read)
+# rune-like strokes in a -1..1 square (no real words: Sævar's hand, too small to read). Only shapes no Latin letter
+# has: a stave with a thorn on it, a diamond on legs, an open angle, a diamond, a zigzag, a bow-tie (Fable's third
+# review: the old ones read as T, H, E and X, "THTEE")
 RUNES = [
-    [[(0, -1), (0, 1)], [(0, 0.6), (0.6, 1.0)], [(0, 0.1), (0.6, 0.5)]],
-    [[(0, -1), (0, 1)], [(0, 1), (0.6, 0.5), (0, 0.1)], [(0, 0.1), (0.6, -1)]],
-    [[(-0.5, -1), (-0.5, 1)], [(0.5, -1), (0.5, 1)], [(-0.5, 0.6), (0.5, -0.2)]],
-    [[(0, -1), (0, 1)], [(-0.6, 0.6), (0, 1), (0.6, 0.6)]],
-    [[(-0.5, 1), (0.5, -1)], [(0.5, 1), (-0.5, -1)]],
-    [[(0, -1), (0, 1)], [(0, 0.3), (0.6, 0.9)], [(0, 0.3), (-0.6, 0.9)]],
+    [[(-0.3, -1), (-0.3, 1)], [(-0.3, 0.5), (0.45, 0.05), (-0.3, -0.4)]],
+    [[(0, 1), (0.6, 0.2), (0, -0.4), (-0.6, 0.2), (0, 1)], [(-0.3, -0.1), (-0.7, -1)], [(0.3, -0.1), (0.7, -1)]],
+    [[(0.5, 1), (-0.4, 0.1), (0.5, -0.8)]],
+    [[(0, 0.9), (0.55, 0), (0, -0.9), (-0.55, 0), (0, 0.9)]],
+    [[(0.5, 1), (-0.4, 0.35), (0.4, -0.35), (-0.5, -1)]],
+    [[(-0.6, 1), (-0.6, -1), (0.6, 1), (0.6, -1), (-0.6, 1)]],
 ]
 
 
@@ -68,7 +77,9 @@ def make(key):
         # flat in its middle, its ends curled up (hide dried that way), a little wave across it
         ex = max(0.0, (abs(x) / (W / 2) - 0.55) / 0.45)
         ey = max(0.0, (abs(y) / (D / 2) - 0.62) / 0.38)
-        return T + (lift_r if x > 0 else lift_l) * ex ** 2 + 0.008 * ey ** 2 * (1.0 if y > 0 else 0.6) \
+        # (curled more: Fable's third review; one folded once across its middle, its halves a little up)
+        fold = 0.034 * abs(x) / (W / 2) if m.get("shape") == "fold" else 0.0
+        return T + 1.5 * (lift_r if x > 0 else lift_l) * ex ** 2 + 0.012 * ey ** 2 * (1.0 if y > 0 else 0.6) + fold \
             + 0.0018 * math.sin(x * 23 + phase) * math.cos(y * 17 - phase)
 
     # ---- the sheet: a grid, its torn sides bitten in raggedly ----
@@ -92,9 +103,21 @@ def make(key):
                     x += sign * bites[side][ii] * k
                 else:
                     y += sign * bites[side][ii] * k
-        if rolled and i == 0:
-            x += 0.0  # (its rolled end: the roll sits over it)
-        return x, y
+        # its own outline (Fable's third review: nine of one footprint, nine like icons): a corner torn off it, or
+        # a bite torn out of its lower edge; everything past the tear brought back onto it, raggedly
+        shape = m.get("shape")
+        xn, yn = x / (W / 2), y / (D / 2)
+        if shape == "corner":
+            s, tt = (xn + yn) / math.sqrt(2), (xn - yn) / math.sqrt(2)
+            c = 0.36 - 0.06 * (0.5 + 0.5 * math.sin(tt * 9.0 + m["seed"])) - 0.05 * (math.sin(tt * 23.0) > 0.3)
+            if s > c:
+                s = c
+            xn, yn = (s + tt) / math.sqrt(2), (s - tt) / math.sqrt(2)
+        elif shape == "bite":
+            c = 1.0 - 0.62 * math.exp(-((xn - 0.12) / 0.30) ** 2) - 0.05 * (math.sin(xn * 31.0) > 0.2) * math.exp(-((xn - 0.12) / 0.4) ** 2)
+            if -yn > c:
+                yn = -c
+        return xn * W / 2, yn * D / 2
 
     bm = bmesh.new()
     kind = bm.faces.layers.int.new("kind")
@@ -164,31 +187,31 @@ def make(key):
         c = Vector((x, y))
         c -= c.normalized() * 0.004
         edge_ring.append((c.x, c.y, height(c.x, c.y) + drop + 0.0004))
-    marks.append(stroke(edge_ring + edge_ring[:1], 0.010, (0.41, 0.30, 0.19), part="Top", facing=(0, 0, 1), outline=False))
+    marks.append(stroke(edge_ring + edge_ring[:1], 0.010, (0.39, 0.31, 0.23), part="Top", facing=(0, 0, 1), outline=False))
     for k in range(2):
         u, v = rnd.uniform(-0.9, 0.9), rnd.uniform(-0.9, 0.9)
-        marks.append(patch(P(u, v), rnd.uniform(0.018, 0.030), (0.45, 0.35, 0.23), 0.45, part="Top"))
-    fold_u = rnd.uniform(-0.2, 0.2)
-    marks.append(stroke([P(fold_u + 0.02, -1.25), P(fold_u, 0), P(fold_u - 0.02, 1.25)], 0.0030, (0.47, 0.37, 0.25), part="Top", facing=(0, 0, 1), outline=False, depth=0.02))
-    marks.append(patch((0.0, 0.0, 0.0), 0.09, (0.40, 0.31, 0.21), 0.5, part="Back"))
+        marks.append(patch(P(u, v), rnd.uniform(0.018, 0.030), (0.43, 0.36, 0.27), 0.45, part="Top"))
+    fold_u = 0.0 if m.get("shape") == "fold" else rnd.uniform(-0.2, 0.2)
+    marks.append(stroke([P(fold_u + 0.02, -1.25), P(fold_u, 0), P(fold_u - 0.02, 1.25)], 0.0030, (0.46, 0.40, 0.31), part="Top", facing=(0, 0, 1), outline=False, depth=0.02))
+    marks.append(patch((0.0, 0.0, 0.0), 0.09, (0.37, 0.31, 0.24), 0.5, part="Back"))
 
     # the sea: short waves in faded blue, here and there
     iu, iv = m["isle"]
     placed = 0
     for k in range(60):
-        if placed >= 9:
+        if placed >= 6:
             break
         u, v = rnd.uniform(-0.95, 0.95), rnd.uniform(-0.9, 0.9)
         if math.hypot((u - iu) * IW, (v - iv) * ID) < m["r"] + 0.022 or (u < -0.55 and v > 0.45):
             continue
-        s = 0.06
-        marks.append(line([(u - s, v), (u - s / 2, v + 0.06), (u, v), (u + s / 2, v + 0.06), (u + s, v)], 0.0026, SEA, outline=False))
+        s = 0.09  # (bigger and fewer: at the one density, Fable's third review)
+        marks.append(line([(u - s, v), (u - s / 2, v + 0.10), (u, v), (u + s / 2, v + 0.10), (u + s, v)], 0.0026, SEA, outline=False))
         placed += 1
 
     # the wind-mark in a corner (top left): four arms, north the longest, a ring round its middle
-    cu, cv = -0.78, 0.68
-    marks += sign((cu, cv), [[(0, -0.7), (0, 1.0)], [(-0.7, 0), (0.7, 0)], [(-0.35, -0.35), (0.35, 0.35)], [(-0.35, 0.35), (0.35, -0.35)]], 0.020, 0.0028, INK)
-    marks += sign((cu, cv), [[(0.35 * math.cos(a * TAU / 10), 0.35 * math.sin(a * TAU / 10)) for a in range(11)]], 0.020, 0.0026, INK)
+    cu, cv = m.get("compass", (-0.78, 0.68))
+    marks += sign((cu, cv), [[(0, -0.7), (0, 1.0)], [(-0.7, 0), (0.7, 0)], [(-0.35, -0.35), (0.35, 0.35)], [(-0.35, 0.35), (0.35, -0.35)]], 0.026, 0.0028, INK)
+    marks += sign((cu, cv), [[(0.35 * math.cos(a * TAU / 10), 0.35 * math.sin(a * TAU / 10)) for a in range(11)]], 0.026, 0.0026, INK)
 
     # the islet: its land coloured, trees or rocks dotted on it, its coast inked round
     centre = Vector(P(iu, iv))
@@ -215,7 +238,7 @@ def make(key):
         path = smooth([m["start"]] + m["bends"] + [(iu - (r + 0.010) / IW * 0.9 * math.copysign(1, iu - (m["bends"] or [m["start"]])[-1][0]), iv)], 8)
         # in metres along it, a dash every 15 mm, 9 long
         flat = [Vector(P(u, v)) for u, v in path]
-        run, dash, gap, cur, on = [flat[0]], 0.009, 0.006, 0.0, True
+        run, dash, gap, cur, on = [flat[0]], 0.015, 0.009, 0.0, True
         for a, b in zip(flat, flat[1:]):
             seg = (b - a).length
             t = 0.0
@@ -225,7 +248,7 @@ def make(key):
                     p = a + (b - a) * ((t + left) / seg)
                     if on:
                         run.append(p)
-                        marks.append(stroke([tuple(q) for q in run], 0.0045, RED, part="Top", facing=(0, 0, 1)))
+                        marks.append(stroke([tuple(q) for q in run], 0.0060, RED, part="Top", facing=(0, 0, 1)))
                     run = [p]
                     on, cur, t = not on, 0.0, t + left
                 else:
@@ -234,14 +257,16 @@ def make(key):
                     cur += seg - t
                     t = seg
     # a few rune-words of his hand beside the islet and along the edge
-    def words(u, v, n, size=0.0065, colour=INK, glow=None):
+    def words(u, v, n, size=0.0100, colour=INK, glow=None):  # (bigger: at the one density the small ones were blots)
         res = []
         for k in range(n):
-            res += sign((u + k * size * 2.4 / IW, v), RUNES[rnd.randrange(len(RUNES))], size, 0.0022, colour, glow)
+            res += sign((u + k * size * 2.2 / IW, v), RUNES[rnd.randrange(len(RUNES))], size, 0.0028, colour, glow)
         return res
-    marks += words(iu - 0.20, iv - (r + 0.016) / ID - 0.08, 4)
+    lu, lv = m.get("label", (iu - 0.20, iv - (r + 0.016) / ID - 0.10))
+    marks += words(lu, lv, 3)
     if m["mark"] != "notes":
-        marks += words(-0.40, -0.85, 5)
+        if not m.get("long"):
+            marks += words(-0.40 if m.get("shape") != "bite" else -0.85, -0.85, 3)
 
     # the islet's own mark
     kind_ = m["mark"]
@@ -272,18 +297,18 @@ def make(key):
         marks += sign((ix, iy), [[(-1, -1), (1, 1)], [(-1, 1), (1, -1)]], 0.012, 0.0055, RED)
         coils = [(-0.25 + 0.05 * t, -0.55 + 0.09 * math.sin(t * 1.6)) for t in range(9)]
         marks.append(line(coils, 0.0040, INK))
-        marks.append(dots(P(*coils[-1]), 0.002, 1, 0.0042, INK, part="Top", facing=(0, 0, 1)))
+        marks.append(dots(P(*coils[-1]), 0.004, 1, 0.0042, INK, part="Top", facing=(0, 0, 1)))
     elif kind_ == "tower":
         # the dvergr's outpost: their square tower drawn on the islet, a little of their blue light in it
         marks += sign((ix, iy), [[(-0.6, -1), (-0.6, 0.6), (0.6, 0.6), (0.6, -1), (-0.6, -1)], [(-0.8, 0.6), (0, 1.2), (0.8, 0.6)]], 0.014, 0.0040, INK)
-        marks.append(dots(P(ix, iy - 0.02), 0.002, 1, 0.0045, (0.42, 0.64, 0.80), glow=(0.10, 0.24, 0.36), part="Top", facing=(0, 0, 1)))
+        marks.append(dots(P(ix, iy - 0.02), 0.004, 1, 0.0045, (0.42, 0.64, 0.80), glow=(0.10, 0.24, 0.36), part="Top", facing=(0, 0, 1)))
     elif kind_ == "notes":
         # where the sea burns: an X in the reddened sea round it, a burnt corner, and the dvergr's notes copied out
         marks += sign((ix, iy), [[(-1, -1), (1, 1)], [(-1, 1), (1, -1)]], 0.012, 0.0055, (0.24, 0.10, 0.06))
         marks.append(patch(tuple(centre), r * 1.9, (0.62, 0.36, 0.24), 0.45, part="Top"))
         marks.append(patch(P(1.15, -1.05), 0.040, (0.16, 0.11, 0.08), 0.85, part="Top"))
         for row in range(3):
-            marks += words(-0.85, -0.42 - row * 0.20, 5 - row, 0.0055)
+            marks += words(-0.85, -0.40 - row * 0.26, 3 - row // 2, 0.0085)
     elif kind_ == "pull":
         # no islet ever charted: six lines drawn in from six ways, meeting where the fragments pull, a faint light
         # there, the deep north's ice round it
@@ -293,7 +318,7 @@ def make(key):
             far = [(ix + 0.95 * math.cos(a) * (1.0 if abs(math.cos(a)) > 0.3 else 0.6), iv + 0.92 * math.sin(a))]
             marks.append(line([far[0], ((far[0][0] + ix) / 2 + 0.05 * math.sin(a), (far[0][1] + iy) / 2), (ix + 0.08 * math.cos(a), iy + 0.10 * math.sin(a))], 0.0035, RED))
         marks += sign((ix, iy), [[(0.45 * math.cos(a * TAU / 10), 0.45 * math.sin(a * TAU / 10)) for a in range(11)]], 0.016, 0.0035, INK)
-        marks.append(dots(P(ix, iy), 0.002, 1, 0.0055, (0.86, 0.62, 0.30), glow=(0.30, 0.17, 0.04), part="Top", facing=(0, 0, 1)))
+        marks.append(dots(P(ix, iy), 0.004, 1, 0.0055, (0.86, 0.62, 0.30), glow=(0.30, 0.17, 0.04), part="Top", facing=(0, 0, 1)))
     elif kind_ == "wrecks":
         # the sunken fleet: ships drawn going down, a cross over each, in the ice-pale sea
         marks.append(patch(tuple(centre), 0.075, m["land"], 0.55, part="Top"))
@@ -331,5 +356,5 @@ def make(key):
         ends = tube([(-W / 2 + 0.006, 0.035, 0.002), (-W / 2 + 0.030, 0.050, 0.0015), (-W / 2 + 0.050, 0.040, 0.0015)], 0.0022, 5)
         link("Cord", merge([cord, ends]), from_library("IoV_MapbrimCord", ((0.38, 0.22, 0.14), 1.0, 0.0)), smooth=True)
 
-    export(out, name, icon_from=(0.0, -0.38, 1.0), icon_roll=0.0, length=max(W, D) + (0.02 if rolled else 0.0), marks=marks, texture=512, turn_outwards=False, grain=0.6)
+    export(out, name, icon_from=(0.0, -0.38, 1.0), icon_roll=0.0, length=max(W, D) + (0.02 if rolled else 0.0), marks=marks, texture=512, turn_outwards=False, grain=0.6, density=2.0)
     pictures(out, name, (0.0, 0.0, 0.01), 0.18)

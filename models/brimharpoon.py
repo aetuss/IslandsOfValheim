@@ -14,8 +14,9 @@ from mathutils import Vector, Matrix
 
 out = begin()
 
-TIP, BUTT = 1.10, -1.06      # along y: the head's point and the shaft's end (the hand at 0)
-SOCKET = 0.50                # where the head's socket begins (a big head: at a distance the first read as a pencil line, Fable's second review)
+TIP, BUTT = 1.24, -1.08      # along y: the head's point and the shaft's end (the hand at 0; 2.32 long, as the game's chitin spear)
+SOCKET = 0.64                # where the head's socket begins (a big head: at a distance the first read as a pencil line, Fable's second review;
+                             # further from the hand: held, the hand sat right behind the head, Fable's third review)
 
 def along(points, r, sides=8):
     # a round thing along y: points (y, radius) turned round the y axis
@@ -34,10 +35,11 @@ link("Shaft", along([(BUTT, 0.0), (BUTT, 0.024), (BUTT + 0.03, 0.028), (-0.2, 0.
 head = [along([(SOCKET, 0.0), (SOCKET, 0.036), (SOCKET + 0.16, 0.031), (SOCKET + 0.19, 0.019), (SOCKET + 0.24, 0.015), (SOCKET + 0.25, 0.0)], 0.0, 8)]
 blade = bmesh.new()
 y0 = SOCKET + 0.24
-outline = [(0.0, y0 - 0.008), (0.050, y0 + 0.030), (0.110, y0 - 0.090), (0.074, y0 + 0.085), (0.040, y0 + 0.200), (0.0, TIP),
-           (-0.040, y0 + 0.200), (-0.074, y0 + 0.085), (-0.110, y0 - 0.090), (-0.050, y0 + 0.030)]
-up = [blade.verts.new((x, y, 0.010 * (1 - abs(x) / 0.12))) for x, y in outline]
-down = [blade.verts.new((x, y, -0.010 * (1 - abs(x) / 0.12))) for x, y in outline]
+# (its barbs wider and thicker: on the ground they vanished, Fable's third review)
+outline = [(0.0, y0 - 0.008), (0.056, y0 + 0.030), (0.135, y0 - 0.105), (0.084, y0 + 0.085), (0.044, y0 + 0.200), (0.0, TIP),
+           (-0.044, y0 + 0.200), (-0.084, y0 + 0.085), (-0.135, y0 - 0.105), (-0.056, y0 + 0.030)]
+up = [blade.verts.new((x, y, 0.013 * (1 - abs(x) / 0.15))) for x, y in outline]
+down = [blade.verts.new((x, y, -0.013 * (1 - abs(x) / 0.15))) for x, y in outline]
 ridge_t = blade.verts.new((0.0, y0 + 0.10, 0.018))
 ridge_b = blade.verts.new((0.0, y0 + 0.10, -0.018))
 n = len(outline)
@@ -62,11 +64,12 @@ link("Cord", merge(cord), material("IoV_HarpoonCordRope", (0.20, 0.17, 0.13), 1.
 link("Grip", along([(-0.16, 0.0), (-0.16, 0.0325), (0.16, 0.0325), (0.16, 0.0)], 0.0, 8), from_library("IoV_HarpoonGripLeather", DARK_LEATHER))
 coil = []
 # the line: a fat coil of it lashed on below the head (it read at a distance), and its end tied round the shaft
-for k in range(4):
-    r = 0.070 + 0.010 * k
-    cy = 0.26 + 0.016 * k
-    coil.append(tube([(0.030 + r * math.cos(TAU * i / 16) * 0.30, cy + r * math.sin(TAU * i / 16) * 0.18, -0.030 - r * 0.85 * (0.5 + 0.5 * math.cos(TAU * i / 16))) for i in range(16)], 0.0095, 6, closed=True))
-coil.append(tube([(0.033 * math.cos(TAU * i / 10), 0.30 + 0.006 * math.sin(TAU * i / 5), 0.033 * math.sin(TAU * i / 10)) for i in range(10)], 0.0085, 5, closed=True))
+# (bigger: it read as a small tag, Fable's third review; and ahead of the hand, not at it)
+for k in range(5):
+    r = 0.085 + 0.012 * k
+    cy = 0.40 + 0.018 * k
+    coil.append(tube([(0.030 + r * math.cos(TAU * i / 16) * 0.30, cy + r * math.sin(TAU * i / 16) * 0.18, -0.030 - r * 0.85 * (0.5 + 0.5 * math.cos(TAU * i / 16))) for i in range(16)], 0.0110, 6, closed=True))
+coil.append(tube([(0.034 * math.cos(TAU * i / 10), 0.46 + 0.006 * math.sin(TAU * i / 5), 0.034 * math.sin(TAU * i / 10)) for i in range(10)], 0.0090, 5, closed=True))
 link("Line", merge(coil), from_library("IoV_HarpoonLineRope", ROPE))
 
 # painted: the knotwork struck down the blade, faintly alight (the Brim Folk's, as on their heart); the shaft's
@@ -75,7 +78,7 @@ marks = []
 for side in (1, -1):
     pts = [(0.018 * math.sin(k * 0.9) * side, y0 + 0.008 + 0.030 * k, 0.016 * side) for k in range(7)]
     marks.append(stroke(pts, 0.0035, (0.46, 0.62, 0.60), glow=(0.05, 0.16, 0.14), part="Head", facing=(0, 0, side)))
-marks.append(patch((0.0, 0.45, 0.0), 0.20, (0.14, 0.10, 0.07), 0.6, part="Shaft"))
+marks.append(patch((0.0, 0.58, 0.0), 0.20, (0.14, 0.10, 0.07), 0.6, part="Shaft"))
 
-export(out, "brimharpoon", icon_from=(0.12, -0.10, 1.0), icon_roll=-45.0, held=True, marks=marks, texture=256)  # (from above, lying across the slot corner to corner, as the game's spears)
+export(out, "brimharpoon", icon_from=(0.12, -0.10, 1.0), icon_roll=-10.0, held=True, marks=marks, texture=256)  # (from above, lying across the slot corner to corner, its head up and right, as the game's spears: at -45 it stood near upright, Fable's third review; measured, the picture's lean is the roll + 55)
 pictures(out, "brimharpoon", (0.0, 0.0, 0.0), 1.2)

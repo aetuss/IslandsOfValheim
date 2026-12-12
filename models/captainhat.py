@@ -57,9 +57,9 @@ link("Felt", bm, material("IoV_HatFelt", (0.19, 0.22, 0.34), 0.9), smooth=False)
 
 # its crown inside the folded-up brim, a little lower than the brim's edges: from above and in its icon the brim
 # reads round a crown (Fable's second review: from above it was a seed pod)
-crown = lathe([(0.0, 0.0), (0.088, 0.0), (0.092, 0.030), (0.080, 0.070), (0.050, 0.098), (0.0, 0.108)], 12)
+crown = lathe([(0.0, 0.0), (0.088, 0.0), (0.092, 0.030), (0.078, 0.065), (0.045, 0.088), (0.0, 0.096)], 12)
 for v in crown.verts:
-    v.co = Vector((v.co.x * 1.05, v.co.y * 0.92, v.co.z))
+    v.co = Vector((v.co.x * 1.05, v.co.y * 0.60, v.co.z))  # (thinner front to back: it came through the felt's front as a dark diamond, Fable's third review)
 link("Crown", crown, material("IoV_HatCrownFelt", (0.20, 0.22, 0.31), 0.9))
 
 # gold braid along the top edge, on both faces
@@ -89,9 +89,15 @@ link("Button", button, material("IoV_HatButton", (0.12, 0.14, 0.26), 0.6), smoot
 # skeleton, models/../RigDump; 2026-12-11: at the old hat's bottom it sat at the nose)
 # painted: the felt worn paler along its bottom edge and at its horns' tips, a salt stain dried on one side, its
 # nap (Fable's review: on the ground and as an icon it was a smooth navy pod)
-marks = [band((0, 0, 1), -0.01, 0.014, (0.28, 0.30, 0.36), 0.7, part="Felt"),
+# (its worn edge only on its two faces, its open underside dark as a hat's inside, and no stain on its front: a grey
+# panel under it and a dark blot on it, Fable's third review)
+marks = [band((0, 0, 1), -0.01, 0.014, (0.28, 0.30, 0.36), 0.7, part="Felt", facing=(0, -1, 0)),
+         band((0, 0, 1), -0.01, 0.014, (0.28, 0.30, 0.36), 0.7, part="Felt", facing=(0, 1, 0)),
+         band((0, 0, 1), -0.02, 0.003, (0.09, 0.10, 0.15), 1.0, part="Felt", facing=(0, 0, -1)),
+         band((0, 0, 1), -0.02, 0.003, (0.09, 0.10, 0.15), 1.0, part="Crown", facing=(0, 0, -1)),
          patch((W / 2 - 0.02, 0.0, 0.06), 0.035, (0.30, 0.32, 0.38), 0.6, part="Felt"),
-         patch((-W / 2 + 0.02, 0.0, 0.06), 0.035, (0.30, 0.32, 0.38), 0.6, part="Felt"),
-         patch((0.08, -0.05, 0.10), 0.030, (0.34, 0.36, 0.42), 0.30, part="Felt", facing=(0, -1, 0))]
-export(out, "captainhat", icon_from=(0.30, -0.62, 0.62), icon_roll=-8.0, fit=True, seat=(0.0, 0.065, 0.0), marks=marks, grain=0.45)  # (its icon from above and in front: its horns' outline reads, Fable's review)
+         patch((-W / 2 + 0.02, 0.0, 0.06), 0.035, (0.30, 0.32, 0.38), 0.6, part="Felt")]
+# its icon from in front, three-quarters, a little above: the bicorne's shape, its brim up off the crown, its braid
+# and cockade (Fable's third review); on the ground it stands as worn (stand)
+export(out, "captainhat", icon_from=(0.42, -0.90, 0.30), icon_roll=-4.0, fit=True, seat=(0.0, 0.065, 0.0), marks=marks, grain=0.45, stand=True)
 pictures(out, "captainhat", (0.0, 0.0, H / 2), 0.4)

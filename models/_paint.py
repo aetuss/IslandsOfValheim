@@ -35,7 +35,13 @@ def kind_of(name):
             return kind
     return "plain"
 
-def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0):
+DENSITY = 300.0  # texels a metre, for every model (about the hardtack's and the meat's: Fable's third review); a picture
+# at least 128 (a fragment's 64 came out in blocks, seen close and as an icon)
+
+def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, density=1.0):
+    # (density: times the one DENSITY, for a thing whose drawing is what it is: the maps, at twice it, their ink and
+    # runes at the one density were blots)
+    size_cap = 1024
     sc = bpy.context.scene
     meshes = [o for o in sc.objects if o.type == "MESH"]
     if not meshes:
@@ -67,10 +73,38 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0):
     bpy.ops.uv.smart_project(angle_limit=math.radians(72), island_margin=0.06, scale_to_bounds=False)
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.average_islands_scale()
-    # (wide gaps between the pieces, each piece's colour spread into its half of the gap: far off the game draws
-    # the picture made small, and narrow gaps let the trousers' pale stitches run into their canvas, the user saw)
-    bpy.ops.uv.pack_islands(rotate=True, margin=0.06)
-    bpy.ops.object.mode_set(mode="OBJECT")
+    # One density for every model (Fable's third review: the maps' texels far finer than the hardtack's, the vest's
+    # fur collar far coarser): the picture's size from how big the model is and how much of the picture it covers,
+    # DENSITY texels a metre, in steps of 32 (the size given only a cap). The gaps between the pieces two or three
+    # texels, not a share of each piece (with a garment's hundreds of pieces the old margin left its picture nearly
+    # empty, the vest's pieces on 2% of it); the gaps are filled with their pieces' colours below. Packed again until
+    # the gap's share of the picture fits the picture's size.
+    def uv_area():
+        a3, auv = 0.0, 0.0
+        for o in meshes:
+            uvl = o.data.uv_layers.active
+            if uvl is None:
+                continue
+            for p in o.data.polygons:
+                a3 += p.area
+                uv = [uvl.data[li].uv for li in p.loop_indices]
+                auv += 0.5 * abs(sum(uv[i].x * uv[(i + 1) % len(uv)].y - uv[(i + 1) % len(uv)].x * uv[i].y for i in range(len(uv))))
+        return a3, auv
+    area3 = sum(p.area for o in meshes for p in o.data.polygons)
+    D = DENSITY * density
+    margin = 2.5 / max(128, min(size_cap, D * math.sqrt(area3 / 0.5)))
+    for attempt in range(5):
+        bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=margin)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        area3, areauv = uv_area()
+        size = int(max(128, min(size_cap, round(D * math.sqrt(area3 / max(areauv, 1e-6)) / 32.0) * 32)))
+        want = 2.5 / size
+        if abs(want - margin) / margin < 0.2 or attempt == 4:
+            break
+        margin = math.sqrt(margin * want)
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+    print("IoV density: %s %.0f cm2, on %.0f%% of a %d picture: %.0f texels a metre" % (name, area3 * 1e4, areauv * 100, size, size * math.sqrt(areauv / area3)))
     for o in meshes:
         if o.data.uv_layers.active:
             us = [d.uv for d in o.data.uv_layers.active.data]
@@ -89,7 +123,7 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0):
                 mats.append(m)
     sc.render.engine = "CYCLES"
     sc.cycles.device = "CPU"
-    sc.render.bake.margin = max(3, size // 32)
+    sc.render.bake.margin = 4
     sc.view_settings.view_transform = "Standard"
     # where each of the picture's pixels lies on the model, which way it faces and which part it is (the marks are
     # painted by these, and the glow map's parts found)
@@ -103,7 +137,7 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0):
         _build(m, base, kind_of(m.name), span, upv, image)
     sc.cycles.samples = 32
     bpy.ops.object.bake(type="EMIT")
-    glow = _marks_and_glow(image, where, facing, which, mats, lo, span, marks or [], size, grain)
+    glow = _marks_and_glow(image, where, facing, which, mats, lo, span, marks or [], size, grain, upv)
     image.filepath_raw = os.path.join(out, name + "_tex.png")
     image.file_format = "PNG"
     image.save()
@@ -167,7 +201,26 @@ def _pixels(img, size):
     return a.reshape(size * size, 4)
 
 # ---- the marks: what was tiny geometry (salt, rivets, rune strokes, embers: Fable's review) painted in ----
-def _marks_and_glow(image, where, facing, which, mats, lo, span, marks, size, grain=1.0):
+def _value_noise(p, cell, seed):
+    # smooth noise in the model's own space, one value a cell (cell: per axis, so it can be long one way)
+    import numpy as np
+    q = p / np.asarray(cell)[None, :]
+    i = np.floor(q).astype(np.int64)
+    f = q - i
+    f = f * f * (3 - 2 * f)
+    table = np.random.default_rng(seed).random(4096).astype(np.float32)
+    def h(dx, dy, dz):
+        k = ((i[:, 0] + dx) * 73856093) ^ ((i[:, 1] + dy) * 19349663) ^ ((i[:, 2] + dz) * 83492791)
+        return table[k & 4095]
+    out = 0.0
+    for dx in (0, 1):
+        for dy in (0, 1):
+            for dz in (0, 1):
+                w = (f[:, 0] if dx else 1 - f[:, 0]) * (f[:, 1] if dy else 1 - f[:, 1]) * (f[:, 2] if dz else 1 - f[:, 2])
+                out = out + w * h(dx, dy, dz)
+    return out
+
+def _marks_and_glow(image, where, facing, which, mats, lo, span, marks, size, grain=1.0, up=(0.0, 0.0, 1.0)):
     import numpy as np
     colour = _pixels(image, size)
     pos = _pixels(where, size)[:, :3] * span + np.array(lo)
@@ -219,7 +272,7 @@ def _marks_and_glow(image, where, facing, which, mats, lo, span, marks, size, gr
                 across = np.abs(np.sum(off * nrm, axis=1))
                 along = np.linalg.norm(off - np.sum(off * nrm, axis=1)[:, None] * nrm, axis=1)
                 d = np.minimum(d, np.where(across < depth, along, 1e9))
-            w = max(mk["width"], texel * 2.5) * 0.5
+            w = max(mk["width"], texel * mk.get("min_texels", 2.5)) * 0.5
             hit = (d < w).astype(np.float32)
             if mk.get("outline", True) and mk.get("colour") is not None and not mk.get("multiply"):
                 # a dark texel round it, as a line cut or painted in (Fable's second review: thin aliased lines)
@@ -256,17 +309,23 @@ def _marks_and_glow(image, where, facing, which, mats, lo, span, marks, size, gr
         if mk.get("glow") is not None:
             glow = glow * (1 - hit[:, None]) + np.array(mk["glow"])[None, :] * hit[:, None]
             any_glow = True
-    # the paint's grain in the picture itself, as the game's own: hard clusters of 2-4 texels lighter and darker,
-    # and a speck per texel (Fable's second review: ours read airbrushed, the game's is crisp texel noise)
-    noise_rng = np.random.default_rng(11)
-    def blocks(n):
-        b = noise_rng.random((size // n + 2, size // n + 2))
-        oy, ox = noise_rng.integers(0, n, 2)
-        return np.repeat(np.repeat(b, n, 0), n, 1)[oy:oy + size, ox:ox + size].reshape(-1)
-    cluster = 0.82 + 0.36 * (0.5 * blocks(3) + 0.5 * blocks(2))
-    speck = 0.93 + 0.14 * noise_rng.random(size * size)
+    # the paint's shapes in the picture itself, as the game's own are painted: patches some 4-8 texels across,
+    # drawn out along the thing's grain (its longest way, or down a hanging cloth), in three hard steps of value,
+    # a second smaller set over them a little, and a faint speck (Fable's third review: the hard clusters of 2-3
+    # texels, the same every way, read as a television's static, not as paint)
     onmodel = (part >= 0).astype(np.float32)
-    k = 1.0 + (cluster * speck - 1.0) * onmodel * grain  # (grain: less of it on worn cloth, seen close: at full it read as a chequerboard)
+    ext = pos[part >= 0].max(axis=0) - pos[part >= 0].min(axis=0) if (part >= 0).any() else np.ones(3)
+    along = np.zeros(3)
+    along[int(np.argmax(ext))] = 1.0
+    if grain < 0.99:  # (a worn cloth: its grain hangs down it)
+        along = np.abs(np.array(up, dtype=np.float64))
+    cell = np.where(along > 0.5, texel * 14.0, texel * 5.5)
+    big = _value_noise(pos, cell, 3)
+    small = _value_noise(pos, cell * 0.45, 5)
+    steps = np.where(big < 0.36, 0.86, np.where(big < 0.64, 1.0, 1.11))
+    steps = steps * np.where(small < 0.30, 0.95, np.where(small > 0.72, 1.04, 1.0))
+    speck = 0.975 + 0.05 * np.random.default_rng(11).random(size * size)
+    k = 1.0 + (steps * speck - 1.0) * onmodel * grain  # (grain: less of it on worn cloth, seen close)
     colour[:, :3] = np.clip(colour[:, :3] * k[:, None], 0.0, 1.0)
     # the gaps between the pieces filled with their nearest piece's colour, spread outwards pixel by pixel (they
     # were black: the bake clears the picture, and far off the game draws it made small, where black ran into
@@ -441,7 +500,7 @@ def _build(m, base, kind, span, upv, image):
     updot.operation = "DOT_PRODUCT"
     L(geo.outputs["Normal"], updot.inputs[0])
     updot.inputs[1].default_value = tuple(upv)
-    lift = mul_add(updot.outputs["Value"], 0.14, 0.94)
+    lift = mul_add(updot.outputs["Value"], 0.16, 0.92)  # (a broader light from above, dark below: Fable's third review)
     low = N("ShaderNodeVectorMath")
     low.operation = "DOT_PRODUCT"
     L(coord.outputs["Object"], low.inputs[0])

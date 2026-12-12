@@ -230,7 +230,7 @@ namespace IslandsOfValheim
             SE_Stats tar = SeafarerGear.Effect("IoV_SE_AshTar", "iov_se_ashtar", false);
             tar.m_ttl = 600f;
             Consumable(AshTar, new[] { "Tar" }, "iov_ashtar", 1f, Recolor.ToHue(0.04f, 0.7f, 0.55f), tar);
-            SeafarerGear.Glow(AshTar, new Color(1f, 0.32f, 0.1f), 3f, 2.4f, 1.7f, 0.45f); // embers of the burning sea still in it (a big dark lump: more light, and above it)
+            SeafarerGear.Glow(AshTar, new Color(1f, 0.32f, 0.1f), 1.2f, 0.7f, 1.7f, 0.45f); // embers of the burning sea still in it (small: at night it flooded the ground red, Fable's third review)
             Models.Dress(AshTar, "ashtar", tar); // (its own model: tar in a scorched bowl, embers in its cracks; its light stays)
             tarEffect = tar.NameHash();
 

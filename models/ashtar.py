@@ -23,7 +23,7 @@ for v in heap.verts:
     d = v.co.normalized()
     bump = 1.0 + 0.16 * noise.noise(d * 2.2 + Vector((3.1, 1.7, 0.4)))
     v.co = Vector((d.x * 0.074 * bump, d.y * 0.070 * bump, max(0.0, d.z) * 0.060 * bump + 0.020 + min(0.0, d.z) * 0.006))
-link("Tar", heap, material("IoV_TarBlackGlossy", (0.07, 0.06, 0.06), 0.30), smooth=False)
+link("Tar", heap, material("IoV_TarBlackGlossy", (0.07, 0.06, 0.06), 0.65), smooth=False)  # (half the gloss: it shone like a mirror, Fable's third review)
 
 def on_heap(x, y):
     # the heap's top at (x, y)

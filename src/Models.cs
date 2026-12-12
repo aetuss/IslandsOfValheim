@@ -264,6 +264,17 @@ namespace IslandsOfValheim
                 Vector3 moved = seat - new Vector3(hat.center.x, hat.min.y, hat.center.z);
                 foreach (Collider c in holder.GetComponentsInChildren<Collider>(true))
                     if (c.transform.parent == holder) c.transform.localPosition += moved;
+                // or, one that stands on the ground as worn (its looks' "@stand"): what it rests on a flat box under its
+                // bottom instead (the game's copy on the head has its colliders turned off, as the old ones were)
+                Bounds standing;
+                if (Number(model, "@stand") > 0f && LocalBounds(holder, mine, out standing))
+                {
+                    foreach (Collider c in holder.GetComponentsInChildren<Collider>(true))
+                        if (c.transform.parent == holder || c.transform == holder) c.enabled = false;
+                    BoxCollider under = holder.gameObject.AddComponent<BoxCollider>();
+                    under.center = new Vector3(standing.center.x, standing.min.y + 0.015f, standing.center.z);
+                    under.size = new Vector3(standing.size.x * 0.85f, 0.03f, Mathf.Max(0.05f, standing.size.z * 0.8f));
+                }
             }
             else if (holder != null && Number(model, "@held") > 0f)
             {
