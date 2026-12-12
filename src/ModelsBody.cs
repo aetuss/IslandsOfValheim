@@ -164,7 +164,8 @@ namespace IslandsOfValheim
                 Glow(m, look, glowMap);
                 // (a part that is a light of its own, Ketill's shard: twice as bright, Fable's fifth review; the eyes' glow,
                 // on the skin's part, stays as painted)
-                if (glowMap != null && look.Glow.maxColorComponent > 0f && m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", Color.white * 2f);
+                float boost = Number(model, "@glowboost"); // (its looks say how much: Hafgufa's knots, doubled, were white balls)
+                if (glowMap != null && boost > 0f && look.Glow.maxColorComponent > 0f && m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", Color.white * boost);
                 if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", look.Gloss);
                 if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", look.Metallic);
                 Opaque(m);

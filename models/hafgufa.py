@@ -69,12 +69,12 @@ MAT = {
     "Hide": material("IoV_HafgufaHideScales", (0.30, 0.36, 0.35), 0.75),
     "Belly": material("IoV_HafgufaBellyShell", (0.60, 0.60, 0.52), 0.85),
     "Fins": material("IoV_HafgufaFinsSkin", (0.27, 0.32, 0.31), 0.8),
-    "Teeth": material("IoV_HafgufaTeethBone", (0.72, 0.68, 0.57), 0.6),
-    "Mouth": material("IoV_HafgufaMouthPlain", (0.30, 0.17, 0.16), 0.6),
+    "Teeth": material("IoV_HafgufaTeethBone", (0.66, 0.60, 0.47), 0.6),  # (yellowed: whiter, they went sea-blue in the game's light)
+    "Mouth": material("IoV_HafgufaMouthFlesh", (0.36, 0.19, 0.18), 0.6),
     "Masts": material("IoV_HafgufaMastsWood", (0.36, 0.29, 0.21), 0.9),
     "Rope": material("IoV_HafgufaNetRope", (0.40, 0.32, 0.22), 1.0),
     "Kelp": material("IoV_HafgufaKelpWeed", (0.24, 0.29, 0.19), 0.9),
-    "Knots": material("IoV_HafgufaKnotsRope", (0.55, 0.78, 0.70), 0.8, 0.0, (0.55, 0.95, 0.80)),
+    "Knots": material("IoV_HafgufaKnotsLight", (0.50, 0.72, 0.64), 0.8, 0.0, (0.40, 0.75, 0.62)),  # (dimmer: white balls, they were)
 }
 
 parts_w = {}
@@ -184,19 +184,21 @@ for k in range(13):
         if 0 < i < 13 and i % 2 == 0:
             y += 0.0
         ring.append(V((x, y, z)))
-    ring.append(V((w * 0.55, mouth_y - 0.02, z)))
-    ring.append(V((-w * 0.55, mouth_y - 0.02, z)))
+    # the palate: a vault from the gums up (flat, open, it was a cardboard model's, the user saw)
+    for x_, dy in ((w - 0.07, -0.01), (w * 0.5, 0.13), (0.0, 0.17), (-w * 0.5, 0.13), (-(w - 0.07), -0.01)):
+        ring.append(V((x_, mouth_y + dy * smooth01((1.5 - z) / 0.5), z)))
     skull_rings.append(ring)
+NS = len(skull_rings[0])
 bm = grid(skull_rings)
 tipv = bm.verts.new((0.0, mouth_y + 0.12, 1.72))
-lastr = list(bm.verts)[-(16 + 1):-1]
-for i in range(16):
-    bm.faces.new((lastr[i], lastr[(i + 1) % 16], tipv))
-bm.faces.new(list(reversed(list(bm.verts)[:16])))
+lastr = list(bm.verts)[-(NS + 1):-1]
+for i in range(NS):
+    bm.faces.new((lastr[i], lastr[(i + 1) % NS], tipv))
+bm.faces.new(list(reversed(list(bm.verts)[:NS])))
 skull = part("Skull", ("Back", MAT["Hide"], MAT["Mouth"]), bm, lambda p: mix(only("Bone.004"), body_w(p), smooth01((-0.9 - p.z) / 0.35)))
 for poly in skull.data.polygons:
     c = poly.center
-    poly.material_index = 2 if poly.normal.y < -0.6 else (0 if poly.normal.y > 0.45 else 1)
+    poly.material_index = 2 if (poly.normal.y < -0.35 and abs(c.x) < skull_w(c.z) - 0.05) else (0 if poly.normal.y > 0.45 else 1)
 
 jaw_rings = []
 for k in range(11):
@@ -209,18 +211,20 @@ for k in range(11):
         x = math.cos(a) * w
         y = mouth_y - 0.03 - max(0.0, math.sin(a)) ** 0.7 * (mouth_y - 0.03 - bot)
         ring.append(V((x, y, z)))
-    ring.append(V((-w * 0.55, mouth_y - 0.01, z)))
-    ring.append(V((w * 0.55, mouth_y - 0.01, z)))
+    # its inside: gums along the edges, a trough with the tongue lying in it
+    for x_, dy in ((-(w - 0.06), 0.0), (-w * 0.5, -0.17), (0.0, -0.09), (w * 0.5, -0.17), (w - 0.06, 0.0)):
+        ring.append(V((x_, mouth_y - 0.01 + dy * smooth01((1.45 - z) / 0.5), z)))
     jaw_rings.append(ring)
+NJ = len(jaw_rings[0])
 bm = grid(jaw_rings)
 tipv = bm.verts.new((0.0, mouth_y - 0.2, 1.6))
-lastr = list(bm.verts)[-(14 + 1):-1]
-for i in range(14):
-    bm.faces.new((lastr[i], lastr[(i + 1) % 14], tipv))
-bm.faces.new(list(reversed(list(bm.verts)[:14])))
+lastr = list(bm.verts)[-(NJ + 1):-1]
+for i in range(NJ):
+    bm.faces.new((lastr[i], lastr[(i + 1) % NJ], tipv))
+bm.faces.new(list(reversed(list(bm.verts)[:NJ])))
 jaw = part("Jaw", ("Hide", MAT["Belly"], MAT["Mouth"]), bm, lambda p: only("Bone.005"))
 for poly in jaw.data.polygons:
-    poly.material_index = 2 if poly.normal.y > 0.6 else (1 if poly.normal.y < -0.5 else 0)
+    poly.material_index = 2 if (poly.normal.y > 0.35 and abs(poly.center.x) < skull_w(poly.center.z) * 0.9 - 0.03) else (1 if poly.normal.y < -0.5 else 0)
 
 def cone(base, direction, length, r, sides=5, bend=None):
     d = V(direction).normalized()
@@ -242,14 +246,29 @@ for s in (1, -1):
     for k in range(9):
         z = -0.35 + 1.85 * k / 8
         x = s * (skull_w(z) - 0.07)
-        ln = 0.17 + 0.12 * (1.0 if k in (6, 7) else rnd.random() * 0.5)
+        ln = (0.17 + 0.12 * (1.0 if k in (6, 7) else rnd.random() * 0.5)) * (0.45 + 0.55 * smooth01((z + 0.4) / 0.7))  # (small at the back: a big one there hung out of the shut mouth, the user saw)
         up_teeth.append(cone(V((x, mouth_y + 0.04, z)), (s * 0.15 * rnd.uniform(-1, 1), -1.0, 0.1), ln, 0.05))
     for k in range(8):
         z = -0.2 + 1.65 * k / 7 + 0.1
-        x = s * (skull_w(z) * 0.9 - 0.08)
-        ln = 0.15 + 0.1 * rnd.random()
-        low_teeth.append(cone(V((x, mouth_y - 0.06, z)), (s * 0.12 * rnd.uniform(-1, 1), 1.0, -0.05), ln, 0.045))
+        x = s * (skull_w(z) * 0.9 - 0.075)
+        ln = (0.2 + 0.1 * rnd.random()) * (0.55 + 0.45 * smooth01((z + 0.2) / 0.6))  # (as big as the upper ones: small, they were studs)
+        low_teeth.append(cone(V((x, mouth_y - 0.03, z)), (s * 0.12 * rnd.uniform(-1, 1), 1.0, -0.05), ln, 0.05))
 part("TeethUp", "Teeth", merge(up_teeth), lambda p: only("Bone.004"))
+# the eyes: modelled, half sunk in her skull under a heavy brow, glowing the drowned's sea-green (painted on, they
+# were a few centimetres on a 75 m beast, and fell in the wrong place when the head grew: the user saw none)
+MAT["Eyes"] = material("IoV_HafgufaEyesLight", (0.30, 0.55, 0.46), 0.3, 0.0, (0.25, 0.60, 0.48))  # (sea-green and dim: pale and bright, they were a cartoon's, white)
+eyes, brows = [], []
+for s in (1, -1):
+    ez = 0.15
+    c = V((s * (skull_w(ez) * 0.84), mouth_y + 0.46, ez))
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.16)  # (0.13 small on her head, 0.2 a cartoon's)
+    for v in bm.verts:
+        v.co = c + V((v.co.x * 0.75, v.co.y * 0.85, v.co.z * 1.15))
+    eyes.append(bm)
+    brows.append(tube([tuple(c + V((-s * 0.08, 0.19, 0.28))), tuple(c + V((s * 0.05, 0.23, 0.0))), tuple(c + V((-s * 0.03, 0.18, -0.28)))], 0.1, sides=6))
+part("Eyes", "Eyes", merge(eyes), lambda p: only("Bone.004"))
+part("Brows", "Back", merge(brows), lambda p: only("Bone.004"))
 part("TeethLow", "Teeth", merge(low_teeth), lambda p: only("Bone.005"))
 
 # the crown: broken masts and oars grown into her skull, leaning back, bound with rope at their feet
@@ -324,22 +343,31 @@ for k in range(7):
     p0 = on_body(z, s * span, 0.07)
     ropes.append(tube([tuple(p0), tuple(p0 + V((s * 0.15, -0.6, -0.2))), tuple(p0 + V((s * 0.1, -1.2, -0.35)))], 0.045, sides=4))
 part("Net", "Rope", merge(ropes), lambda p: body_w(V((p.x * 0.8, p.y, p.z))))
-knots, knot_at = [], []
+# (a knot: three rings of the net's rope crossed, the light inside showing between them; glowing balls, they were
+# "so-so", the user said)
+knots, knot_rope, knot_at = [], [], []
 for name, a in (("Tail3", 1.1), ("Tail6", -1.1), ("Tail9", 1.1)):
     z = J[name].z - 0.6
-    c = on_body(z, a, 0.2)
+    c = on_body(z, a, 0.22)
     knot_at.append((name, c))
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.26)
+    bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.15)
     for v in bm.verts:
-        v.co = c + V((v.co.x, v.co.y * 0.85, v.co.z * 1.1))
+        v.co = c + v.co
     knots.append(bm)
-part("Knots", "Knots", merge(knots), lambda p: only(min(knot_at, key=lambda kc: (kc[1] - p).length)[0]))
+    for axis in (V((1, 0, 0)), V((0, 1, 0)), V((0, 0, 1))):
+        u_ = axis.cross(V((0.3, 0.5, 0.8))).normalized()
+        v_ = axis.cross(u_).normalized()
+        knot_rope.append(tube([tuple(c + (u_ * math.cos(math.tau * i / 10) + v_ * math.sin(math.tau * i / 10)) * 0.2) for i in range(10)], 0.055, sides=5, closed=True))
+def knot_w(p):
+    return only(min(knot_at, key=lambda kc: (kc[1] - p).length)[0])
+part("Knots", "Knots", merge(knots), knot_w)
+part("KnotRope", "Rope", merge(knot_rope), knot_w)
 
 # the head half again as big from the jaw's hinge (small, it read as a fish's, not the concept's crocodile's)
 HS = 1.3
 for o in scene().objects:
-    if o.type == "MESH" and o.name in ("Skull", "Jaw", "TeethUp", "TeethLow", "Masts", "MastRope", "Kelp"):
+    if o.type == "MESH" and o.name in ("Skull", "Jaw", "TeethUp", "TeethLow", "Masts", "MastRope", "Kelp", "Eyes", "Brows"):
         for v in o.data.vertices:
             v.co = HINGE + (v.co - HINGE) * HS
 objects = [o for o in scene().objects if o.type == "MESH"]
@@ -389,8 +417,12 @@ from _paint import paint
 glow = (0.55, 0.95, 0.80)
 marks = []
 for s in (1, -1):
-    marks.append(patch((s * 0.62, mouth_y + 0.52, 0.2), 0.12, (0.12, 0.14, 0.15), 1.0, part="Back"))  # (the socket)
-    marks.append(patch((s * 0.64, mouth_y + 0.52, 0.22), 0.06, (0.62, 0.86, 0.78), 1.0, part="Back", glow=glow))
+    eye = HINGE + (V((s * 0.62, mouth_y + 0.52, 0.2)) - HINGE) * HS  # (where the eye is on the head as made bigger)
+    marks.append(patch(tuple(eye), 0.13, (0.12, 0.14, 0.15), 1.0, part="Back"))  # (the socket)
+    eye_c = HINGE + (V((s * (skull_w(0.15) * 0.84), mouth_y + 0.46, 0.15)) - HINGE) * HS
+    # (its pupil: a dark slit down the eye)
+    marks.append(stroke([tuple(eye_c + V((s * 0.2, 0.18, 0.0))), tuple(eye_c + V((s * 0.2, -0.18, 0.0)))], 0.05, (0.05, 0.08, 0.07), part="Eyes", depth=0.2, outline=False, glow=(0.0, 0.0, 0.0)))
+    marks.append(patch(tuple(HINGE + (V((0.0, mouth_y - 0.12, 0.5)) - HINGE) * HS), 0.45, (0.46, 0.25, 0.23), 0.8, part="Mouth"))  # (the tongue, lighter)
 # barnacles: on her skull and the front of her back, pale; a few on the masts
 marks.append(dots((0.0, mouth_y + 0.6, -0.2), 1.1, 40, 0.05, (0.66, 0.63, 0.55), part="Back"))
 marks.append(dots((0.0, 0.6, -4.0), 2.5, 50, 0.06, (0.64, 0.62, 0.54), part="Back"))

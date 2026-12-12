@@ -103,6 +103,13 @@ namespace IslandsOfValheim
                     string name = "pose_" + Safe(clip.name) + "_" + Mathf.RoundToInt(f * 100f);
                     yield return Shoot(name + "_a_front", both + (face * 8f + side * 1.2f + Vector3.up * 0.6f) * k, both, Zoom(tall * 1.5f, 8f * k));
                     yield return Shoot(name + "_b_back", mid + (-face * 6f - side * 2f + Vector3.up * 0.8f) * k, mid, Zoom(tall * 1.35f, 6.3f * k));
+                    if (sea)
+                    {
+                        // (the head close, as posed: the bite's open jaw seen from beside and before)
+                        Transform hb = KetillBoss.Bone(boss.transform, "Bone.004");
+                        Vector3 hp = hb != null ? hb.position : mid;
+                        yield return Shoot(name + "_d_head", hp + face * 14f + side * 9f + Vector3.up * 3f, hp, Zoom(14f, 17f));
+                    }
                     if (!sea && (f == 0.5f || f == 0f && clip.isLooping)) yield return Shoot(name + "_c_below", mid + face * 4.5f + side * 0.8f - Vector3.up * (mid.y - atOurs.y - 0.35f), mid, Zoom(tall * 1.4f, 4.6f));
                 }
             }

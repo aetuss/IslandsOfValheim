@@ -841,3 +841,4 @@ with open(os.path.join(out, "ketill_looks.txt"), "a", encoding="utf-8", newline=
         f.write(" ".join([part_name(m)] + ["%.4f" % x for x in m["iov_look"]]) + "\n")
     # (where the fragment hangs, in his body mesh's space: the mod puts its light there, by the chest's bone, KetillBoss)
     f.write("@glowat %.7g %.7g %.7g\n" % tuple(rig.to_mesh @ shard_c))
+    f.write("@glowboost 2\n")  # (the shard twice as bright, Fable's fifth review)
