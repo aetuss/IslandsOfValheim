@@ -104,7 +104,7 @@ namespace IslandsOfValheim
                 Reskin(caulk.ItemPrefab, caulk.ItemDrop.m_itemData.m_shared, "Hammer", BossKit.Cast(new Color(0.16f, 0.11f, 0.08f), 0.5f, 0.9f));
                 Models.Dress(Caulk, "caulkingkit", null); // (its own model: a tar bucket, a spatula, oakum; in place of the hammer)
             }
-            Glow(Lure, new Color(1f, 0.72f, 0.3f), 1.9f, 1.5f, 1f); // old amber, carved: it catches the light
+            Glow(Lure, new Color(1f, 0.72f, 0.3f), 0.9f, 0.5f, 1f); // old amber, carved: it catches the light (a little: at night it lit up all round it as day, Fable's fourth review)
             Models.Dress(Lure, "ancientlure", null); // (its own model: a fish carved in amber; its light stays)
 
             hatEffect = Hash(hat); vestEffect = Hash(vest); trousersEffect = Hash(trousers); capeEffect = Hash(cape);

@@ -46,7 +46,16 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, densit
     meshes = [o for o in sc.objects if o.type == "MESH"]
     if not meshes:
         return
-    span = max((max(v.co[i] for o in meshes for v in o.data.vertices) - min(v.co[i] for o in meshes for v in o.data.vertices)) for i in range(3)) or 0.1
+    # its size: its biggest part's (a garment's worn parts and its bundle on the ground are made metres apart; the whole
+    # scene's size, 4 m and more, made its shade from closing in reach half a metre and darkened the trousers' legs
+    # where they face each other in black shards, Fable's fourth review)
+    def extent(objs):
+        if not objs or not any(len(o.data.vertices) for o in objs):
+            return 0.0
+        return max((max(v.co[i] for o in objs for v in o.data.vertices) - min(v.co[i] for o in objs for v in o.data.vertices)) for i in range(3))
+    whole = extent(meshes)
+    span = max(extent([o]) for o in meshes) if whole > 2.0 else whole
+    span = span or 0.1
     # its faces joined where they meet (a garment's are each made apart, _garment.py: each was its own little piece
     # of the picture, a dot of flat colour, and a seam or the fur's strands had no room to be painted)
     import bmesh

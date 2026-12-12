@@ -22,7 +22,7 @@ HIPS = {0, 1, 45, 49}
 knees, knee_mid = [], []
 # the seat: round the hips from the waist down to the fork, then each leg on its own
 seat_levels = [1.045, 1.00, 0.955, 0.915]
-seat = [t.ring(y, 0.012, bones=HIPS, count=20) for y in seat_levels]
+seat = [t.ring(y, 0.020, bones=HIPS, count=20) for y in seat_levels]
 ring_loft(g, "Canvas", seat, t.from_spine, closed=False)
 
 # the legs: from inside the seat down the thigh, past the knee to the middle of the calf
@@ -30,18 +30,20 @@ for up, knee, foot, tb, sb, other in (("LeftUpLeg", "LeftLeg", "LeftFoot", {45, 
     thigh, thigh_axis, thigh_ring = t.limb(up, knee, tb, far=0.3, exclude=other)
     shin, shin_axis, shin_ring = t.limb(knee, foot, sb, far=0.3, exclude=other)
     N = 10
-    rings = [thigh_ring(tt, N, 0.014 + 0.004 * (1 - tt)) for tt in (0.05, 0.22, 0.42, 0.62, 0.82, 0.97)]
-    rings += [shin_ring(tt, N, 0.012) for tt in (0.08, 0.17)]  # (to just below the knee: at mid-calf the legs all but touch, and the two cuffs met as a bar, the user saw)
+    # (further off the leg, more at the knee: the body's own leg, its dark underclothes, came through in black shards
+    # standing and crouched once the knee plates were gone, Fable's fourth review)
+    rings = [thigh_ring(tt, N, 0.020 + 0.004 * (1 - tt) + (0.010 if tt > 0.75 else 0.0)) for tt in (0.05, 0.22, 0.42, 0.62, 0.82, 0.97)]
+    rings += [shin_ring(tt, N, e) for tt, e in ((0.08, 0.030), (0.17, 0.020))]  # (to just below the knee: at mid-calf the legs all but touch, and the two cuffs met as a bar, the user saw)
     ring_loft(g, "Canvas", rings[:6], thigh_axis)
     ring_loft(g, "Canvas", rings[5:], shin_axis)
     # rolled up at mid-calf: a thick fold
-    roll = [shin_ring(tt, N, e) for tt, e in ((0.14, 0.013), (0.17, 0.018), (0.23, 0.018), (0.26, 0.013))]  # (a little thinner: at a crouch its fold stood out, Fable's third review)
+    roll = [shin_ring(tt, N, e) for tt, e in ((0.14, 0.019), (0.17, 0.024), (0.23, 0.024), (0.26, 0.019))]  # (a little thinner: at a crouch its fold stood out, Fable's third review)
     ring_loft(g, "Rolled", roll, shin_axis)
     # a leather patch on the knee, its edge stitched: painted on the canvas (as plates over it they stood off the knee
     # at a crouch, Fable's third review: "floating plates")
     knees.append([thigh(tt, math.radians(-55 + 110 * k / 4), 0.014) for k in range(5) for tt in (0.84,)] + [thigh(1.0, math.radians(55), 0.014), shin(0.13, math.radians(55), 0.013)]
                  + [shin(0.13, math.radians(55 - 110 * k / 4), 0.013) for k in range(5)] + [shin(0.13, math.radians(-55), 0.013), thigh(1.0, math.radians(-55), 0.014), thigh(0.84, math.radians(-55), 0.014)])
-    knee_mid.append(thigh(1.0, 0.0, 0.014))
+    knee_mid.append(thigh(1.0, 0.0, 0.026))
 
 # the rope drawstring round the waist, knotted at the front, its two ends hanging
 waist = t.ring(1.040, 0.024, bones=HIPS, count=20)

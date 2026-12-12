@@ -214,10 +214,11 @@ neck = Vector((0.0, (TOP + NECK) / 2, centre_z(TOP)))
 # (the fur in clumps some two texels across, not specks: at the one density specks read as a chequer, Fable's third
 # review; and the same on the bundle's roll)
 fur_at = G + Vector((0.0, 0.115, 0.076))
-marks = [dots(tuple(neck), 0.25, 150, 0.0080, (0.46, 0.38, 0.29), part="Fur"),
-         dots(tuple(neck), 0.25, 120, 0.0075, (0.24, 0.18, 0.12), part="Fur"),
-         dots(tuple(fur_at), 0.22, 60, 0.0080, (0.46, 0.38, 0.29), part="Fur"),
-         dots(tuple(fur_at), 0.22, 50, 0.0075, (0.24, 0.18, 0.12), part="Fur")]
+# (smaller and nearer the fur's own colour: big dark and light clumps read as a leopard's spots, Fable's fourth review)
+marks = [dots(tuple(neck), 0.25, 260, 0.0060, (0.43, 0.35, 0.27), part="Fur"),
+         dots(tuple(neck), 0.25, 200, 0.0055, (0.30, 0.24, 0.17), part="Fur"),
+         dots(tuple(fur_at), 0.22, 90, 0.0060, (0.43, 0.35, 0.27), part="Fur"),
+         dots(tuple(fur_at), 0.22, 70, 0.0055, (0.30, 0.24, 0.17), part="Fur")]
 seam = [ring(y, 0.034, start=math.pi, end=math.pi, count=1)[0] for y in levels]
 marks.append(stroke([tuple(p) for p in seam], 0.0120, (0.13, 0.15, 0.19), part="Wool", depth=0.03))
 for side in (-1, 1):
