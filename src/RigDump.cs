@@ -14,7 +14,7 @@ namespace IslandsOfValheim
     // mesh's points, triangles and weights where the game lets them be read. Only read; nothing of the game changed.
     internal static class RigDump
     {
-        static readonly string[] Items = { "ArmorLeatherChest", "ArmorLeatherLegs", "CapeDeerHide", "CapeLinen", "HelmetLeather", "HelmetFishingHat", "SpearChitin",
+        static readonly string[] Items = { "ArmorLeatherChest", "ArmorLeatherLegs", "CapeDeerHide", "CapeLinen", "HelmetLeather", "HelmetFishingHat", "SpearChitin", "draugr_sword",
             Story.Ketill, Story.Grimr, Story.OrmrBoss, Story.Hafdis, Kolga.Prefab, RanNet.Hafgufa }; // (the bosses: the game's creatures they are made from, as we have them)
 
         internal static void Run()

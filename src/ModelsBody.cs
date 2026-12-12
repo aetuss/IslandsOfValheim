@@ -32,6 +32,7 @@ namespace IslandsOfValheim
             List<string> parts;
             Mesh mesh = SkinMesh(skin.text, model, body.sharedMesh.bindposes, out parts);
             if (mesh == null || parts.Count == 0) { Plugin.Log.LogWarning(creature.name + ": its body " + model + " is empty"); return false; }
+            mesh.RecalculateTangents(); // (the creature's shader lights by them: without, a shade can fall black)
             Mesh source = Object.Instantiate(mesh); // (kept in the skin's bone order, for its ragdoll's bones)
             source.name = mesh.name;
             if (!OnBones(mesh, names, body)) return false;
@@ -43,6 +44,35 @@ namespace IslandsOfValheim
             Put(body, mesh, materials);
             Plugin.Log.LogInfo(creature.name + ": its own body " + model + " (" + mesh.vertexCount / 3 + " triangles, " + parts.Count + " parts) on the game's " + body.bones.Length + " bones");
             return true;
+        }
+
+        // A point a creature's body model names in its looks ("@<key> x y z", in its body mesh's space), where it is on
+        // the creature as it stands: through the bone given, as the body is drawn (its bind pose). False if none.
+        internal static bool BodyPoint(GameObject creature, string model, string key, string bone, out Transform on, out Vector3 world)
+        {
+            on = null;
+            world = Vector3.zero;
+            TextAsset text = Bundle != null ? Bundle.LoadAsset<TextAsset>(model + "_looks") : null;
+            SkinnedMeshRenderer body = BodyOf(creature);
+            if (text == null || body == null || body.sharedMesh == null) return false;
+            System.Globalization.CultureInfo c = System.Globalization.CultureInfo.InvariantCulture;
+            System.Globalization.NumberStyles n = System.Globalization.NumberStyles.Float;
+            foreach (string line in text.text.Split('\n'))
+            {
+                string[] f = line.Trim().Split(' ');
+                float x, y, z;
+                if (f.Length < 4 || f[0] != key || !float.TryParse(f[1], n, c, out x) || !float.TryParse(f[2], n, c, out y) || !float.TryParse(f[3], n, c, out z)) continue;
+                Transform[] bones = body.bones;
+                Matrix4x4[] binds = body.sharedMesh.bindposes;
+                for (int i = 0; i < bones.Length && i < binds.Length; i++)
+                    if (bones[i] != null && bones[i].name == bone)
+                    {
+                        on = bones[i];
+                        world = (bones[i].localToWorldMatrix * binds[i]).MultiplyPoint3x4(new Vector3(x, y, z));
+                        return true;
+                    }
+            }
+            return false;
         }
 
         // the creature's skinned body: the one VisEquipment wears things on, else its biggest skinned mesh
@@ -105,8 +135,12 @@ namespace IslandsOfValheim
         static Material[] BodyMaterials(string model, List<string> parts, SkinnedMeshRenderer body)
         {
             Dictionary<string, Look> looks = Looks(model);
+            // On the creature's own material (its shader lit as the game's creatures are: on the Standard shader his face
+            // and mantle went sea-blue in every shade beside the warm draugr, the 2026-12-12 tour), its pictures taken off
+            // and ours put on; the Standard shader if it has none.
+            Material basis = body.sharedMaterial;
             Shader shader = StandardShader();
-            if (shader == null) shader = body.sharedMaterial != null ? body.sharedMaterial.shader : null;
+            if (shader == null && basis != null) shader = basis.shader;
             Texture2D painted = Bundle.LoadAsset<Texture2D>(model + "_tex");
             Texture2D glowMap = Bundle.LoadAsset<Texture2D>(model + "_glow");
             Material[] materials = new Material[parts.Count];
@@ -114,11 +148,23 @@ namespace IslandsOfValheim
             {
                 Look look;
                 if (!looks.TryGetValue(parts[i], out look)) { look.Colour = new Color(0.6f, 0.6f, 0.6f); look.Gloss = 0.2f; }
-                Material m = new Material(shader);
+                Material m = basis != null ? new Material(basis) : new Material(shader);
+                if (basis != null)
+                {
+                    foreach (string map in m.GetTexturePropertyNames()) m.SetTexture(map, null);
+                    foreach (string map in m.GetTexturePropertyNames()) { m.SetTextureScale(map, Vector2.one); m.SetTextureOffset(map, Vector2.zero); }
+                    m.DisableKeyword("_NORMALMAP");
+                    m.DisableKeyword("_METALLICGLOSSMAP");
+                    m.DisableKeyword("_EMISSION");
+                    if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", Color.black);
+                }
                 m.name = "IoV_" + model + "_" + parts[i];
                 if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", painted != null ? painted : Texture2D.whiteTexture);
                 if (m.HasProperty("_Color")) m.SetColor("_Color", painted != null ? Color.white : look.Colour);
                 Glow(m, look, glowMap);
+                // (a part that is a light of its own, Ketill's shard: twice as bright, Fable's fifth review; the eyes' glow,
+                // on the skin's part, stays as painted)
+                if (glowMap != null && look.Glow.maxColorComponent > 0f && m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", Color.white * 2f);
                 if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", look.Gloss);
                 if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", look.Metallic);
                 Opaque(m);

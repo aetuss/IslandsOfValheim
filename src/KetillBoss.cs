@@ -5,8 +5,9 @@ using UnityEngine;
 
 namespace IslandsOfValheim
 {
-    // Ketill as a boss of his own, made of the game's own parts: an Elite Draugr grown bigger, dark and wet
-    // as one who lay long in the sea, with the fragment glowing sea-green on his chest. His fight goes in
+    // Ketill as a boss of his own: the drowned Brim captain, on the Elite Draugr's skeleton (its animations and
+    // mind) but in a body of his own (models/ketill.py: hooded bone-white mantle, rusted shoulder plate, the chain
+    // with the first fragment, an ember-amber shard, glowing on his chest; coin pouches; his own sea-sword). His fight goes in
     // three stages by his health:
     //   0. full: now and then a heavy blow, his blade strikes the ground and throws back whoever is near;
     //   1. two thirds: he calls his dead crew up out of the ground (once);
@@ -22,7 +23,7 @@ namespace IslandsOfValheim
         internal const string GlowChild = "IoV_KetillGlow";
         internal const float Scale = 1.3f;
         internal const float Health = 700f; // before his star: about twice that in the fight
-        internal static readonly Color Glow = new Color(0.35f, 1f, 0.72f);
+        internal static readonly Color Glow = new Color(1f, 0.56f, 0.2f); // (the shard's ember amber; it was sea-green before his own body)
 
         internal static void Setup(GameObject go)
         {
@@ -33,10 +34,12 @@ namespace IslandsOfValheim
                 body.m_health = Health;
                 BossKit.Steady(body, "Ketill"); // a boss: not so easily knocked off his feet
             }
-            Look(go);
-            OwnBody(go);
+            // (his own body, sword and light since 2026-12-12: nothing of the draugr's looks is repainted any more)
+            bool own = OwnBody(go);
+            if (!own) Look(go);
             AddGlow(go);
-            Cape(go, body);
+            if (own) Sword(body);
+            else Cape(go, body);
             go.AddComponent<KetillFight>();
             RegisterTide();
             RegisterBolt();
@@ -51,9 +54,9 @@ namespace IslandsOfValheim
 
         // His own body (models/ketill.py) on the Elite Draugr's skeleton, so no one knows the game's creature in him;
         // the game's glowing eyes (set in the game's face) go with its body.
-        static void OwnBody(GameObject go)
+        static bool OwnBody(GameObject go)
         {
-            if (!Models.CreatureBody(go, "ketill")) return;
+            if (!Models.CreatureBody(go, "ketill")) return false;
             Transform head = Bone(go.transform, "Head");
             if (head != null)
                 foreach (MeshRenderer eye in head.GetComponentsInChildren<MeshRenderer>(true))
@@ -62,14 +65,54 @@ namespace IslandsOfValheim
                         eye.enabled = false;
                         foreach (ParticleSystem smoke in eye.GetComponentsInChildren<ParticleSystem>(true)) smoke.gameObject.SetActive(false); // (the draugr's purple eye-smoke)
                     }
+            // the draugr's own smoke and flies off him (the sea still drips from him)
+            foreach (ParticleSystem ps in go.GetComponentsInChildren<ParticleSystem>(true))
+                if (ps.name.StartsWith("evil_smoke") || ps.name == "flies") ps.gameObject.SetActive(false);
+            return true;
         }
 
-        // The fragment about his neck: a light on his chest that moves with him.
+        // His own sea-sword (models/ketillsword.py) in his hand: the Elite Draugr's sword cloned, his alone (every draugr
+        // carries the game's), dressed in our model, and given him in its place. Its blows are the draugr sword's.
+        internal const string SwordPrefab = "IoV_KetillSword";
+        static void Sword(Humanoid body)
+        {
+            if (body == null) return;
+            GameObject sword = PrefabManager.Instance.GetPrefab(SwordPrefab);
+            if (sword == null)
+            {
+                if (PrefabManager.Instance.GetPrefab("draugr_sword") == null) return;
+                Jotunn.Entities.CustomItem item = new Jotunn.Entities.CustomItem(SwordPrefab, "draugr_sword");
+                if (item.ItemDrop == null) return;
+                if (!Models.Dress(item.ItemPrefab, "ketillsword", item.ItemDrop.m_itemData.m_shared)) return; // (no model: he keeps the game's sword)
+                ItemManager.Instance.AddItem(item);
+                sword = item.ItemPrefab;
+            }
+            // (the Elite Draugr's sword is among its random weapons, not its default items: the first try left him the game's)
+            foreach (GameObject[] list in new[] { body.m_defaultItems, body.m_randomWeapon, body.m_randomArmor, body.m_randomShield })
+                if (list != null)
+                    for (int i = 0; i < list.Length; i++)
+                        if (list[i] != null && list[i].name == "draugr_sword") list[i] = sword;
+            if (body.m_randomSets != null)
+                foreach (Humanoid.ItemSet set in body.m_randomSets)
+                    if (set != null && set.m_items != null)
+                        for (int i = 0; i < set.m_items.Length; i++)
+                            if (set.m_items[i] != null && set.m_items[i].name == "draugr_sword") set.m_items[i] = sword;
+            Plugin.Debug("Ketill carries his own sea-sword");
+        }
+
+        // The fragment about his neck: a light where the amber shard hangs on his chest, moving with him.
         static void AddGlow(GameObject go)
         {
             Transform chest = Bone(go.transform, "Spine2") ?? Bone(go.transform, "Spine1") ?? Bone(go.transform, "Spine");
             GameObject glow = new GameObject(GlowChild);
-            if (chest != null)
+            Transform on;
+            Vector3 at;
+            if (Models.BodyPoint(go, "ketill", "@glowat", "Spine2", out on, out at))
+            {
+                glow.transform.SetParent(on, true);
+                glow.transform.position = at;
+            }
+            else if (chest != null)
             {
                 glow.transform.SetParent(chest, false);
                 glow.transform.localPosition = Vector3.zero;
@@ -82,8 +125,8 @@ namespace IslandsOfValheim
             Light light = glow.AddComponent<Light>();
             light.type = LightType.Point;
             light.color = Glow;
-            light.range = 3.5f;
-            light.intensity = 1.4f;
+            light.range = 2.5f; // (small and dim: a shard's ember on a bone-white mantle, not a lamp)
+            light.intensity = 0.8f;
             light.shadows = LightShadows.None;
             Plugin.Debug("Ketill's glow on " + (chest != null ? chest.name : "his root"));
         }
@@ -388,8 +431,8 @@ namespace IslandsOfValheim
             if (glow == null) return;
             bool cursed = stage >= 2;
             float pulse = Mathf.Sin(Time.time * (cursed ? 6f : 2f)) * 0.5f + 0.5f;
-            glow.intensity = cursed ? 2.2f + pulse * 1.3f : 1.1f + pulse * 0.5f;
-            glow.range = cursed ? 6f : 3.5f;
+            glow.intensity = cursed ? 1.6f + pulse * 0.9f : 0.7f + pulse * 0.3f;
+            glow.range = cursed ? 4.5f : 2.5f;
         }
 
         void Run(int stage)

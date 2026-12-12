@@ -64,7 +64,10 @@ namespace IslandsOfValheim
             atTheirs.y = Ground(atTheirs, stage.y);
             Place(boss, atOurs);
             Place(host, atTheirs);
+            Arm(boss);
+            Arm(host);
             yield return Wait(2f);
+            GripIn(boss);
             Describe(boss);
             Describe(host);
             float tall = Height(boss);
@@ -105,11 +108,31 @@ namespace IslandsOfValheim
             // a player could stand: on land, with nothing between)
             Vector3 pair = (atOurs + atTheirs) * 0.5f;
             Vector3 front = Facing(boss, fwd);
+            GameObject torch = null;
             for (int night = 0; night < 2; night++)
             {
                 Day(night == 0 ? 0.5f : 0.02f);
+                if (night == 1 && ZNetScene.instance.GetPrefab("piece_groundtorch_wood") != null)
+                {
+                    // (a torch beside them by night: his shard's light judged next to the game's own, Fable's method)
+                    Vector3 t = pair + Vector3.Cross(Vector3.up, front) * 3.2f + front * 0.8f;
+                    t.y = Ground(t, pair.y);
+                    torch = Object.Instantiate(ZNetScene.instance.GetPrefab("piece_groundtorch_wood"), t, Quaternion.identity);
+                    made.Add(torch);
+                }
                 yield return Wait(3f);
                 string when = night == 0 ? "day" : "night";
+                // ours close: as a whole before and behind, its face, its left (the plate's side), its sword
+                {
+                    Vector3 c = Centre(boss), f = Facing(boss, front), left = -Vector3.Cross(Vector3.up, f);
+                    Transform headBone = KetillBoss.Bone(boss.transform, "Head"), hand = KetillBoss.Bone(boss.transform, "RightHand");
+                    Vector3 head = headBone != null ? headBone.position + Vector3.up * 0.4f : c + Vector3.up;
+                    yield return Shoot("close_" + when + "_front", c + f * 5.5f + left * 1.5f + Vector3.up * 0.3f, c, Zoom(tall * 1.15f, 5.7f));
+                    yield return Shoot("close_" + when + "_face", head + f * 3.2f + Vector3.up * 0.1f, head, Zoom(1.1f, 3.2f));
+                    yield return Shoot("close_" + when + "_back", c - f * 5.5f - left * 1.2f + Vector3.up * 0.4f, c, Zoom(tall * 1.15f, 5.7f));
+                    yield return Shoot("close_" + when + "_left", c + left * 5.5f + f * 0.8f + Vector3.up * 0.4f, c, Zoom(tall * 1.15f, 5.6f));
+                    if (hand != null) yield return Shoot("close_" + when + "_sword", hand.position + f * 3.2f - left * 1.6f + Vector3.up * 0.6f, hand.position + f * 0.4f, Zoom(2.2f, 3.6f));
+                }
                 foreach (float d in new[] { 3f, 10f, 30f })
                     foreach (int back in new[] { 0, 1 })
                     {
@@ -198,9 +221,6 @@ namespace IslandsOfValheim
             foreach (BaseAI ai in go.GetComponentsInChildren<BaseAI>(true)) ai.enabled = false;
             KetillFight fight = go.GetComponent<KetillFight>();
             if (fight != null) fight.enabled = false;
-            // (its own light off: the body is looked at in the day's and night's light alone; the fragment's light is
-            // looked at on its own when it's made anew)
-            foreach (Light l in go.GetComponentsInChildren<Light>(true)) l.enabled = false;
             return go;
         }
 
@@ -209,6 +229,48 @@ namespace IslandsOfValheim
         {
             foreach (Animator a in go.GetComponentsInChildren<Animator>(true)) a.enabled = !still;
             foreach (CharacterAnimEvent e in go.GetComponentsInChildren<CharacterAnimEvent>(true)) e.enabled = !still;
+        }
+
+        // its weapon in its hand (its mind is stilled, and the mind is what draws it)
+        static void Arm(GameObject go)
+        {
+            Humanoid h = go.GetComponent<Humanoid>();
+            if (h == null) return;
+            foreach (ItemDrop.ItemData item in h.GetInventory().GetAllItems())
+                if (item.IsWeapon()) { note(go.name + " holds " + (item.m_dropPrefab != null ? item.m_dropPrefab.name : item.m_shared.m_name) + ": " + h.EquipItem(item, true)); return; }
+            note(go.name + " has no weapon");
+        }
+
+        // where the held weapon's grip is in the body mesh's own space, through the hand's bone (as the body's bind pose
+        // draws it): so the hand can be modelled closed round it. The held look's "attach" space: the grip along +z
+        // through x 0.078, y -0.021 (models/ketillsword.py).
+        static void GripIn(GameObject go)
+        {
+            SkinnedMeshRenderer body = null;
+            foreach (SkinnedMeshRenderer r in go.GetComponentsInChildren<SkinnedMeshRenderer>(true)) if (r.sharedMesh != null && r.sharedMesh.name.StartsWith("IoV_skin_")) body = r;
+            Transform held = null;
+            foreach (Transform t in go.GetComponentsInChildren<Transform>(true)) if (t.name == "IoV_Model_ketillsword") held = t;
+            if (body == null || held == null) { note("grip: no body or no held sword"); return; }
+            Transform[] bones = body.bones;
+            Matrix4x4[] binds = body.sharedMesh.bindposes;
+            for (int i = 0; i < bones.Length; i++)
+            {
+                if (bones[i] == null || bones[i].name != "RightHand") continue;
+                Matrix4x4 toMesh = (bones[i].localToWorldMatrix * binds[i]).inverse;
+                System.Text.StringBuilder s = new System.Text.StringBuilder("grip in the body mesh's space:");
+                foreach (float z in new[] { -0.125f, -0.065f, 0f, 0.1f, 0.15f, 1.3f })
+                    s.Append(" z").Append(z.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)).Append("=").Append(V7(toMesh.MultiplyPoint3x4(held.TransformPoint(new Vector3(0.078f, -0.021f, z)))));
+                s.Append(" x1=").Append(V7(toMesh.MultiplyPoint3x4(held.TransformPoint(new Vector3(1.078f, -0.021f, 0f)))));
+                s.Append(" y1=").Append(V7(toMesh.MultiplyPoint3x4(held.TransformPoint(new Vector3(0.078f, 0.979f, 0f)))));
+                s.Append(" (its scale in the world ").Append(held.lossyScale.x.ToString("F3")).Append(")");
+                note(s.ToString());
+            }
+        }
+
+        static string V7(Vector3 v)
+        {
+            System.Globalization.CultureInfo c = System.Globalization.CultureInfo.InvariantCulture;
+            return v.x.ToString("G7", c) + "," + v.y.ToString("G7", c) + "," + v.z.ToString("G7", c);
         }
 
         static void Place(GameObject go, Vector3 at)

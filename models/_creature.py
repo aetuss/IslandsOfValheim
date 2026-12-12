@@ -143,17 +143,22 @@ def norm4(sums):
         best.append((0, 0.0))
     return best
 
-def write_skin(out, name, rig, objects, weights_of):
+def write_skin(out, name, rig, objects, weights_of, part_of=None):
     # <name>_skin.txt: its bones by name on the first line; "p Part", then each triangle's corners
     # "v x y z  b0 w0 b1 w1 b2 w2 b3 w3  u v  nx ny nz" in the body mesh's space (weights_of(ob, vertex index) gives
-    # the four (bone index, weight) of a corner)
+    # the four (bone index, weight) of a corner). A part an object's material each (part_of(material): its name), or
+    # the object's name.
     lines = ["# skin of " + name + ": the body's bones " + " ".join(rig.bones)]
     count = 0
     for ob in objects:
         me = ob.data
         uv = me.uv_layers.active.data if me.uv_layers.active else None
-        lines.append("p " + ob.name)
-        for poly in me.polygons:
+        slots = range(len(me.materials)) if part_of and len(me.materials) > 0 else [None]
+        for slot in slots:
+          lines.append("p " + (part_of(me.materials[slot]) if slot is not None else ob.name))
+          for poly in me.polygons:
+            if slot is not None and poly.material_index != slot:
+                continue
             corners = list(poly.loop_indices)
             for tri in [(corners[0], corners[k], corners[k + 1]) for k in range(1, len(corners) - 1)]:
                 for li in tri:

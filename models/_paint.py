@@ -38,7 +38,7 @@ def kind_of(name):
 DENSITY = 300.0  # texels a metre, for every model (about the hardtack's and the meat's: Fable's third review); a picture
 # at least 128 (a fragment's 64 came out in blocks, seen close and as an icon)
 
-def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, density=1.0):
+def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, density=1.0, grains=None):
     # (density: times the one DENSITY, for a thing whose drawing is what it is: the maps, at twice it, their ink and
     # runes at the one density were blots)
     size_cap = 1024
@@ -146,7 +146,7 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, densit
         _build(m, base, kind_of(m.name), span, upv, image)
     sc.cycles.samples = 32
     bpy.ops.object.bake(type="EMIT")
-    glow = _marks_and_glow(image, where, facing, which, mats, lo, span, marks or [], size, grain, upv)
+    glow = _marks_and_glow(image, where, facing, which, mats, lo, span, marks or [], size, grain, upv, grains)
     image.filepath_raw = os.path.join(out, name + "_tex.png")
     image.file_format = "PNG"
     image.save()
@@ -229,7 +229,7 @@ def _value_noise(p, cell, seed):
                 out = out + w * h(dx, dy, dz)
     return out
 
-def _marks_and_glow(image, where, facing, which, mats, lo, span, marks, size, grain=1.0, up=(0.0, 0.0, 1.0)):
+def _marks_and_glow(image, where, facing, which, mats, lo, span, marks, size, grain=1.0, up=(0.0, 0.0, 1.0), grains=None):
     import numpy as np
     colour = _pixels(image, size)
     pos = _pixels(where, size)[:, :3] * span + np.array(lo)
@@ -334,7 +334,11 @@ def _marks_and_glow(image, where, facing, which, mats, lo, span, marks, size, gr
     steps = np.where(big < 0.36, 0.86, np.where(big < 0.64, 1.0, 1.11))
     steps = steps * np.where(small < 0.30, 0.95, np.where(small > 0.72, 1.04, 1.0))
     speck = 0.975 + 0.05 * np.random.default_rng(11).random(size * size)
-    k = 1.0 + (steps * speck - 1.0) * onmodel * grain  # (grain: less of it on worn cloth, seen close)
+    # (grains: a part's own, by a word of its material's name: Ketill's mantle near plain, Fable's fifth review)
+    g = np.full(size * size, float(grain), dtype=np.float32)
+    for word, value in (grains or {}).items():
+        g[np.isin(part, [i for i, m in enumerate(mats) if word.lower() in m.name.lower()])] = value
+    k = 1.0 + (steps * speck - 1.0) * onmodel * g  # (grain: less of it on worn cloth, seen close)
     colour[:, :3] = np.clip(colour[:, :3] * k[:, None], 0.0, 1.0)
     # the gaps between the pieces filled with their nearest piece's colour, spread outwards pixel by pixel (they
     # were black: the bake clears the picture, and far off the game draws it made small, where black ran into
