@@ -161,8 +161,25 @@ namespace IslandsOfValheim
                 note(wear + " worn: " + player.EquipItem(item, false));
             }
             yield return Wait(2f);
-            player.transform.position = stood;
-            Vector3 body = stood + Vector3.up * 1.05f;
+            // what the cape's cloth draws, as worn: its mesh, its points and where on its picture they are
+            foreach (SkinnedMeshRenderer r in player.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                Mesh m = r.sharedMesh;
+                if (m == null || r.sharedMaterial == null || !r.sharedMaterial.name.Contains("seafarercape")) continue;
+                Vector2[] uv = m.uv;
+                Vector2 lo = Vector2.one * 9f, hi = -Vector2.one * 9f;
+                foreach (Vector2 t in uv) { lo = Vector2.Min(lo, t); hi = Vector2.Max(hi, t); }
+                note("worn cape: " + r.name + " draws " + m.name + " (" + m.vertexCount + " points, readable " + m.isReadable + "), uv " + lo.ToString("F3") + ".." + hi.ToString("F3") + ", texture " + (r.sharedMaterial.mainTexture != null ? r.sharedMaterial.mainTexture.name : "none") + " scaled " + r.sharedMaterial.mainTextureScale.ToString("F2") + " offset " + r.sharedMaterial.mainTextureOffset.ToString("F2"));
+            }
+            // (on the open ground where the things lay, not where the character stood: a dock or a wall behind it
+            // hid the cape, the 2026-12-12 tour)
+            Vector3 open = middle;
+            player.transform.position = open;
+            Rigidbody moved = player.GetComponent<Rigidbody>();
+            if (moved != null) { moved.position = open; moved.velocity = Vector3.zero; }
+            yield return Wait(2f);
+            open = player.transform.position;
+            Vector3 body = open + Vector3.up * 1.05f;
             Vector3 pf = player.transform.forward, pr = player.transform.right;
             for (int night = 0; night < 2; night++)
             {

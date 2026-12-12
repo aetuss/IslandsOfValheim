@@ -71,6 +71,10 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None):
     # the picture made small, and narrow gaps let the trousers' pale stitches run into their canvas, the user saw)
     bpy.ops.uv.pack_islands(rotate=True, margin=0.06)
     bpy.ops.object.mode_set(mode="OBJECT")
+    for o in meshes:
+        if o.data.uv_layers.active:
+            us = [d.uv for d in o.data.uv_layers.active.data]
+            print("IoV unwrap:", o.name, "u %.2f..%.2f v %.2f..%.2f" % (min(u.x for u in us), max(u.x for u in us), min(u.y for u in us), max(u.y for u in us)), "layers", len(o.data.uv_layers))
     # the picture's empty ground the model's own mean colour, not black (far off the game draws the picture made
     # small, and black between the pieces ran into their colours)
     looks = [m.get("iov_look") for o in meshes for m in o.data.materials if m is not None and m.get("iov_look")]

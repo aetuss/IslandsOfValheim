@@ -154,6 +154,12 @@ namespace IslandsOfValheim
             Mesh mesh = SkinMesh(skin.text, model, body.sharedMesh.bindposes, out parts);
             if (mesh == null || parts.Count == 0) { Plugin.Log.LogWarning(prefab + ": its worn cape " + model + " is empty"); return false; }
             mesh = Joined(mesh); // (one cloth: unjoined, each triangle flew on its own, in strips)
+            // and its kept setup cleared: it holds the game's own mesh (its originalMesh) and builds from that if it
+            // has it: the cloth was the game's deer hide cape in our texture, the user's pictures, 2026-12-12
+            object init = data2.GetType().GetField("initData", all).GetValue(data2);
+            System.Reflection.MethodInfo clear = init != null ? init.GetType().GetMethod("Clear", all) : null;
+            if (clear == null) { Plugin.Log.LogWarning(prefab + ": its cape cloth's kept setup can't be cleared; it keeps the game's"); return false; }
+            clear.Invoke(init, null);
             enabled.SetValue(pre, false);
             cape.sharedMesh = mesh;
             Transform[] bodyBones = body.bones;
@@ -179,7 +185,14 @@ namespace IslandsOfValheim
                 Material m = capeMaterial != null ? new Material(capeMaterial) : new Material(shader);
                 m.name = "IoV_" + model + "_" + parts[i];
                 foreach (string map in m.GetTexturePropertyNames()) if (map != "_MainTex") m.SetTexture(map, null);
-                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", painted != null ? painted : Texture2D.whiteTexture);
+                if (m.HasProperty("_MainTex"))
+                {
+                    m.SetTexture("_MainTex", painted != null ? painted : Texture2D.whiteTexture);
+                    // (its picture's scale and offset the plain ones: the game's cape draws its own picture scaled, and
+                    // ours came out stretched over the cape with the bundle's colours on it, the 2026-12-12 tour)
+                    m.SetTextureScale("_MainTex", Vector2.one);
+                    m.SetTextureOffset("_MainTex", Vector2.zero);
+                }
                 if (m.HasProperty("_Color")) m.SetColor("_Color", painted != null ? Color.white : look.Colour);
                 if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", look.Gloss);
                 if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", look.Metallic);
