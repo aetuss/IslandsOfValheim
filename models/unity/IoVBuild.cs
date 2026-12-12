@@ -22,7 +22,7 @@ public static class IoVBuild
             model.importCameras = false;
             model.importLights = false;
             model.isReadable = false;
-            model.assetBundleName = Bundle;
+            model.assetBundleName = path.EndsWith("_iconshape.fbx") ? "" : Bundle; // (a garment's worn shape: for its icon only)
             model.SaveAndReimport();
         }
         foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", new[] { Source }))

@@ -129,7 +129,9 @@ if proof:
     bpy.data.objects.remove(bpy.data.objects["ProofBody"])
     bpy.data.objects.remove(cam)
 
-# the roll alone on the ground, its parts named as the worn ones (one look a part)
+# its icon from the breeches as worn, seen from the front; then the roll alone on the ground, its parts named as the
+# worn ones (one look a part)
+export_icon_shape(out, "deckhandtrousers", worn)
 for o in worn:
     bpy.data.objects.remove(o)
 for o in ground:
@@ -137,5 +139,5 @@ for o in ground:
     o.name = o.name.split(".")[0]
     for v in o.data.vertices:
         v.co -= G
-export(out, "deckhandtrousers", icon_from=(0.25, -0.60, 0.70), icon_roll=-14.0, length=0.44, painted=True)
+export(out, "deckhandtrousers", icon_from=(0.22, -1.0, 0.12), icon_roll=0.0, length=0.44, painted=True)  # (the icon's view: of the worn shape)
 pictures(out, "deckhandtrousers", (0.0, 0.0, 0.06), 0.5)

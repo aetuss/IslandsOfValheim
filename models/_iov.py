@@ -2,7 +2,7 @@
 # Valheim's look (the user's, 2026-12-11): few sides, thick shapes, matt, a little uneven as if made by hand;
 # a few hundred to about a thousand triangles, as the game's own small things.
 import bpy, bmesh, math, os, sys, random, colorsys
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
 TAU = math.tau
 
@@ -345,6 +345,28 @@ def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None,
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.fbx(filepath=os.path.join(out, name + ".fbx"), use_selection=True, axis_forward="-Z", axis_up="Y",
                              apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS", mesh_smooth_type="OFF", add_leaf_bones=False)  # (the normals themselves: smooth, hard at creases)
+
+def export_icon_shape(out, name, objects):
+    # A garment's icon drawn from its worn shape, not from its bundle on the ground (the user's, 2026-12-12: the
+    # trousers and the cape showed in the inventory as two rolls, where the game's own show the garment): its worn
+    # parts (the body's space: y up, +z its front) stood up in Blender's (z up, -y the front) and centred, written as
+    # <name>_iconshape.fbx; Unity draws the icon from it (IoVRender.Icons), it goes in no bundle. The icon's view is
+    # export's icon_from, seen against this shape.
+    turn = Matrix.Rotation(math.radians(90.0), 4, "X")
+    for ob in objects:
+        ob.data.transform(turn)
+        ob.data.update()
+    lo = Vector((min(v.co[i] for ob in objects for v in ob.data.vertices) for i in range(3)))
+    hi = Vector((max(v.co[i] for ob in objects for v in ob.data.vertices) for i in range(3)))
+    middle = (lo + hi) / 2
+    for ob in objects:
+        ob.data.transform(Matrix.Translation(-middle))
+        ob.data.update()
+    bpy.ops.object.select_all(action="DESELECT")
+    for ob in objects:
+        ob.select_set(True)
+    bpy.ops.export_scene.fbx(filepath=os.path.join(out, name + "_iconshape.fbx"), use_selection=True, axis_forward="-Z", axis_up="Y",
+                             apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS", mesh_smooth_type="OFF", add_leaf_bones=False)
 
 def _look_at(cam, at, target, roll=0.0):
     cam.location = at

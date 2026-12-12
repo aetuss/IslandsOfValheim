@@ -284,8 +284,12 @@ public static class IoVRender
         {
             string path = AssetDatabase.GUIDToAssetPath(guid);
             string model = Path.GetFileNameWithoutExtension(path);
+            if (model.EndsWith("_iconshape")) continue;
             string looksPath = Path.Combine(source, model + "_looks.txt");
             GameObject asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            // a garment's icon from its worn shape, if it has one (models/_iov.py: export_icon_shape), not its bundle
+            GameObject shape = AssetDatabase.LoadAssetAtPath<GameObject>(Path.Combine(source, model + "_iconshape.fbx").Replace('\\', '/'));
+            if (shape != null) asset = shape;
             if (asset == null || !File.Exists(looksPath)) { Debug.LogError("IoV icon: " + model + " has no model or no looks"); continue; }
             string looks = File.ReadAllText(looksPath);
             GameObject made = Dressed(asset, looks, AssetDatabase.LoadAssetAtPath<Texture2D>(Path.Combine(source, model + "_tex.png").Replace('\\', '/')),

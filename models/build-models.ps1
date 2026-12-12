@@ -20,14 +20,15 @@ foreach ($script in Get-ChildItem $root -Filter *.py | Where-Object { -not $_.Na
 {
     $name = $script.BaseName
     # (the last run's files out of the way first: a script that fails must not leave its old model standing in)
-    Remove-Item (Join-Path $Previews "$name.fbx"), (Join-Path $Previews "${name}_looks.txt"), (Join-Path $Previews "${name}_skin.txt"), (Join-Path $Previews "${name}_tex.png"), (Join-Path $Previews "${name}_glow.png") -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $Previews "$name.fbx"), (Join-Path $Previews "${name}_looks.txt"), (Join-Path $Previews "${name}_skin.txt"), (Join-Path $Previews "${name}_tex.png"), (Join-Path $Previews "${name}_glow.png"), (Join-Path $Previews "${name}_iconshape.fbx") -ErrorAction SilentlyContinue
     & $Blender --background --factory-startup --python $script.FullName -- $Previews | Out-Null
     if (-not (Test-Path (Join-Path $Previews "$name.fbx"))) { throw "Blender made no $name.fbx" }
     Copy-Item (Join-Path $Previews "$name.fbx") $assets -Force
     if (-not (Test-Path (Join-Path $Previews "${name}_looks.txt"))) { throw "Blender wrote no ${name}_looks.txt" }
     Copy-Item (Join-Path $Previews "${name}_looks.txt") $assets -Force
     # (a worn model's skin: its triangles on the body's bones, models/_garment.py)
-    Remove-Item (Join-Path $assets "${name}_skin.txt"), (Join-Path $assets "${name}_tex.png"), (Join-Path $assets "${name}_glow.png") -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $assets "${name}_skin.txt"), (Join-Path $assets "${name}_tex.png"), (Join-Path $assets "${name}_glow.png"), (Join-Path $assets "${name}_iconshape.fbx") -ErrorAction SilentlyContinue
+    if (Test-Path (Join-Path $Previews "${name}_iconshape.fbx")) { Copy-Item (Join-Path $Previews "${name}_iconshape.fbx") $assets -Force }  # (a garment's worn shape, for its icon only)
     if (Test-Path (Join-Path $Previews "${name}_tex.png")) { Copy-Item (Join-Path $Previews "${name}_tex.png") $assets -Force }
     if (Test-Path (Join-Path $Previews "${name}_glow.png")) { Copy-Item (Join-Path $Previews "${name}_glow.png") $assets -Force }  # (its painted glow, if any)
     if (Test-Path (Join-Path $Previews "${name}_skin.txt")) { Copy-Item (Join-Path $Previews "${name}_skin.txt") $assets -Force }
@@ -41,7 +42,7 @@ $names = @(Get-ChildItem $root -Filter *.py | Where-Object { -not $_.Name.Starts
 Add-Type -AssemblyName Microsoft.VisualBasic
 foreach ($file in Get-ChildItem $assets -File)
 {
-    $base = ($file.Name -replace '\.meta$', '' -replace '\.[^.]+$', '') -replace '(_icon|_looks|_skin|_tex|_glow)$', ''
+    $base = ($file.Name -replace '\.meta$', '' -replace '\.[^.]+$', '') -replace '(_iconshape|_icon|_looks|_skin|_tex|_glow)$', ''
     if ($names -notcontains $base) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($file.FullName, 'OnlyErrorDialogs', 'SendToRecycleBin'); Write-Output "Removed from the Unity project: $($file.Name)" }
 }
 $bundle = Join-Path $Project "Bundles\iov_models"

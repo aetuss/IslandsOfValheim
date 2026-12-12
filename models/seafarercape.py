@@ -147,12 +147,14 @@ if proof:
     for o in ground:
         o.hide_render = False
 
+# its icon from the cape as it hangs, seen from behind (export_icon_shape); then the bundle alone on the ground
+export_icon_shape(out, "seafarercape", worn)
 for o in worn:
     bpy.data.objects.remove(o)
 for o in ground:
     o.name = o.name.split(".")[0]  # (its parts named as the worn ones, whose names they had to wait for: one look a part)
     for v in o.data.vertices:
         v.co -= G
-export(out, "seafarercape", icon_from=(0.30, -0.65, 0.65), icon_roll=-14.0, length=0.50, painted=True)
+export(out, "seafarercape", icon_from=(-0.25, 1.0, 0.18), icon_roll=0.0, length=0.50, painted=True)  # (the icon's view: of the worn shape, from behind)
 # (the worn parts' looks too, for the mod's materials: the same materials, so the same lines)
 pictures(out, "seafarercape", (0.0, 0.0, 0.06), 0.55)
