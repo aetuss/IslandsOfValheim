@@ -16,6 +16,63 @@ namespace IslandsOfValheim
         static readonly Dictionary<string, Material[]> bodyMaterials = new Dictionary<string, Material[]>();
         static readonly Dictionary<string, string[]> bodyBones = new Dictionary<string, string[]>();
         static readonly Dictionary<string, string> bodyOf = new Dictionary<string, string>(); // creature prefab -> model
+        static readonly Dictionary<string, string> bodyName = new Dictionary<string, string>(); // model -> the game's body renderer's name
+
+        // the creature's other skinned looks off (the Jotun's armour, clothes, hair, beard and horns: ours is all of him)
+        static void HideOthers(GameObject go, SkinnedMeshRenderer body)
+        {
+            foreach (SkinnedMeshRenderer r in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (r != body) { r.enabled = false; r.sharedMesh = null; }
+        }
+
+        // the items whose names begin so taken out of every list a creature draws from (the Jotun's random hair, beard
+        // and horns are items it wears: hidden at first, they came back once it was armed, the 2026-12-13 tour saw)
+        internal static void DropItems(Humanoid body, string prefix)
+        {
+            if (body == null) return;
+            body.m_defaultItems = Without(body.m_defaultItems, prefix);
+            body.m_randomWeapon = Without(body.m_randomWeapon, prefix);
+            body.m_randomArmor = Without(body.m_randomArmor, prefix);
+            body.m_randomShield = Without(body.m_randomShield, prefix);
+            if (body.m_randomSets != null)
+                foreach (Humanoid.ItemSet set in body.m_randomSets)
+                    if (set != null) set.m_items = Without(set.m_items, prefix);
+        }
+
+        static GameObject[] Without(GameObject[] list, string prefix)
+        {
+            if (list == null) return null;
+            List<GameObject> kept = new List<GameObject>();
+            foreach (GameObject g in list) if (g == null || !g.name.StartsWith(prefix)) kept.Add(g);
+            return kept.ToArray();
+        }
+
+        // A creature's weapon made its own: the game's item cloned under a name of its own (every other creature carries
+        // the game's), dressed in our model, and given it in the game's item's place in every list it draws from.
+        internal static GameObject OwnWeapon(Humanoid body, string vanilla, string clone, string model)
+        {
+            if (body == null) return null;
+            GameObject item = Jotunn.Managers.PrefabManager.Instance.GetPrefab(clone);
+            if (item == null)
+            {
+                if (Jotunn.Managers.PrefabManager.Instance.GetPrefab(vanilla) == null) return null;
+                Jotunn.Entities.CustomItem made = new Jotunn.Entities.CustomItem(clone, vanilla);
+                if (made.ItemDrop == null) return null;
+                if (!Dress(made.ItemPrefab, model, made.ItemDrop.m_itemData.m_shared)) return null; // (no model: the game's weapon stays)
+                Jotunn.Managers.ItemManager.Instance.AddItem(made);
+                item = made.ItemPrefab;
+            }
+            foreach (GameObject[] list in new[] { body.m_defaultItems, body.m_randomWeapon, body.m_randomArmor, body.m_randomShield })
+                if (list != null)
+                    for (int i = 0; i < list.Length; i++)
+                        if (list[i] != null && list[i].name == vanilla) list[i] = item;
+            if (body.m_randomSets != null)
+                foreach (Humanoid.ItemSet set in body.m_randomSets)
+                    if (set != null && set.m_items != null)
+                        for (int i = 0; i < set.m_items.Length; i++)
+                            if (set.m_items[i] != null && set.m_items[i].name == vanilla) set.m_items[i] = item;
+            return item;
+        }
 
         internal static bool CreatureBody(GameObject creature, string model)
         {
@@ -41,7 +98,9 @@ namespace IslandsOfValheim
             bodyMaterials[model] = materials;
             bodyBones[model] = names;
             bodyOf[creature.name] = model;
+            bodyName[model] = body.name;
             Put(body, mesh, materials);
+            HideOthers(creature, body);
             Plugin.Log.LogInfo(creature.name + ": its own body " + model + " (" + mesh.vertexCount / 3 + " triangles, " + parts.Count + " parts) on the game's " + body.bones.Length + " bones");
             return true;
         }
@@ -218,12 +277,18 @@ namespace IslandsOfValheim
         {
             Mesh ours;
             if (!bodies.TryGetValue(model, out ours)) return;
-            SkinnedMeshRenderer body = BodyOf(ragdoll.gameObject);
+            // (the ragdoll's body by the creature's body's name: the biggest is the Jotun's armour)
+            SkinnedMeshRenderer body = null;
+            string want;
+            if (bodyName.TryGetValue(model, out want))
+                foreach (SkinnedMeshRenderer r in ragdoll.GetComponentsInChildren<SkinnedMeshRenderer>(true)) if (r.name == want) body = r;
+            if (body == null) body = BodyOf(ragdoll.gameObject);
             if (body == null || body.sharedMesh == null || body.sharedMesh == ours || body.sharedMesh.name.StartsWith(SkinPrefix)) return;
             Mesh copy = Object.Instantiate(ours);
             copy.name = ours.name;
             if (!OnBones(copy, bodyBones[model], body)) return;
             Put(body, copy, bodyMaterials[model]);
+            HideOthers(ragdoll.gameObject, body);
             Plugin.Debug(model + ": its ragdoll given our body");
         }
     }

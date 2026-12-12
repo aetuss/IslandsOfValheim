@@ -76,28 +76,7 @@ namespace IslandsOfValheim
         internal const string SwordPrefab = "IoV_KetillSword";
         static void Sword(Humanoid body)
         {
-            if (body == null) return;
-            GameObject sword = PrefabManager.Instance.GetPrefab(SwordPrefab);
-            if (sword == null)
-            {
-                if (PrefabManager.Instance.GetPrefab("draugr_sword") == null) return;
-                Jotunn.Entities.CustomItem item = new Jotunn.Entities.CustomItem(SwordPrefab, "draugr_sword");
-                if (item.ItemDrop == null) return;
-                if (!Models.Dress(item.ItemPrefab, "ketillsword", item.ItemDrop.m_itemData.m_shared)) return; // (no model: he keeps the game's sword)
-                ItemManager.Instance.AddItem(item);
-                sword = item.ItemPrefab;
-            }
-            // (the Elite Draugr's sword is among its random weapons, not its default items: the first try left him the game's)
-            foreach (GameObject[] list in new[] { body.m_defaultItems, body.m_randomWeapon, body.m_randomArmor, body.m_randomShield })
-                if (list != null)
-                    for (int i = 0; i < list.Length; i++)
-                        if (list[i] != null && list[i].name == "draugr_sword") list[i] = sword;
-            if (body.m_randomSets != null)
-                foreach (Humanoid.ItemSet set in body.m_randomSets)
-                    if (set != null && set.m_items != null)
-                        for (int i = 0; i < set.m_items.Length; i++)
-                            if (set.m_items[i] != null && set.m_items[i].name == "draugr_sword") set.m_items[i] = sword;
-            Plugin.Debug("Ketill carries his own sea-sword");
+            if (Models.OwnWeapon(body, "draugr_sword", SwordPrefab, "ketillsword") != null) Plugin.Debug("Ketill carries his own sea-sword");
         }
 
         // The fragment about his neck: a light where the amber shard hangs on his chest, moving with him.

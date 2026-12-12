@@ -52,6 +52,18 @@ namespace IslandsOfValheim
             Vector3 stage = sea ? Deep(stood, fwd, water) : Flat(stood, fwd);
             Quaternion facing = Quaternion.LookRotation(-fwd);
             List<GameObject> made = new List<GameObject>();
+            // (what an earlier tour left standing, if any: the same two, near here; a Hafgufa lay on the shore once)
+            foreach (Character c in new List<Character>(Character.GetAllCharacters()))
+            {
+                if (c == null || c is Player) continue;
+                string n = Utils.GetPrefabName(c.gameObject);
+                if ((n == ours || n == theirs) && Vector3.Distance(c.transform.position, stood) < 250f)
+                {
+                    note("an earlier tour's " + n + " taken away");
+                    ZNetView v = c.GetComponent<ZNetView>();
+                    if (v != null && v.IsValid()) { v.ClaimOwnership(); ZNetScene.instance.Destroy(c.gameObject); }
+                }
+            }
             GameObject boss = Spawn(ours, stage, facing), host = Spawn(theirs, stage + right * (sea ? 25f : 2.5f), facing);
             if (boss == null || host == null) { note("no " + (boss == null ? ours : theirs)); Undo(player, stood, turned, keys, made, ownFov); yield break; }
             made.Add(boss);

@@ -175,11 +175,16 @@ namespace IslandsOfValheim
             // (not what armour shows worn, its skinned "attach_skin"; a tool's or a trinket's look on the ground is
             // its "attach" child, the one it is held or worn by, and the model goes in there with it: the 2026-12-11
             // try that left "attach" alone left the caulking kit a hammer and the fish the game's, the user saw)
+            // (a tool made as held: its look in its "attach" child wherever that is; the Jotun's axe's is 49 m up the
+            // item, never dropped, and the axe kept the game's look, 2026-12-13)
+            bool held = Number(model, "@held") > 0f;
             List<Renderer> old = new List<Renderer>();
             foreach (Renderer r in thing.GetComponentsInChildren<Renderer>(true))
-                if ((r is MeshRenderer || r is SkinnedMeshRenderer) && !Attached(r.transform, thing.transform) && (thing.transform.worldToLocalMatrix * r.transform.localToWorldMatrix).MultiplyPoint3x4(Vector3.zero).magnitude < 10f) old.Add(r); // (not a piece kept far under it: the cooked fish's and the bread's, 50 m down, left as they are)
+                if ((r is MeshRenderer || r is SkinnedMeshRenderer) && !Attached(r.transform, thing.transform) && ((thing.transform.worldToLocalMatrix * r.transform.localToWorldMatrix).MultiplyPoint3x4(Vector3.zero).magnitude < 10f || (held && HeldBy(r.transform, thing.transform) != null))) old.Add(r); // (not a piece kept far under it: the cooked fish's and the bread's, 50 m down, left as they are)
             Bounds was;
-            if (!LocalBounds(thing.transform, old, out was)) { Plugin.Log.LogWarning(thing.name + ": no mesh of its own to measure; it keeps the game's look"); return false; }
+            Transform heldBy = null;
+            foreach (Renderer r in old) { heldBy = HeldBy(r.transform, thing.transform); if (heldBy != null) break; }
+            if (!LocalBounds(thing.transform, old, out was) && !(held && heldBy != null && LocalBounds(heldBy, old, out was))) { Plugin.Log.LogWarning(thing.name + ": no mesh of its own to measure; it keeps the game's look"); return false; }
             // The parts' material: the game's own, the one the thing had (its shader lit as the game's things are,
             // wet in the rain), its picture taken off and the part's colour put on. (The user's first try, 2026-12-11:
             // the game has no Standard shader to be found.)

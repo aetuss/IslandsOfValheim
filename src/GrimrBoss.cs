@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace IslandsOfValheim
@@ -17,7 +18,7 @@ namespace IslandsOfValheim
         internal const string Nova = "IoV_GrimrNova";
         internal const string Chill = "IoV_SE_GrimrChill";
         internal const string LastLight = "IoV_GrimrLastLight";
-        internal const float Scale = 1.1f;
+        internal const float Scale = 1.4f; // (2026-12-13, the user: taller than 1.1 was; a 5.4 m giant)
         internal static readonly Color Glow = new Color(0.6f, 0.85f, 1f);
         internal static SE_Stats chill;
 
@@ -26,9 +27,42 @@ namespace IslandsOfValheim
             go.transform.localScale = go.transform.localScale * Scale;
             Character body = go.GetComponent<Character>();
             BossKit.Steady(body, "Grímr");
-            // frozen: deep navy, ice-white, a cold blue glow
-            BossKit.TwoTone(go, "Grímr", new Color(0.03f, 0.06f, 0.14f), new Color(0.18f, 0.3f, 0.5f), new Color(0.62f, 0.72f, 0.84f), Glow * 0.6f, 0.35f);
+            // his own body (models/grimr.py, 2026-12-13: no one should know the Jotun in him): its armour, clothes, hair
+            // and horns off, his own great axe (models/grimraxe.py) in the Jotun's in its place; else the old repaint:
+            // frozen, deep navy, ice-white, a cold blue glow
+            bool own = Models.CreatureBody(go, "grimr");
+            if (own)
+            {
+                // (the Jotun draws one of two sets, a great sword's or a great axe's, an item for each blow: he keeps the
+                // axe's alone, each blow's item his own axe)
+                Humanoid h = go.GetComponent<Humanoid>();
+                Models.DropItems(h, "JotunHair"); // (its hair, beard and horns: worn items)
+                if (h != null && h.m_randomSets != null)
+                {
+                    List<Humanoid.ItemSet> sets = new List<Humanoid.ItemSet>();
+                    foreach (Humanoid.ItemSet set in h.m_randomSets)
+                    {
+                        bool sword = false;
+                        if (set != null && set.m_items != null)
+                            foreach (GameObject i in set.m_items) if (i != null && i.name.StartsWith("JotunWarrior2HSword")) sword = true;
+                        if (!sword) sets.Add(set);
+                    }
+                    if (sets.Count > 0) h.m_randomSets = sets.ToArray();
+                }
+                foreach (string blow in new[] { "slash", "dodge", "cleave", "charge" })
+                    Models.OwnWeapon(h, "JotunWarrior2HAxe_attack_" + blow, "IoV_GrimrAxe_" + blow, "grimraxe");
+            }
+            else BossKit.TwoTone(go, "Grímr", new Color(0.03f, 0.06f, 0.14f), new Color(0.18f, 0.3f, 0.5f), new Color(0.62f, 0.72f, 0.84f), Glow * 0.6f, 0.35f);
             BossKit.AddGlow(go, Glow, 4f, 1.4f, "Grímr");
+            Transform glow = BossKit.Bone(go.transform, BossKit.GlowChild), on;
+            Vector3 at;
+            if (own && glow != null && Models.BodyPoint(go, "grimr", "@glowat", "Spine2", out on, out at))
+            {
+                glow.SetParent(on, true);
+                glow.position = at; // (before the plate's cracks, where his light shows)
+                Light l = glow.GetComponent<Light>();
+                if (l != null) { l.range = 3f; l.intensity = 1.0f; }
+            }
             go.AddComponent<GrimrFight>();
             BossKit.RegisterLight(LastLight, Glow, 6f, 3f, 6f);
 
