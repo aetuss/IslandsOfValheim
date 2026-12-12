@@ -166,6 +166,7 @@ namespace IslandsOfValheim
             if (only == "story2") { yield return StoryRun.Part2(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "story3") { yield return StoryRun.Part3(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "altar") { yield return StoryRun.AltarRun(dir, Note); Note("done"); Quit(); yield break; }
+            if (only.StartsWith("boss")) { yield return BossTour.Run(dir, Note, only); Note("done"); Quit(); yield break; }
             if (only.StartsWith("models")) { yield return ModelTour.Run(dir, Note, only);Note("done"); Quit(); yield break; }
             if (only == "navprobe") { yield return StoryRun.NavProbe(dir, Note); Note("done"); Quit(); yield break; }
             Player player = Player.m_localPlayer;

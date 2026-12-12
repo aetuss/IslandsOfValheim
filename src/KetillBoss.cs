@@ -34,6 +34,7 @@ namespace IslandsOfValheim
                 BossKit.Steady(body, "Ketill"); // a boss: not so easily knocked off his feet
             }
             Look(go);
+            OwnBody(go);
             AddGlow(go);
             Cape(go, body);
             go.AddComponent<KetillFight>();
@@ -46,6 +47,21 @@ namespace IslandsOfValheim
         static void Look(GameObject go)
         {
             BossKit.TwoTone(go, "Ketill", new Color(0.04f, 0.08f, 0.06f), new Color(0.16f, 0.3f, 0.24f), new Color(0.62f, 0.78f, 0.7f), Glow * 0.5f, 0.55f, true, 0.85f, 0.4f);
+        }
+
+        // His own body (models/ketill.py) on the Elite Draugr's skeleton, so no one knows the game's creature in him;
+        // the game's glowing eyes (set in the game's face) go with its body.
+        static void OwnBody(GameObject go)
+        {
+            if (!Models.CreatureBody(go, "ketill")) return;
+            Transform head = Bone(go.transform, "Head");
+            if (head != null)
+                foreach (MeshRenderer eye in head.GetComponentsInChildren<MeshRenderer>(true))
+                    if (eye.name.StartsWith("eye"))
+                    {
+                        eye.enabled = false;
+                        foreach (ParticleSystem smoke in eye.GetComponentsInChildren<ParticleSystem>(true)) smoke.gameObject.SetActive(false); // (the draugr's purple eye-smoke)
+                    }
         }
 
         // The fragment about his neck: a light on his chest that moves with him.
