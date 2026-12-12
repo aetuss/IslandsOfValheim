@@ -158,6 +158,9 @@ namespace IslandsOfValheim
                 if (Time.realtimeSinceStartup > giveUp) { Note("never came into the world"); Quit(); yield break; }
                 yield return Wait(1f);
             }
+            // (a boss tour's player safe the moment he is in: a Grímr left awake by a test killed him in the 15 s
+            // before the tour began, 2026-12-13, and the tour fell apart)
+            if (only.StartsWith("boss")) { Player.m_localPlayer.SetGodMode(true); Player.m_localPlayer.SetGhostMode(true); }
             yield return Wait(15f);
             if (only == "pieces") { Pieces(dir); Note("done"); Quit(); yield break; }
             if (only == "village_give") { yield return Village(dir); Note("done"); Quit(); yield break; }

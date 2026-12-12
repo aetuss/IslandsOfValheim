@@ -32,7 +32,7 @@ namespace IslandsOfValheim
             bool sea = words.Length > 3 && words[3] == "sea"; // (a sea beast: in deep water, the cameras as far off as it is big)
             float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : 30f;
             Player player = Player.m_localPlayer;
-            if (player == null || ZNetScene.instance == null) { note("no player"); yield break; }
+            if (player == null || ZNetScene.instance == null || player.IsDead()) { note("no player (or he is dead)"); yield break; }
             List<string> keys = new List<string>(ZoneSystem.instance.GetGlobalKeys());
             Vector3 stood = player.transform.position;
             Quaternion turned = player.transform.rotation;
@@ -69,6 +69,7 @@ namespace IslandsOfValheim
             made.Add(boss);
             made.Add(host);
             yield return Wait(8f); // (the weather cleared, the two settled)
+            if (boss == null || host == null || Player.m_localPlayer == null) { note("the two (or the player) were gone before the pictures"); yield break; }
             // side by side across the way they face (the root's turn isn't kept as spawned: read from the posed head)
             Vector3 faces = Facing(boss, -fwd);
             note(ours + " faces " + faces.ToString("F2") + ", " + theirs + " " + Facing(host, -fwd).ToString("F2") + " (its root " + boss.transform.forward.ToString("F2") + ")");
@@ -83,11 +84,12 @@ namespace IslandsOfValheim
             Arm(host);
             yield return Wait(2f);
             GripIn(boss);
+            Parts(boss);
             Describe(boss);
             Describe(host);
             float tall = Height(boss);
             // (k: how much further every camera stands; a 75 m serpent framed by its length)
-            float k = sea ? Mathf.Max(1f, Size(boss) / 6f) : 1f;
+            float k = sea ? Mathf.Max(1f, Size(boss) / 6f) : Mathf.Max(1f, tall / 3.2f); // (on land too: Grímr at 5.4 m filled the close shots with his belt, 2026-12-13)
             if (sea) tall = Size(boss) / 1.8f;
             note("size " + Size(boss).ToString("F1") + " m, cameras x" + k.ToString("F1"));
             note(ours + " " + tall.ToString("F2") + " m tall, " + theirs + " " + Height(host).ToString("F2") + " m");
@@ -155,10 +157,10 @@ namespace IslandsOfValheim
                     Vector3 head = headBone != null ? headBone.position + Vector3.up * 0.4f * k : c + Vector3.up;
                     if (sea) head += f * 4f; // (a serpent's head bone is behind its skull)
                     yield return Shoot("close_" + when + "_front", c + (f * 5.5f + left * 1.5f + Vector3.up * 0.3f) * k, c, Zoom(tall * 1.15f, 5.7f * k));
-                    yield return Shoot("close_" + when + "_face", head + (f * 3.2f + left * (sea ? 1.6f : 0f) + Vector3.up * (sea ? 0.9f : 0.1f)) * (sea ? 4f : 1f), head, Zoom(sea ? 9f : 1.1f, sea ? 14f : 3.2f));
+                    yield return Shoot("close_" + when + "_face", head + (f * 3.2f + left * (sea ? 1.6f : 0f) + Vector3.up * (sea ? 0.9f : 0.1f)) * (sea ? 4f : k), head, Zoom(sea ? 9f : 1.1f * k, sea ? 14f : 3.2f * k));
                     yield return Shoot("close_" + when + "_back", c + (-f * 5.5f - left * 1.2f + Vector3.up * 0.4f) * k, c, Zoom(tall * 1.15f, 5.7f * k));
                     yield return Shoot("close_" + when + "_left", c + (left * 5.5f + f * 0.8f + Vector3.up * 0.4f) * k, c, Zoom(tall * 1.15f, 5.6f * k));
-                    if (hand != null) yield return Shoot("close_" + when + "_sword", hand.position + f * 3.2f - left * 1.6f + Vector3.up * 0.6f, hand.position + f * 0.4f, Zoom(2.2f, 3.6f));
+                    if (hand != null) yield return Shoot("close_" + when + "_sword", hand.position + (f * 3.2f - left * 1.6f + Vector3.up * 0.6f) * k, hand.position + f * 0.4f, Zoom(2.2f * k, 3.6f * k));
                 }
                 foreach (float d in sea ? new[] { 15f, 40f, 120f } : new[] { 3f, 10f, 30f })
                     foreach (int back in new[] { 0, 1 })
@@ -364,6 +366,7 @@ namespace IslandsOfValheim
         static Vector3 Facing(GameObject go, Vector3 otherwise)
         {
             Transform head = KetillBoss.Bone(go.transform, "Head"), eye = KetillBoss.Bone(go.transform, "eye_r") ?? KetillBoss.Bone(go.transform, "Bone.004"); // (a serpent: its skull's bone ahead of its head's)
+            if (head != null && eye == null) { Vector3 r = go.transform.forward; r.y = 0f; return r.sqrMagnitude > 1e-6f ? r.normalized : otherwise; } // (the Jotun has no eye bone: its root faces its way; "otherwise" put the front shots behind Grímr)
             if (head == null || eye == null) return otherwise;
             Vector3 d = eye.position - head.position;
             if (eye.name == "eye_r") d -= head.up * Vector3.Dot(d, head.up); // (the eye sits up the head: only its way forward)
@@ -443,6 +446,31 @@ namespace IslandsOfValheim
             yield return Wait(0.35f);
             ScreenCapture.CaptureScreenshot(Path.Combine(into, name + ".png"));
             yield return Wait(0.35f);
+        }
+
+        // each part of its own body where it is as it stands (its idle pose), across the way it faces and its height and
+        // depth from its root: a part reaching far out where it should not shows (a dark bar behind Grímr's neck,
+        // 2026-12-13, never in the bind pose Blender draws)
+        static void Parts(GameObject go)
+        {
+            foreach (SkinnedMeshRenderer r in go.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                if (r.sharedMesh == null || !r.sharedMesh.name.StartsWith("IoV_skin")) continue;
+                Mesh baked = new Mesh();
+                r.BakeMesh(baked, true);
+                Vector3[] v = baked.vertices;
+                Matrix4x4 m = go.transform.worldToLocalMatrix * r.transform.localToWorldMatrix;
+                Material[] mats = r.sharedMaterials;
+                for (int s = 0; s < baked.subMeshCount; s++)
+                {
+                    int[] ix = baked.GetIndices(s);
+                    if (ix.Length == 0) continue;
+                    Vector3 lo = Vector3.one * 1e9f, hi = -Vector3.one * 1e9f;
+                    foreach (int i in ix) { Vector3 p = m.MultiplyPoint3x4(v[i]); lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
+                    note("part " + (s < mats.Length && mats[s] != null ? mats[s].name : "#" + s) + " x " + lo.x.ToString("F2") + ".." + hi.x.ToString("F2") + " y " + lo.y.ToString("F2") + ".." + hi.y.ToString("F2") + " z " + lo.z.ToString("F2") + ".." + hi.z.ToString("F2"));
+                }
+                Object.Destroy(baked);
+            }
         }
 
         static float Zoom(float tall, float away) { return Mathf.Clamp(2f * Mathf.Atan(tall * 0.5f / away) * Mathf.Rad2Deg, 4f, 70f); }

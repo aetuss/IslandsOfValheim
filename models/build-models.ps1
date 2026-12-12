@@ -7,7 +7,10 @@ param(
     [string]$Blender = "C:\Blender\blender.exe",
     [string]$Unity = "C:\UnityModel\6000.0.85f2\Editor\Unity.exe",
     [string]$Project = (Join-Path $env:USERPROFILE "vhm\iov-unity"),
-    [string]$Previews = (Join-Path $env:TEMP "iov-model-previews")
+    [string]$Previews = (Join-Path $env:TEMP "iov-model-previews"),
+    # (only these scripts made again, the rest kept as the last run made them in the Unity project: a full run makes
+    # every model, some 10 minutes before a tour could start, 2026-12-13)
+    [string[]]$Only = @()
 )
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -19,6 +22,7 @@ Copy-Item (Join-Path $root "unity\IoVBuild.cs"), (Join-Path $root "unity\IoVRend
 foreach ($script in Get-ChildItem $root -Filter *.py | Where-Object { -not $_.Name.StartsWith("_") })
 {
     $name = $script.BaseName
+    if ($Only.Count -gt 0 -and $Only -notcontains $name -and (Test-Path (Join-Path $assets "$name.fbx"))) { continue }
     # (the last run's files out of the way first: a script that fails must not leave its old model standing in)
     Remove-Item (Join-Path $Previews "$name.fbx"), (Join-Path $Previews "${name}_looks.txt"), (Join-Path $Previews "${name}_skin.txt"), (Join-Path $Previews "${name}_tex.png"), (Join-Path $Previews "${name}_glow.png"), (Join-Path $Previews "${name}_iconshape.fbx") -ErrorAction SilentlyContinue
     & $Blender --background --factory-startup --python $script.FullName -- $Previews | Out-Null
