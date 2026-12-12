@@ -50,11 +50,11 @@ for f in bm.faces:
     c = f.calc_center_median()
     if f.normal.dot(Vector((c.x, c.y, 0))) < 0:
         f.normal_flip()
-link("Glaze", bm, material("IoV_MeadGlaze", (0.20, 0.25, 0.32), 0.45), smooth=False)
+link("Glaze", bm, material("IoV_MeadGlaze", (0.30, 0.36, 0.44), 0.55), smooth=False)
 
 # the handle: a thick ear from the shoulder to the belly
 pts = [(0.070, 0.0, 0.150), (0.112, 0.0, 0.150), (0.128, 0.0, 0.118), (0.120, 0.0, 0.080), (0.090, 0.0, 0.060)]
-link("Handle", tube(pts, 0.011, 6), material("IoV_MeadGlazeHandle", (0.20, 0.25, 0.32), 0.45), smooth=False)
+link("Handle", tube(pts, 0.011, 6), material("IoV_MeadGlazeHandle", (0.30, 0.36, 0.44), 0.55), smooth=False)
 
 # the stopper, wax over it, twine round the neck
 link("Wax", lathe([(0.0, 0.212), (0.036, 0.212), (0.040, 0.228), (0.034, 0.242), (0.0, 0.246)], 10,
@@ -67,7 +67,7 @@ link("Twine", merge([tube(twine, 0.0045, 5, closed=True), tube([(0.0, -0.036, 0.
 # stuck on looked neon), and the glaze's runs a little paler at their ends
 bolt = [(-0.016, 0.156), (0.008, 0.130), (-0.006, 0.124), (0.016, 0.094)]
 pts = [(x, -(r_at(z) * 1.035 + 0.004), z) for x, z in bolt]
-marks = [stroke(pts, 0.0085, (0.90, 0.76, 0.40), glow=(0.30, 0.24, 0.07), part="Glaze", facing=(0, -1, 0))]
+marks = [stroke(pts, 0.0085, (0.74, 0.66, 0.46), glow=(0.22, 0.18, 0.07), part="Glaze", facing=(0, -1, 0))]  # (less neon: Fable's second review)
 for k in range(5):
     a = math.tau * k / 5 + 0.4
     z = drip(a)

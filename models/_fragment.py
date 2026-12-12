@@ -13,7 +13,7 @@ import bmesh
 from mathutils import Vector, Matrix
 
 R, T = 0.060, 0.020   # the heart's shell: its radius and thickness
-SHELL = (0.33, 0.35, 0.31)
+SHELL = (0.43, 0.45, 0.40)  # (lighter: on the ground the shards were dark lumps, Fable's second review)
 AMBER = (0.42, 0.26, 0.12)
 VEIN = (0.86, 0.60, 0.26)
 GROOVE = (0.15, 0.16, 0.14)
@@ -138,7 +138,10 @@ def make(n):
         marks += [patch(tuple(c), 0.032, (0.70, 0.69, 0.64), 0.65, part="Shell"), dots(tuple(c), 0.035, 90, 0.0016, (0.86, 0.85, 0.80), part="Shell")]
     if n == 3:
         # gone dark in Ormr's keeping: a black-violet stain spread over most of it, its light low
-        marks += [patch(tuple(place(d * R)), 0.050, (0.12, 0.08, 0.14), 0.9, part="Shell"), patch(tuple(place(d * (R - T))), 0.045, (0.18, 0.10, 0.16), 0.7, part="Core")]
+        # (the stain no longer over all of it: its knotwork showed nowhere, Fable's second review; and Ormr's sea
+        # crusted on its edge, barnacles)
+        marks += [patch(tuple(rim[2]), 0.040, (0.20, 0.15, 0.22), 0.6, part="Shell"), patch(tuple(place(d * (R - T))), 0.045, (0.18, 0.10, 0.16), 0.7, part="Core"),
+                  dots(tuple(rim[7]), 0.022, 26, 0.0020, (0.62, 0.60, 0.55), part="Shell")]
     if n == 4:
         # the dvergr's iron clamp across its edge: a strap over the outside, round the break and under, two fat
         # rivets, its runes struck in it and alight
@@ -161,7 +164,7 @@ def make(n):
     if n == 5:
         # scorched in the ashes: blackened over half, and embers glowing in cracks across the black
         c = rim[0]
-        marks.append(patch(tuple(c), 0.055, (0.06, 0.05, 0.05), 0.95, part="Shell"))
+        marks.append(patch(tuple(c), 0.070, (0.12, 0.10, 0.09), 0.75, part="Shell"))  # (wider, less black: it vanished at night)
         for k in range(3):
             p = way(d, rnd.uniform(0.1, 0.4), rnd.uniform(0, TAU))
             a = rnd.uniform(0, TAU)
@@ -170,11 +173,11 @@ def make(n):
                 pts.append(tuple(place(p * R)))
                 p = way(p, 0.045, a)
                 a += rnd.uniform(-1.0, 1.0)
-            marks.append(stroke(pts, 0.0028, (0.95, 0.42, 0.12), glow=(0.80, 0.22, 0.03), part="Shell"))
+            marks.append(stroke(pts, 0.0040, (0.90, 0.44, 0.14), glow=(0.70, 0.20, 0.03), part="Shell"))
     if n == 6:
         # frosted in Hafdís's cold hand: a pale rim of frost along its edge and three ice spikes grown out of it
-        for c in rim:
-            marks.append(patch(tuple(c), 0.011, (0.70, 0.76, 0.80), 0.75, part="Shell"))
+        for c in rim[::3]:
+            marks.append(patch(tuple(c), 0.010, (0.66, 0.72, 0.76), 0.55, part="Shell"))  # (only a rim of frost: all pale, it read as paper, Fable's second review)
         ice = []
         for c in (rim[1], rim[4], rim[8]):
             s = 0.011

@@ -170,8 +170,8 @@ def skirt_on_hips(part, p, w):
         return w
     return lean_to(w, 0, min(1.0, (1.02 - p.y) / 0.10) * 0.80)
 
-looks = {"Wool": material("IoV_VestWool", (0.22, 0.26, 0.32), 0.92),
-         "Tabs": material("IoV_VestWoolTabs", (0.22, 0.26, 0.32), 0.92),
+looks = {"Wool": material("IoV_VestWool", (0.25, 0.31, 0.41), 0.92),  # (lighter: it went black-teal in the game, Fable's second review)
+         "Tabs": material("IoV_VestWoolTabs", (0.25, 0.31, 0.41), 0.92),
          "Tunic": material("IoV_VestLinen", (0.60, 0.56, 0.47), 0.95),
          "Trim": material("IoV_VestLeatherTrim", (0.27, 0.18, 0.11), 0.85),
          "Leather": material("IoV_VestLeather", (0.34, 0.23, 0.14), 0.80),
@@ -182,6 +182,21 @@ looks = {"Wool": material("IoV_VestWool", (0.22, 0.26, 0.32), 0.92),
          "Pouch": material("IoV_VestPouch", (0.32, 0.22, 0.13), 0.85)}
 
 g.lay(looks, link, bmesh, Matrix.Identity(4))
+worn = [o for o in scene().objects if o.type == "MESH"]
+
+# ---- on the ground: the vest folded in two, its fur collar rolled on top, the belt buckled round it, its pouch
+# on the belt (made apart, far off; Fable's second review: laid flat it was a body-sized hollow shell) ----
+G = Vector((4.0, 0.0, 0.0))
+link("Wool", merge([slab(G + Vector((0, 0, 0.000)), 0.40, 0.30, 0.034, sag=0.02), slab(G + Vector((0.01, 0.005, 0.034)), 0.37, 0.28, 0.032, sag=0.02)]), looks["Wool"])
+link("Tunic", slab(G + Vector((-0.02, -0.01, 0.022)), 0.41, 0.305, 0.012), looks["Tunic"])  # (the linen showing between the folds)
+link("Tabs", slab(G + Vector((0.0, -0.135, 0.004)), 0.36, 0.08, 0.018), looks["Tabs"])
+link("Fur", tube([tuple(G + Vector((-0.17 + 0.34 * i / 8, 0.115 + 0.008 * math.sin(i * 1.7), 0.076))) for i in range(9)], 0.026, 7), looks["Fur"])
+belt = [tuple(G + Vector((0.10 + 0.012 * math.sin(TAU * i / 12), 0.17 * math.cos(TAU * i / 12), 0.036 + 0.040 * math.sin(TAU * i / 12)))) for i in range(12)]
+link("Belt", flat_tube(belt, 0.022, normal=(1.0, 0.0, 0.0), sides=4, closed=True), looks["Belt"])
+link("Iron", box(tuple(G + Vector((0.10, -0.03, 0.078))), (0.050, 0.040, 0.010)), looks["Iron"])
+link("Pouch", box(tuple(G + Vector((0.10, 0.10, 0.082))), (0.070, 0.060, 0.030), 0.2), looks["Pouch"])
+link("Leather", merge([slab(G + Vector((-0.12, 0.06, 0.066)), 0.09, 0.07, 0.012), slab(G + Vector((0.13, 0.06, 0.066)), 0.09, 0.07, 0.012)]), looks["Leather"])
+ground = [o for o in scene().objects if o.type == "MESH" and o not in worn]
 smooth_shading()  # (one rule for every model; the skin carries these normals)
 from _paint import paint
 # painted: the fur's strands, light and dark, lying up and out; the back's seam down its middle with its stitches
@@ -197,8 +212,8 @@ yoke = ring(1.47, 0.034, start=math.pi - 1.25, end=math.pi + 1.25, count=12)
 marks.append(stroke([tuple(p) for p in yoke], 0.0120, (0.13, 0.15, 0.19), part="Wool", depth=0.03))
 marks.append(stroke([tuple(p + Vector((0, -0.008, 0))) for p in yoke], 0.0022, (0.42, 0.38, 0.30), part="Wool", depth=0.02))
 marks.append(band((0, 1, 0), 1.47, TOP + 0.02, (0.15, 0.17, 0.21), 0.9, part="Wool", facing=(0, 0, -1), facing_min=0.2))
-paint(out, "seafarervest", 512, up=(0.0, 1.0, 0.0), marks=marks)  # (512: at 256 a texel was 7 mm, too coarse for the seam and the fur's strands)
-g.write_objects(out, "seafarervest", body, [o for o in scene().objects if o.type == "MESH"], adjust=skirt_on_hips)
+paint(out, "seafarervest", 512, up=(0.0, 1.0, 0.0), marks=marks, grain=0.4)  # (512: at 256 a texel was 7 mm, too coarse for the seam and the fur's strands)
+g.write_objects(out, "seafarervest", body, worn, adjust=skirt_on_hips)
 
 # a proof as worn, painted, on the game's body (local only, IOV_PROOF: the body is the game's, from the rig dump)
 proof = os.environ.get("IOV_PROOF")
@@ -213,6 +228,8 @@ if proof:
     skin_mat = material("IoV_ProofSkin", (0.72, 0.52, 0.42), 0.9)
     skin_mat.diffuse_color = (0.55, 0.36, 0.27, 1.0)
     link("ProofBody", bm, skin_mat, smooth=True)
+    for o in ground:
+        o.hide_render = True
     sc = scene()
     cam_data = bpy.data.cameras.new("ProofCam")
     cam_data.type = "ORTHO"
@@ -234,23 +251,13 @@ if proof:
     bpy.data.objects.remove(bpy.data.objects["ProofBody"])
     bpy.data.objects.remove(cam)
 
-# ---- on the ground: the vest itself, lying on its back (its front up), both sides of its cloth drawn ----
-for ob in [o for o in scene().objects if o.type == "MESH"]:
-    bm = bmesh.new()
-    bm.from_mesh(ob.data)
-    inside = bmesh.ops.duplicate(bm, geom=bm.faces[:])
-    faces = [f for f in inside["geom"] if isinstance(f, bmesh.types.BMFace)]
-    bmesh.ops.reverse_faces(bm, faces=faces)
-    for f in faces:
-        for v in f.verts:
-            v.co -= f.normal * 0.0015
-    bm.to_mesh(ob.data)
-    bm.free()
-meshes = [o for o in scene().objects if o.type == "MESH"]
-low_z = min(v.co.z for o in meshes for v in o.data.vertices)
-mid = sum((v.co for o in meshes for v in o.data.vertices), Vector()) / sum(len(o.data.vertices) for o in meshes)
-for o in meshes:
+# the bundle alone on the ground, its parts named as the worn ones (one look a part)
+for o in worn:
+    bpy.data.objects.remove(o)
+for o in ground:
+    o.hide_render = False
+    o.name = o.name.split(".")[0]
     for v in o.data.vertices:
-        v.co = Vector((v.co.x - mid.x, v.co.y - mid.y, v.co.z - low_z))
-export(out, "seafarervest", icon_from=(0.0, -0.30, 0.95), icon_roll=0.0, length=0.62, painted=True, turn_outwards=False)
-pictures(out, "seafarervest", (0.0, 0.0, 0.1), 0.8)
+        v.co -= G
+export(out, "seafarervest", icon_from=(0.25, -0.55, 0.80), icon_roll=-10.0, length=0.48, painted=True)
+pictures(out, "seafarervest", (0.0, 0.0, 0.05), 0.5)

@@ -54,7 +54,7 @@ def bend(bm):
         v.co.z += 0.008 * t * t + 0.004
     return bm
 
-link("Vane", bend(vane(-0.10, 0.075, 12, (-0.02, 0.035))), material("IoV_FeatherWhite", (0.78, 0.78, 0.76), 0.9), smooth=False)
+link("Vane", bend(vane(-0.10, 0.075, 12, (-0.02, 0.035))), material("IoV_FeatherWhite", (0.70, 0.67, 0.60), 0.9), smooth=False)
 link("Tip", bend(vane(0.075, L, 5, ())), material("IoV_FeatherTip", (0.22, 0.23, 0.25), 0.85), smooth=False)
 shaft = [(x, 0.0, 0.0) for x in (-L, -0.12, -0.10, -0.04, 0.03, 0.09, L - 0.01)]
 quill = tube(shaft, 0.0032, 6)

@@ -48,7 +48,7 @@ for i, v in enumerate(drip.verts):  # (thicker at its end, as a drop gathers)
     p = Vector(pts[min(ring, len(pts) - 1)])
     v.co = p + (v.co - p) * (0.7 + 0.6 * ring / (len(pts) - 1))
 oil.append(drip)
-link("Oil", merge(oil), material("IoV_OilAmber", (0.92, 0.58, 0.16), 0.25, glow=(0.25, 0.12, 0.02)), smooth=False)
+link("Oil", merge(oil), material("IoV_OilAmber", (0.92, 0.58, 0.16), 0.25), smooth=False)  # (no light of its own: only the flame glows, Fable's second review)
 # a flame scratched into its belly, filled with the oil: painted, glowing (Fable's review: as a hair-thin tube it
 # was illegible); and the oil's sheen round the lip
 flame = [(0.0, 0.030), (-0.014, 0.050), (-0.006, 0.068), (0.002, 0.058), (0.010, 0.084), (0.016, 0.056), (0.008, 0.036), (0.0, 0.030)]
@@ -58,7 +58,7 @@ for x, z in flame:
     pts.append((x, -r, z))
 marks = [stroke(pts, 0.0075, (0.95, 0.62, 0.20), glow=(0.55, 0.26, 0.04), part="Clay", facing=(0, -1, 0)),
          stroke([(0.002, -r_at(z) * by_hand(-math.pi / 2, z), z) for z in (0.040, 0.052, 0.064)], 0.007, (0.95, 0.62, 0.20), glow=(0.55, 0.26, 0.04), part="Clay", facing=(0, -1, 0)),
-         band((0, 0, 1), 0.140, 0.163, (0.80, 0.50, 0.14), part="Clay", glow=(0.18, 0.08, 0.01)),
+         band((0, 0, 1), 0.140, 0.163, (0.80, 0.50, 0.14), part="Clay"),
          patch((0.03, 0.03, 0.13), 0.035, (0.70, 0.42, 0.12), 0.6, part="Clay")]
 
 export(out, "brimoil", icon_from=(0.30, -0.65, 0.35), icon_roll=-14.0, size=0.26, marks=marks)  # (as tall as the game's mead)

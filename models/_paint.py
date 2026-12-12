@@ -35,7 +35,7 @@ def kind_of(name):
             return kind
     return "plain"
 
-def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None):
+def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0):
     sc = bpy.context.scene
     meshes = [o for o in sc.objects if o.type == "MESH"]
     if not meshes:
@@ -103,7 +103,7 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None):
         _build(m, base, kind_of(m.name), span, upv, image)
     sc.cycles.samples = 32
     bpy.ops.object.bake(type="EMIT")
-    glow = _marks_and_glow(image, where, facing, which, mats, lo, span, marks or [], size)
+    glow = _marks_and_glow(image, where, facing, which, mats, lo, span, marks or [], size, grain)
     image.filepath_raw = os.path.join(out, name + "_tex.png")
     image.file_format = "PNG"
     image.save()
@@ -167,7 +167,7 @@ def _pixels(img, size):
     return a.reshape(size * size, 4)
 
 # ---- the marks: what was tiny geometry (salt, rivets, rune strokes, embers: Fable's review) painted in ----
-def _marks_and_glow(image, where, facing, which, mats, lo, span, marks, size):
+def _marks_and_glow(image, where, facing, which, mats, lo, span, marks, size, grain=1.0):
     import numpy as np
     colour = _pixels(image, size)
     pos = _pixels(where, size)[:, :3] * span + np.array(lo)
@@ -182,6 +182,12 @@ def _marks_and_glow(image, where, facing, which, mats, lo, span, marks, size):
             any_glow = True
     rng = np.random.default_rng(7)
     lit = colour[:, :3].mean(axis=1) / np.clip(_part_mean(colour, part), 0.05, None)
+    # one texel's size on the model (a stroke is at least 2.5 texels wide, with a dark texel round it)
+    grid_pos = pos.reshape(size, size, 3)
+    grid_part = part.reshape(size, size)
+    step = np.linalg.norm(grid_pos[:, 1:] - grid_pos[:, :-1], axis=2)
+    same = (grid_part[:, 1:] == grid_part[:, :-1]) & (grid_part[:, 1:] >= 0) & (step < span * 0.05) & (step > 0)
+    texel = float(np.median(step[same])) if same.any() else span / size
     for mk in marks:
         sel = np.ones(size * size, dtype=bool)
         if mk.get("part"):
@@ -213,7 +219,13 @@ def _marks_and_glow(image, where, facing, which, mats, lo, span, marks, size):
                 across = np.abs(np.sum(off * nrm, axis=1))
                 along = np.linalg.norm(off - np.sum(off * nrm, axis=1)[:, None] * nrm, axis=1)
                 d = np.minimum(d, np.where(across < depth, along, 1e9))
-            hit = (d < mk["width"] * 0.5).astype(np.float32)
+            w = max(mk["width"], texel * 2.5) * 0.5
+            hit = (d < w).astype(np.float32)
+            if mk.get("outline", True) and mk.get("colour") is not None and not mk.get("multiply"):
+                # a dark texel round it, as a line cut or painted in (Fable's second review: thin aliased lines)
+                rim = ((d >= w) & (d < w + texel * 1.1) & sel).astype(np.float32)
+                dark = np.array(mk["colour"]) * 0.42
+                colour[:, :3] = colour[:, :3] * (1 - rim[:, None]) + dark[None, :] * rim[:, None]
         elif kind == "patch":
             near = np.array(mk["near"])
             d = np.linalg.norm(pos - near, axis=1) / mk["radius"]
@@ -244,6 +256,18 @@ def _marks_and_glow(image, where, facing, which, mats, lo, span, marks, size):
         if mk.get("glow") is not None:
             glow = glow * (1 - hit[:, None]) + np.array(mk["glow"])[None, :] * hit[:, None]
             any_glow = True
+    # the paint's grain in the picture itself, as the game's own: hard clusters of 2-4 texels lighter and darker,
+    # and a speck per texel (Fable's second review: ours read airbrushed, the game's is crisp texel noise)
+    noise_rng = np.random.default_rng(11)
+    def blocks(n):
+        b = noise_rng.random((size // n + 2, size // n + 2))
+        oy, ox = noise_rng.integers(0, n, 2)
+        return np.repeat(np.repeat(b, n, 0), n, 1)[oy:oy + size, ox:ox + size].reshape(-1)
+    cluster = 0.82 + 0.36 * (0.5 * blocks(3) + 0.5 * blocks(2))
+    speck = 0.93 + 0.14 * noise_rng.random(size * size)
+    onmodel = (part >= 0).astype(np.float32)
+    k = 1.0 + (cluster * speck - 1.0) * onmodel * grain  # (grain: less of it on worn cloth, seen close: at full it read as a chequerboard)
+    colour[:, :3] = np.clip(colour[:, :3] * k[:, None], 0.0, 1.0)
     # the gaps between the pieces filled with their nearest piece's colour, spread outwards pixel by pixel (they
     # were black: the bake clears the picture, and far off the game draws it made small, where black ran into
     # the pieces' colours and made them dark, the user's pictures of the flask and the honey pot)
@@ -401,7 +425,7 @@ def _build(m, base, kind, span, upv, image):
     ao = N("ShaderNodeAmbientOcclusion")
     ao.samples = 16
     ao.inputs["Distance"].default_value = span * 0.15
-    occl = mul_add(ao.outputs["AO"], 0.60, 0.40)
+    occl = mul_add(ao.outputs["AO"], 0.50, 0.50)  # (lighter in its hollows than it was: dark things went black in the game, Fable's second review)
     ao_in = N("ShaderNodeAmbientOcclusion")
     ao_in.samples = 16
     ao_in.inside = True
@@ -409,7 +433,7 @@ def _build(m, base, kind, span, upv, image):
     convex = math("SUBTRACT", 1.0, ao_in.outputs["AO"])
     edge = mul_add(clamp(math("MULTIPLY", convex, 1.6), 0.0, 1.0), 0.45, 1.0)
     # big blotches and a fine grain
-    blotch = clamp(mul_add(math("SUBTRACT", noise(2.5, 2.0), 0.5), 0.60, 1.0), 0.72, 1.28)
+    blotch = clamp(mul_add(math("SUBTRACT", noise(2.5, 2.0), 0.5), 0.36, 1.0), 0.85, 1.15)  # (softer: the hard clusters are painted in the picture itself, _marks_and_glow)
     gk, gs = GRAIN[kind]
     grain = mul_add(math("SUBTRACT", noise(gk, 6.0), 0.5), gs * 2, 1.0)
     # light from above, dirtier low down
@@ -422,7 +446,7 @@ def _build(m, base, kind, span, upv, image):
     low.operation = "DOT_PRODUCT"
     L(coord.outputs["Object"], low.inputs[0])
     low.inputs[1].default_value = tuple(c / span for c in upv)
-    dirt = clamp(mul_add(low.outputs["Value"], 0.45, 0.86), 0.62, 1.05)
+    dirt = clamp(mul_add(low.outputs["Value"], 0.35, 0.90), 0.76, 1.05)
     shade = math("MULTIPLY", math("MULTIPLY", occl, edge), math("MULTIPLY", blotch, grain))
     shade = math("MULTIPLY", shade, math("MULTIPLY", lift, dirt))
 

@@ -60,8 +60,8 @@ namespace IslandsOfValheim
             Models.Wear(Trousers, "deckhandtrousers");        //  and worn)
             // The deer hide cape takes our colour; the linen cape's red isn't in the textures we can change.
             Armor(Cape, new[] { "CapeDeerHide", "CapeLinen" }, "iov_cape", 1f, 1f, cape, OiledWool);
-            Gloss(Trousers, 0.65f); // tar shines
-            Gloss(Cape, 0.4f);      // so does oiled wool, a little
+            Gloss(Trousers, 0.30f); // tar shines a little (0.65 read as plastic, Fable's second review)
+            Gloss(Cape, 0.2f);      // so does oiled wool, a little
             Models.Dress(Cape, "seafarercape", null); // (its own model: folded on the ground,
             Models.WearCape(Cape, "seafarercape");    //  and worn on the game's cape cloth)
             foreach (GameObject piece in Items)

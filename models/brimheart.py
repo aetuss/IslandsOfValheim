@@ -25,7 +25,7 @@ for v in bm.verts:
         p.y *= 1.0 - 0.18 * (-p.z / R)
         p.z *= 1.12
     v.co = p + Vector((0, 0, LIFT))
-link("Shell", bm, material("IoV_HeartShell", (0.24, 0.26, 0.24), 0.7))
+link("Shell", bm, material("IoV_HeartShell", (0.33, 0.35, 0.32), 0.7))
 place = lambda p: Vector(p) + Vector((0, 0, LIFT))
 
 # the dvergr's iron band round it, a little below its knotwork, three rivets in it; a lashing of rope over it the
@@ -51,7 +51,7 @@ for n in range(1, 7):
     d = direction(n)
     pts = [tuple(place(way(d, reach, turn) * R)) for reach, turn in outline(n)]
     pts.append(pts[0])
-    marks.append(stroke(pts, 0.0050, (0.30, 0.62, 0.54), glow=(0.08, 0.34, 0.28), part="Shell", depth=0.01))
+    marks.append(stroke(pts, 0.0050 + 0.0015 * (n % 3), (0.34, 0.54, 0.50), glow=(0.07, 0.26, 0.22), part="Shell", depth=0.01))  # (less mint, of varied width: Fable's second review)
 for n in (1, 3, 5):
     d = direction(n)
     reach, turn = outline(n)[4]

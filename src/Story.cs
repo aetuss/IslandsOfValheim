@@ -286,6 +286,16 @@ namespace IslandsOfValheim
             // Left lying (dropped by a boss you fell to before picking it up, or by its stand with your bag full), it
             // stays: the game clears away loose things after an hour, and with it the tale's only one (2.1.1).
             piece.ItemDrop.m_autoDestroy = false;
+            // the thunderstone's lightning bolts round it on the ground gone (bigger than the shard, a cheap overlay:
+            // Fable's second review); the game's glint on every thing lying about kept
+            foreach (ParticleSystem ps in piece.ItemPrefab.GetComponentsInChildren<ParticleSystem>(true))
+                if (ps.gameObject != piece.ItemPrefab)
+                {
+                    ParticleSystem.EmissionModule emission = ps.emission;
+                    emission.enabled = false;
+                    ParticleSystemRenderer drawn = ps.GetComponent<ParticleSystemRenderer>();
+                    if (drawn != null) drawn.enabled = false;
+                }
             Models.Dress(name, name.Substring(4).ToLowerInvariant(), null); // (its own model: brimpiece1..6)
         }
 

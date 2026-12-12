@@ -52,7 +52,7 @@ inward.y = 0.0
 inward.normalize()
 across = Vector((0.0, 1.0, 0.0))
 head = bmesh.new()
-w, h = 0.0075, 0.0072
+w, h = 0.0105, 0.0100  # (chunkier: Fable's second review, the serpent barely read)
 back = [neck + across * sy * w + (-inward) * sz * h for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
 mid = [neck + ahead * 0.010 + across * sy * w * 1.25 + (-inward) * sz * h * 1.05 + inward * 0.0015 for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
 snout = [neck + ahead * 0.020 + across * sy * w * 0.85 + (-inward) * sz * h * 0.62 + inward * 0.0030 for sy, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
@@ -70,7 +70,7 @@ link("Head", head, material("IoV_CharmHead", (0.15, 0.30, 0.21), 0.75), smooth=F
 # its eyes, gold and a little alight, and its mouth's line: painted on the head
 for side in (-1, 1):
     c = neck + ahead * 0.011 + across * side * w * 1.25 + (-inward) * h * 0.35
-    marks.append(dots(tuple(c), 0.003, 1, 0.0028, (0.86, 0.66, 0.24), glow=(0.10, 0.06, 0.01), part="Head", facing=(0, side, 0)))
+    marks.append(dots(tuple(c), 0.003, 1, 0.0040, (0.86, 0.66, 0.24), glow=(0.10, 0.06, 0.01), part="Head", facing=(0, side, 0)))
     marks.append(stroke([tuple(neck + ahead * 0.006 + across * side * w * 1.2 + inward * h * 0.2), tuple(neck + ahead * 0.027 + across * side * w * 0.5 + inward * h * 0.1)], 0.0018, (0.06, 0.12, 0.09), part="Head", facing=(0, side, 0)))
 # the scale it holds: a broad scale, round above and pointed below, ridged down its middle on both faces
 outline = []

@@ -16,7 +16,7 @@ PROFILE = [(0.0, -0.062), (0.012, -0.058), (0.022, -0.046), (0.027, -0.028), (0.
 fish = lathe(PROFILE, 10)
 for v in fish.verts:
     v.co = Vector((v.co.z, v.co.x, v.co.y * 0.62 + 0.016))
-link("Amber", fish, material("IoV_LureAmber", (0.62, 0.40, 0.16), 0.30, glow=(0.06, 0.03, 0.005)), smooth=False)  # (old honey amber, not cone orange: Fable's review)
+link("Amber", fish, material("IoV_LureAmber", (0.54, 0.41, 0.26), 0.30, glow=(0.06, 0.03, 0.005)), smooth=False)  # (old honey amber, not cone orange: Fable's review)
 
 # its carving: a darker back along its top, and the gill cut behind the head
 def radius(x):

@@ -75,7 +75,9 @@ link("Twine", merge(twine), from_library("IoV_FishTwineRope", ROPE))
 
 # painted: the backbone's dark line where it was split, the flesh's flakes, salt crusted white in grains, a
 # darker drying at its edges; on the skin, a darker back and the pale lateral line
-marks = [stroke([point(i, 0, True) for i in range(1, 21)], 0.0065, (0.50, 0.38, 0.30), part="Flesh"),
+marks = [stroke([point(i, 0, True) for i in range(1, 21)], 0.016, (0.42, 0.32, 0.25), part="Flesh"),
+         stroke([point(2, j, True) for j in range(-V, V + 1)], 0.008, (0.36, 0.37, 0.36), part="Flesh"),  # (the gill cover's edge: it reads as a fish's head end, Fable's second review)
+         stroke([point(3, j, True) for j in range(-V + 2, V - 1)], 0.005, (0.50, 0.40, 0.32), part="Flesh"),
          patch(point(3, 0, True), 0.07, (0.84, 0.62, 0.52), 0.35, part="Flesh")]
 for side in (-1, 1):
     for i in range(2, 19, 2):

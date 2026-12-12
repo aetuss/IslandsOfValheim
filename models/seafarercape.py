@@ -52,7 +52,7 @@ for r in range(ROWS):
 # fought the cloth's bending and tore it apart, the 2026-12-12 tour; nothing stiff on it either, the brooch and the
 # collar's roll are on the bundle only, painted on the cape)
 
-looks = {"Wool": material("IoV_CapeWool", (0.20, 0.23, 0.26), 0.85),
+looks = {"Wool": material("IoV_CapeWool", (0.26, 0.31, 0.40), 0.88),
          "Lining": material("IoV_CapeLiningLinen", (0.52, 0.48, 0.40), 0.95),
          "Collar": material("IoV_CapeCollarWool", (0.30, 0.27, 0.24), 1.0),
          "Bronze": from_library("IoV_CapeBrooch", BRONZE)}
@@ -70,27 +70,17 @@ for o in worn:
 
 # ---- on the ground: the cape folded in a bundle, its collar roll and brooch on top (made apart, far off) ----
 G = Vector((4.0, 0.0, 0.0))
-fold = []
-for k in range(3):
-    h0, h1 = 0.036 * k, 0.036 * k + 0.034
-    w, d = 0.50 - 0.03 * k, 0.36 - 0.02 * k
-    s = bmesh.new()
-    ring0 = [s.verts.new(G + Vector((w / 2 * math.cos(TAU * i / 12) * (1.0 + 0.08 * math.cos(TAU * i / 6)), d / 2 * math.sin(TAU * i / 12), h0))) for i in range(12)]
-    ring1 = [s.verts.new(G + Vector((w / 2 * 0.97 * math.cos(TAU * i / 12) * (1.0 + 0.08 * math.cos(TAU * i / 6)), d / 2 * 0.95 * math.sin(TAU * i / 12), (h0 + h1) / 2 + 0.003))) for i in range(12)]
-    ring2 = [s.verts.new(G + Vector((w / 2 * 0.90 * math.cos(TAU * i / 12) * (1.0 + 0.08 * math.cos(TAU * i / 6)), d / 2 * 0.88 * math.sin(TAU * i / 12), h1))) for i in range(12)]
-    for a, b in ((ring0, ring1), (ring1, ring2)):
-        for i in range(12):
-            j = (i + 1) % 12
-            s.faces.new((a[i], a[j], b[j], b[i]))
-    s.faces.new(list(reversed(ring0)))
-    s.faces.new(ring2)
-    fold.append(s)
-link("Wool", merge(fold), looks["Wool"])
-link("Collar", tube([tuple(G + Vector((-0.20 + 0.40 * i / 8, -0.11 + 0.02 * math.sin(i), 0.112))) for i in range(9)], 0.022, 6), looks["Collar"])
-b = lathe([(0.0, 0.0), (0.034, 0.0), (0.036, 0.008), (0.028, 0.014), (0.0, 0.016)], 8)
-b.transform(Matrix.Translation(G + Vector((0.14, -0.08, 0.118))))
+# rolled up (Fable's second review: the folded bundle read as a grey stone): the wool roll, its linen lining showing
+# at its end in a spiral, tied with cord, the brooch pinned on top; its leather-bound hem and knotwork painted round
+# one end
+link("Wool", roll(G, 0.46, 0.070, sides=12), looks["Wool"])
+spiral = [tuple(G + Vector((0.231, 0.010 * k / 10 * 6.0 * math.cos(TAU * k / 10 * 2.4) , 0.0574 + 0.010 * k / 10 * 6.0 * math.sin(TAU * k / 10 * 2.4)))) for k in range(1, 11)]
+link("Lining", tube(spiral, 0.0055, 5), looks["Lining"])
+cords = [tube([tuple(G + Vector((x, 0.073 * math.cos(TAU * i / 12), 0.0574 + 0.060 * math.sin(TAU * i / 12)))) for i in range(12)], 0.0050, 5, closed=True) for x in (-0.12, 0.09)]
+link("Collar", merge(cords), looks["Collar"])
+b = lathe([(0.0, 0.0), (0.030, 0.0), (0.032, 0.007), (0.025, 0.012), (0.0, 0.014)], 8)
+b.transform(Matrix.Translation(G + Vector((-0.02, -0.02, 0.112))))
 link("Bronze", b, looks["Bronze"])
-link("Lining", tube([tuple(G + Vector((-0.24 + 0.48 * i / 8, 0.17, 0.02 + 0.006 * math.sin(i * 1.3)))) for i in range(9)], 0.010, 5), looks["Lining"])
 ground = [o for o in scene().objects if o.type == "MESH" and o not in worn]
 
 smooth_shading()
@@ -112,8 +102,10 @@ seam = [grid[r][COLS // 2] for r in range(ROWS + 1)]
 marks.append(stroke([tuple(p) for p in seam], 0.012, (0.14, 0.16, 0.18), part="CapeWool", depth=0.05))
 marks.append(dots((0.0, HEM + 0.15, -0.25), 0.30, 50, 0.004, (0.34, 0.36, 0.37), part="CapeWool"))  # (salt dried in it, low down)
 marks.append(patch((0.10, 1.30, -0.22), 0.25, (0.30, 0.34, 0.38), 0.4, part="CapeWool"))
-marks.append(band((0, 0, 1), 0.030, 0.040, (0.22, 0.15, 0.09), 1.0, part="CapeWool"))  # (the bundle's middle fold's edge: leather showing)
-paint(out, "seafarercape", 512, up=(0.0, 1.0, 0.0), marks=marks)
+marks.append(band((1, 0, 0), 4.17, 4.235, (0.22, 0.15, 0.09), 1.0, part="CapeWool"))  # (the roll's end: the hem's leather binding, and its knotwork)
+for strand in (1, -1):
+    marks.append(stroke([(4.152 + strand * 0.010 * math.sin(TAU * i / 24 * 5), 0.071 * math.cos(TAU * i / 24), 0.0574 + 0.059 * math.sin(TAU * i / 24)) for i in range(25)], 0.008, (0.54, 0.50, 0.40), part="CapeWool", depth=0.03))
+paint(out, "seafarercape", 512, up=(0.0, 1.0, 0.0), marks=marks, grain=0.5)
 g.write_objects(out, "seafarercape", body, worn,
                 adjust=lambda part, p, w: [(4, 0.5), (3, 0.5), (0, 0.0), (0, 0.0)] if p.y > 1.55 else [(3, 0.7), (2, 0.3), (0, 0.0), (0, 0.0)])
 # (all of it on the upper back's bones: the cloth moves the rest, as the game's cape)
@@ -161,6 +153,6 @@ for o in ground:
     o.name = o.name.split(".")[0]  # (its parts named as the worn ones, whose names they had to wait for: one look a part)
     for v in o.data.vertices:
         v.co -= G
-export(out, "seafarercape", icon_from=(0.35, -0.65, 0.65), icon_roll=-12.0, length=0.55, painted=True)
+export(out, "seafarercape", icon_from=(0.30, -0.65, 0.65), icon_roll=-14.0, length=0.50, painted=True)
 # (the worn parts' looks too, for the mod's materials: the same materials, so the same lines)
 pictures(out, "seafarercape", (0.0, 0.0, 0.06), 0.55)

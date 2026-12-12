@@ -65,17 +65,34 @@ def legs_follow(part, p, w):
         return body.weights_at(p, bones=LEFT_LEG if p.x < 0 else RIGHT_LEG)
     return w
 
-looks = {"Canvas": material("IoV_TrousersTarredCanvas", (0.21, 0.19, 0.16), 0.62),
+looks = {"Canvas": material("IoV_TrousersTarredCanvas", (0.33, 0.30, 0.25), 0.85),  # (lighter and matt: it went black and shone like plastic, Fable's second review)
          "Rolled": material("IoV_TrousersCanvasRolled", (0.30, 0.27, 0.22), 0.80),
-         "Patch": material("IoV_TrousersLeatherPatch", (0.36, 0.24, 0.14), 0.85),
-         "Stitches": material("IoV_TrousersStitchLinen", (0.58, 0.52, 0.40), 1.0),
+         "Patch": material("IoV_TrousersLeatherPatch", (0.40, 0.28, 0.17), 0.95),
+         "Stitches": material("IoV_TrousersStitchLinen", (0.40, 0.33, 0.24), 1.0),  # (darker: read as white piping, Fable's second review)
          "Rope": material("IoV_TrousersRope", (0.52, 0.45, 0.32), 1.0)}
 
 g.lay(looks, link, bmesh, Matrix.Identity(4))
+worn = [o for o in scene().objects if o.type == "MESH"]
+
+# ---- on the ground: the breeches rolled up and tied with their own drawstring, a knee patch showing on the roll and
+# the rolled cuffs at its ends (made apart, far off; Fable's second review: laid flat they were a hollow shell) ----
+G = Vector((4.0, 0.0, 0.0))
+import _iov
+link("Canvas", _iov.roll(G, 0.40, 0.072, sides=12), looks["Canvas"])
+link("Rolled", merge([_iov.roll(G + Vector((-0.195, 0.0, -0.004)), 0.05, 0.078, sides=12), _iov.roll(G + Vector((0.195, 0.0, -0.004)), 0.05, 0.078, sides=12)]), looks["Rolled"])
+patch_bm = slab(G + Vector((0.06, -0.02, 0.112)), 0.11, 0.09, 0.006, sides=12, square=2.6)
+link("Patch", patch_bm, looks["Patch"])
+ties = []
+for x in (-0.10, 0.12):
+    ties.append(tube([tuple(G + Vector((x, 0.079 * math.cos(TAU * i / 12), 0.059 + 0.064 * math.sin(TAU * i / 12)))) for i in range(12)], 0.0060, 5, closed=True))
+ties.append(tube([tuple(G + Vector((0.12, -0.02, 0.124))), tuple(G + Vector((0.15, -0.08, 0.10))), tuple(G + Vector((0.17, -0.12, 0.05)))], 0.0055, 5))
+link("Rope", merge(ties), looks["Rope"])
+ground = [o for o in scene().objects if o.type == "MESH" and o not in worn]
+
 smooth_shading()  # (one rule for every model; the skin carries these normals)
 from _paint import paint
-paint(out, "deckhandtrousers", 256, up=(0.0, 1.0, 0.0))
-g.write_objects(out, "deckhandtrousers", body, [o for o in scene().objects if o.type == "MESH"], adjust=legs_follow)
+paint(out, "deckhandtrousers", 256, up=(0.0, 1.0, 0.0), grain=0.5)
+g.write_objects(out, "deckhandtrousers", body, worn, adjust=legs_follow)
 
 proof = os.environ.get("IOV_PROOF")
 if proof:
@@ -89,6 +106,8 @@ if proof:
     skin_mat = material("IoV_ProofSkin", (0.72, 0.52, 0.42), 0.9)
     skin_mat.diffuse_color = (0.55, 0.36, 0.27, 1.0)
     link("ProofBody", bm, skin_mat, smooth=True)
+    for o in ground:
+        o.hide_render = True
     sc = scene()
     cam_data = bpy.data.cameras.new("ProofCam")
     cam_data.type = "ORTHO"
@@ -110,6 +129,13 @@ if proof:
     bpy.data.objects.remove(bpy.data.objects["ProofBody"])
     bpy.data.objects.remove(cam)
 
-lie_down(scene(), bmesh, Vector)
-export(out, "deckhandtrousers", icon_from=(0.0, -0.25, 0.97), icon_roll=0.0, length=0.95, painted=True, turn_outwards=False)
-pictures(out, "deckhandtrousers", (0.0, 0.0, 0.08), 1.0)
+# the roll alone on the ground, its parts named as the worn ones (one look a part)
+for o in worn:
+    bpy.data.objects.remove(o)
+for o in ground:
+    o.hide_render = False
+    o.name = o.name.split(".")[0]
+    for v in o.data.vertices:
+        v.co -= G
+export(out, "deckhandtrousers", icon_from=(0.25, -0.60, 0.70), icon_roll=-14.0, length=0.44, painted=True)
+pictures(out, "deckhandtrousers", (0.0, 0.0, 0.06), 0.5)

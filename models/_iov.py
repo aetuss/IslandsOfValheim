@@ -64,6 +64,46 @@ def glyph(origin, u, v, strokes, scale, width, colour, glow=None, part=None, fac
     o, u, v = Vector(origin), Vector(u).normalized(), Vector(v).normalized()
     return [stroke([tuple(o + u * x * scale + v * y * scale) for (x, y) in s], width, colour, glow, part, facing) for s in strokes]
 
+# ---- a garment's look on the ground: folded or rolled, as the game's own drop a bundle (Fable's second review,
+# 2026-12-12: our vest and trousers lay as body-sized hollow shells) ----
+def slab(centre, w, d, h, sides=16, square=3.0, sag=0.0):
+    # a soft folded layer: a rounded rectangle (a superellipse, square the more the larger), its top a little domed
+    c = Vector(centre)
+    bm = bmesh.new()
+    def ring(z, k):
+        out = []
+        for i in range(sides):
+            a = TAU * i / sides
+            ca, sa = math.cos(a), math.sin(a)
+            x = w / 2 * k * math.copysign(abs(ca) ** (2 / square), ca)
+            y = d / 2 * k * math.copysign(abs(sa) ** (2 / square), sa)
+            out.append(bm.verts.new(c + Vector((x, y, z - sag * (x / w) ** 2))))
+        return out
+    rings = [ring(0.0, 0.94), ring(h * 0.5, 1.0), ring(h, 0.93)]
+    for a, b in zip(rings, rings[1:]):
+        for i in range(sides):
+            j = (i + 1) % sides
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    bottom = bm.verts.new(c + Vector((0, 0, 0.0)))
+    top = bm.verts.new(c + Vector((0, 0, h * 1.08)))
+    for i in range(sides):
+        j = (i + 1) % sides
+        bm.faces.new((rings[0][j], rings[0][i], bottom))
+        bm.faces.new((rings[-1][i], rings[-1][j], top))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+def roll(centre, length, radius, sides=12, flat=0.82, taper=0.9):
+    # a rolled thing lying along x: a cylinder a little flattened, its ends rounded in
+    c = Vector(centre)
+    prof = [(0.0, -length / 2), (radius * taper, -length / 2), (radius, -length / 2 + radius * 0.3), (radius, length / 2 - radius * 0.3), (radius * taper, length / 2), (0.0, length / 2)]
+    bm = lathe(prof, sides)
+    for v in bm.verts:
+        x, y, z = v.co
+        v.co = c + Vector((z, y, x * flat + radius * flat))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
 def turn_all(m, marks):
     # every part and every mark turned by the matrix m (a model made standing, laid down at the end)
     for ob in scene().objects:
@@ -292,7 +332,7 @@ def smooth_shading(objects=None, angle=45.0):
             p.use_smooth = True
         ob.data.set_sharp_from_angle(angle=math.radians(angle))
 
-def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None, length=None, fit=False, seat=None, texture=128, painted=False, turn_outwards=True, marks=None, held=False):
+def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None, length=None, fit=False, seat=None, texture=128, painted=False, turn_outwards=True, marks=None, held=False, grain=1.0):
     print("IoV model triangles:", triangles())
     if turn_outwards:  # (not for a garment lying with both sides of its cloth drawn: its two sides make closed pieces)
         print("IoV normals: pieces turned outwards:", fix_normals())
@@ -300,7 +340,7 @@ def export(out, name, icon_from=(0.40, -0.60, 0.36), icon_roll=-20.0, size=None,
     if not painted:
         # its painted texture (and the unwrapping it needs, which the fbx carries): _paint.py
         from _paint import paint
-        paint(out, name, texture, marks=marks)
+        paint(out, name, texture, marks=marks, grain=grain)
     write_looks(out, name, icon=list(icon_from) + [icon_roll], size=size, length=length, fit=fit, seat=seat, held=held)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.fbx(filepath=os.path.join(out, name + ".fbx"), use_selection=True, axis_forward="-Z", axis_up="Y",

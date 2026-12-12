@@ -14,8 +14,8 @@ from mathutils import Vector, Matrix
 
 out = begin()
 
-TIP, BUTT = 0.98, -1.06      # along y: the head's point and the shaft's end (the hand at 0)
-SOCKET = 0.62                # where the head's socket begins
+TIP, BUTT = 1.10, -1.06      # along y: the head's point and the shaft's end (the hand at 0)
+SOCKET = 0.50                # where the head's socket begins (a big head: at a distance the first read as a pencil line, Fable's second review)
 
 def along(points, r, sides=8):
     # a round thing along y: points (y, radius) turned round the y axis
@@ -27,19 +27,19 @@ def along(points, r, sides=8):
     return bm
 
 # the shaft: ash, a little thicker towards the head, its butt capped
-link("Shaft", along([(BUTT, 0.0), (BUTT, 0.016), (BUTT + 0.02, 0.019), (-0.2, 0.019), (0.3, 0.020), (SOCKET + 0.02, 0.019), (SOCKET + 0.03, 0.0)], 0.0, 8),
-     from_library("IoV_HarpoonShaftWood", DARK_WOOD))
+link("Shaft", along([(BUTT, 0.0), (BUTT, 0.024), (BUTT + 0.03, 0.028), (-0.2, 0.028), (0.3, 0.030), (SOCKET + 0.02, 0.029), (SOCKET + 0.03, 0.0)], 0.0, 8),
+     from_library("IoV_HarpoonShaftWood", WOOD))
 
 # the head: a socket over the shaft's end, a neck, and a flat leaf blade with two barbs swept back
-head = [along([(SOCKET, 0.0), (SOCKET, 0.024), (SOCKET + 0.13, 0.021), (SOCKET + 0.16, 0.012), (SOCKET + 0.20, 0.010), (SOCKET + 0.21, 0.0)], 0.0, 8)]
+head = [along([(SOCKET, 0.0), (SOCKET, 0.036), (SOCKET + 0.16, 0.031), (SOCKET + 0.19, 0.019), (SOCKET + 0.24, 0.015), (SOCKET + 0.25, 0.0)], 0.0, 8)]
 blade = bmesh.new()
-y0 = SOCKET + 0.20
-outline = [(0.0, y0 - 0.005), (0.028, y0 + 0.020), (0.058, y0 - 0.050), (0.040, y0 + 0.045), (0.022, y0 + 0.110), (0.0, TIP),
-           (-0.022, y0 + 0.110), (-0.040, y0 + 0.045), (-0.058, y0 - 0.050), (-0.028, y0 + 0.020)]
-up = [blade.verts.new((x, y, 0.0055 * (1 - abs(x) / 0.06))) for x, y in outline]
-down = [blade.verts.new((x, y, -0.0055 * (1 - abs(x) / 0.06))) for x, y in outline]
-ridge_t = blade.verts.new((0.0, y0 + 0.06, 0.010))
-ridge_b = blade.verts.new((0.0, y0 + 0.06, -0.010))
+y0 = SOCKET + 0.24
+outline = [(0.0, y0 - 0.008), (0.050, y0 + 0.030), (0.110, y0 - 0.090), (0.074, y0 + 0.085), (0.040, y0 + 0.200), (0.0, TIP),
+           (-0.040, y0 + 0.200), (-0.074, y0 + 0.085), (-0.110, y0 - 0.090), (-0.050, y0 + 0.030)]
+up = [blade.verts.new((x, y, 0.010 * (1 - abs(x) / 0.12))) for x, y in outline]
+down = [blade.verts.new((x, y, -0.010 * (1 - abs(x) / 0.12))) for x, y in outline]
+ridge_t = blade.verts.new((0.0, y0 + 0.10, 0.018))
+ridge_b = blade.verts.new((0.0, y0 + 0.10, -0.018))
 n = len(outline)
 for i in range(n):
     j = (i + 1) % n
@@ -49,32 +49,33 @@ for i in range(n):
 bmesh.ops.recalc_face_normals(blade, faces=blade.faces)
 head.append(blade)
 # the line's ring under the head
-ring = [(0.0, SOCKET + 0.07 + 0.022 * math.cos(TAU * k / 10), -0.030 + 0.022 * math.sin(TAU * k / 10)) for k in range(10)]
-head.append(tube(ring, 0.0045, 5, closed=True))
+ring = [(0.0, SOCKET + 0.08 + 0.030 * math.cos(TAU * k / 10), -0.046 + 0.030 * math.sin(TAU * k / 10)) for k in range(10)]
+head.append(tube(ring, 0.0070, 5, closed=True))
 link("Head", merge(head), from_library("IoV_HarpoonHeadIron", IRON))
 
 # the socket bound with tarred cord, the grip wrapped in leather, and the coil of line tied near the butt
 cord = []
 for k in range(5):
-    y = SOCKET - 0.010 - 0.012 * k
-    cord.append(tube([(0.022 * math.cos(TAU * i / 10), y, 0.022 * math.sin(TAU * i / 10)) for i in range(10)], 0.0040, 5, closed=True))
+    y = SOCKET - 0.012 - 0.016 * k
+    cord.append(tube([(0.032 * math.cos(TAU * i / 10), y, 0.032 * math.sin(TAU * i / 10)) for i in range(10)], 0.0060, 5, closed=True))
 link("Cord", merge(cord), material("IoV_HarpoonCordRope", (0.20, 0.17, 0.13), 1.0))
-link("Grip", along([(-0.16, 0.0), (-0.16, 0.0225), (0.16, 0.0225), (0.16, 0.0)], 0.0, 8), from_library("IoV_HarpoonGripLeather", DARK_LEATHER))
+link("Grip", along([(-0.16, 0.0), (-0.16, 0.0325), (0.16, 0.0325), (0.16, 0.0)], 0.0, 8), from_library("IoV_HarpoonGripLeather", DARK_LEATHER))
 coil = []
+# the line: a fat coil of it lashed on below the head (it read at a distance), and its end tied round the shaft
 for k in range(4):
-    r = 0.050 + 0.006 * k
-    cy = -0.70 + 0.012 * k
-    coil.append(tube([(0.020 + r * math.cos(TAU * i / 14) * 0.25, cy + r * math.sin(TAU * i / 14) * 0.15, -0.020 - r * 0.9 * (0.5 + 0.5 * math.cos(TAU * i / 14))) for i in range(14)], 0.0060, 5, closed=True))
-coil.append(tube([(0.022 * math.cos(TAU * i / 10), -0.66 + 0.004 * math.sin(TAU * i / 5), 0.022 * math.sin(TAU * i / 10)) for i in range(10)], 0.0055, 5, closed=True))
+    r = 0.070 + 0.010 * k
+    cy = 0.26 + 0.016 * k
+    coil.append(tube([(0.030 + r * math.cos(TAU * i / 16) * 0.30, cy + r * math.sin(TAU * i / 16) * 0.18, -0.030 - r * 0.85 * (0.5 + 0.5 * math.cos(TAU * i / 16))) for i in range(16)], 0.0095, 6, closed=True))
+coil.append(tube([(0.033 * math.cos(TAU * i / 10), 0.30 + 0.006 * math.sin(TAU * i / 5), 0.033 * math.sin(TAU * i / 10)) for i in range(10)], 0.0085, 5, closed=True))
 link("Line", merge(coil), from_library("IoV_HarpoonLineRope", ROPE))
 
 # painted: the knotwork struck down the blade, faintly alight (the Brim Folk's, as on their heart); the shaft's
 # grain darker with tar towards the head; the iron's edges bright
 marks = []
 for side in (1, -1):
-    pts = [(0.010 * math.sin(k * 0.9) * side, y0 + 0.004 + 0.018 * k, 0.010 * side) for k in range(7)]
+    pts = [(0.018 * math.sin(k * 0.9) * side, y0 + 0.008 + 0.030 * k, 0.016 * side) for k in range(7)]
     marks.append(stroke(pts, 0.0035, (0.46, 0.62, 0.60), glow=(0.05, 0.16, 0.14), part="Head", facing=(0, 0, side)))
 marks.append(patch((0.0, 0.45, 0.0), 0.20, (0.14, 0.10, 0.07), 0.6, part="Shaft"))
 
-export(out, "brimharpoon", icon_from=(0.55, -0.35, 0.55), icon_roll=-40.0, held=True, marks=marks, texture=256)
+export(out, "brimharpoon", icon_from=(0.12, -0.10, 1.0), icon_roll=-45.0, held=True, marks=marks, texture=256)  # (from above, lying across the slot corner to corner, as the game's spears)
 pictures(out, "brimharpoon", (0.0, 0.0, 0.0), 1.2)
