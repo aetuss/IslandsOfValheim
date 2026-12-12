@@ -180,6 +180,13 @@ for i, v in enumerate(body.vertices):
         if d < 9.0:
             move += (way if way is not None else normals[i]) * amount * math.exp(-d)
     v.co = p + move
+# the boots: a flat sole and a longer toe (round balls before, the user saw)
+for v in body.vertices:
+    p = v.co
+    if abs(p.x) > 0.04 and p.y < 0.075:
+        p.y = 0.035 + (p.y - 0.035) * 0.15 if p.y < 0.035 else p.y  # (flat under)
+        if p.z < -0.08:
+            p.z -= 0.025 * smooth01((-0.08 - p.z) / 0.08)  # (the toe drawn out)
 
 # his materials (Fable's boss method: saturation at most 0.4, values 0.15-0.75, one accent hue: the amber shard's
 # alone; the family's sea-grey, iron, rope and leather; the Brim knot band). A part a material each, in the skin.
@@ -191,7 +198,7 @@ MAT = {
     "Boots": material("IoV_KetillBootsLeather", (0.36, 0.29, 0.22), 0.85),
     "Bracers": material("IoV_KetillBracersLeather", (0.31, 0.25, 0.19), 0.85),
     "Mantle": material("IoV_KetillMantleCanvas", (0.66, 0.615, 0.505), 1.0),  # torn bone-white sailcloth
-    "Plate": material("IoV_KetillPlateIron", (0.37, 0.29, 0.22), 0.75, 0.3),
+    "Plate": material("IoV_KetillPlateIron", (0.34, 0.33, 0.31), 0.6, 0.45),  # (dark iron, rust painted on: all rust, it read as a stain on the mantle, the user saw)
     "Chain": material("IoV_KetillChainIron", (0.30, 0.27, 0.24), 0.7, 0.4),
     "Shard": material("IoV_KetillShardAmber", (0.85, 0.52, 0.20), 0.3, 0.0, (1.0, 0.55, 0.15)),
     "Belt": material("IoV_KetillBeltLeather", (0.28, 0.22, 0.17), 0.85),
@@ -402,7 +409,7 @@ mantle = part("Mantle", "Mantle", grid(rings), lambda p: lean(body_w(p), "Spine2
 
 # the hood: over the head, loose, open before the face, its peak drooping back
 hood_rings = []
-for y, opening, off in ((1.965, 0.42, 0.07), (2.04, 0.55, 0.06), (2.12, 0.78, 0.055), (2.20, 0.86, 0.055), (2.28, 0.84, 0.055), (2.36, 0.70, 0.06), (2.43, 0.45, 0.05), (2.48, 0.25, 0.04)):  # (a ring more under the peak: its fan stretched the picture in streaks)
+for y, opening, off in ((1.93, 0.40, 0.095), (1.97, 0.44, 0.075), (2.04, 0.55, 0.06), (2.12, 0.78, 0.055), (2.20, 0.86, 0.055), (2.28, 0.84, 0.055), (2.36, 0.70, 0.06), (2.43, 0.45, 0.05), (2.48, 0.25, 0.04)):  # (a ring more under the peak: its fan stretched the picture in streaks)
     M = 22
     row = []
     for i in range(M + 1):
@@ -479,8 +486,8 @@ def shell(centre, axis, spread, off, rows=6, cols=10, squash=1.0, t=None):
     return grid(rs, closed=False)
 plate_c = sh + V((-0.02, 0.0, 0.0))
 # (on the mantle, over it: inside it, it showed only in patches)
-plate = shell(plate_c, up_out, 0.92, 0.035, rows=6, cols=12, t=worn)
-lame = shell(plate_c, V((0.9, 0.1, 0.0)).normalized(), 0.52, 0.05, rows=3, cols=12, t=worn)
+plate = shell(plate_c, up_out, 0.78, 0.05, rows=6, cols=12, t=worn)  # (smaller, domed off the mantle)
+lame = shell(plate_c, V((0.9, 0.1, 0.0)).normalized(), 0.42, 0.06, rows=3, cols=12, t=worn)
 def plate_w(p):
     return lean(body_w(p), "LeftArm", 0.45)
 part("Plate", "Plate", merge([plate, lame]), plate_w, thick=0.022)
@@ -615,8 +622,8 @@ g = GRIP_WAY
 hw = (J["RightHand_end"] - J["RightHand"]).normalized()
 u = (hw - g * hw.dot(g)).normalized()
 v = g.cross(u).normalized()
-if v.x > 0:
-    v = -v  # (the thumb on the hand's outer side)
+if v.x < 0:
+    v = -v  # (the thumb on the hand's inner side, towards him: on the outer, the hand looked turned the wrong way, the user saw)
 fist = []
 for k, along in enumerate((-0.026, 0.004, 0.034, 0.062)):
     c = GRIP + g * along
@@ -649,7 +656,7 @@ part("FingersL", "Skin", merge(fingers), lambda p: {idx["LeftHand"]: 1.0})
 bm = bmesh.new()
 bm.from_mesh(body)
 tunic = ZONES.index("Tunic")
-hidden = [f for f in bm.faces if f.material_index == tunic and f.calc_center_median().y > 1.79 and abs(f.calc_center_median().x) < 0.50]  # (to the shoulder joints' outside: the deltoids still came through in small dark triangles)
+hidden = [f for f in bm.faces if f.material_index == tunic and f.calc_center_median().y > 1.79 and abs(f.calc_center_median().x) < 0.50 and not (abs(f.calc_center_median().x) < 0.17 and f.calc_center_median().y > 1.92)]  # (the neck's kept: where the hood and the mantle part in a turn, a hole showed)  # (to the shoulder joints' outside: the deltoids still came through in small dark triangles)
 bmesh.ops.delete(bm, geom=hidden, context="FACES_ONLY")
 bm.to_mesh(body)
 bm.free()
@@ -776,8 +783,9 @@ for k in range(0):  # (no painted strands: on the beard's faces they came out as
     marks.append(stroke([tuple(p + V((x * (1.0 - 0.5 * i / max(1, len(beard_front) - 1)), 0.0, 0.0))) for i, p in enumerate(beard_front[1:-1])], 0.013, (0.47, 0.43, 0.35), part="Beard", depth=0.09, outline=False, min_texels=1.5))
 marks.append(stroke([(-0.05, 2.2, -0.16), (0.0, 2.195, -0.17), (0.05, 2.2, -0.16)], 0.014, (0.12, 0.11, 0.10), part="Beard", depth=0.05, outline=False))
 # the boots: two rope wraps at the ankle, a crease, the turned-down cuff's leather darker (not stripes up the shin)
-for lo in (0.115, 0.17):
-    marks.append(band((0, 1, 0), lo, lo + 0.028, (0.62, 0.54, 0.38), part="Boots"))
+for lo in (0.12,):
+    marks.append(band((0, 1, 0), lo, lo + 0.03, (0.46, 0.40, 0.29), part="Boots"))  # (one rope, dull: two pale ones were a trainer's stripes)
+marks.append(band((0, 1, 0), -0.1, 0.045, (0.17, 0.13, 0.10), part="Boots"))  # (the sole)
 marks.append(band((0, 1, 0), 0.085, 0.100, (0.20, 0.15, 0.11), part="Boots"))
 marks.append(band((0, 1, 0), kn_cuff - 0.03, kn_cuff + 0.05, (0.30, 0.23, 0.17), part="Boots"))
 # the tunic: its hem, a seam down the front, torn and stained in long strokes, its chest plane lighter
@@ -804,7 +812,8 @@ for i in (8, 16, 33, 40):
 # the shard's warm light on the cloth behind it
 marks.append(patch(tuple(shard_c + V((0.0, 0.01, 0.03))), 0.10, (0.75, 0.50, 0.28), 0.6, part="Mantle"))
 # the plate's barnacles and rust
-marks.append(dots(tuple(plate_c + up_out * 0.13), 0.12, 6, 0.02, (0.70, 0.66, 0.55), part="Plate"))
+marks.append(dots(tuple(plate_c + up_out * 0.13), 0.12, 6, 0.018, (0.62, 0.59, 0.52), part="Plate"))
+marks.append(patch(tuple(plate_c + up_out * 0.2 + V((0.0, 0.0, -0.05))), 0.06, (0.38, 0.24, 0.15), 0.8, part="Plate"))
 marks.append(patch(tuple(plate_c + V((0.12, 0.05, 0.06))), 0.07, (0.36, 0.20, 0.11), 0.7, part="Plate"))
 # the pouches' ties and the coins' weight (darker low), the belt's stitching
 marks.append(band((0, 1, 0), 1.03, 1.06, (0.50, 0.44, 0.33), part="Pouch"))
