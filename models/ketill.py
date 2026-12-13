@@ -159,16 +159,9 @@ for s in (1,):
         c = kn.lerp(an, 0.12) + V((math.sin(t) * 0.12, 0.0, math.cos(t) * 0.12))
         bump(tuple(c), (0.06, 0.03, 0.06), 0.022)
     bump(tuple(kn + V((0, 0.01, -0.09))), (0.06, 0.06, 0.05), 0.015)  # (the knee)
-# the face (he faces -z): a heavy brow, deep sockets, a broken nose, cheekbones; a full beard down onto the chest
-bump((0.0, 2.315, -0.14), (0.085, 0.022, 0.05), 0.025, FRONT, mirror=False)
-bump((0.045, 2.29, -0.14), (0.026, 0.016, 0.04), -0.018, FRONT)
-bump((0.0, 2.245, -0.15), (0.017, 0.04, 0.05), 0.04, FRONT, mirror=False)
-bump((0.0, 2.215, -0.165), (0.022, 0.015, 0.04), 0.012, FRONT, mirror=False)
-bump((0.068, 2.26, -0.11), (0.03, 0.02, 0.04), 0.012)
-bump((0.062, 2.205, -0.12), (0.028, 0.028, 0.04), -0.012)  # (the cheeks sunk under the cheekbones: drowned, gaunt)
+# (the face: hard planes after the build, models/_face.py)
 bump((0.0, 2.13, -0.11), (0.10, 0.08, 0.08), 0.06, V((0, -0.35, -0.94)), mirror=False)
 bump((0.075, 2.17, -0.09), (0.05, 0.06, 0.06), 0.03, V((0.5, -0.2, -0.84)))
-bump((0.0, 2.045, -0.17), (0.07, 0.06, 0.06), 0.035, V((0, -0.6, -0.8)), mirror=False)
 for i, v in enumerate(body.vertices):
     p = v.co.copy()
     # the torso's bulk, out along the skin (broad across, not deep: less at the sides' front and back)
@@ -188,6 +181,22 @@ for v in body.vertices:
         if p.z < -0.08:
             p.z -= 0.025 * smooth01((-0.08 - p.z) / 0.08)  # (the toe drawn out)
 
+# the face: hard planes (models/_face.py; Fable's sixth review: a teal mask): a drowned captain's, a heavy brow over
+# deep sockets, a broken nose, cheekbones over sunk cheeks
+from _face import shape_face, split_faces, beard, beard_marks, lock
+_bm = bmesh.new()
+_bm.from_mesh(body)
+for _cuts in (1, 1):
+    bmesh.ops.subdivide_edges(_bm, edges=[e for e in _bm.edges if all(v.co.y > 2.1 and v.co.z < 0.02 and abs(v.co.x) < 0.12 for v in e.verts)], cuts=_cuts, use_grid_fill=True, smooth=0.0)
+    bmesh.ops.triangulate(_bm, faces=[f_ for f_ in _bm.faces if len(f_.verts) > 3])
+_bm.to_mesh(body)
+_bm.free()
+FACE_H = 0.27
+EYE_Y = 2.289
+EYE_C = V((0.0, EYE_Y, min(v.co.z for v in body.vertices if abs(v.co.x) < 0.02 and abs(v.co.y - EYE_Y) < 0.025)))
+shape_face([v.co for v in body.vertices if v.co.y > 2.0], EYE_C, FACE_H, (0, 0, -1), (0, 1, 0),
+           dict(brow=0.055, socket=0.05, nose=0.11, nose_w=0.075, cheek=0.028, hollow=0.035, chin=0.02, mouth=0.014, nose_len=0.27))
+body.update()
 # his materials (Fable's boss method: saturation at most 0.4, values 0.15-0.75, one accent hue: the amber shard's
 # alone; the family's sea-grey, iron, rope and leather; the Brim knot band). A part a material each, in the skin.
 MAT = {
@@ -197,16 +206,20 @@ MAT = {
     "Trousers": material("IoV_KetillTrousersWool", (0.31, 0.32, 0.29), 0.95),
     "Boots": material("IoV_KetillBootsLeather", (0.36, 0.29, 0.22), 0.85),
     "Bracers": material("IoV_KetillBracersLeather", (0.31, 0.25, 0.19), 0.85),
-    "Mantle": material("IoV_KetillMantleCanvas", (0.66, 0.615, 0.505), 1.0),  # torn bone-white sailcloth
-    "Plate": material("IoV_KetillPlateIron", (0.34, 0.33, 0.31), 0.6, 0.45),  # (dark iron, rust painted on: all rust, it read as a stain on the mantle, the user saw)
+    "Mantle": material("IoV_KetillMantleCanvas", (0.56, 0.53, 0.45), 1.0),  # drowned sailcloth (bone-white, it read as clean laundry, Fable)
+    "Plate": material("IoV_KetillPlateRust", (0.38, 0.27, 0.20), 0.7, 0.3),  # (rust-brown, the concept's: near black, the rust patches never showed, Fable)  # (dark iron, rust painted on: all rust, it read as a stain on the mantle, the user saw)
     "Chain": material("IoV_KetillChainIron", (0.30, 0.27, 0.24), 0.7, 0.4),
-    "Shard": material("IoV_KetillShardAmber", (0.85, 0.52, 0.20), 0.3, 0.0, (1.0, 0.55, 0.15)),
+    "Shard": material("IoV_KetillShardAmber", (0.80, 0.38, 0.10), 0.3, 0.0, (0.54, 0.21, 0.04)),  # (an ember: brighter, it clipped to pale yellow in the game)
+    "Face": material("IoV_KetillFace", (0.50, 0.52, 0.42), 0.85),
+    "Eyes": material("IoV_KetillEyesDead", (0.62, 0.70, 0.64), 0.4, 0.0, (0.25, 0.30, 0.26)),  # (dead-pale, both dimly lit)
+    "Kelp": material("IoV_KetillKelp", (0.24, 0.29, 0.19), 0.9),
+    "Lining": material("IoV_KetillHoodLining", (0.12, 0.12, 0.11), 1.0),
     "Belt": material("IoV_KetillBeltLeather", (0.28, 0.22, 0.17), 0.85),
     "Buckle": material("IoV_KetillBuckleIron", (0.33, 0.29, 0.26), 0.7, 0.4),
     "Pouch": material("IoV_KetillPouchLeather", (0.38, 0.31, 0.23), 0.9),
     "Tabs": material("IoV_KetillTabsWool", (0.22, 0.32, 0.28), 0.95),
 }
-ZONES = ["Skin", "Beard", "Tunic", "Trousers", "Boots", "Bracers"]
+ZONES = ["Skin", "Face", "Tunic", "Trousers", "Boots", "Bracers"]
 for z in ZONES:
     body.materials.append(MAT[z])
 for p in body.polygons:
@@ -280,9 +293,10 @@ def zone(poly):
         for b, x in weights[v]:
             sums[b] = sums.get(b, 0.0) + x
     name = rig.bones[max(sums, key=sums.get)]
+    if name == "Head" and c.z < -0.03 and 2.13 < c.y < 2.37 and abs(c.x) < 0.1:
+        return "Face"
     if name == "Head" or (name == "Spine2" and c.y > 1.99 and abs(c.x) < 0.14):
-        top = 2.215 - 0.9 * max(0.0, abs(c.x) - 0.035)  # (moustache and chin, lower along the jaw: not a mask)
-        return "Beard" if (2.0 < c.y < top and c.z < -0.035) or (c.y < 2.06 and c.z < -0.09) else "Skin"
+        return "Skin"
     if name.endswith("Hand"):
         return "Skin"
     if name.endswith("ForeArm"):
@@ -393,12 +407,23 @@ for k, y in enumerate(mantle_y):
     off = 0.045 + 0.012 * k  # (further off at the top: in the game's idle the shoulders rose through it)
     # (its sides fall lower over the arms, row by row: level, it read as a rigid lampshade, Fable's fifth review)
     drop = [0.05 * max(0, k - 1) / 4.0 * abs(math.sin(math.tau * i / N)) ** 1.5 for i in range(N)]
-    rings.append([clear(around(y - drop[i], math.tau * i / N, rs[i] + off, 0.01), off + 0.012) for i in range(N)])
+    # (short before him, so his broad chest shows under it: Fable's sixth review)
+    yk = [y - drop[i] for i in range(N)]
+    yk = [yy + (max(yy, 1.82 + 0.02 * (5 - k)) - yy) * smooth01((math.cos(math.tau * i / N) - 0.3) / 0.5) for i, yy in enumerate(yk)]
+    rings.append([clear(around(yk[i], math.tau * i / N, rs[i] + off, 0.01), off + 0.012) for i in range(N)])
+# its hem: short before (1.74), long behind to a torn point at his mid-back (1.50); six real tears, the rest near level
+# (every other point cut short read as a saw blade, Fable)
+tears = [(rnd.randrange(N), rnd.randint(3, 5), rnd.uniform(0.08, 0.2)) for _ in range(6)]
 hem = []
 for i in range(N):
     a = math.tau * i / N
-    side = abs(math.sin(a))
-    y = 1.66 - 0.10 * side - (rnd.uniform(0.03, 0.075) if i % 2 else rnd.uniform(0.0, 0.015))  # (torn: every other point cut short, unevenly)
+    front = smooth01((math.cos(a) - 0.2) / 0.6)
+    back = smooth01((-math.cos(a) - 0.6) / 0.4)
+    y = 1.66 + 0.08 * front - 0.16 * back * (1.0 - abs(math.sin(a)) * 0.5) - rnd.uniform(0.0, 0.012)
+    for c0, w_, dep in tears:
+        dd = min((i - c0) % N, (c0 - i) % N)
+        if dd <= w_ // 2:
+            y -= dep * (1.0 - dd / (w_ / 2 + 0.5))
     hem.append(around(y, a, outer(y, a, 0.01) + 0.075, 0.01))
 # (the hem's radius at least the ring's above it: hanging, not drawn in)
 hem = [h if (h - V((0, h.y, 0.01))).length >= (rings[-1][i] - V((0, rings[-1][i].y, 0.01))).length else around(h.y, math.tau * i / N, (rings[-1][i] - V((0, rings[-1][i].y, 0.01))).length + 0.01, 0.01) for i, h in enumerate(hem)]
@@ -408,21 +433,43 @@ band_pts = [rings[-2][i].lerp(hem[i], 0.35) for i in range(N)]  # (where the kno
 mantle = part("Mantle", "Mantle", grid(rings), lambda p: lean(body_w(p), "Spine2", 0.3 * smooth01((abs(p.x) - 0.2) / 0.15)), thick=0.014)
 
 # the hood: over the head, loose, open before the face, its peak drooping back
-hood_rings = []
+hood_rings, hood_rim = [], []
 for y, opening, off in ((1.93, 0.40, 0.095), (1.97, 0.44, 0.075), (2.04, 0.55, 0.06), (2.12, 0.78, 0.055), (2.20, 0.86, 0.055), (2.28, 0.84, 0.055), (2.36, 0.70, 0.06), (2.43, 0.45, 0.05), (2.48, 0.25, 0.04)):  # (a ring more under the peak: its fan stretched the picture in streaks)
     M = 22
     row = []
     for i in range(M + 1):
         a = opening + (math.tau - 2 * opening) * i / M
-        row.append(clear(around(y, a, outer(y, a, 0.0) + off, 0.0), off))
+        edge = min(i, M - i)
+        if 2.02 < y < 2.30 and edge <= 1:
+            # (its rim on his face: off it all round, a dark ring framed his face as a mask in a shell, Fable)
+            p_ = around(y, a, outer(y, a, 0.0) + (0.008 if edge == 0 else 0.022), 0.0)
+            row.append(p_)
+            if edge == 0:
+                hood_rim.append((i, p_))
+        else:
+            row.append(clear(around(y, a, outer(y, a, 0.0) + off, 0.0), off))
     hood_rings.append(row)
+# its peak: rounded and drooping back (a hard cone before, Fable)
+hood_rings.append([V((math.sin(math.tau * i / M) * 0.05, 2.50, 0.10 - math.cos(math.tau * i / M) * 0.05)) for i in range(M + 1)])
 bm = grid(hood_rings, closed=False)
-peak = bm.verts.new((0.0, 2.535, 0.06))
+peak = bm.verts.new((0.0, 2.48, 0.16))
 bm.verts.ensure_lookup_table()
 top_row = list(bm.verts)[-(23 + 1):-1]
 for a_, b_ in zip(top_row, top_row[1:]):
     bm.faces.new((a_, b_, peak))
 hood = part("Hood", "Mantle", bm, lambda p: lean(body_w(p), "Head", smooth01((p.y - 1.97) / 0.09)), thick=0.014)
+head_tree = BVHTree.FromPolygons([tuple(p) for p in verts], [tr for tr in tris if all(rig.bones[max(weights[i], key=lambda bw: bw[1])[0]] in ("Head", "Neck") for i in tr)])
+lin = bmesh.new()
+for side_i in (0, 22):
+    col = [p for (i, p) in hood_rim if i == side_i]
+    inner_ = []
+    for p in col:
+        near, nrm, _i, _d = head_tree.find_nearest(p)
+        inner_.append(near + nrm * 0.003 if near is not None else p)
+    for k in range(len(col) - 1):
+        lin.faces.new([lin.verts.new(col[k]), lin.verts.new(col[k + 1]), lin.verts.new(inner_[k + 1]), lin.verts.new(inner_[k])])
+bmesh.ops.recalc_face_normals(lin, faces=lin.faces)
+part("Lining", "Lining", lin, lambda p: lean(body_w(p), "Head", 0.8), thick=0.004)
 
 def tree_of(objs):
     vs, fs = [], []
@@ -435,35 +482,32 @@ def tree_of(objs):
     return BVHTree.FromPolygons([tuple(p) for p in vs], fs)
 worn = tree_of([ob, mantle, hood])  # (him as dressed: what goes over the mantle sits on it)
 
-# ---- the beard: one mass on the jaw and chin, its top along the jaw line (up to the nose it was a bandana), hanging
-# below the chin with some body, its end ragged as the mantle's hem (a wedge of it was a beak, locks of it were fangs:
-# the user's pictures, 2026-12-12), on the head ----
-cols = 13
-def beard_y(c, t_, r_):
-    a = -1.1 + 2.2 * c / (cols - 1)
-    side = abs(a) / 1.1
-    # its top down from the moustache's middle to the jaw at the sides (level across the face, it was a bandana), a
-    # little ragged; its end ragged as the mantle's hem
-    y_top = 2.212 - 0.075 * min(1.0, side * 1.6) + 0.02 * max(0.0, side - 0.6) - (0.008 if c % 2 else 0.0)
-    y_bot = 2.0 + 0.10 * side * side + (0.035 if c % 2 else 0.0)
-    return y_top + (y_bot - y_top) * t_
-rows_, prev = [], None
-for r_ in range(7):
-    t_ = r_ / 6.0
-    ys = [beard_y(c, t_, r_) for c in range(cols)]
-    rs = []
-    for c in range(cols):
-        a = -1.1 + 2.2 * c / (cols - 1)
-        r = outer(ys[c], a, 0.0)
-        if prev is not None:
-            r = max(r, prev[c] - 0.012)  # (it hangs, not back along the throat)
-        rs.append(r)
-    prev = rs
-    # (its top edge sunk into the skin: standing off it, the edge was a mask's)
-    rows_.append([around(ys[c], -1.1 + 2.2 * c / (cols - 1), rs[c] - 0.004 + 0.028 * t_) for c in range(cols)])
-beard_front = [row[cols // 2] for row in rows_]
-part("Beard", "Beard", grid(rows_, closed=False), lambda p: {idx["Head"]: 1.0}, thick=0.016)
+# ---- the eyes: dead-pale, both dimly lit, deep under the brow ----
+eyes = []
+for s in (-1, 1):
+    hit = tree.ray_cast(V((s * 0.045, EYE_Y, -1.5)), V((0, 0, 1)), 2.0)
+    zf = hit[0].z if hit[0] is not None else -0.14
+    e = bmesh.new()
+    bmesh.ops.create_icosphere(e, subdivisions=1, radius=0.016)
+    bmesh.ops.scale(e, vec=(1.0, 0.65, 0.55), verts=e.verts)
+    bmesh.ops.translate(e, vec=(s * 0.045, EYE_Y, zf + 0.003), verts=e.verts)
+    eyes.append(e)
+EYE_Z = zf
+part("Eyes", "Eyes", merge(eyes), lambda p: {idx["Head"]: 1.0})
 
+# ---- the beard: nine overlapping locks from his jaw, the top an inverted U round his mouth, a moustache of two
+# drooping locks, two locks of kelp in it (models/_face.py; one smooth shell read as a black block, Fable) ----
+locks_, beard_paths = beard(V((0.0, 0.0, 0.0)), around, lambda y, a: outer(y, a, 0.0), n=9, angle=1.0, mouth_y=2.185, side_y=2.26,
+                            mouth_half=0.3, length=0.2, rnd=rnd, depth=0.55, curl_in=0.3, lie=0.012)
+for s in (-1, 1):
+    pts = [around(2.215, s * 0.05, outer(2.215, s * 0.05) + 0.008), around(2.2, s * 0.25, outer(2.2, s * 0.25) + 0.01),
+           around(2.165, s * 0.42, outer(2.165, s * 0.42) + 0.012), around(2.125, s * 0.47, outer(2.125, s * 0.47) + 0.014)]
+    locks_.append(lock(pts, [0.011, 0.015, 0.011, 0.006], lambda p: V((p.x, 0.0, p.z)), depth=0.6))
+    beard_paths.append(pts)
+kelp = [locks_.pop(6)]  # (one lock of kelp, off the middle: two at his sides framed the beard in green)
+part("Beard", "Beard", merge(locks_), lambda p: {idx["Head"]: 1.0})
+part("Kelp", "Kelp", merge(kelp), lambda p: {idx["Head"]: 1.0})
+beard_front = beard_paths[4]
 # ---- the shoulder plate: one, the left (+x), rusted and barnacled, no spikes: a curved shell over the deltoid, a
 # second lame under it ----
 sh = J["LeftArm"]
@@ -491,6 +535,18 @@ lame = shell(plate_c, V((0.9, 0.1, 0.0)).normalized(), 0.42, 0.06, rows=3, cols=
 def plate_w(p):
     return lean(body_w(p), "LeftArm", 0.45)
 part("Plate", "Plate", merge([plate, lame]), plate_w, thick=0.022)
+# barnacles on it, modelled: small blunt cones in a cluster on its top (painted dots were single white texels)
+barn = []
+for k in range(7):
+    c_ = plate_c + up_out * (0.17 + 0.02 * rnd.random()) + V((rnd.uniform(-0.06, 0.06), rnd.uniform(-0.03, 0.03), rnd.uniform(-0.07, 0.07)))
+    cb = bmesh.new()
+    bmesh.ops.create_cone(cb, cap_ends=True, segments=6, radius1=rnd.uniform(0.018, 0.028), radius2=0.008, depth=0.03)
+    rot = up_out.to_track_quat("Z", "Y").to_matrix().to_4x4()
+    bmesh.ops.transform(cb, matrix=rot, verts=cb.verts)
+    bmesh.ops.translate(cb, vec=c_, verts=cb.verts)
+    barn.append(cb)
+MAT["Barnacle"] = material("IoV_KetillBarnacles", (0.60, 0.57, 0.50), 0.9)
+part("Barnacles", "Barnacle", merge(barn), plate_w)
 
 # ---- the chain: thick rusted links round the neck, over the mantle, down to the chest; the fragment at the bottom:
 # a small amber shard, ember-glowing, in an iron clasp (the story's first fragment; the only bright colour) ----
@@ -553,10 +609,10 @@ def gem(c, w, h, sides=6):
 shard_w = body_w(shard_c)
 part("Shard", "Shard", gem(shard_c, 0.045, 0.165), lambda p: shard_w)  # (half as big again: at 10 m it went unseen)
 print("IoV shard at", tuple(round(x, 4) for x in shard_c))
-clasp = lathe([(0.0, 0.0), (0.024, 0.0), (0.028, 0.018), (0.016, 0.034), (0.0, 0.036)], 8)
+clasp = lathe([(0.0, 0.0), (0.048, 0.0), (0.056, 0.036), (0.032, 0.068), (0.0, 0.072)], 8)  # (twice as big: the shard''s frame)
 for v in clasp.verts:
     x, y_, z = v.co
-    v.co = shard_c + V((x, 0.075 + z, y_ * 0.75))
+    v.co = shard_c + V((x, 0.06 + z, y_ * 0.75))
 part("Clasp", "Chain", clasp, lambda p: shard_w)
 
 # ---- the belt: wide, leather, over the tunic at the hips; an iron buckle; heavy coin pouches on it ----
@@ -662,6 +718,14 @@ bm.to_mesh(body)
 bm.free()
 print("IoV body faces under the mantle taken away:", len(hidden))
 
+face_index = ZONES.index("Face")
+face_me, face_back = split_faces(body, lambda f_: f_.material_index == face_index)
+face_me.materials.append(MAT["Face"])
+for p_ in face_me.polygons:
+    p_.material_index = 0
+face_ob = bpy.data.objects.new("Face", face_me)
+scene().collection.objects.link(face_ob)
+part_w["Face"] = [weights[i] for i in face_back]
 parts = [o for o in scene().objects if o.type == "MESH" and o is not ob]
 print("IoV parts:", ", ".join("%s %d" % (o.name, len(o.data.polygons)) for o in parts))
 
@@ -753,15 +817,31 @@ bpy.data.objects.remove(arm)
 smooth_shading()
 from _paint import paint
 eye_glow = (0.70, 0.80, 0.82)
+o_ = bpy.data.objects.get("Face")
+if o_ is not None:
+    for p_ in o_.data.polygons:
+        p_.use_smooth = False
+for nm_ in ("Beard", "Kelp"):
+    o_ = bpy.data.objects.get(nm_)
+    if o_ is not None:
+        for p_ in o_.data.polygons:
+            p_.use_smooth = False
+def fz(x, y):
+    hit = tree.ray_cast(V((x, y, -1.5)), V((0, 0, 1)), 2.0)
+    return hit[0].z if hit[0] is not None else -0.14
 marks = []
+marks.append(patch((0.0, EYE_Y + 0.03, fz(0.0, EYE_Y + 0.03)), 0.03, (0.58, 0.60, 0.50), 0.55, part="Face"))  # (the brow's plane lit)
+marks.append(stroke([(0.0, EYE_Y - 0.005, fz(0.0, EYE_Y - 0.005)), (0.003, EYE_Y - 0.06, fz(0.003, EYE_Y - 0.06))], 0.011, (0.60, 0.62, 0.52), part="Face", depth=0.1, outline=False))
+marks.append(patch((0.0, EYE_Y - 0.085, fz(0.0, EYE_Y - 0.085)), 0.015, (0.24, 0.26, 0.21), 0.8, part="Face"))
 for s in (1, -1):
     side_name = "Left" if s > 0 else "Right"
     # the eyes: deep sockets, a small pale glow in them (half the first: big white squares, Fable's fifth review); a
     # dark brow line over each, a shadow by the nose
-    marks.append(patch((s * 0.045, 2.29, -0.135), 0.03, (0.24, 0.26, 0.21), 0.75, part="Skin"))
-    marks.append(patch((s * 0.045, 2.289, -0.14), 0.009, (0.70, 0.80, 0.72), 1.0, part="Skin", glow=eye_glow))
-    # (no brow line: drawn dark it made a cartoon of him, the user saw)
-    marks.append(patch((s * 0.022, 2.24, -0.17), 0.022, (0.30, 0.31, 0.25), 0.7, part="Skin"))
+    # (the face at its own density, models/_face.py: a dark socket band, a lid line, cheekbones lit over sunk cheeks)
+    marks.append(patch((s * 0.045, EYE_Y, fz(s * 0.045, EYE_Y)), 0.026, (0.20, 0.22, 0.19), 0.85, part="Face"))
+    marks.append(stroke([(s * 0.025, EYE_Y + 0.013, fz(s * 0.025, EYE_Y + 0.013)), (s * 0.065, EYE_Y + 0.011, fz(s * 0.065, EYE_Y + 0.011))], 0.006, (0.12, 0.13, 0.11), part="Face", depth=0.1, outline=False))
+    marks.append(patch((s * 0.07, EYE_Y - 0.035, fz(s * 0.07, EYE_Y - 0.035)), 0.018, (0.58, 0.60, 0.50), 0.55, part="Face"))
+    marks.append(patch((s * 0.06, EYE_Y - 0.085, fz(s * 0.06, EYE_Y - 0.085)), 0.022, (0.32, 0.34, 0.28), 0.65, part="Face"))
     # dark creases at the joints, light on the top planes (the shoulders')
     marks.append(patch(tuple(J[side_name + "ForeArm"]), 0.07, (0.16, 0.20, 0.18), 0.5, part="Tunic"))
     marks.append(patch((s * 0.24, 1.70, 0.0), 0.12, (0.15, 0.22, 0.19), 0.55, part="Tunic"))  # (the armpits)
@@ -776,13 +856,8 @@ for s in (1, -1):
     for t in (0.42, 0.78):
         c = a.lerp(b, t)
         marks.append(stroke([tuple(c + (u * math.cos(math.tau * i / 16) + w * math.sin(math.tau * i / 16)) * 0.12) for i in range(17)], 0.03, (0.18, 0.14, 0.11), part="Bracers", depth=0.08))
-# the beard: dark, its strands lighter down the wedge, the mouth under the moustache
-marks.append(patch((0.0, 2.12, -0.17), 0.18, (0.34, 0.31, 0.25), 1.0, part="Beard", shaded=False))
-for k in range(0):  # (no painted strands: on the beard's faces they came out as a chequer)
-    x = -0.075 + 0.15 * k / 6
-    marks.append(stroke([tuple(p + V((x * (1.0 - 0.5 * i / max(1, len(beard_front) - 1)), 0.0, 0.0))) for i, p in enumerate(beard_front[1:-1])], 0.013, (0.47, 0.43, 0.35), part="Beard", depth=0.09, outline=False, min_texels=1.5))
-marks.append(stroke([(-0.05, 2.2, -0.16), (0.0, 2.195, -0.17), (0.05, 2.2, -0.16)], 0.014, (0.12, 0.11, 0.10), part="Beard", depth=0.05, outline=False))
-# the boots: two rope wraps at the ankle, a crease, the turned-down cuff's leather darker (not stripes up the shin)
+# the beard's locks: a light ridge down each, dark gaps between (no black mouth stroke: let his lower lip show)
+marks += beard_marks(beard_paths, stroke, "Beard", (0.46, 0.42, 0.35), (0.24, 0.22, 0.18), None, 0.008)  # (a softer step: stark, it was zebra stripes)# the boots: two rope wraps at the ankle, a crease, the turned-down cuff's leather darker (not stripes up the shin)
 for lo in (0.12,):
     marks.append(band((0, 1, 0), lo, lo + 0.03, (0.46, 0.40, 0.29), part="Boots"))  # (one rope, dull: two pale ones were a trainer's stripes)
 marks.append(band((0, 1, 0), -0.1, 0.045, (0.17, 0.13, 0.10), part="Boots"))  # (the sole)
@@ -796,21 +871,22 @@ for x, z, top, bot in ((-0.16, -0.27, 1.52, 1.30), (0.10, -0.29, 1.48, 1.32), (0
     marks.append(stroke([(x, top, z), (x + 0.01, (top + bot) / 2, z), (x - 0.005, bot, z)], 0.016, (0.17, 0.24, 0.22), part="Tunic", depth=0.12, outline=False))
 # the mantle's Brim knot band along its hem: a dark band, a pale knot line weaving in it
 marks.append(stroke([tuple(p) for p in band_pts + band_pts[:1]], 0.085, (0.30, 0.27, 0.22), part="Mantle", depth=0.06, outline=False))
-weave = []
-for i in range(N * 2 + 1):
-    j = i / 2.0
-    p0 = band_pts[int(j) % N].lerp(band_pts[(int(j) + 1) % N], j - int(j))
-    weave.append(tuple(p0 + V((0.0, 0.022 * math.sin(i * math.pi / 2), 0.0))))
-marks.append(stroke(weave, 0.018, (0.66, 0.62, 0.51), part="Mantle", depth=0.06, outline=False, min_texels=1.5))
-# the mantle near plain sailcloth: a few hard-edged stains running down from the shoulders and up from the hem
-for i in (3, 11, 19, 28, 36, 43):
-    hp = rings[-1][i]
-    marks.append(stroke([tuple(hp), tuple(hp.lerp(rings[-3][i], 0.6))], 0.05, (0.52, 0.48, 0.39), part="Mantle", depth=0.06, outline=False))
-for i in (8, 16, 33, 40):
-    sp = rings[1][i]
-    marks.append(stroke([tuple(sp), tuple(sp.lerp(rings[4][i], 0.7))], 0.04, (0.54, 0.50, 0.41), part="Mantle", depth=0.06, outline=False))
-# the shard's warm light on the cloth behind it
-marks.append(patch(tuple(shard_c + V((0.0, 0.01, 0.03))), 0.10, (0.75, 0.50, 0.28), 0.6, part="Mantle"))
+# (a real two-strand plait: two lines half a period apart, crossing; one sine read as a knitted zigzag, Fable)
+for ph in (0.0, math.pi):
+    weave = []
+    for i in range(N * 4 + 1):
+        j = i / 4.0
+        p0 = band_pts[int(j) % N].lerp(band_pts[(int(j) + 1) % N], j - int(j))
+        weave.append(tuple(p0 + V((0.0, 0.02 * math.sin(i * math.pi / 3 + ph), 0.0))))
+    marks.append(stroke(weave, 0.02, (0.62, 0.58, 0.48), part="Mantle", depth=0.06, outline=False, min_texels=1.5))
+# drowned: a wet dark band from the hem up, broken; four big stains (Fable: the strokes were invisible)
+for i in range(N):
+    if rnd.random() < 0.75:
+        hp = rings[-1][i]
+        marks.append(patch(tuple(hp.lerp(rings[-2][i], 0.4)), 0.07, (0.36, 0.38, 0.33), 0.75, part="Mantle"))
+for i, r_ in ((5, 0.15), (17, 0.12), (29, 0.18), (40, 0.14)):
+    marks.append(patch(tuple(rings[2][i]), r_, (0.44, 0.42, 0.35), 0.7, part="Mantle"))# the shard's warm light on the cloth behind it
+marks.append(patch(tuple(shard_c + V((0.0, 0.01, 0.03))), 0.14, (0.68, 0.42, 0.22), 0.7, part="Mantle", glow=(0.18, 0.07, 0.02)))  # (a halo: the ember's light on the cloth)
 # the plate's barnacles and rust
 marks.append(dots(tuple(plate_c + up_out * 0.13), 0.12, 6, 0.018, (0.62, 0.59, 0.52), part="Plate"))
 marks.append(patch(tuple(plate_c + up_out * 0.2 + V((0.0, 0.0, -0.05))), 0.06, (0.38, 0.24, 0.15), 0.8, part="Plate"))
@@ -821,7 +897,7 @@ marks.append(band((0, 1, 0), belt_lo + 0.012, belt_lo + 0.024, (0.40, 0.33, 0.25
 marks.append(band((0, 1, 0), belt_hi - 0.024, belt_hi - 0.012, (0.40, 0.33, 0.25), part="Belt"))
 # the tabs' hems
 marks.append(band((0, 1, 0), 0.76, 0.84, (0.14, 0.20, 0.17), 0.8, part="Tabs"))
-paint(out, "ketill", 256, up=(0.0, 1.0, 0.0), marks=marks, grain=1.6, density=86.0 / 300.0, grains={"Mantle": 0.35})  # (to 512: the game's import scales any other size to a power of two, blurring its texels)
+paint(out, "ketill", 256, up=(0.0, 1.0, 0.0), marks=marks, grain=0.8, density=81.0 / 300.0, grains={"Mantle": 0.35}, grain_cap=(0.06, 0.025), densities={"Face": 2.5})  # (to 512: the game's import scales any other size to a power of two, blurring its texels)
 if preview:
     shots("ketill_tex_", VIEWS, colour="TEXTURE")
     shots("ketill_texclose_", (("0front", (0.0, 2.0, -5.0)), ("1three", (-3.0, 2.3, -3.5)), ("2back", (2.0, 2.1, 4.0))), colour="TEXTURE", scale=1.1, target=(0.0, 1.9, 0.0))

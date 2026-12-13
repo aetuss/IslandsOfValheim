@@ -104,7 +104,7 @@ namespace IslandsOfValheim
             Light light = glow.AddComponent<Light>();
             light.type = LightType.Point;
             light.color = Glow;
-            light.range = 2.5f; // (small and dim: a shard's ember on a bone-white mantle, not a lamp)
+            light.range = 1.4f; // (halved, Fable's sixth review: its light turned the mantle pink; small and dim: a shard's ember on a bone-white mantle, not a lamp)
             light.intensity = 0.8f;
             light.shadows = LightShadows.None;
             Plugin.Debug("Ketill's glow on " + (chest != null ? chest.name : "his root"));
@@ -411,7 +411,7 @@ namespace IslandsOfValheim
             bool cursed = stage >= 2;
             float pulse = Mathf.Sin(Time.time * (cursed ? 6f : 2f)) * 0.5f + 0.5f;
             glow.intensity = cursed ? 1.6f + pulse * 0.9f : 0.7f + pulse * 0.3f;
-            glow.range = cursed ? 4.5f : 2.5f;
+            glow.range = cursed ? 3.5f : 1.4f;
         }
 
         void Run(int stage)

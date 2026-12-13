@@ -47,11 +47,11 @@ def round_along(z0, z1, profile, sides=8):
 
 # the blade: broad and leaf-swelled, a ridge down its middle (six sides), its point short; the edge nicked
 blade_rings = []
-Z0, Z1 = 0.15, 1.30
+Z0, Z1 = 0.15, 1.70  # (longer: a third of him, a cleaver, Fable's sixth review)
 for k in range(13):
     t = k / 12.0
     z = Z0 + (Z1 - Z0 - 0.16) * t
-    w = 0.098 + 0.02 * math.sin(math.pi * min(1.0, t * 1.1)) - 0.02 * t
+    w = 0.125 + 0.024 * math.sin(math.pi * min(1.0, t * 1.1)) - 0.024 * t
     nick = rnd.uniform(0.0, 0.012) if 0 < k < 12 and rnd.random() < 0.5 else 0.0
     th = 0.021 - 0.006 * t
     pts = [(w - nick, 0.0), (w * 0.42, th), (-w * 0.42, th), (-(w - rnd.uniform(0.0, 0.006)), 0.0), (-w * 0.42, -th), (w * 0.42, -th)]
@@ -67,7 +67,7 @@ guard = bmesh.new()
 gr = []
 for k in range(9):
     s = -1.0 + 2.0 * k / 8
-    x = s * 0.17
+    x = s * 0.21
     zc = 0.125 + 0.025 * s * s
     h = 0.03 - 0.008 * abs(s)
     d = 0.034 - 0.008 * abs(s)
