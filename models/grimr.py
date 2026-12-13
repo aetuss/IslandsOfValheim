@@ -138,7 +138,7 @@ for v in body.vertices:
 
 MAT = {
     "Skin": material("IoV_GrimrSkin", (0.50, 0.55, 0.58), 0.85),          # frozen blue-grey
-    "Beard": material("IoV_GrimrBeardFur", (0.62, 0.62, 0.60), 1.0),      # frost-white
+    "Beard": material("IoV_GrimrBeardFrost", (0.80, 0.79, 0.74), 1.0),  # (whiter and warmer than his blue skin: grey, it read as an iron guard)      # frost-white
     "Tunic": material("IoV_GrimrTunicWool", (0.27, 0.30, 0.36), 0.95),    # deep navy-grey
     "Trousers": material("IoV_GrimrTrousersWool", (0.24, 0.26, 0.30), 0.95),
     "Boots": material("IoV_GrimrBootsLeather", (0.36, 0.29, 0.22), 0.85),
@@ -344,12 +344,12 @@ def slab(rows_, thick):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return bm
 rows = []
-for k, y in enumerate((2.90, 2.78, 2.62, 2.44, 2.28)):  # (its top under the fur: at 2.95 its corners came out through it)
+for k, y in enumerate((2.80, 2.67, 2.54, 2.41, 2.28)):  # (its top just under the fur's hem: higher, where his chest broadens to his shoulders, it stood out as a hat's brim)
     raw = [outer(y, -1.75 + 3.5 * i / N, t=torso_tree) for i in range(N + 1)]
     med = sorted(raw)[len(raw) // 2]
     raw = [min(r, med * 1.25) for r in raw]  # (an odd far measure dropped: one made a spike)
     rs = smooth_ring(raw, closed=False)
-    rows.append([around(y, -1.75 + 3.5 * i / N, rs[i] + 0.06) for i in range(N + 1)])
+    rows.append([around(y, -1.75 + 3.5 * i / N, rs[i] + 0.05) for i in range(N + 1)])
 plate = part("Breastplate", "Plate", slab(rows, 0.035), lambda p: body_w(p))
 # (no plate behind: the fur covers his back, and the back plate stood up behind his neck in a spike)
 
@@ -475,24 +475,29 @@ for s in (-1, 1):
 EYE_Z = zf
 part("Eyes", "Eyes", merge(eyes), lambda p: only("Head"))
 
-# ---- the beard: short, ragged, frost-white, on the jaw ----
-cols = 11
-rows_, prev = [], None
-for r_ in range(5):
-    t_ = r_ / 4.0
-    ys, rs = [], []
+# ---- the beard: frost-white, from his jaw and below his mouth down over his throat, in ragged points; a moustache ----
+# (a band about his jaw only read as a muzzle or a guard, the user asked what it was: it hangs now, as a beard does)
+cols = 13
+top_r, rows_ = [], []
+for c in range(cols):
+    a = -1.05 + 2.1 * c / (cols - 1)
+    top_r.append(outer(3.27 - 0.05 * abs(a), a, 0.0))
+for r_ in range(6):
+    t_ = r_ / 5.0
+    row = []
     for c in range(cols):
-        a = -1.0 + 2.0 * c / (cols - 1)
+        a = -1.05 + 2.1 * c / (cols - 1)
         sd = abs(a)
-        y = (3.29 - 0.06 * min(1.0, sd * 1.6) - (0.01 if c % 2 else 0.0)) + ((3.12 + 0.05 * sd + (0.03 if c % 2 else 0.0)) - (3.29 - 0.06 * min(1.0, sd * 1.6))) * t_
-        r = outer(y, a, 0.0)
-        if prev is not None:
-            r = max(r, prev[c] - 0.015)
-        ys.append(y)
-        rs.append(r)
-    prev = rs
-    rows_.append([around(ys[c], -1.0 + 2.0 * c / (cols - 1), rs[c] - 0.004 + 0.03 * t_) for c in range(cols)])
-part("Beard", "Beard", grid(rows_, closed=False), lambda p: only("Head"), thick=0.02)
+        top = 3.27 - 0.05 * sd
+        bottom = 3.07 + 0.12 * sd * sd + (0.045 if c % 2 else 0.0)  # (longest at his chin, in points, ending above the fur: under it they were lost)
+        y = top + (bottom - top) * t_
+        r = max(top_r[c], outer(y, a, 0.0)) + 0.015 + 0.05 * math.sin(math.pi * min(1.0, t_ * 1.3)) * (1 - sd * 0.5)  # (full over his chin, as hair is)  # (straight down from his jaw, a little out over his throat)
+        row.append(around(y, a * (1 - 0.25 * t_), r))
+    rows_.append(row)
+beard_parts = [grid(rows_, closed=False)]
+mo = [around(3.235 - 0.05 * abs(a) ** 1.5, a, outer(3.235, a, 0.0) + 0.018) for a in (-0.75, -0.45, -0.2, 0.0, 0.2, 0.45, 0.75)]
+beard_parts.append(flat_tube([tuple(p) for p in mo], [0.012, 0.022, 0.026, 0.024, 0.026, 0.022, 0.012], normal=(0, 0, 1), sides=4))
+part("Beard", "Beard", merge(beard_parts), lambda p: only("Head"), thick=0.025)
 
 # ---- the belt: leather, a buckle; the treasure's chain hanging from it with its lock and an old key; the wooden wolf ----
 BN = 36
@@ -521,21 +526,35 @@ links.append(tube([tuple(key_at), tuple(key_at + V((0, -0.18, 0.01)))], 0.012, s
 links.append(tube([tuple(key_at + V((0.03 * math.cos(math.tau * i / 8), 0.03 * math.sin(math.tau * i / 8), 0))) for i in range(8)], 0.01, sides=4, closed=True))
 chain_w = lean(body_w(front), "Hips", 0.5)
 part("Chain", "Chain", merge(links), lambda p: chain_w)
-# the wolf: on a cord at his right hip, small, carved, worn smooth
-# (bigger, paler and over the tabs, towards his front: at 6 cm, dark and under the tabs, the user could hardly see it)
-WA, WK = 0.6, 1.8
-wolf_at = around(1.70, WA, outer(1.70, WA, t=hips_tree) + 0.15)
+# the wolf: a carved toy hanging on a cord from his belt at his right hip, swinging below it, seen side on: low and long,
+# a pointed snout, ears up, a heavy tail down (the user: it was pinned to his tabs, and long-legged and head-high it was
+# a horse)
+WA, WK = 0.75, 1.8
+knot = around(belt_lo + 0.01, WA, outer(belt_lo + 0.01, WA, t=hips_tree) + 0.05)
+out_dir = V((math.sin(WA), 0.0, math.cos(WA)))
+along = V((math.cos(WA), 0.0, -math.sin(WA)))  # (its length across his hip: side on to who stands before him)
+wolf_at = knot + out_dir * 0.1 + V((0, -0.26, 0))
 def wbox(o, s):
-    return box(tuple(wolf_at + V(o) * WK), tuple(x * WK for x in s))
-wb = [wbox((0, 0, 0), (0.06, 0.05, 0.13)), wbox((0, 0.045, 0.07), (0.05, 0.05, 0.06)), wbox((0, 0.08, 0.095), (0.02, 0.03, 0.02)),
-      wbox((0.018, 0.085, 0.075), (0.015, 0.03, 0.015)), wbox((-0.018, 0.085, 0.075), (0.015, 0.03, 0.015))]
-for dx in (-0.02, 0.02):
-    for dz in (-0.045, 0.045):
-        wb.append(wbox((dx, -0.045, dz), (0.018, 0.05, 0.018)))
-wb.append(wbox((0, 0.01, -0.08), (0.015, 0.015, 0.05)))
-wolf_w = lean(body_w(wolf_at), "Hips", 0.4)
+    x, y, z = o
+    c = wolf_at + (along * z + V((0, y, 0)) + out_dir * x) * WK
+    sx, sy, sz = s
+    # (a box along "along": its size turned with it)
+    bm = box((0.0, 0.0, 0.0), (sx * WK, sy * WK, sz * WK))
+    rot = Matrix((out_dir, V((0, 1, 0)), along)).transposed()
+    bmesh.ops.transform(bm, matrix=rot.to_4x4(), verts=bm.verts)
+    bmesh.ops.translate(bm, vec=c, verts=bm.verts)
+    return bm
+wb = [wbox((0, 0, 0), (0.045, 0.04, 0.12)),            # body, low and long
+      wbox((0, 0.025, 0.075), (0.042, 0.04, 0.045)),   # head, forward and level
+      wbox((0, 0.017, 0.11), (0.024, 0.022, 0.04)),    # snout, pointed
+      wbox((0.012, 0.055, 0.07), (0.01, 0.022, 0.012)), wbox((-0.012, 0.055, 0.07), (0.01, 0.022, 0.012)),  # ears up
+      wbox((0, 0.005, -0.075), (0.018, 0.018, 0.035)), wbox((0, -0.02, -0.095), (0.016, 0.03, 0.016))]      # tail, down
+for dx in (-0.014, 0.014):
+    for dz in (-0.042, 0.042):
+        wb.append(wbox((dx, -0.033, dz), (0.014, 0.028, 0.014)))  # short legs
+wolf_w = lean(body_w(knot), "Hips", 0.5)
 part("Wolf", "Wolf", merge(wb), lambda p: wolf_w)
-cord = tube([tuple(around(belt_lo, WA, outer(belt_lo, WA, t=hips_tree) + 0.06)), tuple(wolf_at + V((0, 0.08 * WK, 0)))], 0.012, sides=4)
+cord = tube([tuple(knot), tuple(knot + out_dir * 0.08 + V((0, -0.12, 0))), tuple(wolf_at + V((0, 0.012 * WK, 0)))], 0.014, sides=5)  # (to his back: it stopped short of him)
 part("Cord", "Belt", cord, lambda p: wolf_w)
 
 # ---- the tabs: leather, fur-trimmed, to above his knees, weighted to his hips ----
@@ -680,6 +699,9 @@ marks.append(dots((0.0, 2.6, 0.3), 0.6, 18, 0.022, (0.55, 0.57, 0.60), part="Pla
 # the eyes: tired, cold; sockets dark; the nose's shadow
 for s in (-1, 1):
     marks.append(patch((s * 0.075, 3.40, EYE_Z), 0.05, (0.18, 0.20, 0.24), 0.8, part="Skin"))  # (the sockets dark about them)
+# the beard's strands, darker down it
+for x_ in (-0.15, -0.1, -0.05, 0.0, 0.05, 0.1, 0.15):
+    marks.append(stroke([(x_, 3.24, 0.4), (x_ * 1.05, 3.16, 0.42), (x_ * 0.9, 3.07, 0.42)], 0.014, (0.52, 0.53, 0.52), part="Beard", depth=0.4, outline=False))
 # the boots' leather straps, the fur's tufts darker between, the tabs' fur trim
 for lo in (0.22, 0.36, 0.5):
     marks.append(band((0, 1, 0), lo, lo + 0.04, (0.26, 0.20, 0.15), part="Boots"))
@@ -689,8 +711,8 @@ paint(out, "grimr", 512, up=(0.0, 1.0, 0.0), marks=marks, grain=1.6, density=52.
 if preview:
     shots("grimr_tex_", VIEWS, colour="TEXTURE")
     shots("grimr_texclose_", (("0front", (0.0, 3.0, 7.0)), ("1three", (4.0, 3.2, 5.0)), ("2back", (-3.0, 3.4, -6.0)), ("3side", (7.0, 3.0, 0.5))), colour="TEXTURE", scale=1.6, target=(0.0, 3.0, 0.0))
-    shots("grimr_texface_", (("0front", (0.0, 3.4, 7.0)),), colour="TEXTURE", scale=0.6, target=(0.0, 3.4, 0.0))
-    shots("grimr_texwolf_", (("0", (3.5, 1.9, 5.5)),), colour="TEXTURE", scale=1.4, target=(0.3, 1.7, 0.2))
+    shots("grimr_texface_", (("0front", (0.0, 3.3, 7.0)), ("1side", (5.0, 3.3, 5.0))), colour="TEXTURE", scale=0.9, target=(0.0, 3.2, 0.0))
+    shots("grimr_texwolf_", (("0", (3.5, 1.9, 5.5)), ("1", (6.5, 1.7, 1.0))), colour="TEXTURE", scale=1.2, target=(0.45, 1.55, 0.35))
 
 def part_name(m):
     return m.name.replace("IoV_Grimr", "")
