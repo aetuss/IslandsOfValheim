@@ -172,6 +172,7 @@ namespace IslandsOfValheim
             if (only.StartsWith("boss")) { yield return BossTour.Run(dir, Note, only); Note("done"); Quit(); yield break; }
             if (only.StartsWith("models")) { yield return ModelTour.Run(dir, Note, only);Note("done"); Quit(); yield break; }
             if (only == "islets") { yield return IsletFarTour.Run(dir, Note); Note("done"); Quit(); yield break; }
+            if (only == "music") { yield return MusicTour.Run(Note); Note("done"); Quit(); yield break; }
             if (only == "navprobe") { yield return StoryRun.NavProbe(dir, Note); Note("done"); Quit(); yield break; }
             Player player = Player.m_localPlayer;
             Vector3 pool, hall;

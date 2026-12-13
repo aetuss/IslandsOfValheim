@@ -30,6 +30,7 @@ namespace IslandsOfValheim
 
         static string[] wanted;
         static string playing;
+        internal static string[] Wanted { get { return wanted; } } // (FightMusic lets go only of its own)
 
         internal static void Want(string[] list)
         {
