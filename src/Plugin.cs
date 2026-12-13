@@ -155,6 +155,7 @@ namespace IslandsOfValheim
             Step("the sea chart", SeaChart.Register); // before the chests, whose loot includes it
             Step("the seafarer's gear", SeafarerGear.Register);
             Step("Hermóðr's goods", Hermod.Register); // (Rán's price), sold in Valhalla
+            Step("Brokkr's goods", BrokkrGoods.Register); // the Einherjar's and the Raven's sets, sold in Valhalla after Starkaðr
             Step("the tale's goods", Story.Register); // before the trader, who sells some of its goods
             Step("the sea trader", SeaTrader.Register); // after the goods he sells
             Step("the kept waters", SeaBoons.Register); // and Njörðr's boons (after the goods whose icons they take)

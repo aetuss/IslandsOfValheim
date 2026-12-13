@@ -56,6 +56,7 @@ namespace IslandsOfValheim
                 }
             Speaks(eitri, ValhallaSpeaker.Eitri, 1.8f);
             Speaks(brokkr, ValhallaSpeaker.Brokkr, 1.8f);
+            if (brokkr != null) BrokkrGoods.Store(brokkr.transform); // (his goods: the two sets of war-gear, once Starkaðr is beaten)
             // the forge's own fire (its lights), and one ring of hammer on iron for each blow
             forgeFire.Clear();
             forgeFireWas.Clear();

@@ -103,10 +103,10 @@ namespace IslandsOfValheim
             if (who == Odin && !TaleDone) return Localization.instance.Localize(Name);
             // Bragi, once you've been welcomed: your saga too; Andhrímnir: a plate (the alt use key, as the game's
             // item stands use it)
-            if ((who == Bragi && Welcomed) || who == Cook || who == Eitri || who == Hermod)
+            if ((who == Bragi && Welcomed) || who == Cook || who == Eitri || who == Hermod || who == Brokkr)
                 return Localization.instance.Localize(Name + "\n[<color=yellow><b>$KEY_Use</b></color>] $raven_interact\n[<color=yellow><b>" +
                     (ZInput.IsGamepadActive() ? "$KEY_AltKeys" : "$KEY_AltPlace") + " + $KEY_Use</b></color>] " +
-                    (who == Cook ? "$iov_cook_ask" : who == Eitri ? "$iov_smith_ask" : who == Hermod ? "$iov_hermod_ask" : "$iov_saga_ask"));
+                    (who == Cook ? "$iov_cook_ask" : who == Eitri ? "$iov_smith_ask" : who == Hermod ? "$iov_hermod_ask" : who == Brokkr ? "$iov_brokkr_ask" : "$iov_saga_ask"));
             if (who == RingMaster)
                 return Localization.instance.Localize(Name + (ValhallaDuel.Active ? "" : "\n[<color=yellow><b>$KEY_Use</b></color>] $iov_duel_challenge"));
             if (altCan != null && altCan(Player.m_localPlayer))
@@ -141,7 +141,12 @@ namespace IslandsOfValheim
                 else Say(EitriTalk[Random.Range(0, EitriTalk.Length)]);
                 return true;
             }
-            if (who == Brokkr) { Say(BrokkrTalk[Random.Range(0, BrokkrTalk.Length)]); return true; }
+            if (who == Brokkr)
+            {
+                if (alt) BrokkrGoods.Ask(player, this); // (his store: the war-gear of Valhalla, once Starkaðr is beaten)
+                else Say(BrokkrTalk[Random.Range(0, BrokkrTalk.Length)]);
+                return true;
+            }
             if (who == Hermod) { RanPrice.HermodTalk(player, this, alt); return true; }
             if (who == Drowned)
             {

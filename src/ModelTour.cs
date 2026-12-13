@@ -23,7 +23,26 @@ namespace IslandsOfValheim
             Story.Piece1, Story.Piece2, Story.Piece3, Story.Piece4, Story.Piece5, Story.Piece6,
             Hermod.Shoe, Hermod.Honey, Hermod.Flask, SeaChart.PrefabName, ValhallaFeast.Meat, SeafarerGear.Cape, Story.Harpoon,
             Story.Map1, Story.Map2, Story.Map3, Story.Map4, Story.Map5, Story.Map6, Story.Map7, RanNet.Map, SpiritsIslet.Map,
+            BrokkrGoods.EinherjarHelm, BrokkrGoods.EinherjarChest, BrokkrGoods.EinherjarLegs, BrokkrGoods.EinherjarCape,
+            BrokkrGoods.RavenHood, BrokkrGoods.RavenChest, BrokkrGoods.RavenLegs, BrokkrGoods.RavenCape,
         };
+
+        // what is worn together, each set in its turn (its pictures named by it)
+        static readonly string[][] Outfits =
+        {
+            new[] { "seafarer", SeafarerGear.Vest, SeafarerGear.Trousers, SeafarerGear.Hat, SeafarerGear.Cape },
+            new[] { "einherjar", BrokkrGoods.EinherjarChest, BrokkrGoods.EinherjarLegs, BrokkrGoods.EinherjarHelm, BrokkrGoods.EinherjarCape },
+            new[] { "raven", BrokkrGoods.RavenChest, BrokkrGoods.RavenLegs, BrokkrGoods.RavenHood, BrokkrGoods.RavenCape },
+        };
+
+        // (only: "-only:word1,word2": only our things whose names hold one of the words, and only the sets so named)
+        static List<string> words = new List<string>();
+        static bool Wanted(string name)
+        {
+            if (words.Count == 0) return true;
+            foreach (string w in words) if (name.ToLowerInvariant().Contains(w)) return true;
+            return false;
+        }
 
         // the game's own, beside ours on the ground (how big, how bright, how coloured theirs are)
         static readonly string[] Theirs = { "MeadHealthMinor", "CookedMeat", "FishCooked", "Bread", "Hammer", "ArmorLeatherChest", "HelmetLeather", "Honey", "CapeDeerHide", "SpearChitin" };
@@ -48,6 +67,23 @@ namespace IslandsOfValheim
             note = notes;
             Player player = Player.m_localPlayer;
             if (player == null || ObjectDB.instance == null || ZNetScene.instance == null) { note("no player"); yield break; }
+            words.Clear();
+            int pick = only.IndexOf("-only:");
+            if (pick >= 0)
+                foreach (string w in only.Substring(pick + 6).Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries)[0].Split(','))
+                    if (w.Trim() != "") words.Add(w.Trim().ToLowerInvariant());
+            string[] ours = System.Array.FindAll(Ours, Wanted);
+            // the game's own armour, its numbers (what ours is weighed against)
+            foreach (GameObject g in ObjectDB.instance.m_items)
+            {
+                ItemDrop d = g != null ? g.GetComponent<ItemDrop>() : null;
+                if (d == null || g.name.StartsWith("IoV_")) continue;
+                ItemDrop.ItemData.SharedData s = d.m_itemData.m_shared;
+                ItemDrop.ItemData.ItemType k = s.m_itemType;
+                if (k != ItemDrop.ItemData.ItemType.Chest && k != ItemDrop.ItemData.ItemType.Legs && k != ItemDrop.ItemData.ItemType.Helmet && k != ItemDrop.ItemData.ItemType.Shoulder) continue;
+                if (s.m_armor < 14f && k != ItemDrop.ItemData.ItemType.Shoulder) continue;
+                note("vanilla " + g.name + " (" + k + "): armour " + s.m_armor + " +" + s.m_armorPerLevel + "/level to q" + s.m_maxQuality + ", weight " + s.m_weight + ", pace " + s.m_movementModifier + ", set " + s.m_setName + " " + (s.m_setStatusEffect != null ? s.m_setStatusEffect.name : "") + ", equip " + (s.m_equipStatusEffect != null ? s.m_equipStatusEffect.name : ""));
+            }
             int unset = only.IndexOf("-unset:");
             if (unset >= 0)
                 foreach (string key in only.Substring(unset + 7).Split(','))
@@ -64,14 +100,14 @@ namespace IslandsOfValheim
 
             // 1) the icons, in the inventory: as many at a time as there's room for
             int shown = 0, page = 0;
-            while (shown < Ours.Length)
+            while (shown < ours.Length)
             {
                 List<ItemDrop.ItemData> given = new List<ItemDrop.ItemData>();
                 int start = shown;
-                while (shown < Ours.Length)
+                while (shown < ours.Length)
                 {
-                    GameObject prefab = ObjectDB.instance.GetItemPrefab(Ours[shown]);
-                    if (prefab == null) { note("no item " + Ours[shown]); shown++; continue; }
+                    GameObject prefab = ObjectDB.instance.GetItemPrefab(ours[shown]);
+                    if (prefab == null) { note("no item " + ours[shown]); shown++; continue; }
                     if (!inventory.CanAddItem(prefab, 1)) break;
                     ItemDrop.ItemData item = Add(inventory, prefab);
                     if (item != null) given.Add(item);
@@ -91,6 +127,42 @@ namespace IslandsOfValheim
                 yield return Wait(0.5f);
             }
 
+            // 1b) Brokkr's store (when the Valhalla sets are looked at): empty till Starkaðr is beaten, all eight goods once
+            // he is, and one of them bought with coins given for it (taken back after, with what was bought)
+            if (Wanted(BrokkrGoods.EinherjarChest) || Wanted(BrokkrGoods.RavenChest))
+            {
+                GameObject holder = new GameObject("IoV_TourBrokkr");
+                holder.transform.position = player.transform.position + player.transform.forward * 2f;
+                Trader store = BrokkrGoods.Store(holder.transform);
+                if (Story.Key(ValhallaDuel.WonKey)) ZoneSystem.instance.RemoveGlobalKey(ValhallaDuel.WonKey);
+                note("Brokkr's store before Starkaðr: " + store.GetAvailableItems().Count + " goods");
+                ZoneSystem.instance.SetGlobalKey(ValhallaDuel.WonKey);
+                yield return Wait(0.5f);
+                note("Brokkr's store after Starkaðr: " + store.GetAvailableItems().Count + " goods");
+                GameObject coin = ObjectDB.instance.GetItemPrefab("Coins");
+                int coinsHad = inventory.CountItems("$item_coins", -1, true);
+                if (coin != null) { inventory.AddItem(coin, 999); inventory.AddItem(coin, 999); inventory.AddItem(coin, 2); } // (a stack at a time: 2000 at once put in only 999)
+                StoreGui.instance.Show(store);
+                yield return Wait(1.5f);
+                Quiet();
+                Shoot("brokkr_store");
+                yield return Wait(0.5f);
+                Traverse.Create(StoreGui.instance).Method("SelectItem", new object[] { 1, false }).GetValue();
+                yield return Wait(0.5f);
+                Traverse.Create(StoreGui.instance).Method("BuySelectedItem").GetValue();
+                yield return Wait(1f);
+                ItemDrop.ItemData got = null;
+                foreach (ItemDrop.ItemData item in inventory.GetAllItems()) if (item.m_dropPrefab != null && item.m_dropPrefab.name == BrokkrGoods.EinherjarChest && !before.Contains(item)) got = item;
+                int coinsNow = inventory.CountItems("$item_coins", -1, true);
+                note("Brokkr's store: bought " + (got != null ? got.m_dropPrefab.name : "nothing") + " for " + (coinsHad + 2000 - coinsNow) + " coins");
+                Shoot("brokkr_store_bought");
+                StoreGui.instance.Hide();
+                if (got != null) inventory.RemoveItem(got);
+                if (coinsNow > coinsHad) inventory.RemoveItem("$item_coins", coinsNow - coinsHad, -1, true);
+                Object.Destroy(holder);
+                yield return Wait(0.5f);
+            }
+
             // the rest with no HUD and the game's camera stilled
             HideHud(true);
             GameCamera.instance.enabled = false;
@@ -103,13 +175,13 @@ namespace IslandsOfValheim
             // 2) laid on the ground before the character: ours in rows of nine, theirs in a row after them
             List<GameObject> laid = new List<GameObject>();
             List<string> names = new List<string>();
-            List<string> all = new List<string>(Ours);
+            List<string> all = new List<string>(ours);
             all.AddRange(Theirs);
             for (int i = 0; i < all.Count; i++)
             {
                 GameObject prefab = ObjectDB.instance.GetItemPrefab(all[i]);
                 if (prefab == null) { note("no item " + all[i]); continue; }
-                int row = i < Ours.Length ? i / 9 : (Ours.Length + 8) / 9, col = i < Ours.Length ? i % 9 : i - Ours.Length;
+                int row = i < ours.Length ? i / 9 : (ours.Length + 8) / 9, col = i < ours.Length ? i % 9 : i - ours.Length;
                 Vector3 at = stood + fwd * (2.5f + row * 1.3f) + right * ((col - 4f) * 0.9f);
                 at.y = Ground(at, stood.y) + 0.25f;
                 GameObject made = Object.Instantiate(prefab, at, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
@@ -150,30 +222,9 @@ namespace IslandsOfValheim
             Day(0.5f);
             foreach (GameObject g in laid) if (g != null) ZNetScene.instance.Destroy(g);
 
-            // 3) the vest, trousers and hat worn
+            // 3) each set worn in its turn (on the open ground where the things lay, not where the character stood: a
+            // dock or a wall behind it hid the cape, the 2026-12-12 tour)
             List<ItemDrop.ItemData> mine = new List<ItemDrop.ItemData>();
-            foreach (string wear in new[] { SeafarerGear.Vest, SeafarerGear.Trousers, SeafarerGear.Hat, SeafarerGear.Cape })
-            {
-                GameObject prefab = ObjectDB.instance.GetItemPrefab(wear);
-                if (prefab == null) { note("no item " + wear); continue; }
-                ItemDrop.ItemData item = Add(inventory, prefab);
-                if (item == null) continue;
-                mine.Add(item);
-                note(wear + " worn: " + player.EquipItem(item, false));
-            }
-            yield return Wait(2f);
-            // what the cape's cloth draws, as worn: its mesh, its points and where on its picture they are
-            foreach (SkinnedMeshRenderer r in player.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-            {
-                Mesh m = r.sharedMesh;
-                if (m == null || r.sharedMaterial == null || !r.sharedMaterial.name.Contains("seafarercape")) continue;
-                Vector2[] uv = m.uv;
-                Vector2 lo = Vector2.one * 9f, hi = -Vector2.one * 9f;
-                foreach (Vector2 t in uv) { lo = Vector2.Min(lo, t); hi = Vector2.Max(hi, t); }
-                note("worn cape: " + r.name + " draws " + m.name + " (" + m.vertexCount + " points, readable " + m.isReadable + "), uv " + lo.ToString("F3") + ".." + hi.ToString("F3") + ", texture " + (r.sharedMaterial.mainTexture != null ? r.sharedMaterial.mainTexture.name : "none") + " scaled " + r.sharedMaterial.mainTextureScale.ToString("F2") + " offset " + r.sharedMaterial.mainTextureOffset.ToString("F2"));
-            }
-            // (on the open ground where the things lay, not where the character stood: a dock or a wall behind it
-            // hid the cape, the 2026-12-12 tour)
             Vector3 open = middle;
             player.transform.position = open;
             Rigidbody moved = player.GetComponent<Rigidbody>();
@@ -182,60 +233,93 @@ namespace IslandsOfValheim
             open = player.transform.position;
             Vector3 body = open + Vector3.up * 1.05f;
             Vector3 pf = player.transform.forward, pr = player.transform.right;
-            for (int night = 0; night < 2; night++)
+            foreach (string[] outfit in Outfits)
             {
-                Day(night == 0 ? 0.5f : 0.02f);
-                yield return Wait(2f);
-                string when = night == 0 ? "day" : "night";
-                yield return Look("worn_" + when + "_front", body + pf * 2.4f + Vector3.up * 0.3f, body);
-                if (night == 1) continue;
-                yield return Look("worn_front_left", body + (pf - pr).normalized * 2.2f + Vector3.up * 0.2f, body);
-                yield return Look("worn_side", body + pr * 2.4f + Vector3.up * 0.2f, body);
-                yield return Look("worn_back", body - pf * 2.4f + Vector3.up * 0.3f, body);
-                yield return Look("worn_back_right", body + (pr - pf).normalized * 2.2f + Vector3.up * 0.4f, body);
-                // (close ones from 3 m off, zoomed in: the game hides the character with the camera within 2 m of it)
-                yield return Look("worn_collar", body + pf * 3f + Vector3.up * 0.6f, body + Vector3.up * 0.45f, Zoom(0.75f, 3f));
-                yield return Look("worn_collar_back", body - pf * 3f + Vector3.up * 0.7f, body + Vector3.up * 0.45f, Zoom(0.75f, 3f));
-                yield return Look("worn_head", body + (pf + pr * 0.5f).normalized * 3f + Vector3.up * 0.9f, body + Vector3.up * 0.75f, Zoom(0.6f, 3f));
-                yield return Look("worn_chest", body + (pf - pr * 0.4f).normalized * 3f + Vector3.up * 0.3f, body + Vector3.up * 0.15f, Zoom(1f, 3f));
-                yield return Look("worn_legs", body + pf * 3f - Vector3.up * 0.2f, body - Vector3.up * 0.5f, Zoom(1.1f, 3f));
-                yield return Look("worn_legs_back", body - pf * 3f - Vector3.up * 0.2f, body - Vector3.up * 0.5f, Zoom(1.1f, 3f));
-                yield return Look("worn_legs_side", body + pr * 3f - Vector3.up * 0.2f, body - Vector3.up * 0.5f, Zoom(1.1f, 3f));
-                yield return Look("worn_below", body + pf * 2.6f - Vector3.up * 0.95f, body - Vector3.up * 0.15f, Zoom(1.1f, 2.8f));
-                Traverse.Create(player).Field("m_crouchToggled").SetValue(true);
-                yield return Wait(1.5f);
-                yield return Look("worn_crouch_front", body + (pf + pr * 0.4f).normalized * 3f, body - Vector3.up * 0.3f, Zoom(1.6f, 3f));
-                yield return Look("worn_crouch_back", body - (pf + pr * 0.4f).normalized * 3f, body - Vector3.up * 0.3f, Zoom(1.6f, 3f));
-                yield return Look("worn_crouch_legs", body + (pf - pr * 0.5f).normalized * 3f - Vector3.up * 0.3f, body - Vector3.up * 0.55f, Zoom(1f, 3f));
-                Traverse.Create(player).Field("m_crouchToggled").SetValue(false);
-                yield return Wait(1f);
-                // the cape's cloth: from the side at rest, then swung (the character turned at once, the cloth
-                // seen as it follows), and settled again
-                yield return Look("worn_cape_side", body + pr * 3f + Vector3.up * 0.2f, body - Vector3.up * 0.1f, Zoom(2.0f, 3f));
-                Quaternion was = player.transform.rotation;
-                cam.transform.SetPositionAndRotation(body - pf * 3.2f + Vector3.up * 0.3f, Quaternion.LookRotation(body - (body - pf * 3.2f + Vector3.up * 0.3f)));
-                yield return Wait(0.5f);
-                player.transform.rotation = was * Quaternion.Euler(0f, 100f, 0f);
-                Rigidbody spun = player.GetComponent<Rigidbody>();
-                if (spun != null) spun.rotation = player.transform.rotation;
-                yield return Wait(0.18f);
-                Shoot("worn_cape_swing");
+                if (!System.Array.Exists(outfit, Wanted)) continue;
+                string set = outfit[0];
+                List<ItemDrop.ItemData> wearing = new List<ItemDrop.ItemData>();
+                for (int w = 1; w < outfit.Length; w++)
+                {
+                    GameObject prefab = ObjectDB.instance.GetItemPrefab(outfit[w]);
+                    if (prefab == null) { note("no item " + outfit[w]); continue; }
+                    ItemDrop.ItemData item = Add(inventory, prefab);
+                    if (item == null) continue;
+                    wearing.Add(item);
+                    mine.Add(item);
+                    note(outfit[w] + " worn: " + player.EquipItem(item, false));
+                }
                 yield return Wait(2.5f);
-                Shoot("worn_cape_swung_settled");
-                yield return Wait(0.5f);
-                player.transform.rotation = was;
-                if (spun != null) spun.rotation = was;
-                yield return Wait(2f);
+                // what the cape's cloth draws, as worn: its mesh, its points and where on its picture they are
+                foreach (SkinnedMeshRenderer r in player.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    Mesh m = r.sharedMesh;
+                    if (m == null || r.sharedMaterial == null || !r.sharedMaterial.name.Contains("cape")) continue;
+                    Vector2[] uv = m.uv;
+                    Vector2 lo = Vector2.one * 9f, hi = -Vector2.one * 9f;
+                    foreach (Vector2 tx in uv) { lo = Vector2.Min(lo, tx); hi = Vector2.Max(hi, tx); }
+                    note("worn cape: " + r.name + " draws " + m.name + " (" + m.vertexCount + " points, readable " + m.isReadable + "), uv " + lo.ToString("F3") + ".." + hi.ToString("F3") + ", texture " + (r.sharedMaterial.mainTexture != null ? r.sharedMaterial.mainTexture.name : "none") + " scaled " + r.sharedMaterial.mainTextureScale.ToString("F2") + " offset " + r.sharedMaterial.mainTextureOffset.ToString("F2"));
+                }
+                string p = "worn_" + set + "_";
+                for (int night = 0; night < 2; night++)
+                {
+                    Day(night == 0 ? 0.5f : 0.02f);
+                    yield return Wait(2f);
+                    string when = night == 0 ? "day" : "night";
+                    yield return Look(p + when + "_front", body + pf * 2.4f + Vector3.up * 0.3f, body);
+                    if (night == 1) continue;
+                    yield return Look(p + "front_left", body + (pf - pr).normalized * 2.2f + Vector3.up * 0.2f, body);
+                    yield return Look(p + "side", body + pr * 2.4f + Vector3.up * 0.2f, body);
+                    yield return Look(p + "back", body - pf * 2.4f + Vector3.up * 0.3f, body);
+                    yield return Look(p + "back_right", body + (pr - pf).normalized * 2.2f + Vector3.up * 0.4f, body);
+                    // (close ones from 3 m off, zoomed in: the game hides the character with the camera within 2 m of it)
+                    yield return Look(p + "collar", body + pf * 3f + Vector3.up * 0.6f, body + Vector3.up * 0.45f, Zoom(0.75f, 3f));
+                    yield return Look(p + "collar_back", body - pf * 3f + Vector3.up * 0.7f, body + Vector3.up * 0.45f, Zoom(0.75f, 3f));
+                    yield return Look(p + "head", body + (pf + pr * 0.5f).normalized * 3f + Vector3.up * 0.9f, body + Vector3.up * 0.75f, Zoom(0.6f, 3f));
+                    yield return Look(p + "head_side", body + pr * 3f + Vector3.up * 0.75f, body + Vector3.up * 0.72f, Zoom(0.6f, 3f));
+                    yield return Look(p + "chest", body + (pf - pr * 0.4f).normalized * 3f + Vector3.up * 0.3f, body + Vector3.up * 0.15f, Zoom(1f, 3f));
+                    yield return Look(p + "legs", body + pf * 3f - Vector3.up * 0.2f, body - Vector3.up * 0.5f, Zoom(1.1f, 3f));
+                    yield return Look(p + "legs_back", body - pf * 3f - Vector3.up * 0.2f, body - Vector3.up * 0.5f, Zoom(1.1f, 3f));
+                    yield return Look(p + "legs_side", body + pr * 3f - Vector3.up * 0.2f, body - Vector3.up * 0.5f, Zoom(1.1f, 3f));
+                    yield return Look(p + "below", body + pf * 2.6f - Vector3.up * 0.95f, body - Vector3.up * 0.15f, Zoom(1.1f, 2.8f));
+                    // at 10 m and 30 m (Fable's: the silhouette is decided far off)
+                    yield return Look(p + "far10", body + (pf + pr * 0.3f).normalized * 10f + Vector3.up * 1.0f, body, Zoom(2.4f, 10f));
+                    yield return Look(p + "far30", body + (pf - pr * 0.3f).normalized * 30f + Vector3.up * 2.0f, body, Zoom(3.0f, 30f));
+                    Traverse.Create(player).Field("m_crouchToggled").SetValue(true);
+                    yield return Wait(1.5f);
+                    yield return Look(p + "crouch_front", body + (pf + pr * 0.4f).normalized * 3f, body - Vector3.up * 0.3f, Zoom(1.6f, 3f));
+                    yield return Look(p + "crouch_back", body - (pf + pr * 0.4f).normalized * 3f, body - Vector3.up * 0.3f, Zoom(1.6f, 3f));
+                    yield return Look(p + "crouch_legs", body + (pf - pr * 0.5f).normalized * 3f - Vector3.up * 0.3f, body - Vector3.up * 0.55f, Zoom(1f, 3f));
+                    Traverse.Create(player).Field("m_crouchToggled").SetValue(false);
+                    yield return Wait(1f);
+                    // the cape's cloth: from the side at rest, then swung (the character turned at once, the cloth
+                    // seen as it follows), and settled again
+                    yield return Look(p + "cape_side", body + pr * 3f + Vector3.up * 0.2f, body - Vector3.up * 0.1f, Zoom(2.0f, 3f));
+                    Quaternion was = player.transform.rotation;
+                    cam.transform.SetPositionAndRotation(body - pf * 3.2f + Vector3.up * 0.3f, Quaternion.LookRotation(body - (body - pf * 3.2f + Vector3.up * 0.3f)));
+                    yield return Wait(0.5f);
+                    player.transform.rotation = was * Quaternion.Euler(0f, 100f, 0f);
+                    Rigidbody spun = player.GetComponent<Rigidbody>();
+                    if (spun != null) spun.rotation = player.transform.rotation;
+                    yield return Wait(0.18f);
+                    Shoot(p + "cape_swing");
+                    yield return Wait(2.5f);
+                    Shoot(p + "cape_swung_settled");
+                    yield return Wait(0.5f);
+                    player.transform.rotation = was;
+                    if (spun != null) spun.rotation = was;
+                    yield return Wait(2f);
+                }
+                Day(0.5f);
+                foreach (ItemDrop.ItemData item in wearing) player.UnequipItem(item, false);
+                yield return Wait(1f);
             }
-            Day(0.5f);
-
             // 4) each of our things that is worn otherwise (the rest are kept in the bag: the kit, the lure, the
             // flask...), in turn, close where it sits and as a whole
-            foreach (string held in Ours)
+            foreach (string held in ours)
             {
                 GameObject prefab = ObjectDB.instance.GetItemPrefab(held);
                 if (prefab == null) { note("no item " + held); continue; }
-                if (held == SeafarerGear.Vest || held == SeafarerGear.Trousers || held == SeafarerGear.Hat || held == SeafarerGear.Cape) continue;
+                if (System.Array.Exists(Outfits, o => System.Array.IndexOf(o, held) > 0)) continue;
                 ItemDrop.ItemData.SharedData kind = prefab.GetComponent<ItemDrop>().m_itemData.m_shared;
                 if (kind.m_itemType != ItemDrop.ItemData.ItemType.Trinket && kind.m_itemType != ItemDrop.ItemData.ItemType.Utility && kind.m_itemType != ItemDrop.ItemData.ItemType.OneHandedWeapon && kind.m_itemType != ItemDrop.ItemData.ItemType.TwoHandedWeapon) continue;
                 ItemDrop.ItemData item = Add(inventory, prefab);
