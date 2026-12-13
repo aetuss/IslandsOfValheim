@@ -89,6 +89,9 @@ namespace IslandsOfValheim
             if (drops != null) drops.m_drops.Clear(); // (she doesn't die)
             ZNetView view = go.GetComponent<ZNetView>();
             if (view != null) view.m_persistent = false; // (left behind at sea, she's gone; she comes again)
+            // her own body (models/kolga.py, 2026-12-13: no one should know the burning sea's serpent in her); else the old
+            // repaint, cold blues
+            if (!Models.CreatureBody(go, "kolga"))
             try
             {
                 HafgufaLooks.Repaint(go, new HafgufaLooks.Palette
