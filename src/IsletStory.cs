@@ -81,6 +81,7 @@ namespace IslandsOfValheim
             config.Group = locationName;
             config.MinDistanceFromSimilar = 600f;
             root.AddComponent<Location>().m_applyRandomDamage = ruined;
+            IsletFar.Mark(root); // (its ground loads from afar with its trees, 2.4.0)
             ZoneManager.Instance.AddCustomLocation(new CustomLocation(root, false, config));
             Plugin.Log.LogInfo("Registered location " + locationName + " (" + StorySpots + " possible spots, one is kept)");
         }

@@ -385,6 +385,7 @@ namespace IslandsOfValheim
             config.Group = "IoV_Large";
             config.MinDistanceFromSimilar = 900f;
             if (locationName == SpiritsName) config.IconPlaced = true; // the Brim village: a house on the map once it's there
+            IsletFar.Mark(root); // (its ground loads from afar with its trees, 2.4.0)
             ZoneManager.Instance.AddCustomLocation(new CustomLocation(root, false, config));
             Plugin.Log.LogInfo("Registered location " + locationName + " (quantity " + config.Quantity + ", " + built + " parts, " + missing + " prefabs not found)");
         }

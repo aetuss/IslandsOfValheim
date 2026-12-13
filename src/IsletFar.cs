@@ -1,0 +1,64 @@
+using System.Collections.Generic;
+using HarmonyLib;
+using UnityEngine;
+
+namespace IslandsOfValheim
+{
+    // Our islets seen from afar (2.4.0). An islet's ground is our own mesh (IoV_Ground, IsletBuilder), a part of the
+    // location, and the game builds a location only when its proxy object loads, which it does only near the
+    // player. The vanilla trees and rocks on it are "distant" objects that load much further out. So from a few
+    // hundred metres the trees and ruins stood on the open sea, the ground came only close up (the user saw it in
+    // a streamer's 2.3.3 game, 2026-12-13). Our islets' proxies are made distant too, so the ground loads with the
+    // trees.
+    //
+    // ZNetView.Awake sets the object's ZDO back to its own m_distant each time it loads (when this peer owns it), so the
+    // proxy's m_distant is set first there each time. A new proxy has no location yet in Awake (SpawnLocation names it
+    // after), so it is also set where it gets its location. Islets already saved in a world turn distant the first
+    // time someone comes near one again.
+    static class IsletFar
+    {
+        static readonly HashSet<int> islets = new HashSet<int>();
+        static readonly int ProxyHash = "LocationProxy".GetStableHashCode();
+
+        // A location of ours with its own ground (called as each is registered).
+        internal static void Mark(GameObject root)
+        {
+            if (root == null) return;
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+                if (t.name == "IoV_Ground")
+                {
+                    islets.Add(root.name.GetStableHashCode());
+                    return;
+                }
+        }
+
+        static void Far(ZNetView view)
+        {
+            if (islets.Count == 0 || view == null) return;
+            ZDO zdo = view.GetZDO();
+            if (zdo == null || zdo.GetPrefab() != ProxyHash) return;
+            if (!islets.Contains(zdo.GetInt(ZDOVars.s_location, 0))) return;
+            view.m_distant = true;
+            if (!zdo.Distant && zdo.IsOwner()) zdo.SetDistant(true);
+        }
+
+        // (before Awake's own check, from the ZDO it is about to take: so Awake keeps the ZDO distant, or makes an
+        // old one so, itself, with no flip to near and back each time it loads)
+        [HarmonyPatch(typeof(ZNetView), "Awake")]
+        static class LoadPatch
+        {
+            static void Prefix(ZNetView __instance)
+            {
+                ZDO zdo = ZNetView.m_initZDO;
+                if (islets.Count == 0 || zdo == null || zdo.GetPrefab() != ProxyHash) return;
+                if (islets.Contains(zdo.GetInt(ZDOVars.s_location, 0))) __instance.m_distant = true;
+            }
+        }
+
+        [HarmonyPatch(typeof(LocationProxy), "SetLocation")]
+        static class NewPatch
+        {
+            static void Postfix(LocationProxy __instance) { Far(__instance.GetComponent<ZNetView>()); }
+        }
+    }
+}

@@ -86,6 +86,7 @@ namespace IslandsOfValheim
             location.m_noBuild = true;
             location.m_noBuildRadiusOverride = NoBuildRadius;
             Dome();
+            IsletFar.Mark(root); // (its ground loads from afar with its trees, 2.4.0)
             ZoneManager.Instance.AddCustomLocation(new CustomLocation(root, false, config));
             Plugin.Log.LogInfo("Registered location " + locationName + " (" + count + " possible spots, one is kept)");
         }

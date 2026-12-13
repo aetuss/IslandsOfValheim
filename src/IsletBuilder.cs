@@ -166,6 +166,7 @@ namespace IslandsOfValheim
             // Vanilla damages a location's building pieces at random when it spawns, so the ruins look old;
             // an outpost someone lives in is kept up.
             root.AddComponent<Location>().m_applyRandomDamage = tier.Ruined;
+            IsletFar.Mark(root); // (its ground loads from afar with its trees, 2.4.0)
             ZoneManager.Instance.AddCustomLocation(new CustomLocation(root, false, config));
             Plugin.Log.LogInfo("Registered location " + locationName + " (quantity " + config.Quantity + ")");
         }
