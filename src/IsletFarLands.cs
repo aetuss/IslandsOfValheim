@@ -189,6 +189,7 @@ namespace IslandsOfValheim
             static void Postfix(ZoneSystem __instance)
             {
                 Bind();
+                Register(); // (on a server too: it tells its players where the built islets are)
                 if (!Reach()) return;
                 __instance.StartCoroutine(Watch());
             }
@@ -201,8 +202,68 @@ namespace IslandsOfValheim
             {
                 known.Clear();
                 given.Clear();
+                told.Clear();
+                asked.Clear();
+                askAt = 0f;
                 now = new Snapshot(new List<Placed>());
             }
+        }
+
+        // ---- a server's players: the server tells them where its built islets are (2.4.0: the streamer plays on a
+        // rented server; his game knew only the islets he had come near that session, while FarLands kept the trees
+        // of every islet he'd ever seen) ----
+
+        const string AskRpc = "IoV_FarIsletsAsk", ListRpc = "IoV_FarIslets";
+        struct Told { internal int hash; internal Vector3 at; internal Quaternion turn; }
+        static readonly List<Told> told = new List<Told>();
+        static readonly Dictionary<long, float> asked = new Dictionary<long, float>();
+        static float askAt;
+
+        static void Register()
+        {
+            if (ZRoutedRpc.instance == null) return;
+            try
+            {
+                ZRoutedRpc.instance.Register(AskRpc, new Action<long>(RPC_Ask));
+                ZRoutedRpc.instance.Register<ZPackage>(ListRpc, new Action<long, ZPackage>(RPC_List));
+            }
+            catch (Exception e) { Plugin.Debug("FarLands islets' messages: " + e.Message); }
+        }
+
+        // (the server: every islet built in its world, a player's ask at most once a minute)
+        static void RPC_Ask(long sender)
+        {
+            if (ZNet.instance == null || !ZNet.instance.IsServer() || ZoneSystem.instance == null) return;
+            float last;
+            if (asked.TryGetValue(sender, out last) && Time.time - last < 60f) return;
+            asked[sender] = Time.time;
+            List<ZDO> found = new List<ZDO>();
+            HashSet<int> visited = new HashSet<int>();
+            List<Told> list = new List<Told>();
+            foreach (ZoneSystem.LocationInstance i in ZoneSystem.instance.GetLocationList())
+            {
+                if (!i.m_placed || i.m_location == null) continue;
+                int hash = i.m_location.m_prefabName.GetStableHashCode();
+                if (!IsletFar.IsIsletHash(hash)) continue;
+                ZDO proxy = ProxyAt(i.m_position, hash, found, visited);
+                if (proxy != null) list.Add(new Told { hash = hash, at = proxy.GetPosition(), turn = proxy.GetRotation() });
+            }
+            ZPackage pkg = new ZPackage();
+            pkg.Write(list.Count);
+            foreach (Told x in list) { pkg.Write(x.hash); pkg.Write(x.at); pkg.Write(x.turn); }
+            ZRoutedRpc.instance.InvokeRoutedRPC(sender, ListRpc, pkg);
+        }
+
+        static void RPC_List(long sender, ZPackage pkg)
+        {
+            if (ZNet.instance == null || ZNet.instance.IsServer()) return;
+            int n = pkg.ReadInt();
+            for (int i = 0; i < n; i++)
+            {
+                Told x = new Told { hash = pkg.ReadInt(), at = pkg.ReadVector3(), turn = pkg.ReadQuaternion() };
+                if (!known.Contains(Spot(x.at))) told.Add(x);
+            }
+            Plugin.Debug("FarLands: the server told of " + n + " built islets");
         }
 
         static IEnumerator Watch()
@@ -215,7 +276,6 @@ namespace IslandsOfValheim
                 Player player = Player.m_localPlayer;
                 if (player == null || WorldGenerator.instance == null) continue;
                 Vector3 me = player.transform.position;
-                List<KeyValuePair<int, Transform>> fresh = new List<KeyValuePair<int, Transform>>();
                 List<Placed> added = new List<Placed>();
                 // the proxies loaded now (a server's client learns its islets so)
                 foreach (LocationProxy proxy in UnityEngine.Object.FindObjectsOfType<LocationProxy>())
@@ -227,6 +287,26 @@ namespace IslandsOfValheim
                     if (!IsletFar.IsIsletHash(hash)) continue;
                     Placed p = Learn(hash, proxy.transform.position, proxy.transform.rotation);
                     if (p != null) { added.Add(p); yield return null; }
+                }
+                // on a server's player: ask it where its islets are (now and then: more get built as people sail),
+                // and take in those it told of, the nearest first
+                if (ZNet.instance != null && !ZNet.instance.IsServer() && ZRoutedRpc.instance != null && Time.time >= askAt)
+                {
+                    askAt = Time.time + 300f;
+                    ZRoutedRpc.instance.InvokeRoutedRPC(SeaChart.ServerPeer(), AskRpc);
+                }
+                if (told.Count > 0)
+                {
+                    told.Sort((a, b) => Utils.DistanceXZ(a.at, me).CompareTo(Utils.DistanceXZ(b.at, me)));
+                    int took = 0;
+                    while (told.Count > 0 && took < 6 && Utils.DistanceXZ(told[0].at, me) < 2500f)
+                    {
+                        Told x = told[0];
+                        told.RemoveAt(0);
+                        Placed p = Learn(x.hash, x.at, x.turn);
+                        took++;
+                        if (p != null) { added.Add(p); yield return null; }
+                    }
                 }
                 // and, where this game holds the world, every islet built within FarLands' reach
                 List<ZoneSystem.LocationInstance> all = new List<ZoneSystem.LocationInstance>(ZoneSystem.instance.GetLocationList()); // (a copy: the loop waits between islets)
