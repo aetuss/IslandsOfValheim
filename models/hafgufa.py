@@ -71,17 +71,33 @@ MAT = {
     "Fins": material("IoV_HafgufaFinsSkin", (0.27, 0.32, 0.31), 0.8),
     "Teeth": material("IoV_HafgufaTeethBone", (0.66, 0.60, 0.47), 0.6),  # (yellowed: whiter, they went sea-blue in the game's light)
     "Mouth": material("IoV_HafgufaMouthFlesh", (0.36, 0.19, 0.18), 0.6),
-    "Masts": material("IoV_HafgufaMastsWood", (0.36, 0.29, 0.21), 0.9),
-    "Rope": material("IoV_HafgufaNetRope", (0.40, 0.32, 0.22), 1.0),
+    "Masts": material("IoV_HafgufaMastsDriftwood", (0.30, 0.27, 0.24), 0.9),  # (grey driftwood: brown, the sun made it orange lumber, Fable)
+    "Rope": material("IoV_HafgufaNetTarred", (0.22, 0.19, 0.16), 1.0),  # (tarred: at 0.45 saturation it was orange tape, Fable)
+    "Membrane": material("IoV_HafgufaFinMembrane", (0.22, 0.27, 0.27), 0.8),
     "Kelp": material("IoV_HafgufaKelpWeed", (0.24, 0.29, 0.19), 0.9),
-    "Knots": material("IoV_HafgufaKnotsLight", (0.50, 0.72, 0.64), 0.8, 0.0, (0.40, 0.75, 0.62)),  # (dimmer: white balls, they were)
+    "Knots": material("IoV_HafgufaKnotsLight", (0.50, 0.72, 0.64), 0.8, 0.0, (0.55, 0.95, 0.80)),  # (half again: the knots never showed at night, Fable)  # (dimmer: white balls, they were)
 }
 
 parts_w = {}
+def thicken(bm, thick):
+    # a back face for each, thick in along each point's own normal, open edges closed: Blender's solidify threw the
+    # fin's near-flat corners out tens of metres, the long dark triangle behind her (Fable's sixth review)
+    bmesh.ops.dissolve_degenerate(bm, dist=1e-4, edges=bm.edges[:])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.normal_update()
+    faces0 = list(bm.faces)
+    open_ = [tuple(e.verts) for e in bm.edges if e.is_boundary]
+    inner = {v: bm.verts.new(v.co - v.normal * thick) for v in list(bm.verts)}
+    for f_ in faces0:
+        bm.faces.new([inner[v] for v in reversed(f_.verts)])
+    for a_, b_ in open_:
+        try:
+            bm.faces.new((a_, b_, inner[b_], inner[a_]))
+        except ValueError:
+            pass
 def part(name, mat, bm, weigh, thick=None):
     if thick:
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=thick)
+        thicken(bm, thick)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     o = link(name, bm, MAT[mat] if isinstance(mat, str) else MAT[mat[0]])
     if not isinstance(mat, str):
@@ -271,22 +287,67 @@ part("Eyes", "Eyes", merge(eyes), lambda p: only("Bone.004"))
 part("Brows", "Back", merge(brows), lambda p: only("Bone.004"))
 part("TeethLow", "Teeth", merge(low_teeth), lambda p: only("Bone.005"))
 
-# the crown: broken masts and oars grown into her skull, leaning back, bound with rope at their feet
+# the crown: a splayed wreck of broken timbers grown into her skull: spars, oars and planks of different lengths and
+# thicknesses in two rows, leaning every way, three snapped in the middle, lashed at their feet with one thick rope
+# (nine poles of one kind in a row were a comb, a fence, Fable's sixth review)
 crown, bands = [], []
-for k in range(9):
-    f = (k - 4) / 4.0
-    base = V((f * 0.55, mouth_y + 0.88 - 0.15 * abs(f), -0.55 + 0.25 * math.cos(f * 2.0)))
-    d = V((f * 0.55, 1.0, -0.75 - 0.2 * abs(f))).normalized()
-    ln = rnd.uniform(1.1, 1.9) * (0.8 if abs(f) > 0.7 else 1.0)
-    r = rnd.uniform(0.06, 0.1)
-    pts = [base - d * 0.15, base + d * (ln * 0.5), base + d * ln]
-    bm = tube([tuple(p) for p in pts], r, sides=6)
-    # (its end broken off: the last ring's points cut at different lengths)
-    crown.append(bm)
-    bands.append(tube([tuple(base + d * 0.25 + (d.cross(V((1, 0, 0))).normalized() * math.cos(math.tau * i / 8) + d.cross(d.cross(V((1, 0, 0)))).normalized() * math.sin(math.tau * i / 8)) * (r + 0.03)) for i in range(8)], 0.03, sides=4, closed=True))
+feet = []
+for k in range(15):
+    row = k % 2
+    f = (k / 14.0) * 2.0 - 1.0
+    base = V((f * 0.6, mouth_y + 0.86 - 0.15 * abs(f) - 0.05 * row, -0.5 - 0.35 * row + 0.2 * math.cos(f * 2.0)))
+    jit = math.radians(25)
+    d = V((f * 0.55 + rnd.uniform(-jit, jit), 1.0, -0.7 - 0.2 * abs(f) + rnd.uniform(-jit, jit))).normalized()
+    ln = rnd.uniform(0.8, 2.6)
+    r = rnd.uniform(0.07, 0.16)
+    kind = k % 3
+    mid = base + d * (ln * 0.5)
+    end = base + d * ln
+    if k in (2, 7, 11):  # (snapped in the middle)
+        end = mid + (d + V((rnd.choice((-1, 1)) * 0.6, -0.3, 0.2))).normalized() * (ln * 0.3)
+    pts = [base - d * 0.15, mid, end]
+    if kind == 0:
+        crown.append(tube([tuple(p) for p in pts], r, sides=6))
+    elif kind == 1:
+        side_n = d.cross(V((0, 0, 1))).normalized() if abs(d.z) < 0.9 else V((1, 0, 0))
+        crown.append(flat_tube([tuple(base - d * 0.15), tuple(mid), tuple(base + d * ln * 0.8), tuple(end)], [0.05, 0.05, 0.16, 0.14], normal=tuple(side_n), sides=4))
+    else:
+        crown.append(tube([tuple(p) for p in pts], r * 1.2, sides=4))
+    feet.append(base + d * 0.2)
+cen = sum(feet, V((0, 0, 0))) / len(feet)
+lash = [cen + V((math.cos(math.tau * i / 16) * 0.75, 0.0, math.sin(math.tau * i / 16) * 0.5)) for i in range(16)]
+bands.append(tube([tuple(p) for p in lash], 0.07, sides=5, closed=True))
+lp = cen + V((0.7, -0.05, 0.0))
+bands.append(tube([tuple(lp), tuple(lp + V((0.15, -0.5, 0.1))), tuple(lp + V((0.05, -0.8, 0.25)))], 0.05, sides=5))  # (a loop hanging)
 part("Masts", "Masts", merge(crown), lambda p: only("Bone.004"))
 part("MastRope", "Rope", merge(bands), lambda p: only("Bone.004"))
-
+# barnacles, modelled: blunt cones in four clusters on her skull and at the crown's foot (dots were confetti, Fable)
+MAT["Barnacle"] = material("IoV_HafgufaBarnacles", (0.50, 0.48, 0.42), 0.9)
+barn = []
+for (cx, cy, cz), n_ in (((0.45, mouth_y + 0.78, 0.6), 4), ((-0.4, mouth_y + 0.8, 0.3), 4), ((0.15, mouth_y + 0.9, -0.2), 3), ((-0.2, mouth_y + 0.86, -0.75), 4)):
+    for _ in range(n_):
+        c_ = V((cx + rnd.uniform(-0.15, 0.15), cy + rnd.uniform(-0.03, 0.05), cz + rnd.uniform(-0.15, 0.15)))
+        cb = bmesh.new()
+        bmesh.ops.create_cone(cb, cap_ends=True, segments=6, radius1=0.06, radius2=0.022, depth=0.05)
+        bmesh.ops.rotate(cb, cent=(0, 0, 0), matrix=Matrix.Rotation(-math.pi / 2, 3, "X"), verts=cb.verts)
+        bmesh.ops.translate(cb, vec=c_, verts=cb.verts)
+        barn.append(cb)
+part("Barnacles", "Barnacle", merge(barn), lambda p: only("Bone.004"))
+# the head's planes: a hard ridge from each brow down to the nostril, two nostril bumps, a pale lip band along the upper
+# jaw's edge, so the mouth's line reads shut
+ridges = []
+for s in (1, -1):
+    ridges.append(tube([(s * (skull_w(0.15) * 0.8), mouth_y + 0.62, 0.05), (s * (skull_w(0.8) * 0.6), mouth_y + 0.5, 0.8), (s * 0.12, mouth_y + 0.3, 1.45)], 0.06, sides=5))
+    nb = bmesh.new()
+    bmesh.ops.create_icosphere(nb, subdivisions=1, radius=0.07)
+    bmesh.ops.translate(nb, vec=(s * 0.1, mouth_y + 0.25, 1.55), verts=nb.verts)
+    ridges.append(nb)
+part("Ridges", "Back", merge(ridges), lambda p: only("Bone.004"))
+MAT["Lip"] = material("IoV_HafgufaLipBand", (0.48, 0.48, 0.42), 0.8)
+lip = []
+for s in (1, -1):
+    lip.append(tube([(s * (skull_w(z_) - 0.02), mouth_y + 0.06, z_) for z_ in (-0.4, 0.2, 0.8, 1.3, 1.55)], 0.04, sides=4))
+part("Lip", "Lip", merge(lip), lambda p: only("Bone.004"))
 # kelp from the lower jaw and the chin, flat strips swaying down
 kelp = []
 for k in range(11):
@@ -299,49 +360,70 @@ for k in range(11):
     kelp.append(flat_tube([tuple(p) for p in pts], [0.07, 0.06, 0.02], normal=(math.copysign(1, x) if abs(x) > 0.1 else 0.0, 0.0, 1.0 if abs(x) <= 0.1 else 0.3), sides=4))
 part("Kelp", "Kelp", merge(kelp), lambda p: only("Bone.005"))
 
-# ---- the fins down her back: spined, leaning back, tallest behind the head, smaller to the tail ----
-fins = []
-for k in range(26):
-    z = -1.4 - k * 1.08
+# ---- the fin down her back: one ragged sail, spines leaning back (tallest behind the head, smaller to the tail, each
+# its own height), a membrane between them sagging, torn or missing here and there (26 paper triangles, Fable) ----
+spines, membranes, mem_bone = [], [], []
+prev = None
+for k in range(28):
+    z = -1.4 - k * 1.02
     if z < -30.5:
         break
-    w, top, bot = prof(z)
-    h = (1.15 - 0.75 * (k / 26.0)) * (0.8 + 0.2 * (k % 2))
     top = on_body(z, 0.0, 0.0).y
-    base0 = V((0.0, top - 0.06, z + 0.42))
-    base1 = V((0.0, top - 0.06, z - 0.5))
-    tipf = V((0.0, top + h, z - 0.55))
-    bm = bmesh.new()
-    a_, b_, c_ = bm.verts.new(base0), bm.verts.new(base1), bm.verts.new(tipf)
-    m_ = bm.verts.new((base0 + tipf) / 2 + V((0, -0.08, -0.05)))  # (a notch in its front edge)
-    bm.faces.new((a_, b_, c_, m_))
-    fins.append(bm)
-part("Fins", "Fins", merge(fins), lambda p: body_w(V((p.x, spine_y(p.z), p.z))), thick=0.07)
-
+    h = (1.6 - 1.2 * (k / 27.0)) * rnd.uniform(0.7, 1.3)
+    base = V((0.0, top - 0.06, z))
+    tipf = V((0.0, top + h, z - 0.45 * h))
+    spines.append(cone(base, tipf - base, (tipf - base).length, 0.09, sides=3))
+    if prev is not None and k % 4 != 3:
+        pb, pt_, ph = prev
+        sag = 0.35 if k % 7 != 5 else 0.18  # (torn to half)
+        top0 = pb.lerp(pt_, 0.92)
+        top1 = base.lerp(tipf, 0.92)
+        mid = top0.lerp(top1, 0.5)
+        mid.y = min(top0.y, top1.y) - (min(top0.y, top1.y) - base.y) * (1 - sag)
+        bm = bmesh.new()
+        # (its corners a little in from the spines: on them, two membranes shared points, the paint's welding of
+        # points joined them and every later point took another's weights, flinging the fin out tens of metres)
+        pb_, b_ = pb.lerp(base, 0.04), base.lerp(pb, 0.04)
+        top0, top1 = top0.lerp(top1, 0.04), top1.lerp(top0, 0.04)
+        vs = [bm.verts.new(pb_), bm.verts.new(top0), bm.verts.new(mid), bm.verts.new(top1), bm.verts.new(b_)]
+        bm.faces.new(vs)
+        membranes.append(bm)
+        cen = (pb + base) * 0.5
+        w_ = body_w(V((0.0, spine_y(cen.z), cen.z)))
+        mem_bone.append((cen, max(w_, key=w_.get)))
+    prev = (base, tipf, h)
+part("Fins", "Fins", merge(spines), lambda p: body_w(V((p.x, spine_y(p.z), p.z))))
+def membrane_w(p):
+    # (each membrane on one bone, its middle's: its corners on two tail bones stretched it in the game into a flat
+    # wing tens of metres wide, the dark triangle Fable saw)
+    c_, b_ = min(mem_bone, key=lambda cb: abs(cb[0].z - p.z) + 0.3 * abs(cb[0].y - p.y))
+    return {b_: 1.0}
+part("FinMembrane", "Membrane", merge(membranes), membrane_w, thick=0.04)
 # ---- the net: thick tarred rope wound round her middle, two ways crossed, over her back and down her sides; its three
 # knots, where the drowned's light shows (the mod puts its soul lights there), on Tail3, Tail6, Tail9 ----
 ropes = []
-Z0, Z1 = -4.0, -21.0
+Z0, Z1 = -6.0, -18.0
 span = math.radians(115)
 for fam in (1, -1):
     for k in range(-6, 32):
-        z_start = Z0 - k * 0.75
+        z_start = Z0 - k * 0.5
         pts = []
         for i in range(9):
             t = i / 8.0
             a = -span + 2 * span * t
-            z = z_start - fam * (t - 0.5) * 2.2
+            z = z_start - fam * (t - 0.5) * 1.2
             if z > Z0 + 0.2 or z < Z1 - 0.2:
                 continue
             pts.append(on_body(z, a, 0.07))
         if len(pts) >= 3:
-            ropes.append(tube([tuple(p) for p in pts], 0.05, sides=4))
+            ropes.append(tube([tuple(p) for p in pts], 0.03, sides=5))  # (thin and in half-metre diamonds: thick and a metre wide, straps, Fable)
 # its torn edges: a few strands hanging loose down her sides
 for k in range(7):
     z = Z0 - 1.5 - k * 2.4
     s = 1 if k % 2 else -1
     p0 = on_body(z, s * span, 0.07)
-    ropes.append(tube([tuple(p0), tuple(p0 + V((s * 0.15, -0.6, -0.2))), tuple(p0 + V((s * 0.1, -1.2, -0.35)))], 0.045, sides=4))
+    L_ = rnd.uniform(1.2, 2.0)
+    ropes.append(tube([tuple(p0), tuple(p0 + V((s * 0.15, -0.5 * L_, -0.2))), tuple(p0 + V((s * 0.1, -L_, -0.35)))], 0.03, sides=5))
 part("Net", "Rope", merge(ropes), lambda p: body_w(V((p.x * 0.8, p.y, p.z))))
 # (a knot: three rings of the net's rope crossed, the light inside showing between them; glowing balls, they were
 # "so-so", the user said)
@@ -367,7 +449,7 @@ part("KnotRope", "Rope", merge(knot_rope), knot_w)
 # the head half again as big from the jaw's hinge (small, it read as a fish's, not the concept's crocodile's)
 HS = 1.3
 for o in scene().objects:
-    if o.type == "MESH" and o.name in ("Skull", "Jaw", "TeethUp", "TeethLow", "Masts", "MastRope", "Kelp", "Eyes", "Brows"):
+    if o.type == "MESH" and o.name in ("Skull", "Jaw", "TeethUp", "TeethLow", "Masts", "MastRope", "Kelp", "Eyes", "Brows", "Barnacles", "Ridges", "Lip"):
         for v in o.data.vertices:
             v.co = HINGE + (v.co - HINGE) * HS
 objects = [o for o in scene().objects if o.type == "MESH"]
@@ -413,6 +495,11 @@ if preview:
 # ---- painted: her own density (the game's serpent's is about 11 texels a metre; hers, a 1024 picture, about twice:
 # Fable's "less for serpents") ----
 smooth_shading()
+for nm_ in ("Masts", "Net", "MastRope", "KnotRope", "Fins"):  # (flat: wood and rope catch the light in planes, Fable)
+    o_ = bpy.data.objects.get(nm_)
+    if o_ is not None:
+        for p_ in o_.data.polygons:
+            p_.use_smooth = False
 from _paint import paint
 glow = (0.55, 0.95, 0.80)
 marks = []
@@ -421,22 +508,21 @@ for s in (1, -1):
     marks.append(patch(tuple(eye), 0.13, (0.12, 0.14, 0.15), 1.0, part="Back"))  # (the socket)
     eye_c = HINGE + (V((s * (skull_w(0.15) * 0.84), mouth_y + 0.46, 0.15)) - HINGE) * HS
     # (its pupil: a dark slit down the eye)
-    marks.append(stroke([tuple(eye_c + V((s * 0.2, 0.18, 0.0))), tuple(eye_c + V((s * 0.2, -0.18, 0.0)))], 0.05, (0.05, 0.08, 0.07), part="Eyes", depth=0.2, outline=False, glow=(0.0, 0.0, 0.0)))
+    marks.append(patch(tuple(eye_c + V((s * 0.2, 0.0, 0.0))), 0.07, (0.05, 0.08, 0.07), 1.0, part="Eyes", glow=(0.0, 0.0, 0.0)))  # (a dark pupil, round: a stroke through a small island came out a lightning bolt, Fable)
     marks.append(patch(tuple(HINGE + (V((0.0, mouth_y - 0.12, 0.5)) - HINGE) * HS), 0.45, (0.46, 0.25, 0.23), 0.8, part="Mouth"))  # (the tongue, lighter)
 # barnacles: on her skull and the front of her back, pale; a few on the masts
-marks.append(dots((0.0, mouth_y + 0.6, -0.2), 1.1, 40, 0.05, (0.66, 0.63, 0.55), part="Back"))
-marks.append(dots((0.0, 0.6, -4.0), 2.5, 50, 0.06, (0.64, 0.62, 0.54), part="Back"))
-marks.append(dots((0.0, 1.8, -1.2), 1.6, 18, 0.04, (0.64, 0.62, 0.54), part="Masts"))
 # scales: rows of dark arcs down her sides and back (the game's own scales are painted so, at its size)
-for k in range(80):
-    z = -1.2 - k * 0.4
+# (one arc every 0.8, wider, on the upper flank only; the back plain dark with a lighter line down the spine: thin and
+# everywhere they read as a knitted chevron, Fable)
+for k in range(40):
+    z = -1.2 - k * 0.8
     if z < -31.5:
         break
-    for a0 in (-1.9, -1.15, -0.4, 0.4, 1.15, 1.9):
-        a = a0 + (0.37 if k % 2 else 0.0)
-        pts = [on_body(z + 0.18 * math.cos(t), a + 0.3 * (t - 1.57) / 1.57, 0.0) for t in (0.0, 0.8, 1.57, 2.35, 3.14)]
-        marks.append(stroke([tuple(p) for p in pts], 0.03, (0.10, 0.12, 0.14), part="Hide", depth=0.15, outline=False))
-        marks.append(stroke([tuple(p) for p in pts], 0.03, (0.09, 0.11, 0.13), part="Back", depth=0.15, outline=False))
+    for a0 in (-1.5, -0.95, 0.95, 1.5):
+        a = a0 + (0.27 if k % 2 else 0.0) * (1 if a0 > 0 else -1)
+        pts = [on_body(z + 0.3 * math.cos(t), a + 0.25 * (t - 1.57) / 1.57, 0.0) for t in (0.0, 0.8, 1.57, 2.35, 3.14)]
+        marks.append(stroke([tuple(p) for p in pts], 0.07, (0.12, 0.14, 0.15), part="Hide", depth=0.15, outline=False))
+marks.append(stroke([tuple(on_body(-1.0 - k * 1.0, 0.0, 0.0)) for k in range(31)], 0.12, (0.30, 0.36, 0.36), part="Back", depth=0.15, outline=False))
 # the belly's plates across, the jaw's underside the same
 for k in range(78):
     z = -1.0 - k * 0.4

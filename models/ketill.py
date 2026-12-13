@@ -433,8 +433,9 @@ band_pts = [rings[-2][i].lerp(hem[i], 0.35) for i in range(N)]  # (where the kno
 mantle = part("Mantle", "Mantle", grid(rings), lambda p: lean(body_w(p), "Spine2", 0.3 * smooth01((abs(p.x) - 0.2) / 0.15)), thick=0.014)
 
 # the hood: over the head, loose, open before the face, its peak drooping back
+HT = max(v.co.y for v in body.vertices); print("IoV head top", round(HT, 3))  # (the top of his head: the hood's crown just over it; at a fixed height it stood 17 cm over him, an empty cone, the user saw)
 hood_rings, hood_rim = [], []
-for y, opening, off in ((1.93, 0.40, 0.095), (1.97, 0.44, 0.075), (2.04, 0.55, 0.06), (2.12, 0.78, 0.055), (2.20, 0.86, 0.055), (2.28, 0.84, 0.055), (2.36, 0.70, 0.06), (2.43, 0.45, 0.05), (2.48, 0.25, 0.04)):  # (a ring more under the peak: its fan stretched the picture in streaks)
+for y, opening, off in ((1.93, 0.40, 0.095), (1.97, 0.44, 0.075), (2.04, 0.55, 0.06), (2.12, 0.78, 0.055), (2.20, 0.86, 0.055), (2.28, 0.84, 0.055), (2.36, 0.70, 0.06), (HT + 0.025, 0.0, 0.05), (HT + 0.05, 0.0, 0.04), (HT + 0.068, 0.0, 0.03)):  # (a ring more under the peak: its fan stretched the picture in streaks)
     M = 22
     row = []
     for i in range(M + 1):
@@ -446,13 +447,18 @@ for y, opening, off in ((1.93, 0.40, 0.095), (1.97, 0.44, 0.075), (2.04, 0.55, 0
             row.append(p_)
             if edge == 0:
                 hood_rim.append((i, p_))
+        elif y > HT + 0.01:
+            # (its crown a dome over his head: rings at the head's own reach made a flat lid, the user saw)
+            base_r = outer(2.33, a, 0.0) + 0.06
+            fr = 0.82 if y < HT + 0.04 else (0.55 if y < HT + 0.06 else 0.27)
+            row.append(around(y, a, max(base_r * fr, 0.03), 0.04 * (1 - fr)))
         else:
             row.append(clear(around(y, a, outer(y, a, 0.0) + off, 0.0), off))
     hood_rings.append(row)
 # its peak: rounded and drooping back (a hard cone before, Fable)
-hood_rings.append([V((math.sin(math.tau * i / M) * 0.05, 2.50, 0.10 - math.cos(math.tau * i / M) * 0.05)) for i in range(M + 1)])
+# (no peak of its own: a ring and a tip behind the dome folded into a flap, then into two blades, the user saw; the dome closes round)
 bm = grid(hood_rings, closed=False)
-peak = bm.verts.new((0.0, 2.48, 0.16))
+peak = bm.verts.new((0.0, HT + 0.078, 0.03))
 bm.verts.ensure_lookup_table()
 top_row = list(bm.verts)[-(23 + 1):-1]
 for a_, b_ in zip(top_row, top_row[1:]):
@@ -897,10 +903,11 @@ marks.append(band((0, 1, 0), belt_lo + 0.012, belt_lo + 0.024, (0.40, 0.33, 0.25
 marks.append(band((0, 1, 0), belt_hi - 0.024, belt_hi - 0.012, (0.40, 0.33, 0.25), part="Belt"))
 # the tabs' hems
 marks.append(band((0, 1, 0), 0.76, 0.84, (0.14, 0.20, 0.17), 0.8, part="Tabs"))
-paint(out, "ketill", 256, up=(0.0, 1.0, 0.0), marks=marks, grain=0.8, density=81.0 / 300.0, grains={"Mantle": 0.35}, grain_cap=(0.06, 0.025), densities={"Face": 2.5})  # (to 512: the game's import scales any other size to a power of two, blurring its texels)
+paint(out, "ketill", 256, up=(0.0, 1.0, 0.0), marks=marks, grain=0.8, density=86.0 / 300.0, grains={"Mantle": 0.35}, grain_cap=(0.06, 0.025), densities={"Face": 2.5})  # (to 512: the game's import scales any other size to a power of two, blurring its texels)
 if preview:
     shots("ketill_tex_", VIEWS, colour="TEXTURE")
     shots("ketill_texclose_", (("0front", (0.0, 2.0, -5.0)), ("1three", (-3.0, 2.3, -3.5)), ("2back", (2.0, 2.1, 4.0))), colour="TEXTURE", scale=1.1, target=(0.0, 1.9, 0.0))
+    shots("ketill_texhood_", (("0front", (0.0, 2.3, -5.0)), ("1left", (-4.0, 2.4, -2.5)), ("2right", (4.0, 2.4, -2.5)), ("3side", (5.0, 2.3, 0.0))), colour="TEXTURE", scale=0.7, target=(0.0, 2.3, 0.0))
 
 def part_name(m):
     return m.name.replace("IoV_Ketill", "")
