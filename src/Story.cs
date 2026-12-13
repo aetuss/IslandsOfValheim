@@ -328,6 +328,7 @@ namespace IslandsOfValheim
             KetillBoss.Setup(go);
             CharacterDrop drops = go.GetComponent<CharacterDrop>();
             GameObject fragment = PrefabManager.Instance.GetPrefab(Piece1);
+            if (drops != null) drops.m_drops.Clear(); // only his piece of the tale, none of the Draugr's own (2.4.0, the user's)
             if (drops != null && fragment != null)
             {
                 CharacterDrop.Drop drop = new CharacterDrop.Drop();
@@ -414,6 +415,10 @@ namespace IslandsOfValheim
             keeper.Faction = body.m_faction;
             BaseAI ai = go.GetComponent<BaseAI>();
             if (ai != null) { ai.m_spawnMessage = ""; ai.m_deathMessage = ""; }
+            // none of the creature's own drops: a keeper leaves only its piece of the tale, if it has one
+            // (Hafdís's, below; 2.4.0, the user's)
+            CharacterDrop own = go.GetComponent<CharacterDrop>();
+            if (own != null) own.m_drops.Clear();
             if (keeper.Prefab == Hafdis)
             {
                 // Nobody's enemy until struck (FinalStand turns her back), and she keeps low over her hall,
