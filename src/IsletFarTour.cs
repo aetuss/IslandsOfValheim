@@ -73,12 +73,15 @@ namespace IslandsOfValheim
             Player player = Player.m_localPlayer;
             string name = islet.m_location.m_prefabName;
             Vector3 at = islet.m_position;
-            note("— " + name + " at " + at.ToString("F0"));
+            note("- " + name + " at " + at.ToString("F0"));
+            foreach (ZoneSystem.LocationInstance o in ZoneSystem.instance.GetLocationList())
+                if (o.m_location != null && IsletFar.IsIslet(o.m_location.m_prefabName) && Flat(o.m_position - at) > 1f && Flat(o.m_position - at) < 400f)
+                    note("  near it: " + o.m_location.m_prefabName + " " + (o.m_position - at).ToString("F0") + (o.m_placed ? " (built)" : ""));
             // the distances, by zones off (what the game loads by): just past the near loading, the far loading's
             // edge, and beyond it
             int near = sim.NearSimulationDistance, far = sim.FarSimulationDistance;
-            Vector3 dir = OpenSea(at, new[] { 200f, 280f, 380f });
-            float[] dists = { Past(at, dir, near + 1), Past(at, dir, near + far), Past(at, dir, near + far + 1) };
+            Vector3 dir = OpenSea(at, new[] { 200f, 280f, 380f, 600f, 800f });
+            float[] dists = { Past(at, dir, near + 1), Past(at, dir, near + far), Past(at, dir, near + far + 1), 600f, 800f }; // (the last two: FarLands' far land and forest, when it's there)
             float fly = ZoneSystem.instance.m_waterLevel + 22f;
             at.y = ZoneSystem.instance.m_waterLevel;
 
@@ -96,6 +99,7 @@ namespace IslandsOfValheim
             for (int i = 0; i < dists.Length; i++)
             {
                 yield return Go(at + dir * dists[i], fly, at);
+                if (dists[i] > 500f) yield return Wait(20f); // (FarLands builds its far land in the background)
                 yield return Look(n + "_" + name + "_1_far_" + dists[i].ToString("F0") + "m", at, id, i < 2);
             }
 
@@ -163,8 +167,9 @@ namespace IslandsOfValheim
             string line = shot + ": " + Flat(at - player.transform.position).ToString("F0") + " m, " + zones + " zones off; proxy distant " + (zdo != null && zdo.Distant) + ", loaded " + (view != null) + ", ground " + Ground(view) + "; trees etc. loaded near it " + Around(at);
             Vector3 back = player.transform.position - at;
             back.y = 0f;
-            yield return Shoot(shot, player.transform.position + back.normalized * 4f + Vector3.up * 5f, at + Vector3.up * 4f, false);
-            yield return Shoot(shot + "_zoom", player.transform.position + back.normalized * 4f + Vector3.up * 5f, at + Vector3.up * 4f, true);
+            float up = Flat(back) > 500f ? 45f : 5f; // (far off, from over the trees: at 600 m the camera stood in a wood)
+            yield return Shoot(shot, player.transform.position + back.normalized * 4f + Vector3.up * up, at + Vector3.up * 4f, false);
+            yield return Shoot(shot + "_zoom", player.transform.position + back.normalized * 4f + Vector3.up * up, at + Vector3.up * 4f, true);
             if (fps)
             {
                 int frames = 0;

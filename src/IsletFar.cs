@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using HarmonyLib;
+using Jotunn.Utils;
 using UnityEngine;
 
 namespace IslandsOfValheim
@@ -20,6 +21,7 @@ namespace IslandsOfValheim
         static readonly HashSet<int> islets = new HashSet<int>();
         static readonly int ProxyHash = "LocationProxy".GetStableHashCode();
         internal static readonly List<string> Names = new List<string>(); // (what was marked: the dev tour lists it)
+        internal static readonly Dictionary<int, GameObject> Roots = new Dictionary<int, GameObject>(); // (each kind's built location: its ground's shape for FarLands, IsletFarLands)
 
         // A location of ours with its own ground (called as each is registered): our ground mesh, or the game's
         // terrain raised to the islet (BakedGround: the large islets since 2.3, the one the streamer saw).
@@ -29,14 +31,37 @@ namespace IslandsOfValheim
             bool ground = root.GetComponentInChildren<BakedGround>(true) != null;
             foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
                 if (t.name == "IoV_Ground") ground = true;
-            if (ground && islets.Add(root.name.GetStableHashCode())) Names.Add(root.name);
+            if (ground && islets.Add(root.name.GetStableHashCode())) { Names.Add(root.name); Roots[root.name.GetStableHashCode()] = root; }
+        }
+
+        internal static bool IsIsletHash(int hash) { return islets.Contains(hash); }
+
+        // The setting (F1), the server's: off, islets load only close up again, as before 2.4.0 (their proxies turn
+        // back to near as they load). (Bound at the main menu so F1 shows it, else when first asked: a server.)
+        static BepInEx.Configuration.ConfigEntry<bool> setting;
+        internal static bool On
+        {
+            get
+            {
+                if (setting == null && Plugin.Instance != null)
+                    setting = Plugin.Instance.Config.Bind("5 - Display", "IsletsFromAfar", true,
+                        new BepInEx.Configuration.ConfigDescription("Our islets' ground loads from as far as their trees do, so from afar they don't stand on the open sea. Off: an islet's ground comes only close up, as before 2.4.0 (a little lighter on a slow computer). The server's setting.",
+                            null, new ConfigurationManagerAttributes { IsAdminOnly = true }));
+                return setting == null || setting.Value;
+            }
+        }
+
+        [HarmonyPatch(typeof(FejdStartup), "Awake")]
+        static class MenuPatch
+        {
+            static void Postfix() { bool unused = On; }
         }
 
         internal static bool IsIslet(string locationName) { return islets.Contains(locationName.GetStableHashCode()); }
 
         static void Far(ZNetView view)
         {
-            if (islets.Count == 0 || view == null) return;
+            if (islets.Count == 0 || view == null || !On) return;
             ZDO zdo = view.GetZDO();
             if (zdo == null || zdo.GetPrefab() != ProxyHash) return;
             if (!islets.Contains(zdo.GetInt(ZDOVars.s_location, 0))) return;
@@ -52,7 +77,7 @@ namespace IslandsOfValheim
             static void Prefix(ZNetView __instance)
             {
                 ZDO zdo = ZNetView.m_initZDO;
-                if (islets.Count == 0 || zdo == null || zdo.GetPrefab() != ProxyHash) return;
+                if (islets.Count == 0 || zdo == null || zdo.GetPrefab() != ProxyHash || !On) return;
                 if (islets.Contains(zdo.GetInt(ZDOVars.s_location, 0))) __instance.m_distant = true;
             }
 
@@ -61,7 +86,7 @@ namespace IslandsOfValheim
             // (Fable's save audit, 2026-12-14).
             static void Postfix(ZNetView __instance)
             {
-                if (islets.Count == 0 || !__instance.m_distant || __instance.GetComponent<LocationProxy>() == null) return;
+                if (islets.Count == 0 || !__instance.m_distant || __instance.GetComponent<LocationProxy>() == null || !On) return;
                 ZDO zdo = __instance.GetZDO();
                 if (zdo == null || zdo.Distant || Plugin.Instance == null) return;
                 Plugin.Instance.StartCoroutine(Later(__instance));

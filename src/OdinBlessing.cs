@@ -84,14 +84,21 @@ namespace IslandsOfValheim
         [HarmonyPatch(typeof(SE_Rested), "UpdateTTL")]
         static class Hearth
         {
+            static float lastSet = -1f;
+
             static void Postfix(SE_Rested __instance)
             {
                 Player player = __instance.m_character as Player;
                 if (player == null || !Home || seTime == null || !SpiritsIslet.InBrimHome(player.transform.position)) return;
                 float want = (__instance.m_baseTTL + (player.GetComfortLevel() - 1) * __instance.m_TTLPerComfortLevel) * HearthRest;
-                float left = __instance.m_ttl - (float)seTime.GetValue(__instance);
+                float time = (float)seTime.GetValue(__instance);
+                // (a rest just set anew by another mod's own reckoning, Path of Valheiman's longer rest: half as long again
+                // on that, not on the game's, so the hearth still adds something there; once, not again on our own)
+                if (time < 0.01f && __instance.m_ttl != lastSet) want = Mathf.Max(want, __instance.m_ttl * HearthRest);
+                float left = __instance.m_ttl - time;
                 if (want <= left) return;
                 __instance.m_ttl = want;
+                lastSet = want;
                 seTime.SetValue(__instance, 0f);
             }
         }
