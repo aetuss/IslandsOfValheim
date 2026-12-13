@@ -55,6 +55,29 @@ namespace IslandsOfValheim
                 if (islets.Count == 0 || zdo == null || zdo.GetPrefab() != ProxyHash) return;
                 if (islets.Contains(zdo.GetInt(ZDOVars.s_location, 0))) __instance.m_distant = true;
             }
+
+            // An old islet loaded before this peer owns its proxy (on a server the owner is handed out a moment
+            // later): Awake couldn't make it distant, so it's tried again for a while, until this peer owns it
+            // (Fable's save audit, 2026-12-14).
+            static void Postfix(ZNetView __instance)
+            {
+                if (islets.Count == 0 || !__instance.m_distant || __instance.GetComponent<LocationProxy>() == null) return;
+                ZDO zdo = __instance.GetZDO();
+                if (zdo == null || zdo.Distant || Plugin.Instance == null) return;
+                Plugin.Instance.StartCoroutine(Later(__instance));
+            }
+
+            static System.Collections.IEnumerator Later(ZNetView view)
+            {
+                for (int i = 0; i < 20; i++)
+                {
+                    yield return new WaitForSeconds(3f);
+                    if (view == null || !view.IsValid()) yield break;
+                    ZDO zdo = view.GetZDO();
+                    if (zdo.Distant) yield break;
+                    if (zdo.IsOwner()) { zdo.SetDistant(true); yield break; }
+                }
+            }
         }
 
         [HarmonyPatch(typeof(LocationProxy), "SetLocation")]

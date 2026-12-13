@@ -380,6 +380,9 @@ namespace IslandsOfValheim
                 fly.GetComponent<MeshRenderer>().enabled = false;
                 MeshFilter oldMesh = fly.GetComponent<MeshFilter>();
                 if (oldMesh != null) oldMesh.sharedMesh = null;
+                // (known to the net scene: a clone alone isn't, and in multiplayer the other peers couldn't make the
+                // thrown harpoon, the server destroyed it in flight; Fable's save audit, 2026-12-14)
+                Jotunn.Managers.PrefabManager.Instance.AddPrefab(new Jotunn.Entities.CustomPrefab(clone, false));
                 shared.m_attack.m_attackProjectile = clone;
                 Plugin.Log.LogInfo(prefab + ": its throw flies as its own model " + model);
             }

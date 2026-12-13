@@ -757,16 +757,19 @@ namespace IslandsOfValheim
     // away once the pieces around have loaded. (The new plinth has no ZNetView, so it's never taken for it.)
     class OldPlinth : MonoBehaviour
     {
-        float until;
+        float until = -1f;
 
         void Start()
         {
-            until = Time.time + 20f;
             InvokeRepeating("Look", 2f, 2f);
         }
 
         void Look()
         {
+            // (its 20 s from when someone is near, not from when the harbour loads: since 2.4.0 it loads from afar
+            // (IsletFar), long before the old floor itself does; Fable's save audit, 2026-12-14)
+            if (!Player.IsPlayerInRange(transform.position, 100f)) return;
+            if (until < 0f) until = Time.time + 20f;
             List<ZNetView> gone = new List<ZNetView>(); // (a piece has several colliders)
             if (ZNetScene.instance != null)
                 foreach (Collider c in Physics.OverlapSphere(transform.position + Vector3.up * 0.3f, 1.3f))

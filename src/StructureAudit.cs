@@ -394,13 +394,12 @@ namespace IslandsOfValheim
         [SerializeField] internal Vector3[] now;
         [SerializeField] internal bool[] gone;
         bool[] done;
-        float until;
+        float until = -1f;
 
         void Start()
         {
             if (names == null || names.Length == 0) return;
             done = new bool[names.Length];
-            until = Time.time + 120f; // (2.3.2: was 30 s; a part's owner could load it later than that, and it stayed unmended)
             InvokeRepeating("Look", 3f, 2f);
         }
 
@@ -427,6 +426,10 @@ namespace IslandsOfValheim
         void Look()
         {
             if (ZNetScene.instance == null) return;
+            // (its 120 s from when someone is near: since 2.4.0 the islet loads from afar (IsletFar), its saved parts
+            // still only close up; 2.3.2 had raised it from 30 s, a part's owner could load it later than that)
+            if (!Player.IsPlayerInRange(transform.position, 100f)) return;
+            if (until < 0f) until = Time.time + 120f;
             if (shown == null) shown = new ZNetView[names.Length];
             int left = 0;
             for (int i = 0; i < names.Length; i++)
