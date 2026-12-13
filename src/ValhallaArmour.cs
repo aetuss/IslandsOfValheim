@@ -35,12 +35,12 @@ namespace IslandsOfValheim
             // ---- the Einherjar's: block power a quarter more, and once in half an hour of play a killing blow leaves you
             // standing (they fall each day and rise again by evening) ----
             SE_Stats chosen = SeafarerGear.Effect(ArmourBonus.EinherjarSet, "iov_se_einherjar", false);
-            // (the numbers the user's, 2026-12-14: a little above the game's best at its highest quality, read from the game
-            // in the model tour: Deep North's heavy 50 a piece, its medium 40, the best capes 18)
-            Piece(EinherjarHelm, new[] { "HelmetLeather" }, "iov_einherjarhelm", 50f, 3f, 0f, null, "einherjarhelm", false);
-            Piece(EinherjarChest, new[] { "ArmorLeatherChest" }, "iov_einherjarchest", 54f, 10f, -0.05f, Steel, "einherjarchest", false);
-            Piece(EinherjarLegs, new[] { "ArmorLeatherLegs" }, "iov_einherjarlegs", 52f, 10f, -0.05f, WoolAndBoots, "einherjarlegs", false);
-            Piece(EinherjarCape, new[] { "CapeDeerHide", "CapeLinen" }, "iov_einherjarcape", 16f, 4f, 0f, null, "einherjarcape", true);
+            // (the numbers the user's, 2026-12-14: round, and not above the game's best before any upgrade (Deep North's heavy,
+            // some 168 at quality 4); two upgrade levels of +5 at the dwarf smiths are planned for a later update)
+            Piece(EinherjarHelm, new[] { "HelmetLeather" }, "iov_einherjarhelm", 40f, 3f, 0f, null, "einherjarhelm", false);
+            Piece(EinherjarChest, new[] { "ArmorLeatherChest" }, "iov_einherjarchest", 45f, 10f, -0.05f, Steel, "einherjarchest", false);
+            Piece(EinherjarLegs, new[] { "ArmorLeatherLegs" }, "iov_einherjarlegs", 35f, 10f, -0.05f, WoolAndBoots, "einherjarlegs", false);
+            Piece(EinherjarCape, new[] { "CapeDeerHide", "CapeLinen" }, "iov_einherjarcape", 15f, 4f, 0f, null, "einherjarcape", true);
             Set("IoV_Einherjar", chosen, EinherjarHelm, EinherjarChest, EinherjarLegs, EinherjarCape);
 
             // ---- the Raven's: quieter, a quarter more damage while sneaking, and once in half an hour of play, hard
@@ -51,10 +51,10 @@ namespace IslandsOfValheim
             ravens.m_tooltip = "$iov_se_raven_tooltip";
             ravens.m_noiseModifier = -0.5f;
             ItemManager.Instance.AddStatusEffect(new Jotunn.Entities.CustomStatusEffect(ravens, false));
-            Piece(RavenHood, new[] { "HelmetLeather" }, "iov_ravenhood", 40f, 1f, 0f, null, "ravenhood", false);
-            Piece(RavenChest, new[] { "ArmorLeatherChest" }, "iov_ravenchest", 42f, 5f, 0f, Black, "ravenchest", false);
-            Piece(RavenLegs, new[] { "ArmorLeatherLegs" }, "iov_ravenlegs", 40f, 5f, 0f, Black, "ravenlegs", false);
-            Piece(RavenCape, new[] { "CapeDeerHide", "CapeLinen" }, "iov_ravencape", 14f, 3f, 0f, null, "ravencape", true);
+            Piece(RavenHood, new[] { "HelmetLeather" }, "iov_ravenhood", 30f, 1f, 0f, null, "ravenhood", false);
+            Piece(RavenChest, new[] { "ArmorLeatherChest" }, "iov_ravenchest", 40f, 5f, 0f, Black, "ravenchest", false);
+            Piece(RavenLegs, new[] { "ArmorLeatherLegs" }, "iov_ravenlegs", 30f, 5f, 0f, Black, "ravenlegs", false);
+            Piece(RavenCape, new[] { "CapeDeerHide", "CapeLinen" }, "iov_ravencape", 10f, 3f, 0f, null, "ravencape", true);
             Set("IoV_Raven", ravens, RavenHood, RavenChest, RavenLegs, RavenCape);
 
             ArmourBonus.Register(chosen, ravens);
@@ -67,7 +67,7 @@ namespace IslandsOfValheim
             if (item == null) return;
             ItemDrop.ItemData.SharedData shared = item.ItemDrop.m_itemData.m_shared;
             shared.m_armor = armor;
-            shared.m_armorPerLevel = 0f;
+            shared.m_armorPerLevel = cape ? 0f : 5f; // (for upgrades at the dwarf smiths in a later update: +5 a level, the cape none; no effect at quality 1)
             shared.m_maxQuality = 1;        // bought, not crafted: nothing to upgrade it at
             shared.m_useDurability = false; // and nothing to repair it at
             shared.m_weight = weight;
