@@ -19,67 +19,49 @@ namespace IslandsOfValheim
         internal const string NameToken = "$iov_brokkr";
         internal static readonly string[] All = { EinherjarHelm, EinherjarChest, EinherjarLegs, EinherjarCape, RavenHood, RavenChest, RavenLegs, RavenCape };
 
-        // prefab, price (the user's to agree)
+        // prefab, price (the user's, 2026-12-14: 3500 the Einherjar's, 2500 the Raven's), and whether it needs Odin's
+        // blessing (the Raven's: the user's, 2026-12-14; the Einherjar's need the ring's champion beaten)
         static readonly object[] Goods =
         {
-            EinherjarHelm, 800, EinherjarChest, 1200, EinherjarLegs, 1000, EinherjarCape, 600,
-            RavenHood, 700, RavenChest, 1000, RavenLegs, 850, RavenCape, 650,
+            EinherjarHelm, 750, EinherjarChest, 1250, EinherjarLegs, 1000, EinherjarCape, 500,
+            RavenHood, 500, RavenChest, 1000, RavenLegs, 750, RavenCape, 250,
         };
+        internal static readonly string[] Raven = { RavenHood, RavenChest, RavenLegs, RavenCape };
 
         internal static void Register()
         {
-            // ---- the Einherjar's ----
-            SE_Stats helm = SeafarerGear.Effect("IoV_SE_EinherjarHelm", "iov_se_einherjarhelm", true);
-            helm.m_skillLevel = Skills.SkillType.Blocking; helm.m_skillLevelModifier = 10f;
-            SE_Stats hauberk = SeafarerGear.Effect("IoV_SE_EinherjarHauberk", "iov_se_einherjarchest", true);
-            hauberk.m_staggerModifier = -0.25f;                      // (a quarter less stagger from blows)
-            SE_Stats greaves = SeafarerGear.Effect("IoV_SE_EinherjarGreaves", "iov_se_einherjarlegs", true);
-            greaves.m_addMaxCarryWeight = 50f;
-            SE_Stats cloak = SeafarerGear.Effect("IoV_SE_EinherjarCloak", "iov_se_einherjarcape", true);
-            cloak.m_healthRegenMultiplier = 1.15f;
-            SE_Stats chosen = SeafarerGear.Effect("IoV_SE_Einherjar", "iov_se_einherjar", false);
-            chosen.m_modifyAttackSkill = Skills.SkillType.All; chosen.m_damageModifier = 1.10f;
-            chosen.m_staggerModifier = -0.15f;
-
+            // (no piece gives anything but its armour: only the four worn together give the set's bonus, the user's,
+            // 2026-12-14; ArmourBonus)
+            // ---- the Einherjar's: block power a quarter more, and once in half an hour of play a killing blow leaves you
+            // standing (they fall each day and rise again by evening) ----
+            SE_Stats chosen = SeafarerGear.Effect(ArmourBonus.EinherjarSet, "iov_se_einherjar", false);
             // (the numbers the user's, 2026-12-14: a little above the game's best at its highest quality, read from the game
             // in the model tour: Deep North's heavy 50 a piece, its medium 40, the best capes 18)
-            Piece(EinherjarHelm, new[] { "HelmetLeather" }, "iov_einherjarhelm", 50f, 3f, 0f, helm, null, "einherjarhelm", false);
-            Piece(EinherjarChest, new[] { "ArmorLeatherChest" }, "iov_einherjarchest", 54f, 10f, -0.05f, hauberk, Steel, "einherjarchest", false);
-            Piece(EinherjarLegs, new[] { "ArmorLeatherLegs" }, "iov_einherjarlegs", 52f, 10f, -0.05f, greaves, WoolAndBoots, "einherjarlegs", false);
-            Piece(EinherjarCape, new[] { "CapeDeerHide", "CapeLinen" }, "iov_einherjarcape", 16f, 4f, 0f, cloak, null, "einherjarcape", true);
-            Resist(EinherjarCape, HitData.DamageType.Frost);
+            Piece(EinherjarHelm, new[] { "HelmetLeather" }, "iov_einherjarhelm", 50f, 3f, 0f, null, "einherjarhelm", false);
+            Piece(EinherjarChest, new[] { "ArmorLeatherChest" }, "iov_einherjarchest", 54f, 10f, -0.05f, Steel, "einherjarchest", false);
+            Piece(EinherjarLegs, new[] { "ArmorLeatherLegs" }, "iov_einherjarlegs", 52f, 10f, -0.05f, WoolAndBoots, "einherjarlegs", false);
+            Piece(EinherjarCape, new[] { "CapeDeerHide", "CapeLinen" }, "iov_einherjarcape", 16f, 4f, 0f, null, "einherjarcape", true);
             Set("IoV_Einherjar", chosen, EinherjarHelm, EinherjarChest, EinherjarLegs, EinherjarCape);
-            // (and the einherjar's own: they fall each day and rise again by evening; Rise)
-            SE_Stats rest = SeafarerGear.Effect(RiseRest, "iov_se_riserest", false);
-            rest.m_ttl = RiseEvery;
-            rest.m_icon = chosen.m_icon;
-            setHash = chosen.NameHash();
-            restHash = rest.NameHash();
 
-            // ---- the Raven's ----
-            SE_Stats hood = SeafarerGear.Effect("IoV_SE_RavenHood", "iov_se_ravenhood", true);
-            hood.m_skillLevel = Skills.SkillType.Bows; hood.m_skillLevelModifier = 15f;
-            SE_Stats jerkin = SeafarerGear.Effect("IoV_SE_RavenJerkin", "iov_se_ravenchest", true);
-            jerkin.m_sneakStaminaUseModifier = -0.25f;
-            SE_Stats leggings = SeafarerGear.Effect("IoV_SE_RavenLeggings", "iov_se_ravenlegs", true);
-            leggings.m_speedModifier = 0.05f;
-            SE_Stats wing = SeafarerGear.Effect("IoV_SE_RavenCloak", "iov_se_ravencape", true);
-            wing.m_maxMaxFallSpeed = 5f; wing.m_fallDamageModifier = -1f; // (falling as a feather: the game's feather cape)
-            SE_Stats ravens = SeafarerGear.Effect("IoV_SE_Raven", "iov_se_raven", false);
-            ravens.m_skillLevel = Skills.SkillType.Sneak; ravens.m_skillLevelModifier = 20f;
-            ravens.m_modifyAttackSkill = Skills.SkillType.Bows; ravens.m_damageModifier = 1.15f;
+            // ---- the Raven's: quieter, a quarter more damage while sneaking, and once in half an hour of play, hard
+            // pressed, Huginn and Muninn come and leave a cloud in which your foes lose you ----
+            ArmourBonus.RavenSet ravens = ScriptableObject.CreateInstance<ArmourBonus.RavenSet>();
+            ravens.name = ArmourBonus.RavenSetName;
+            ravens.m_name = "$iov_se_raven";
+            ravens.m_tooltip = "$iov_se_raven_tooltip";
             ravens.m_noiseModifier = -0.5f;
-
-            Piece(RavenHood, new[] { "HelmetLeather" }, "iov_ravenhood", 40f, 1f, 0f, hood, null, "ravenhood", false);
-            Piece(RavenChest, new[] { "ArmorLeatherChest" }, "iov_ravenchest", 42f, 5f, 0f, jerkin, Black, "ravenchest", false);
-            Piece(RavenLegs, new[] { "ArmorLeatherLegs" }, "iov_ravenlegs", 40f, 5f, 0f, leggings, Black, "ravenlegs", false);
-            Piece(RavenCape, new[] { "CapeDeerHide", "CapeLinen" }, "iov_ravencape", 14f, 3f, 0f, wing, null, "ravencape", true);
+            ItemManager.Instance.AddStatusEffect(new Jotunn.Entities.CustomStatusEffect(ravens, false));
+            Piece(RavenHood, new[] { "HelmetLeather" }, "iov_ravenhood", 40f, 1f, 0f, null, "ravenhood", false);
+            Piece(RavenChest, new[] { "ArmorLeatherChest" }, "iov_ravenchest", 42f, 5f, 0f, Black, "ravenchest", false);
+            Piece(RavenLegs, new[] { "ArmorLeatherLegs" }, "iov_ravenlegs", 40f, 5f, 0f, Black, "ravenlegs", false);
+            Piece(RavenCape, new[] { "CapeDeerHide", "CapeLinen" }, "iov_ravencape", 14f, 3f, 0f, null, "ravencape", true);
             Set("IoV_Raven", ravens, RavenHood, RavenChest, RavenLegs, RavenCape);
-        }
 
+            ArmourBonus.Register(chosen, ravens);
+        }
         // One piece: the game's cloned, its armour, weight and pace its own, its look our model's (a helm seated on the
         // head, a chest's or legs' worn on the body's bones, a cape on the game's cape cloth).
-        static void Piece(string name, string[] bases, string token, float armor, float weight, float pace, StatusEffect effect, Recolor.Shift shift, string model, bool cape)
+        static void Piece(string name, string[] bases, string token, float armor, float weight, float pace, Recolor.Shift shift, string model, bool cape)
         {
             Jotunn.Entities.CustomItem item = SeafarerGear.Clone(name, bases, token, shift);
             if (item == null) return;
@@ -91,7 +73,7 @@ namespace IslandsOfValheim
             shared.m_weight = weight;
             shared.m_movementModifier = pace;
             shared.m_damageModifiers = new List<HitData.DamageModPair>();
-            shared.m_equipStatusEffect = effect;
+            shared.m_equipStatusEffect = null; // (nothing of its own: the set's bonus only)
             if (shared.m_itemType == ItemDrop.ItemData.ItemType.Helmet)
             {
                 // (the hair under the helm or the hood, the beard as it is)
@@ -101,18 +83,9 @@ namespace IslandsOfValheim
             Models.Dress(name, model, null);
             if (shared.m_itemType == ItemDrop.ItemData.ItemType.Chest || shared.m_itemType == ItemDrop.ItemData.ItemType.Legs) Models.Wear(name, model);
             if (cape) Models.WearCape(name, model);
-            if (effect != null) effect.m_icon = item.ItemDrop.m_itemData.GetIcon();
         }
 
-        static void Resist(string name, HitData.DamageType type)
-        {
-            GameObject prefab = PrefabManager.Instance.GetPrefab(name);
-            ItemDrop drop = prefab != null ? prefab.GetComponent<ItemDrop>() : null;
-            if (drop == null) return;
-            drop.m_itemData.m_shared.m_damageModifiers.Add(new HitData.DamageModPair { m_type = type, m_modifier = HitData.DamageModifier.Resistant });
-        }
-
-        static void Set(string setName, SE_Stats effect, params string[] pieces)
+        static void Set(string setName, StatusEffect effect, params string[] pieces)
         {
             Sprite icon = null;
             foreach (string name in pieces)
@@ -189,7 +162,7 @@ namespace IslandsOfValheim
                 if (drop == null) continue;
                 trader.m_items.Add(new Trader.TradeItem
                 {
-                    m_prefab = drop, m_stack = 1, m_price = (int)Goods[i + 1], m_requiredGlobalKey = ValhallaDuel.WonKey,
+                    m_prefab = drop, m_stack = 1, m_price = (int)Goods[i + 1], m_requiredGlobalKey = System.Array.IndexOf(Raven, (string)Goods[i]) >= 0 ? "" : ValhallaDuel.WonKey,
                     m_tooltip = "", m_name = "", m_buyPlayerEffects = new EffectList(),
                 });
             }
@@ -198,48 +171,20 @@ namespace IslandsOfValheim
 
         internal static bool IsHis(Trader trader) { return trader != null && trader.m_name == NameToken; }
 
-        // ---- the Einherjar's full set: rise again (the user's, 2026-12-14). Once in twenty minutes, a blow that would
-        // kill you leaves you standing at a quarter of your health instead, in Valhalla's light; an icon counts down till
-        // it can again. When it last did is kept with the player (their custom data, the world's time), so leaving and
-        // coming back doesn't give it again sooner. On the local player's own client (a player's damage is applied
-        // there; the death itself is checked later, in the character's fixed update). ----
-        const string RiseRest = "IoV_SE_RiseRest", RiseKey = "IoV_RiseAt";
-        const float RiseEvery = 1200f, RiseTo = 0.25f;
-        static int setHash, restHash;
+        // (development: iov_gifts ready) the sets' bonuses ready again
+        internal static void Ready(Player player) { ArmourBonus.Ready(player); }
 
-        static double Now { get { return ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : 0.0; } }
-
-        static bool CanRise(Player player)
+        // The Raven's pieces only for a player Odin has blessed (the user's, 2026-12-14): the blessing is the player's
+        // own (their seen list), not the world's, so it can't be a trade's world key; each client lists its own player's.
+        [HarmonyLib.HarmonyPatch(typeof(Trader), "GetAvailableItems")]
+        static class RavenForTheBlessed
         {
-            string at;
-            double was;
-            if (!player.m_customData.TryGetValue(RiseKey, out at) || !double.TryParse(at, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out was)) return true;
-            double since = Now - was;
-            return since < 0.0 || since >= RiseEvery; // (a time ahead of the world's: another world's, not a rest)
-        }
-
-        [HarmonyLib.HarmonyPatch(typeof(Character), "ApplyDamage")]
-        static class Rise
-        {
-            static void Postfix(Character __instance)
+            static void Postfix(Trader __instance, ref List<Trader.TradeItem> __result)
             {
-                Player player = __instance as Player;
-                if (player == null || player != Player.m_localPlayer || setHash == 0 || player.IsDead() || player.GetHealth() > 0f) return;
-                SEMan effects = player.GetSEMan();
-                if (effects == null || !effects.HaveStatusEffect(setHash) || player.InGodMode() || !CanRise(player)) return;
-                player.m_customData[RiseKey] = Now.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
-                player.SetHealth(player.GetMaxHealth() * RiseTo);
-                StatusEffect rest = effects.AddStatusEffect(restHash, true, 0, 0f, (short)0);
-                if (rest != null) rest.m_ttl = RiseEvery;
-                LightBeam.Over(player.transform.position, 2.2f, 1.2f, 0.7f, 1.6f, true);
-                player.Message(MessageHud.MessageType.Center, "$iov_rise_msg");
-                Plugin.Debug("Einherjar: " + player.GetPlayerName() + " rises again at " + player.GetHealth().ToString("F0") + " health");
+                if (__result == null || !IsHis(__instance) || OdinBlessing.Has(Player.m_localPlayer)) return;
+                __result = __result.FindAll(i => i.m_prefab == null || System.Array.IndexOf(Raven, i.m_prefab.name) < 0);
             }
         }
-
-        // (development: iov_gifts ready) the rise given back
-        internal static void Ready(Player player) { player.m_customData.Remove(RiseKey); }
-
         static readonly string[] Wares = { "$iov_brokkr_wares1", "$iov_brokkr_wares2", "$iov_brokkr_wares3" };
         static int waresTurn;
 
@@ -248,7 +193,7 @@ namespace IslandsOfValheim
         internal static void Ask(Player player, ValhallaSpeaker him)
         {
             if (player == null || him == null) return;
-            if (!Story.Key(ValhallaDuel.WonKey)) { him.Say("$iov_brokkr_notyet"); return; }
+            if (!Story.Key(ValhallaDuel.WonKey) && !OdinBlessing.Has(player)) { him.Say("$iov_brokkr_notyet"); return; }
             Trader store = him.GetComponentInChildren<Trader>(true);
             if (store != null && StoreGui.instance != null) StoreGui.instance.Show(store);
             him.Say(Wares[waresTurn++ % Wares.Length]);

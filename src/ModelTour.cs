@@ -138,7 +138,15 @@ namespace IslandsOfValheim
                 note("Brokkr's store before Starkaðr: " + store.GetAvailableItems().Count + " goods");
                 ZoneSystem.instance.SetGlobalKey(ValhallaDuel.WonKey);
                 yield return Wait(0.5f);
-                note("Brokkr's store after Starkaðr: " + store.GetAvailableItems().Count + " goods");
+                note("Brokkr's store after Starkaðr: " + store.GetAvailableItems().Count + " goods (blessed: " + OdinBlessing.Has(player) + ")");
+                bool blessed = OdinBlessing.Has(player);
+                if (!blessed) player.SetSeenTutorial(OdinBlessing.Key);
+                note("Brokkr's store with Odin's blessing: " + store.GetAvailableItems().Count + " goods");
+                if (!blessed)
+                {
+                    HashSet<string> told = AccessTools.Field(typeof(Player), "m_shownTutorials").GetValue(player) as HashSet<string>;
+                    if (told != null) told.Remove(OdinBlessing.Key);
+                }
                 GameObject coin = ObjectDB.instance.GetItemPrefab("Coins");
                 int coinsHad = inventory.CountItems("$item_coins", -1, true);
                 if (coin != null) { inventory.AddItem(coin, 999); inventory.AddItem(coin, 999); inventory.AddItem(coin, 2); } // (a stack at a time: 2000 at once put in only 999)
@@ -310,6 +318,38 @@ namespace IslandsOfValheim
                     yield return Wait(2f);
                 }
                 Day(0.5f);
+                // the set's bonus fired: the Einherjar's rise (a blow that would kill: health to nothing), the Raven's
+                // ravens and cloud (a foe near, health low); each looked at as it happens
+                if (set == "einherjar" || set == "raven")
+                {
+                    BrokkrGoods.Ready(player);
+                    yield return Wait(1.2f);
+                    GameObject foe = null;
+                    if (set == "raven")
+                    {
+                        // (no Starkaðr: his oath comes at the same quarter of health and killed the foe, the tour)
+                        if (ZoneSystem.instance.GetGlobalKey(ValhallaDuel.WonKey)) ZoneSystem.instance.RemoveGlobalKey(ValhallaDuel.WonKey);
+                        GameObject grey = ZNetScene.instance.GetPrefab("Greydwarf");
+                        if (grey != null) foe = Object.Instantiate(grey, open + pf * 9f + Vector3.up * 0.5f, Quaternion.LookRotation(-pf));
+                        yield return Wait(1f);
+                        player.SetHealth(player.GetMaxHealth() * 0.2f);
+                    }
+                    else player.SetHealth(0f);
+                    yield return Wait(0.3f);
+                    if (set == "raven") yield return Look(p + "bonus_ravens", body + pf * 7f + Vector3.up * 1.5f, body + pf * 2f + Vector3.up * 5f, 0f);
+                    note(set + " bonus: health " + player.GetHealth().ToString("F0") + "/" + player.GetMaxHealth().ToString("F0") + ", dead " + player.IsDead());
+                    yield return Look(p + "bonus_a", body + (pf + pr * 0.4f).normalized * 6f + Vector3.up * 2f, body + pf * 3f, 0f);
+                    yield return Wait(0.4f);
+                    yield return Look(p + "bonus_b", body + (pf - pr * 0.6f).normalized * 7f + Vector3.up * 2.5f, body + pf * 2f, 0f);
+                    yield return Wait(1.5f);
+                    MonsterAI mind = foe != null ? foe.GetComponent<MonsterAI>() : null;
+                    note(set + " bonus after: health " + player.GetHealth().ToString("F0") + (set == "raven" ? ", the foe " + (foe == null ? "gone" : mind == null ? "has no mind" : "after " + (mind.GetTargetCreature() != null ? mind.GetTargetCreature().name : "no one")) : ""));
+                    yield return Look(p + "bonus_c", body + pf * 9f + Vector3.up * 3f, body, 0f);
+                    if (foe != null) ZNetScene.instance.Destroy(foe);
+                    player.SetHealth(player.GetMaxHealth());
+                    BrokkrGoods.Ready(player);
+                    yield return Wait(1f);
+                }
                 foreach (ItemDrop.ItemData item in wearing) player.UnequipItem(item, false);
                 yield return Wait(1f);
             }
