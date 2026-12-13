@@ -13,6 +13,7 @@ namespace IslandsOfValheim
     static class OrmrBossFight
     {
         internal const float Scale = 1.05f;
+        internal static bool OwnBody; // (dressed in his own body: his light the shard's, dimmer)
         internal static readonly Color Glow = new Color(0.62f, 0.32f, 1f);
 
         internal const string Shade = "IoV_OrmrShade";
@@ -35,9 +36,19 @@ namespace IslandsOfValheim
             go.transform.localScale = go.transform.localScale * Scale;
             Character body = go.GetComponent<Character>();
             BossKit.Steady(body, "Ormr");
-            // the mist's: blackened violet, pale lilac, a violet glow
-            BossKit.TwoTone(go, "Ormr", new Color(0.05f, 0.03f, 0.07f), new Color(0.24f, 0.15f, 0.34f), new Color(0.68f, 0.6f, 0.8f), Glow * 0.6f, 0f, true, 0.85f, 0.4f);
+            // his own body (models/ormr.py, 2026-12-13: no one should know the cultist in him), the shard's violet
+            // light where it hangs on his chest; else the old repaint: the mist's, blackened violet, pale lilac
+            bool own = Models.CreatureBody(go, "ormr");
+            OwnBody = own;
+            if (!own) BossKit.TwoTone(go, "Ormr", new Color(0.05f, 0.03f, 0.07f), new Color(0.24f, 0.15f, 0.34f), new Color(0.68f, 0.6f, 0.8f), Glow * 0.6f, 0f, true, 0.85f, 0.4f);
             BossKit.AddGlow(go, Glow, 3.5f, 1.3f, "Ormr");
+            Transform glow = BossKit.Bone(go.transform, BossKit.GlowChild), on;
+            Vector3 at;
+            if (own && glow != null && Models.BodyPoint(go, "ormr", "@glowat", "Spine2", out on, out at))
+            {
+                glow.SetParent(on, true);
+                glow.position = at;
+            }
             go.AddComponent<OrmrFight>();
             if (body != null) RegisterShade(body.m_faction);
             BossKit.RegisterLight(LastLight, Glow, 6f, 3f, 6f);
@@ -102,7 +113,7 @@ namespace IslandsOfValheim
         // In the mist he isn't there: his body and his glow hidden on every client.
         protected override void Everywhere(int stage)
         {
-            Shine(stage >= FedStage, 1.3f, 3.5f);
+            Shine(stage >= FedStage, OrmrBossFight.OwnBody ? 0.55f : 1.3f, OrmrBossFight.OwnBody ? 1.8f : 3.5f); // (his own body: the shard's light only, dim and close; at 1.3 it washed him violet, the 2026-12-13 tour)
             bool hidden = nview.GetZDO().GetBool(HiddenKey, false);
             if (hidden == !shown) return;
             shown = !hidden;
