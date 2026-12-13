@@ -467,11 +467,15 @@ hood = part("Hood", "Mantle", bm, lambda p: lean(body_w(p), "Head", smooth01((p.
 head_tree = BVHTree.FromPolygons([tuple(p) for p in verts], [tr for tr in tris if all(rig.bones[max(weights[i], key=lambda bw: bw[1])[0]] in ("Head", "Neck") for i in tr)])
 lin = bmesh.new()
 for side_i in (0, 22):
-    col = [p for (i, p) in hood_rim if i == side_i]
+    col = [p for (i, p) in hood_rim if i == side_i and p.y > 2.1]
     inner_ = []
     for p in col:
-        near, nrm, _i, _d = head_tree.find_nearest(p)
-        inner_.append(near + nrm * 0.003 if near is not None else p)
+        # (straight in towards his head's middle at the same height, and short: to the nearest point of his head,
+        # the low rows reached round to his nape and the strip came out through the hood behind, a dark gap the
+        # user saw)
+        d_ = V((-p.x, 0.0, -p.z)).normalized()
+        hit = head_tree.ray_cast(p, d_, 0.1)
+        inner_.append(hit[0] - d_ * 0.003 if hit[0] is not None else p + d_ * 0.02)
     for k in range(len(col) - 1):
         lin.faces.new([lin.verts.new(col[k]), lin.verts.new(col[k + 1]), lin.verts.new(inner_[k + 1]), lin.verts.new(inner_[k])])
 bmesh.ops.recalc_face_normals(lin, faces=lin.faces)
@@ -907,6 +911,7 @@ paint(out, "ketill", 256, up=(0.0, 1.0, 0.0), marks=marks, grain=0.8, density=86
 if preview:
     shots("ketill_tex_", VIEWS, colour="TEXTURE")
     shots("ketill_texclose_", (("0front", (0.0, 2.0, -5.0)), ("1three", (-3.0, 2.3, -3.5)), ("2back", (2.0, 2.1, 4.0))), colour="TEXTURE", scale=1.1, target=(0.0, 1.9, 0.0))
+    shots("ketill_texback_", (("0back", (0.0, 2.0, 5.0)), ("1backl", (-3.5, 2.2, 3.5)), ("2backr", (3.5, 2.2, 3.5))), colour="TEXTURE", scale=1.2, target=(0.0, 1.95, 0.0))
     shots("ketill_texhood_", (("0front", (0.0, 2.3, -5.0)), ("1left", (-4.0, 2.4, -2.5)), ("2right", (4.0, 2.4, -2.5)), ("3side", (5.0, 2.3, 0.0))), colour="TEXTURE", scale=0.7, target=(0.0, 2.3, 0.0))
 
 def part_name(m):

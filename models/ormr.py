@@ -96,7 +96,9 @@ for v in body.vertices:
     torso = smooth01((p.y - 1.15) / 0.15) * smooth01((1.95 - p.y) / 0.12) * smooth01((0.3 - abs(p.x)) / 0.1)
     p.z *= 1.0 - 0.12 * torso
     chest = smooth01((p.y - 1.45) / 0.15) * smooth01((1.98 - p.y) / 0.1) * smooth01((0.32 - abs(p.x)) / 0.1)
-    p.x *= 1.0 + 0.16 * chest  # (a wide old frame, its ribs under the coat)
+    p.x *= 1.0 + 0.30 * chest  # (a wide old frame, its ribs under the coat; wider still, the user)
+    hips_ = smooth01((p.y - 1.0) / 0.1) * smooth01((1.5 - p.y) / 0.1) * smooth01((0.34 - abs(p.x)) / 0.1)
+    p.x *= 1.0 + 0.14 * hips_
     p.y += (p.y - 2.16) * 0.08 * smooth01((p.y - 2.08) / 0.08)  # (a long old head)
 body.update()
 normals = [v.normal.copy() for v in body.vertices]
@@ -374,9 +376,9 @@ for s in (-1, 1):
     beard_paths.append(pts)
 part("Beard", "Beard", merge(locks_), lambda p: only("Head"))
 # ---- the chain and the shard: the third fragment, a dark crystal, dimly violet, on his chest ----
-chest_y = 1.56  # (below the beard's end, clear of it)
+chest_y = 1.47  # (below the beard's end and under the rope: at 1.56 the rope crossed it, the user saw it badly)
 cz_ = outer(chest_y, 0.0, t=torso_tree)
-shard_at = V((0.025, chest_y, cz_ + 0.05))
+shard_at = V((0.025, chest_y, cz_ + 0.03))  # (close on his chest: it stood off it, seen from the side)
 sb = bmesh.new()
 # (bigger, a long six-sided crystal, its iron binding about it: the user asked for more of it)
 SK = 1.5  # (half as big again: the light's source, seen from afar, Fable)
@@ -493,7 +495,7 @@ for k in range(3):
     path = []
     for i in range(40):
         a = math.tau * i / 40
-        y = 1.62 + 0.30 * math.sin(a) + 0.035 * k  # (high on his right (+x), low at his left)
+        y = 1.68 + 0.26 * math.sin(a) + 0.035 * k  # (high on his right (+x), low at his left; over the shard, not across it)
         r = outer(y, a, -0.03, t=torso_tree, miss=0.12)
         path.append(around(y, a, min(r, 0.3) + 0.07 + 0.02 * k + 0.08 * max(0.0, math.sin(a)) * smooth01((y - 1.75) / 0.15), -0.03))  # (over the ruff on his right shoulder)
     ropes.append(tube([tuple(p) for p in path], 0.03, sides=6, closed=True))  # (a real rope: thin, it read as a strap)
@@ -683,12 +685,12 @@ def crack(path_, w, tree_=None, rr=0.2):
     for x, y in path_:
         a = math.atan2(x, rr)
         pts3.append(around(y, a, outer(y, a, t=tree_) + 0.04))
-    marks.append(stroke([tuple(p) for p in pts3], w, vein_c, part="Skin", depth=0.12, outline=False, glow=violet, min_texels=2.0))
-crack(((0.025, 1.69), (-0.02, 1.76), (-0.05, 1.84), (-0.07, 1.93)), 0.03)
+    marks.append(stroke([tuple(p) for p in pts3], w, vein_c, part="Skin", depth=0.06, outline=False, glow=violet, min_texels=2.0, facing=(0.0, 0.0, 1.0)))  # (on his front only: it smeared onto his sides, the user saw)
+crack(((0.025, 1.60), (-0.02, 1.70), (-0.05, 1.82), (-0.07, 1.93)), 0.03)
 crack(((-0.07, 1.93), (-0.08, 2.0), (-0.075, 2.08)), 0.024, rr=0.09)
 crack(((-0.05, 1.84), (-0.11, 1.87)), 0.015)
-crack(((0.0, 1.73), (0.07, 1.7)), 0.015)
-marks.append(patch(tuple(shard_at), 0.1, (0.32, 0.27, 0.38), 0.5, part="Skin", glow=(0.12, 0.06, 0.25)))
+crack(((0.0, 1.66), (0.07, 1.63)), 0.015)
+marks.append(patch(tuple(shard_at), 0.07, (0.32, 0.27, 0.38), 0.45, part="Skin", glow=(0.10, 0.05, 0.2), facing=(0.0, 0.0, 1.0)))
 # the face, painted at its own density: a dark socket band, lid lines, the brow's plane lit, the nose's bridge lit and
 # its underside dark, cheekbones lit over hollow cheeks, a thin mouth (models/_face.py; Fable's order)
 F = "Face"
@@ -714,10 +716,11 @@ for k in range(7):
     marks.append(patch(tuple(around(y, a, 0.3)), rnd.uniform(0.06, 0.1), (0.40, 0.38, 0.35), 0.6, part="Coat"))
 for lo in (0.13, 0.2, 0.3, 0.36):
     marks.append(band((0, 1, 0), lo, lo + 0.025, (0.25, 0.21, 0.17), part="Wraps"))
-paint(out, "ormr", 512, up=(0.0, 1.0, 0.0), marks=marks, grain=0.8, density=71.0 / 300.0, grains={"Ruff": 1.4}, grain_cap=(0.06, 0.025), densities={"Face": 2.5})
+paint(out, "ormr", 512, up=(0.0, 1.0, 0.0), marks=marks, grain=0.8, density=67.0 / 300.0, grains={"Ruff": 1.4}, grain_cap=(0.06, 0.025), densities={"Face": 2.5})
 if preview:
     shots("ormr_tex_", VIEWS, colour="TEXTURE")
     shots("ormr_texclose_", (("0front", (0.0, 2.0, 7.0)), ("1three", (4.0, 2.2, 5.0)), ("2back", (-3.0, 2.2, -6.0)), ("3side", (7.0, 2.0, 0.5))), colour="TEXTURE", scale=1.2, target=(0.0, 1.9, 0.0))
+    shots("ormr_texchest_", (("0left", (-5.0, 1.65, 3.0)), ("1right", (5.0, 1.65, 3.0)), ("2front", (0.0, 1.65, 6.0))), colour="TEXTURE", scale=0.9, target=(0.0, 1.65, 0.1))
     shots("ormr_texface_", (("0front", (0.0, 2.25, 7.0)), ("1side", (5.0, 2.25, 5.0))), colour="TEXTURE", scale=0.6, target=(0.0, 2.2, 0.0))
     shots("ormr_texlow_", (("0front", (0.0, 0.8, 7.0)), ("1side", (7.0, 0.8, 0.5))), colour="TEXTURE", scale=1.6, target=(0.0, 0.8, 0.0))
 
