@@ -44,22 +44,24 @@ def chain(start, points):
     for p, r in points:
         last = pt(p, r, last)
     return last
-crotch = pt((0.0, 1.17, -0.01), 0.13)
-spine = chain(crotch, [((0.0, 1.32, -0.01), 0.15), ((0.0, 1.55, -0.02), 0.165), ((0.0, 1.76, -0.04), 0.195)])
-top = pt((0.0, 1.93, -0.06), 0.16, spine)
+# (fuller: an old sailor's big frame, in a heavy coat; at first he was a stick, the user said)
+crotch = pt((0.0, 1.17, -0.01), 0.15)
+spine = chain(crotch, [((0.0, 1.32, -0.01), 0.19), ((0.0, 1.55, -0.02), 0.215), ((0.0, 1.76, -0.04), 0.24)])
+top = pt((0.0, 1.93, -0.06), 0.2, spine)
 neck = chain(top, [((0.0, 2.05, -0.05), 0.065), ((0.0, 2.17, -0.01), 0.095), ((0.0, 2.28, 0.0), 0.105), ((0.0, 2.38, -0.02), 0.08)])
 for s in (-1, 1):
     side = "Left" if s < 0 else "Right"
     sh, el, wr = J[side + "Arm"], J[side + "ForeArm"], J[side + "Hand"]
-    clav = pt((s * 0.18, 1.95, -0.06), 0.11, top)
-    shoulder = pt(sh, 0.10, clav)
-    wrist = chain(shoulder, [(sh.lerp(el, 0.5), 0.085), (el, 0.075), (el.lerp(wr, 0.5), 0.07), (wr, 0.05)])  # (in his coat's sleeves: fuller than his bones)
-    pt(wr.lerp(J[side + "HandMiddle1"], 0.6), 0.045, wrist)  # (the palm: its fingers are modelled apart, on their bones)
+    clav = pt((s * 0.2, 1.95, -0.06), 0.13, top)
+    shoulder = pt(sh, 0.12, clav)
+    wrist = chain(shoulder, [(sh.lerp(el, 0.5), 0.105), (el, 0.09), (el.lerp(wr, 0.5), 0.085), (wr, 0.06)])  # (in his coat's sleeves: fuller than his bones)
+    pt(wr.lerp(J[side + "HandMiddle1"], 0.55), 0.058, wrist)  # (the palm: its fingers are modelled apart, on their bones)
     hip, knee, hock, foot, toe = J[side + "UpLeg"], J[side + "midleg"], J[side + "LowLeg"], J[side + "Foot"], J[side + "ToeBase"]
-    h = pt((s * 0.13, 1.2, -0.01), 0.115, crotch)
-    k_ = chain(h, [(hip.lerp(knee, 0.4), 0.09), (knee, 0.065)])
-    f_ = chain(k_, [(knee.lerp(hock, 0.5), 0.065), (hock, 0.055), (hock.lerp(foot, 0.5), 0.045), (foot, 0.045)])
-    chain(f_, [((foot.x, 0.04, toe.z + 0.02), 0.045), ((foot.x, 0.035, toe.z + 0.09), 0.04)])
+    h = pt((s * 0.14, 1.2, -0.01), 0.14, crotch)
+    k_ = chain(h, [(hip.lerp(knee, 0.4), 0.12), (knee, 0.085)])
+    f_ = chain(k_, [(knee.lerp(hock, 0.5), 0.085), (hock, 0.07), (hock.lerp(foot, 0.5), 0.062), (foot, 0.065)])
+    # (a long foot on the ground: its ball, its toes forward; it was a white knob, the user said)
+    chain(f_, [((foot.x, 0.045, toe.z + 0.03), (0.075, 0.05)), ((foot.x, 0.04, toe.z + 0.1), (0.07, 0.04)), ((foot.x, 0.035, toe.z + 0.15), (0.055, 0.032))])
 
 me = bpy.data.meshes.new("OrmrSkeleton")
 me.from_pydata([tuple(p) for p in pts], edges, [])
@@ -221,7 +223,7 @@ def zone(poly):
         wr = J[("Left" if c.x < 0 else "Right") + "Hand"]
         return "Coat" if c.y > wr.y + 0.1 else ("Cursed" if c.x < 0 else "Skin")
     if name.endswith("ToeBase") or name.endswith("Foot"):
-        return "Skin"
+        return "Wraps"  # (rag-wound feet, only the claws out)
     if name.endswith("LowLeg"):
         return "Wraps"
     if name.endswith("midleg"):
@@ -231,7 +233,7 @@ def zone(poly):
     if name == "Hips":
         return "Trousers" if c.y < 1.12 else "Coat"
     # his chest bare in a narrow V between the coat's fronts, down to his belt
-    if c.z > 0.04 and c.y > 1.3 and abs(c.x) < 0.03 + 0.1 * smooth01((c.y - 1.3) / 0.6):
+    if c.z > 0.04 and c.y > 1.3 and abs(c.x) < 0.04 + 0.13 * smooth01((c.y - 1.3) / 0.6):
         return "Skin"
     return "Coat"
 for p in body.polygons:
@@ -355,7 +357,7 @@ cols = 13
 top_r = []
 for c in range(cols):
     a = -1.25 + 2.5 * c / (cols - 1)
-    top_r.append(outer(2.2 + 0.05 * abs(a), a, 0.0))
+    top_r.append(outer(2.165 + 0.05 * (abs(a) / 1.25) ** 1.5, a, 0.0))
 rows_ = []
 for r_ in range(8):
     t_ = r_ / 7.0
@@ -363,7 +365,7 @@ for r_ in range(8):
     for c in range(cols):
         a = -1.25 + 2.5 * c / (cols - 1)
         sd = abs(a) / 1.25
-        top_y = 2.2 + 0.06 * sd  # (up his cheeks at its sides)
+        top_y = 2.165 + 0.05 * sd ** 1.5  # (from under his lip and along his jaw: from his nose down it covered his face as a mask, the user asked what it was)
         bottom = 1.76 + 0.32 * sd * sd + rnd.uniform(0.0, 0.03) + (0.05 if c % 2 else 0.0)  # (longest at the middle, in matted points)
         y = top_y + (bottom - top_y) * t_
         a = a * (1 - 0.4 * t_)  # (narrowing to its end, not to a tongue: the user's concept is broad at his jaw)
@@ -382,14 +384,15 @@ def beard_w(p):
 part("Beard", "Beard", merge(beard_parts), beard_w, thick=0.02)
 
 # ---- the chain and the shard: the third fragment, a dark crystal, dimly violet, on his chest ----
-chest_y = 1.74
+chest_y = 1.6  # (below the collar's hem: at 1.74 it hid the shard)
 cz_ = outer(chest_y, 0.0, t=torso_tree)
-shard_at = V((0.025, chest_y, cz_ + 0.035))
+shard_at = V((0.025, chest_y, cz_ + 0.045))
 sb = bmesh.new()
-sh_v = [sb.verts.new(shard_at + V((0, 0.06, 0))), sb.verts.new(shard_at + V((0, -0.065, 0.004)))]
-ring_v = [sb.verts.new(shard_at + V((0.024 * math.cos(math.tau * i / 5), 0.006, 0.012 * math.sin(math.tau * i / 5)))) for i in range(5)]
-for i in range(5):
-    j = (i + 1) % 5
+# (bigger, a long six-sided crystal, its iron binding about it: the user asked for more of it)
+sh_v = [sb.verts.new(shard_at + V((0, 0.085, 0))), sb.verts.new(shard_at + V((0, -0.095, 0.006)))]
+ring_v = [sb.verts.new(shard_at + V((0.034 * math.cos(math.tau * i / 6), 0.01, 0.017 * math.sin(math.tau * i / 6)))) for i in range(6)]
+for i in range(6):
+    j = (i + 1) % 6
     sb.faces.new((sh_v[0], ring_v[i], ring_v[j]))
     sb.faces.new((sh_v[1], ring_v[j], ring_v[i]))
 bmesh.ops.recalc_face_normals(sb, faces=sb.faces)
@@ -403,8 +406,10 @@ for s in (-1, 1):
         a = s * (1.2 - 1.15 * t)
         y = 2.02 - (2.02 - (chest_y + 0.065)) * smooth01(t * 1.2)
         path.append(around(y, a, outer(y, a, t=torso_tree, miss=0.1) + 0.02))
-    path[-1] = shard_at + V((0, 0.062, 0))
+    path[-1] = shard_at + V((0, 0.09, 0))
     links.append(tube([tuple(p) for p in path], 0.008, sides=4))
+for yb, rb in ((0.06, 0.024), (0.0, 0.037), (-0.055, 0.026)):
+    links.append(tube([tuple(shard_at + V((rb * math.cos(math.tau * i / 8), yb + 0.01 * (1 if i % 2 else 0), (rb * 0.55 + 0.004) * math.sin(math.tau * i / 8)))) for i in range(8)], 0.0045, sides=4, closed=True))
 part("Chain", "Iron", merge(links), lambda p: lean(body_w(p), "Spine2", 0.5))
 GLOW_AT = shard_at
 
@@ -551,7 +556,7 @@ for sd in ("Left", "Right"):
     for f, r in (("Thumb", 0.02), ("Index", 0.018), ("Middle", 0.019), ("Ring", 0.018), ("Pinky", 0.016)):
         ch = [J[sd + "Hand" + f + str(k)] for k in (1, 2, 3)]
         tipp = ch[2] + (ch[2] - ch[1]).normalized() * 0.045
-        start = J[sd + "Hand"].lerp(ch[0], 0.6)
+        start = J[sd + "Hand"].lerp(ch[0], 0.3)  # (from inside his palm: from its edge, a gap showed at his wrists)
         fing.append((sd, tube([tuple(start), tuple(ch[0]), tuple(ch[1]), tuple(ch[2]), tuple(tipp)], r, sides=6),
                      [sd + "Hand", sd + "Hand" + f + "1", sd + "Hand" + f + "2", sd + "Hand" + f + "3"], [start, ch[0], ch[1], ch[2], tipp]))
         d = (ch[2] - ch[1]).normalized()
@@ -586,8 +591,8 @@ part("Claws", "Claws", merge([c[0] for c in claw_bones]), claw_w)
 toe_claws = []
 for sd in ("Left", "Right"):
     t0 = J[sd + "ToeBase"]
-    for dx in (-0.025, 0.0, 0.025):
-        base = V((t0.x + dx, 0.03, t0.z + 0.115))
+    for dx in (-0.035, 0.0, 0.035):
+        base = V((t0.x + dx, 0.03, t0.z + 0.17))
         toe_claws.append(tube([tuple(base), tuple(base + V((0, -0.005, 0.03))), tuple(base + V((0, -0.022, 0.045)))], 0.008, sides=4))
 part("ToeClaws", "Claws", merge(toe_claws), lambda p: only(("Left" if p.x < 0 else "Right") + "ToeBase"))
 
@@ -638,14 +643,22 @@ smooth_shading()
 from _paint import paint
 violet = (0.55, 0.30, 0.95)
 marks = []
-# the curse's cracks: from the shard over his chest, up the left of his neck to his cheek (the only bright lines)
-for path_ in (((0.02, 1.72), (-0.05, 1.82), (-0.07, 1.95)), ((0.03, 1.70), (0.09, 1.62), (0.12, 1.55)), ((-0.06, 1.88), (-0.12, 1.86))):
-    pts3 = [around(y, math.atan2(x, 0.2), outer(y, math.atan2(x, 0.2), t=torso_tree) + 0.05) for x, y in path_]
-    marks.append(stroke([tuple(p) for p in pts3], 0.012, (0.55, 0.42, 0.72), part="Skin", depth=0.15, outline=False, glow=violet, min_texels=1.5))
-for path_ in (((-0.05, 2.04), (-0.07, 2.12), (-0.075, 2.2), (-0.06, 2.25)), ((-0.07, 2.12), (-0.09, 2.16))):
-    pts3 = [around(y, math.atan2(x, 0.1), outer(y, math.atan2(x, 0.1)) + 0.03) for x, y in path_]
-    marks.append(stroke([tuple(p) for p in pts3], 0.008, (0.55, 0.42, 0.72), part="Skin", depth=0.1, outline=False, glow=violet, min_texels=1.5))
-# ashen dark round the curse on his neck's left; the left forearm darkening towards the hand
+# the curse's cracks: one line from the shard up the left of his chest and neck to his cheek, branching as cracks do,
+# thin and joined (the user: scattered, it read as specks of light; make it better), a dim violet about the shard
+def crack(path_, w, tree_=None, rr=0.2):
+    pts3 = []
+    for x, y in path_:
+        a = math.atan2(x, rr)
+        pts3.append(around(y, a, outer(y, a, t=tree_) + 0.04))
+    marks.append(stroke([tuple(p) for p in pts3], w, (0.62, 0.48, 0.80), part="Skin", depth=0.12, outline=False, glow=violet, min_texels=1.5))
+crack(((0.025, 1.52), (-0.01, 1.62), (-0.04, 1.72), (-0.06, 1.82), (-0.075, 1.92)), 0.016)
+crack(((-0.075, 1.92), (-0.08, 2.02), (-0.075, 2.1), (-0.07, 2.17), (-0.065, 2.23)), 0.014, rr=0.09)  # (up the left of his neck to his cheek: measured as his chest, it ran down his nose)
+crack(((-0.04, 1.72), (-0.1, 1.74), (-0.14, 1.71)), 0.011)
+crack(((0.025, 1.52), (0.07, 1.47), (0.12, 1.44)), 0.011)
+crack(((0.02, 1.52), (0.0, 1.43), (-0.03, 1.36)), 0.011)
+crack(((-0.08, 2.02), (-0.11, 2.0)), 0.009, rr=0.09)
+crack(((-0.07, 2.17), (-0.085, 2.21)), 0.008, rr=0.09)
+marks.append(patch(tuple(shard_at), 0.09, (0.34, 0.27, 0.42), 0.5, part="Skin", glow=(0.16, 0.07, 0.3)))# ashen dark round the curse on his neck's left; the left forearm darkening towards the hand
 marks.append(patch((-0.07, 2.12, 0.06), 0.07, (0.30, 0.27, 0.32), 0.5, part="Skin"))
 # the eyes: sunken, sockets dark
 for s in (-1, 1):
@@ -657,7 +670,7 @@ for x_ in (-0.08, -0.05, -0.02, 0.01, 0.04, 0.07):
 marks.append(band((0, 1, 0), 0.4, 0.62, (0.48, 0.46, 0.42), 0.5, part="Coat"))
 for lo in (0.16, 0.24, 0.32, 0.40):
     marks.append(band((0, 1, 0), lo, lo + 0.025, (0.27, 0.22, 0.17), part="Wraps"))
-paint(out, "ormr", 512, up=(0.0, 1.0, 0.0), marks=marks, grain=1.6, density=80.0 / 300.0, grains={"Fur": 1.9, "Collar": 1.9})
+paint(out, "ormr", 512, up=(0.0, 1.0, 0.0), marks=marks, grain=1.6, density=76.0 / 300.0, grains={"Fur": 1.9, "Collar": 1.9})
 if preview:
     shots("ormr_tex_", VIEWS, colour="TEXTURE")
     shots("ormr_texclose_", (("0front", (0.0, 2.0, 7.0)), ("1three", (4.0, 2.2, 5.0)), ("2back", (-3.0, 2.2, -6.0)), ("3side", (7.0, 2.0, 0.5))), colour="TEXTURE", scale=1.2, target=(0.0, 1.9, 0.0))
