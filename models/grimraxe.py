@@ -14,8 +14,9 @@ from mathutils import Vector
 out = begin()
 rnd = random.Random(6)
 
+AXE_K = 1.5  # (half as big again, about the hand: at the host's size it was a hatchet on a 5 m giant, Fable's sixth review)
 def U(x, y, z):
-    return Vector((x, -z, y))
+    return Vector((x, -z, y)) * AXE_K
 
 def rings_mesh(rings):
     bm = bmesh.new()

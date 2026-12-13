@@ -21,7 +21,7 @@ def _g(a, b):
 def shape_face(points, eye, H, front, up, style=None):
     # points: Vectors moved in place (a mesh's vertex coordinates); eye: the point between the eyes, on the head's
     # front; H: the head's height. style: how much of each, times H.
-    s = dict(brow=0.05, socket=0.035, nose=0.10, nose_w=0.075, cheek=0.025, hollow=0.02, chin=0.025, mouth=0.012)
+    s = dict(brow=0.05, socket=0.035, nose=0.10, nose_w=0.075, cheek=0.025, hollow=0.02, chin=0.025, mouth=0.012, nose_len=0.30)
     s.update(style or {})
     front, up = V(front).normalized(), V(up).normalized()
     side = up.cross(front).normalized()
@@ -40,8 +40,9 @@ def shape_face(points, eye, H, front, up, style=None):
         nw = s["nose_w"] * H
         if abs(u) < nw:
             k = 1.0 - abs(u) / nw
-            along = smooth01((0.03 * H - v) / (0.06 * H)) * smooth01((v + 0.30 * H) / (0.04 * H))
-            tip = 0.45 + 0.55 * smooth01((0.03 * H - v) / (0.30 * H))
+            nl = s["nose_len"] * H
+            along = smooth01((0.03 * H - v) / (0.06 * H)) * smooth01((v + nl) / (0.04 * H))
+            tip = 0.45 + 0.55 * smooth01((0.03 * H - v) / nl)
             disp += k * along * tip * s["nose"]
         disp -= _g(u / (0.15 * H), (v + 0.39 * H) / (0.014 * H)) * s["mouth"]
         disp += _g(u / (0.13 * H), (v + 0.52 * H) / (0.05 * H)) * s["chin"]

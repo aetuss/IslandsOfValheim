@@ -18,6 +18,7 @@ namespace IslandsOfValheim
         internal const string Nova = "IoV_GrimrNova";
         internal const string Chill = "IoV_SE_GrimrChill";
         internal const string LastLight = "IoV_GrimrLastLight";
+        internal static bool OwnBody; // (dressed in his own body: his light dimmer)
         internal const float Scale = 1.4f; // (2026-12-13, the user: taller than 1.1 was; a 5.4 m giant)
         internal static readonly Color Glow = new Color(0.6f, 0.85f, 1f);
         internal static SE_Stats chill;
@@ -31,6 +32,7 @@ namespace IslandsOfValheim
             // and horns off, his own great axe (models/grimraxe.py) in the Jotun's in its place; else the old repaint:
             // frozen, deep navy, ice-white, a cold blue glow
             bool own = Models.CreatureBody(go, "grimr");
+            OwnBody = own;
             if (own)
             {
                 // (the Jotun draws one of two sets, a great sword's or a great axe's, an item for each blow: he keeps the
@@ -189,7 +191,7 @@ namespace IslandsOfValheim
         protected override void Everywhere(int stage)
         {
             bool rage = stage >= RageStage;
-            Shine(rage, 1.4f, 4f);
+            Shine(rage, GrimrBoss.OwnBody ? 0.8f : 1.4f, GrimrBoss.OwnBody ? 2.2f : 4f); // (his own body: at 1.4 the night made his chest a cyan pool, Fable)
             if (rage && !raging)
             {
                 raging = true;

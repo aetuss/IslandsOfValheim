@@ -43,20 +43,26 @@ def chain(start, points):
     return last
 crotch = pt((0.0, 1.66, 0.0), 0.23)
 spine = chain(crotch, [((0.0, 1.84, 0.0), 0.35), ((0.0, 2.10, 0.02), 0.36), ((0.0, 2.36, 0.0), 0.39), ((0.0, 2.62, -0.04), 0.41)])
-top = pt((0.0, 2.84, -0.05), 0.32, spine)
-neck = chain(top, [((0.0, 3.04, 0.0), 0.16), ((0.0, 3.20, 0.06), 0.19), ((0.0, 3.38, 0.04), 0.215), ((0.0, 3.54, 0.0), 0.16)])
+top = pt((0.0, 2.84, -0.05), 0.4, spine)  # (a broad upper chest: narrow, it read as a bottle's neck between the ruff and the plate, the user saw a gap)
+# (his head a quarter bigger about his neck: a pin head on a broad giant, Fable's sixth review; hy() puts a height
+# measured on the old head where it is on the new one)
+NY, HSC, HSY = 3.04, 1.3, 1.1  # (more across than up: a quarter up as well, his face was a long box, the user saw)
+def hy(y):
+    return NY + (y - NY) * HSY
+neck = chain(top, [((0.0, 3.04, 0.0), 0.18), ((0.0, hy(3.20), 0.06 * HSC), 0.19 * HSC), ((0.0, hy(3.38), 0.04 * HSC), 0.215 * HSC), ((0.0, hy(3.54), 0.0), 0.16 * HSC)])
 for s in (-1, 1):
     side = "Left" if s < 0 else "Right"
     sh, el, wr = J[side + "Arm"], J[side + "ForeArm"], J[side + "Hand"]
-    clav = pt((s * 0.26, 2.92, -0.04), 0.22, top)
+    clav = pt((s * 0.25, 2.92, -0.04), 0.23, top)  # (a little narrower than at first: over half his height wide)
     shoulder = pt(sh, 0.22, clav)
     wrist = chain(shoulder, [(sh.lerp(el, 0.5), 0.18), (el, 0.145), (el.lerp(wr, 0.45), 0.155), (wr, 0.11)])
     pt(wr.lerp(J[side + "HandMiddle1"], 0.6), 0.085, wrist)  # (the palm: its fingers are modelled apart, on their bones)
     hip, knee, ankle, toe = J[side + "UpLeg"], J[side + "Leg"], J[side + "Foot"], J[side + "Toe"]
-    h = pt((s * 0.23, 1.72, 0.0), 0.25, crotch)
-    a = chain(h, [(hip.lerp(knee, 0.4) + V((0, 0, 0.01)), 0.22), (knee, 0.17), (knee.lerp(ankle, 0.3) + V((0, 0, -0.03)), 0.18), (knee.lerp(ankle, 0.72), 0.155), (ankle + V((0, 0.04, 0)), 0.145)])
-    chain(a, [((ankle.x, 0.08, 0.10), 0.13), ((ankle.x, 0.08, toe.z + 0.06), 0.105)])
-    pt((ankle.x, 0.1, -0.12), 0.11, a)
+    h = pt((s * 0.23, 1.72, 0.0), 0.28, crotch)
+    # (thick legs, huge boots: the concept's; thin dark thighs and narrow boots made him a stork, Fable)
+    a = chain(h, [(hip.lerp(knee, 0.4) + V((0, 0, 0.01)), 0.29), (knee, 0.22), (knee.lerp(ankle, 0.3) + V((0, 0, -0.03)), 0.235), (knee.lerp(ankle, 0.72), 0.21), (ankle + V((0, 0.04, 0)), 0.2)])
+    chain(a, [((ankle.x, 0.09, 0.10), (0.19, 0.12)), ((ankle.x, 0.08, toe.z + 0.08), (0.15, 0.1))])
+    pt((ankle.x, 0.1, -0.13), (0.16, 0.11), a)
 
 me = bpy.data.meshes.new("GrimrSkeleton")
 me.from_pydata([tuple(p) for p in pts], edges, [])
@@ -82,13 +88,15 @@ bm = bmesh.new()
 bm.from_mesh(body)
 bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if all(v.co.y > 3.06 for v in e.verts)], cuts=1, use_grid_fill=True, smooth=1.0)
 bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if all(v.co.y > hy(3.12) and v.co.z > 0.0 and abs(v.co.x) < 0.24 for v in e.verts)], cuts=1, use_grid_fill=True, smooth=0.0)
+bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
 bm.to_mesh(body)
 bm.free()
 for v in body.vertices:
     p = v.co
     torso = smooth01((p.y - 1.55) / 0.18) * smooth01((2.95 - p.y) / 0.15) * smooth01((0.52 - abs(p.x)) / 0.15)
     p.z *= 1.0 - 0.16 * torso
-    p.x *= 1.0 - 0.10 * smooth01((p.y - 3.12) / 0.08)
+    p.x *= 1.0 - 0.10 * smooth01((p.y - hy(3.12)) / 0.1)
 body.update()
 normals = [v.normal.copy() for v in body.vertices]
 FRONT, UP, BACK = V((0, 0, 1)), V((0, 1, 0)), V((0, 0, -1))
@@ -111,13 +119,7 @@ bump(tuple(el.lerp(wr, 0.3) + V((0, 0.0, 0.04))), (0.1, 0.1, 0.1), 0.025)
 kn, an, up = J["RightLeg"], J["RightFoot"], J["RightUpLeg"]
 bump(tuple(up.lerp(kn, 0.45) + V((0.0, 0.0, 0.15))), (0.12, 0.24, 0.09), 0.035)
 bump(tuple(kn.lerp(an, 0.28) + V((0, 0, -0.13))), (0.1, 0.15, 0.09), 0.045, BACK)
-# the face (+z): a heavy brow, sockets, a long straight nose, cheekbones, a strong jaw; a short ragged beard comes after
-bump((0.0, 3.43, 0.20), (0.12, 0.03, 0.07), 0.035, FRONT, mirror=False)
-bump((0.065, 3.40, 0.20), (0.035, 0.022, 0.05), -0.025, FRONT)
-bump((0.0, 3.34, 0.21), (0.024, 0.06, 0.07), 0.055, FRONT, mirror=False)
-bump((0.095, 3.36, 0.16), (0.04, 0.03, 0.05), 0.018)
-bump((0.09, 3.25, 0.13), (0.06, 0.06, 0.06), 0.03, V((0.6, -0.2, 0.75)))
-bump((0.0, 3.20, 0.17), (0.1, 0.06, 0.08), 0.035, V((0, -0.4, 0.9)), mirror=False)
+# (the face: hard planes after the build, models/_face.py)
 for i, v in enumerate(body.vertices):
     p = v.co.copy()
     torso = smooth01((p.y - 1.62) / 0.2) * smooth01((2.96 - p.y) / 0.16) * smooth01((0.52 - abs(p.x)) / 0.14)
@@ -127,7 +129,15 @@ for i, v in enumerate(body.vertices):
         if d < 9.0:
             move += (way if way is not None else normals[i]) * amount * math.exp(-d)
     v.co = p + move
-# the boots: a flat sole, a long toe
+# the face, young (he never got to be a child): smooth cheeks, a short straight nose, a set mouth; planes, not bumps
+# (models/_face.py; Fable's sixth review: a can with two lamps)
+from _face import shape_face, split_faces
+FACE_H = 0.5
+EYE_Y = hy(3.40)
+EYE_C = V((0.0, EYE_Y, max(v.co.z for v in body.vertices if abs(v.co.x) < 0.03 and abs(v.co.y - EYE_Y) < 0.04)))
+shape_face([v.co for v in body.vertices if v.co.y > 3.0], EYE_C, FACE_H, (0, 0, 1), (0, 1, 0),
+           dict(brow=0.035, socket=0.035, nose=0.055, nose_w=0.08, cheek=0.02, hollow=0.0, chin=0.03, mouth=0.014, nose_len=0.2))  # (a short nose: long, it was a wedge)
+body.update()# the boots: a flat sole, a long toe
 for v in body.vertices:
     p = v.co
     if abs(p.x) > 0.08 and p.y < 0.12:
@@ -138,7 +148,10 @@ for v in body.vertices:
 
 MAT = {
     "Skin": material("IoV_GrimrSkin", (0.50, 0.55, 0.58), 0.85),          # frozen blue-grey
-    "Beard": material("IoV_GrimrBeardFrost", (0.80, 0.79, 0.74), 1.0),  # (whiter and warmer than his blue skin: grey, it read as an iron guard)      # frost-white
+    "Face": material("IoV_GrimrFace", (0.50, 0.55, 0.58), 0.85),          # (his face its own part, its own picture density)
+    "Ruff": material("IoV_GrimrRuffWolf", (0.62, 0.62, 0.60), 1.0),       # white-grey wolf, in tufts
+    "Ice": material("IoV_GrimrIcicles", (0.66, 0.74, 0.80), 0.3, 0.1),    # icicles: the frost giant's
+    "Lining": material("IoV_GrimrHelmLining", (0.12, 0.12, 0.13), 1.0),
     "Tunic": material("IoV_GrimrTunicWool", (0.27, 0.30, 0.36), 0.95),    # deep navy-grey
     "Trousers": material("IoV_GrimrTrousersWool", (0.24, 0.26, 0.30), 0.95),
     "Boots": material("IoV_GrimrBootsLeather", (0.36, 0.29, 0.22), 0.85),
@@ -148,11 +161,11 @@ MAT = {
     "Wings": material("IoV_GrimrWingsFrosted", (0.55, 0.58, 0.61), 0.6, 0.4),
     "Belt": material("IoV_GrimrBeltLeather", (0.30, 0.23, 0.17), 0.85),
     "Chain": material("IoV_GrimrChainIron", (0.30, 0.31, 0.33), 0.6, 0.5),
-    "Wolf": material("IoV_GrimrWolfWood", (0.66, 0.52, 0.34), 0.9),       # the little wooden wolf: the one warm thing on him
-    "Tabs": material("IoV_GrimrTabsLeather", (0.33, 0.27, 0.21), 0.9),
-    "Eyes": material("IoV_GrimrEyesIce", (0.72, 0.84, 0.92), 0.4, 0.0, (0.30, 0.55, 0.80)),  # (painted, they were under a texel: no eyes, the user saw)
+    "Wolf": material("IoV_GrimrWolfWood", (0.58, 0.44, 0.28), 0.9),       # the little wooden wolf: the one warm thing on him
+    "Tabs": material("IoV_GrimrTabsHide", (0.30, 0.27, 0.25), 0.9),  # (hide, held to 0.25 saturation: the sun turned leather orange)
+    "Eyes": material("IoV_GrimrEyesWhite", (0.80, 0.82, 0.83), 0.4),  # (whites: the iris painted on, dark blue; pale blue, they were lost on his blue skin)  # (alive: no glow, a young man's eyes; lit, they read as a machine, Fable)
 }
-ZONES = ["Skin", "Beard", "Tunic", "Trousers", "Boots"]
+ZONES = ["Skin", "Face", "Tunic", "Trousers", "Boots"]
 for z in ZONES:
     body.materials.append(MAT[z])
 
@@ -219,9 +232,10 @@ def zone(poly):
         for b, x in weights[v]:
             sums[b] = sums.get(b, 0.0) + x
     name = rig.bones[max(sums, key=sums.get)]
+    if name == "Head" and c.z > 0.06 and hy(3.16) < c.y < hy(3.52) and abs(c.x) < 0.22:
+        return "Face"
     if name in ("Head", "Neck"):
-        top = 3.27 - 0.6 * max(0.0, abs(c.x) - 0.05)
-        return "Beard" if (3.08 < c.y < top and c.z > 0.08) else "Skin"
+        return "Skin"
     if name.endswith("Hand"):
         return "Skin"
     if name.endswith("Foot") or name.endswith("Toe"):
@@ -275,10 +289,10 @@ def lean(d, bone, k):
     return mix(d, {idx[bone]: 1.0}, k)
 def only(name):
     return {idx[name]: 1.0}
-def outer(y, a, cz=0.0, far=2.0, t=None):
+def outer(y, a, cz=0.0, far=2.0, t=None, miss=0.08):
     d = V((math.sin(a), 0.0, math.cos(a)))  # (0: his face's way, +z)
     hit = (t or tree).ray_cast(V((0.0, y, cz)) + d * far, -d, far)
-    return far - hit[3] if hit[0] is not None else 0.08
+    return far - hit[3] if hit[0] is not None else miss
 def around(y, a, r, cz=0.0):
     return V((math.sin(a) * r, y, cz + math.cos(a) * r))
 def clear(p, gap, t=None):
@@ -293,10 +307,36 @@ def smooth_ring(rs, closed=True, passes=2):
         rs = [max(rs[i], (rs[(i - 1) % n] + 2 * rs[i] + rs[(i + 1) % n]) / 4) for i in range(n)]
     return rs
 part_w = {}
+def thicken(bm, thick):
+    # a back face for each, thick in along each point's own normal, open edges closed (solidify spiked at folds)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.normal_update()
+    faces0 = list(bm.faces)
+    open_ = [tuple(e.verts) for e in bm.edges if e.is_boundary]
+    inner = {v: bm.verts.new(v.co - v.normal * thick) for v in list(bm.verts)}
+    for f_ in faces0:
+        bm.faces.new([inner[v] for v in reversed(f_.verts)])
+    for a_, b_ in open_:
+        try:
+            bm.faces.new((a_, b_, inner[b_], inner[a_]))
+        except ValueError:
+            pass
+def cone(base, d, L, r0, sides=4, flat=1.0, roll=0.0):
+    # a tuft or an icicle: a cone from base along d
+    bm = bmesh.new()
+    d = V(d).normalized()
+    u = d.cross(V((0, 1, 0)) if abs(d.y) < 0.9 else V((1, 0, 0))).normalized()
+    w = d.cross(u)
+    ring = [bm.verts.new(base + (u * math.cos(math.tau * i / sides + roll) + w * flat * math.sin(math.tau * i / sides + roll)) * r0) for i in range(sides)]
+    tipv = bm.verts.new(base + d * L)
+    for i in range(sides):
+        bm.faces.new((ring[i], ring[(i + 1) % sides], tipv))
+    bm.faces.new(list(reversed(ring)))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
 def part(name, mat, bm, weigh, thick=None):
     if thick:
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=thick)
+        thicken(bm, thick)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     o = link(name, bm, MAT[mat])
     part_w[name] = [norm4(weigh(v.co.copy())) for v in o.data.vertices]
@@ -343,73 +383,61 @@ def slab(rows_, thick):
             bm.faces.new((vo[r][j], vo[r][j + 1], vi[r][j + 1], vi[r][j]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return bm
+plate_top_tree = tree_of_bones(TORSO | {"LeftShoulder", "RightShoulder"})
 rows = []
-for k, y in enumerate((2.80, 2.67, 2.54, 2.41, 2.28)):  # (its top just under the fur's hem: higher, where his chest broadens to his shoulders, it stood out as a hat's brim)
-    raw = [outer(y, -1.75 + 3.5 * i / N, t=torso_tree) for i in range(N + 1)]
+for k, y in enumerate((2.92, 2.78, 2.62, 2.45, 2.28)):  # (up under the ruff: no capelet over it now, a gap showed above it)  # (its top just under the fur's hem: higher, where his chest broadens to his shoulders, it stood out as a hat's brim)
+    raw = [outer(y, -1.75 + 3.5 * i / N, t=(torso_tree if y < 2.55 else plate_top_tree)) for i in range(N + 1)]  # (its top over his shoulders' start: on his spine alone it was a narrow neck, a gap under the ruff)
     med = sorted(raw)[len(raw) // 2]
     raw = [min(r, med * 1.25) for r in raw]  # (an odd far measure dropped: one made a spike)
     rs = smooth_ring(raw, closed=False)
-    rows.append([around(y, -1.75 + 3.5 * i / N, rs[i] + 0.05) for i in range(N + 1)])
+    rows.append([around(y, -1.75 + 3.5 * i / N, rs[i] + (0.05 if k < 4 else 0.012)) for i in range(N + 1)])  # (its last row in to his body: it stood out as a shelf, Fable)
 plate = part("Breastplate", "Plate", slab(rows, 0.035), lambda p: body_w(p))
 # (no plate behind: the fur covers his back, and the back plate stood up behind his neck in a spike)
 
-# ---- the wolf-fur mantle over his shoulders: thick, its hem in tufts ----
-dressed_tree = tree_of_bones(TORSO | {"LeftShoulder", "RightShoulder", "LeftArm", "RightArm"})
-# (on his torso, shoulders and upper arms only, and the plate: measured on all of him, one side reached his hand, a spike)
-_pl = plate.data
-_pl.calc_loop_triangles()
-_vs = verts + [v.co.copy() for v in _pl.vertices]
-_fs = [tr for tr in tris if all(dominant(i) in (TORSO | {"LeftShoulder", "RightShoulder", "LeftArm", "RightArm"}) for i in tr)] + [tuple(len(verts) + i for i in lt.vertices) for lt in _pl.loop_triangles]
-dressed = BVHTree.FromPolygons([tuple(p) for p in _vs], _fs)
-FN = 48
-def median_ring(rs, k=2):
-    n = len(rs)
-    return [sorted(rs[(i + d) % n] for d in range(-k, k + 1))[k] for i in range(n)]
-# (each ring's reach: odd measures dropped (a median), smoothed, never in from the ring above (it folded in at the
-# throat), never further out than his shoulders (one side reached out to a spike))
-fur_rows, prev = [], None
-for k, y in enumerate((3.08, 3.02, 2.95, 2.86, 2.76)):
-    rs = smooth_ring(median_ring([outer(y, math.tau * i / FN, -0.03, t=dressed) for i in range(FN)]))
-    if prev is not None:
-        rs = [max(rs[i], prev[i]) for i in range(FN)]
-    rs = [min(r, 0.85) for r in rs]
-    prev = rs
-    off = 0.06 + 0.025 * k
-    if k < 4:
-        fur_rows.append([around(y, math.tau * i / FN, rs[i] + off, -0.03) for i in range(FN)])
-hem = []
-for i in range(FN):
-    a = math.tau * i / FN
-    side = abs(math.sin(a))
-    y = 2.80 - 0.10 * side - (rnd.uniform(0.08, 0.16) if i % 2 else rnd.uniform(0.0, 0.03))
-    hem.append(around(y, a, prev[i] + 0.16, -0.03))
-fur_rows.append(hem)
-fur = part("Mantle", "Fur", grid(fur_rows), lambda p: lean(body_w(p), "Spine2", 0.3 * smooth01((abs(p.x) - 0.25) / 0.2)), thick=0.06)
-
-# ---- the shoulder plates: three iron lames round each upper arm, below the fur, each over the one beneath ----
-# (as the bracers are, rings on his arm alone: shells over the shoulder reached 0.4 m out behind it as his arms came
-# down, a dark bar behind his neck, measured in the game's idle pose, 2026-12-13)
-lames = []
+# ---- his shoulders, his own (Fable's sixth review: the three capes were one design): no cape; a ruff of white wolf
+# fur in tufts round his neck, highest behind his head; wide steel lames standing out on both shoulders; icicles ----
+ruff_tree = tree_of_bones(TORSO | {"LeftShoulder", "RightShoulder"})
+tufts, ice = [], []
+for row, (y0, ln) in enumerate(((2.98, 0.22), (2.90, 0.17))):
+    n_ = 16 - 2 * row
+    for k in range(n_):
+        a = math.tau * (k + 0.5 * row) / n_
+        behind = 0.5 - 0.5 * math.cos(a)
+        y = y0 + 0.2 * behind * (1 - 0.5 * row)
+        base = around(y, a, min(outer(y, a, -0.03, t=ruff_tree, miss=0.3), 0.45) - 0.02, -0.03)
+        out_ = V((math.sin(a), 0.0, math.cos(a)))
+        d = out_ * 0.8 + V((0, -0.45 + 0.6 * behind, 0)) + V((rnd.uniform(-0.15, 0.15), rnd.uniform(-0.1, 0.1), rnd.uniform(-0.15, 0.15)))
+        tufts.append(cone(base, d, ln * rnd.uniform(0.8, 1.15), 0.085 + 0.02 * rnd.random(), sides=4, flat=0.55, roll=0.4))
+        if row == 1 and k % 4 == 1:
+            tip_ = base + d.normalized() * ln * 0.7
+            ice.append(cone(tip_, (0, -1, 0), rnd.uniform(0.1, 0.18), 0.022, sides=4))
+part("Ruff", "Ruff", merge(tufts), lambda p: lean(body_w(p), "Spine2", 0.7))
+lames, ice_l = [], []
 for sd in ("Left", "Right"):
-    a, b = J[sd + "Arm"], J[sd + "ForeArm"]
-    ax = (b - a).normalized()
-    u = ax.cross(V((0, 0, 1))).normalized()
-    w = ax.cross(u)
-    upper = tree_of_bones({sd + "Arm"})
-    for k, (t0, t1, flare) in enumerate(((0.12, 0.30, 0.05), (0.24, 0.42, 0.06), (0.36, 0.54, 0.07))):
-        rings = []
-        for t_, extra in ((t0, 0.0), (t1, flare)):
-            c = a.lerp(b, t_)
-            ring = []
-            for i in range(14):
-                d = u * math.cos(math.tau * i / 14) + w * math.sin(math.tau * i / 14)
-                hit = upper.ray_cast(c + d * 0.5, -d, 0.5)
-                r = min(0.5 - hit[3], 0.3) if hit[0] is not None else 0.2
-                ring.append(c + d * (r + 0.035 + 0.012 * k + extra))
-            rings.append(ring)
-        lames.append(grid(rings))
-part("Pauldrons", "Plate", merge(lames), lambda p: only(("Left" if p.x < 0 else "Right") + "Arm"), thick=0.025)
-
+    a0, b0 = J[sd + "Arm"], J[sd + "ForeArm"]
+    ax = (b0 - a0).normalized()
+    upp = (V((0, 1, 0)) - ax * ax.y).normalized()
+    w = ax.cross(upp).normalized()
+    deltoid = tree_of_bones({sd + "Shoulder", sd + "Arm"})
+    Lr = (b0 - a0).length
+    for k, (t0, t1) in enumerate(((-0.06, 0.2), (0.1, 0.34), (0.25, 0.48))):
+        rows = []
+        for rr, (tt, flare) in enumerate(((t0, 0.0), ((t0 + t1) / 2, 0.02), (t1, 0.05))):
+            c = a0 + ax * Lr * tt
+            row = []
+            for i in range(13):
+                ph = math.radians(-115 + 230 * i / 12)
+                d = upp * math.cos(ph) + w * math.sin(ph)
+                hit = deltoid.ray_cast(c + d * 0.7, -d, 0.7)
+                r = min(0.7 - hit[3], 0.36) if hit[0] is not None else 0.24
+                row.append(c + d * (r + 0.045 + 0.03 * k + flare))  # (close on his shoulder: further out, a gap showed under them)
+            rows.append(row)
+        lames.append(grid(rows, closed=False))
+        if k == 2:
+            for i in (3, 5, 7, 9):
+                ice_l.append(cone(rows[-1][i] + V((0, -0.01, 0)), (0, -1, 0), rnd.uniform(0.12, 0.22), 0.025, sides=4))
+part("Pauldrons", "Plate", merge(lames), lambda p: only(("Left" if p.x < 0 else "Right") + "Arm"), thick=0.03)
+part("Icicles", "Ice", merge(ice + ice_l), lambda p: only(("Left" if p.x < 0 else "Right") + "Arm") if abs(p.x) > 0.5 else lean(body_w(p), "Spine2", 0.7))
 # ---- the bracers: iron on the forearms ----
 bracers = []
 for sd in ("Left", "Right"):
@@ -431,74 +459,76 @@ for sd in ("Left", "Right"):
     bracers.append(grid(rings))
 part("Bracers", "Plate", merge(bracers), lambda p: body_w(p), thick=0.025)
 
-# ---- the helm: an iron half-helm, a brow band and nasal over the face, cheek guards, folded wings at the sides ----
+# ---- the helm: a dome of its own (not the head's shape: a can, Fable), a brow band and a nasal close to his face,
+# its rim on his cheeks and a dark lining behind it (no gap); folded wings splayed back from a boss at each temple ----
 HN = 24
-helm_rows = []
-for k, (y, op) in enumerate(((3.30, 0.62), (3.38, 0.62), (3.465, 0.3), (3.55, 0.0), (3.61, 0.0))):  # (his face open under the brow: closed, it hid his eyes)
+brow_y = hy(3.40)
+rb = [outer(brow_y, op_a, 0.02) + 0.04 for op_a in [math.tau * i / HN for i in range(HN + 1)]]
+def rbase(a):
+    i = int(round((a % math.tau) / math.tau * HN)) % HN
+    return rb[i]
+helm_rows, rims = [], []
+PROFILE = ((hy(3.30), 0.62, 1.0), (hy(3.38), 0.62, 1.0), (hy(3.465), 0.3, 0.98), (hy(3.55), 0.0, 0.90), (hy(3.61), 0.0, 0.72), (hy(3.655), 0.0, 0.42), (hy(3.675), 0.0, 0.2))
+for k, (y, op, fr) in enumerate(PROFILE):
     row = []
     for i in range(HN + 1):
         a = op + (math.tau - 2 * op) * i / HN
-        row.append(clear(around(y, a, outer(y, a, 0.02) + 0.035, 0.02), 0.035))
+        head_r = outer(y, a, 0.02, miss=0.0)
+        r = max(rbase(a) * fr, head_r + 0.025)
+        edge = min(i, HN - i)
+        if op > 0 and edge <= 1 and head_r > 0.02:
+            r = head_r + (0.008 if edge == 0 else 0.02)  # (its rim on his cheek)
+        p_ = around(y, a, r, 0.02)
+        row.append(p_)
+        if op > 0 and edge == 0:
+            rims.append((i, p_))
     helm_rows.append(row)
 bm = grid(helm_rows, closed=False)
-cap = bm.verts.new((0.0, 3.66, 0.0))
+cap = bm.verts.new((0.0, hy(3.685), 0.02))
 bm.verts.ensure_lookup_table()
 last = list(bm.verts)[-(HN + 2):-1]
 for a_, b_ in zip(last, last[1:]):
     bm.faces.new((a_, b_, cap))
 helm_parts = [bm]
-nose = [clear(V((0.0, y, 0.0)) + V((0, 0, outer(y, 0.0, 0.0) + 0.04)), 0.04) for y in (3.44, 3.37, 3.30)]
-helm_parts.append(flat_tube([tuple(p) for p in nose], [0.035, 0.03, 0.022], normal=(0, 0, 1), sides=4))
+nose = [V((0.0, hy(y), outer(hy(y), 0.0, 0.0) + 0.012 + 0.012 * k)) for k, y in enumerate((3.30, 3.37, 3.44))][::-1]
+helm_parts.append(flat_tube([tuple(p) for p in nose], [0.05, 0.035, 0.024], normal=(0, 0, 1), sides=4))
 part("Helm", "Helm", merge(helm_parts), lambda p: only("Head"), thick=0.03)
+head_tree = tree_of_bones({"Head", "Neck"})
+lin = bmesh.new()
+for side_i in (0, HN):
+    col = [p for (i, p) in rims if i == side_i]
+    inner_ = []
+    for p in col:
+        near, nrm, _i, _d = head_tree.find_nearest(p)
+        inner_.append(near + nrm * 0.004 if near is not None else p)
+    for k in range(len(col) - 1):
+        lin.faces.new([lin.verts.new(col[k]), lin.verts.new(col[k + 1]), lin.verts.new(inner_[k + 1]), lin.verts.new(inner_[k])])
+bmesh.ops.recalc_face_normals(lin, faces=lin.faces)
+part("Lining", "Lining", lin, lambda p: only("Head"), thick=0.005)
 wings = []
 for s in (-1, 1):
-    root = V((s * (outer(3.45, s * math.pi / 2, 0.02) + 0.05), 3.45, -0.02))
-    feathers = []
+    root = V((s * (outer(hy(3.47), s * math.pi / 2, 0.02) + 0.06), hy(3.47), -0.02))
+    wings.append(cone(root + V((-s * 0.02, 0, 0)), (s, 0, 0), 0.06, 0.05, sides=6))  # (the boss at his temple)
     for k in range(5):
-        f = k / 4.0
-        base = root + V((0, -0.02 * k, -0.03 * k))
-        tipp = base + V((s * 0.06, 0.26 + 0.1 * (1 - f), -0.12 - 0.12 * f))
-        feathers.append(flat_tube([tuple(base), tuple(base.lerp(tipp, 0.5) + V((s * 0.02, 0, 0))), tuple(tipp)], [0.035, 0.04, 0.008], normal=(1, 0, 0), sides=4))
-    wings += feathers
+        base = root + V((s * 0.02, -0.025 * k, -0.035 * k))
+        tipp = base + V((s * (0.10 + 0.05 * k), 0.22 - 0.025 * k, -0.25 - 0.05 * k))
+        wings.append(flat_tube([tuple(base), tuple(base.lerp(tipp, 0.5) + V((s * 0.02, 0.01, 0))), tuple(tipp)], [0.05, 0.07, 0.012], normal=(0, 0.6, 0.8), sides=4))
 part("Wings", "Wings", merge(wings), lambda p: only("Head"))
 
-# ---- the eyes: small, pale ice, set in the face under the brow ----
+# ---- the eyes: a young man's, large, alive (no glow), set under the brow ----
+EYE_X = 0.095
 eyes = []
 for s in (-1, 1):
-    hit = tree.ray_cast(V((s * 0.075, 3.40, 1.5)), V((0, 0, -1)), 2.0)
-    zf = hit[0].z if hit[0] is not None else 0.22
+    hit = tree.ray_cast(V((s * EYE_X, EYE_Y, 1.5)), V((0, 0, -1)), 2.0)
+    zf = hit[0].z if hit[0] is not None else 0.25
     e = bmesh.new()
-    bmesh.ops.create_icosphere(e, subdivisions=1, radius=0.026)
-    bmesh.ops.scale(e, vec=(1.0, 0.75, 0.6), verts=e.verts)
-    bmesh.ops.translate(e, vec=(s * 0.075, 3.40, zf - 0.004), verts=e.verts)
+    bmesh.ops.create_icosphere(e, subdivisions=1, radius=0.034)
+    bmesh.ops.scale(e, vec=(1.0, 0.7, 0.55), verts=e.verts)
+    bmesh.ops.translate(e, vec=(s * EYE_X, EYE_Y, zf - 0.006), verts=e.verts)
     eyes.append(e)
 EYE_Z = zf
 part("Eyes", "Eyes", merge(eyes), lambda p: only("Head"))
-
-# ---- the beard: frost-white, from his jaw and below his mouth down over his throat, in ragged points; a moustache ----
-# (a band about his jaw only read as a muzzle or a guard, the user asked what it was: it hangs now, as a beard does)
-cols = 13
-top_r, rows_ = [], []
-for c in range(cols):
-    a = -1.05 + 2.1 * c / (cols - 1)
-    top_r.append(outer(3.27 - 0.05 * abs(a), a, 0.0))
-for r_ in range(6):
-    t_ = r_ / 5.0
-    row = []
-    for c in range(cols):
-        a = -1.05 + 2.1 * c / (cols - 1)
-        sd = abs(a)
-        top = 3.27 - 0.05 * sd
-        bottom = 3.07 + 0.12 * sd * sd + (0.045 if c % 2 else 0.0)  # (longest at his chin, in points, ending above the fur: under it they were lost)
-        y = top + (bottom - top) * t_
-        r = max(top_r[c], outer(y, a, 0.0)) + 0.015 + 0.05 * math.sin(math.pi * min(1.0, t_ * 1.3)) * (1 - sd * 0.5)  # (full over his chin, as hair is)  # (straight down from his jaw, a little out over his throat)
-        row.append(around(y, a * (1 - 0.25 * t_), r))
-    rows_.append(row)
-beard_parts = [grid(rows_, closed=False)]
-mo = [around(3.235 - 0.05 * abs(a) ** 1.5, a, outer(3.235, a, 0.0) + 0.018) for a in (-0.75, -0.45, -0.2, 0.0, 0.2, 0.45, 0.75)]
-beard_parts.append(flat_tube([tuple(p) for p in mo], [0.012, 0.022, 0.026, 0.024, 0.026, 0.022, 0.012], normal=(0, 0, 1), sides=4))
-part("Beard", "Beard", merge(beard_parts), lambda p: only("Head"), thick=0.025)
-
+# (no beard: he is young; a jaw shadow and rime are painted)
 # ---- the belt: leather, a buckle; the treasure's chain hanging from it with its lock and an old key; the wooden wolf ----
 BN = 36
 belt_lo, belt_hi = 1.86, 2.00
@@ -529,11 +559,11 @@ part("Chain", "Chain", merge(links), lambda p: chain_w)
 # the wolf: a carved toy hanging on a cord from his belt at his right hip, swinging below it, seen side on: low and long,
 # a pointed snout, ears up, a heavy tail down (the user: it was pinned to his tabs, and long-legged and head-high it was
 # a horse)
-WA, WK = 0.75, 1.8
+WA, WK = -0.6, 2.9  # (front left, 1.6 times as big: a 20-pixel smudge before, Fable)
 knot = around(belt_lo + 0.01, WA, outer(belt_lo + 0.01, WA, t=hips_tree) + 0.05)
 out_dir = V((math.sin(WA), 0.0, math.cos(WA)))
 along = V((math.cos(WA), 0.0, -math.sin(WA)))  # (its length across his hip: side on to who stands before him)
-wolf_at = knot + out_dir * 0.1 + V((0, -0.26, 0))
+wolf_at = knot + out_dir * 0.16 + V((0, -0.3, 0))
 def wbox(o, s):
     x, y, z = o
     c = wolf_at + (along * z + V((0, y, 0)) + out_dir * x) * WK
@@ -621,6 +651,15 @@ def finger_w(p):
     return only(best[1])
 part("Fingers", "Skin", merge([f[0] for f in fing]), finger_w)
 
+# his face a part of its own: its own picture density, flat shaded (models/_face.py)
+face_index = ZONES.index("Face")
+face_me, face_back = split_faces(body, lambda f_: f_.material_index == face_index)
+face_me.materials.append(MAT["Face"])
+for p_ in face_me.polygons:
+    p_.material_index = 0
+face_ob = bpy.data.objects.new("Face", face_me)
+scene().collection.objects.link(face_ob)
+part_w["Face"] = [weights[i] for i in face_back]
 parts = [o for o in scene().objects if o.type == "MESH" and o is not ob]
 print("IoV parts:", ", ".join("%s %d" % (o.name, len(o.data.polygons)) for o in parts))
 
@@ -686,28 +725,54 @@ for o in [ob] + parts:
 bpy.data.objects.remove(arm)
 smooth_shading()
 from _paint import paint
+o_ = bpy.data.objects.get("Face")
+if o_ is not None:
+    for p_ in o_.data.polygons:
+        p_.use_smooth = False  # (planes catch the light flat)
 glow = (0.45, 0.75, 1.0)
 marks = []
-# the breastplate's cracks: lit lines branching over his chest (the only bright colour)
-for path_ in (((0.0, 2.78), (0.06, 2.66), (0.02, 2.55), (0.12, 2.44)), ((0.06, 2.66), (0.2, 2.62), (0.28, 2.52)), ((0.02, 2.55), (-0.14, 2.5), (-0.24, 2.4)), ((-0.05, 2.86), (-0.16, 2.72), (-0.26, 2.7))):
-    pts3 = [around(y, math.atan2(x, 0.4), outer(y, math.atan2(x, 0.4), t=torso_tree) + 0.1) for x, y in path_]
-    marks.append(stroke([tuple(p) for p in pts3], 0.02, (0.55, 0.80, 0.95), part="Plate", depth=0.2, outline=False, glow=glow, min_texels=1.5))
-# frost on the iron: pale patches on its top planes; rivets
-marks.append(patch((0.0, 2.95, 0.3), 0.25, (0.62, 0.66, 0.70), 0.6, part="Plate"))
-marks.append(patch((0.0, 3.6, 0.0), 0.18, (0.66, 0.70, 0.74), 0.6, part="Helm"))
-marks.append(dots((0.0, 2.6, 0.3), 0.6, 18, 0.022, (0.55, 0.57, 0.60), part="Plate"))
-# the eyes: tired, cold; sockets dark; the nose's shadow
+def fz(x, y):
+    hit = tree.ray_cast(V((x, y, 1.5)), V((0, 0, -1)), 2.0)
+    return hit[0].z if hit[0] is not None else 0.2
+def on_plate(x, y):
+    return tuple(around(y, math.atan2(x, 0.4), outer(y, math.atan2(x, 0.4), t=torso_tree) + 0.1))
+# the breastplate's cracks: one main crack from his heart, three branches, each half its parent's width, lit near the
+# root and dim at the ends; frost bloomed round the root (Fable: a clean rune read as a logo)
+def crack(path_, w):
+    pts3 = [on_plate(x, y) for x, y in path_]
+    half = max(2, len(pts3) // 2 + 1)
+    marks.append(stroke(pts3[:half], w, (0.55, 0.80, 0.95), part="Plate", depth=0.2, outline=False, glow=glow, min_texels=2.0))
+    marks.append(stroke(pts3[half - 1:], w * 0.7, (0.42, 0.56, 0.66), part="Plate", depth=0.2, outline=False, min_texels=1.5))
+crack(((0.04, 2.62), (0.0, 2.56), (0.05, 2.49), (0.02, 2.42), (0.08, 2.35)), 0.032)
+crack(((0.0, 2.56), (-0.1, 2.53), (-0.2, 2.47), (-0.26, 2.4)), 0.018)
+crack(((0.05, 2.49), (0.15, 2.5), (0.24, 2.44)), 0.016)
+crack(((0.04, 2.62), (0.12, 2.68), (0.2, 2.7)), 0.016)
+marks.append(patch(on_plate(0.03, 2.58), 0.18, (0.60, 0.66, 0.72), 0.55, part="Plate"))
+marks.append(dots(on_plate(0.0, 2.5), 0.5, 14, 0.025, (0.55, 0.57, 0.60), part="Plate"))
+marks.append(patch((0.0, hy(3.64), 0.0), 0.08, (0.64, 0.68, 0.72), 0.5, part="Helm"))
+# the face at its own density: a young man's; large eyes with a dark pupil and a dark upper lid, light brows with rime,
+# a short nose lit down its bridge, smooth cheeks, a set mouth; a jaw shadow and rime where a beard would be
+F = "Face"
 for s in (-1, 1):
-    marks.append(patch((s * 0.075, 3.40, EYE_Z), 0.05, (0.18, 0.20, 0.24), 0.8, part="Skin"))  # (the sockets dark about them)
-# the beard's strands, darker down it
-for x_ in (-0.15, -0.1, -0.05, 0.0, 0.05, 0.1, 0.15):
-    marks.append(stroke([(x_, 3.24, 0.4), (x_ * 1.05, 3.16, 0.42), (x_ * 0.9, 3.07, 0.42)], 0.014, (0.52, 0.53, 0.52), part="Beard", depth=0.4, outline=False))
-# the boots' leather straps, the fur's tufts darker between, the tabs' fur trim
-for lo in (0.22, 0.36, 0.5):
-    marks.append(band((0, 1, 0), lo, lo + 0.04, (0.26, 0.20, 0.15), part="Boots"))
+    marks.append(stroke([(s * 0.06, EYE_Y + 0.03, fz(s * 0.06, EYE_Y + 0.03)), (s * 0.13, EYE_Y + 0.028, fz(s * 0.13, EYE_Y + 0.028))], 0.008, (0.16, 0.18, 0.22), part=F, depth=0.15, outline=False))
+    marks.append(stroke([(s * 0.05, EYE_Y + 0.07, fz(s * 0.05, EYE_Y + 0.07)), (s * 0.15, EYE_Y + 0.062, fz(s * 0.15, EYE_Y + 0.062))], 0.012, (0.74, 0.80, 0.84), part=F, depth=0.15, outline=False))
+    marks.append(patch((s * 0.12, EYE_Y - 0.08, fz(s * 0.12, EYE_Y - 0.08)), 0.04, (0.56, 0.60, 0.63), 0.5, part=F))
+marks.append(stroke([(0.0, EYE_Y - 0.01, fz(0.0, EYE_Y - 0.01)), (0.0, EYE_Y - 0.09, fz(0.0, EYE_Y - 0.09))], 0.02, (0.60, 0.65, 0.68), part=F, depth=0.15, outline=False))
+marks.append(patch((0.0, EYE_Y - 0.12, fz(0.0, EYE_Y - 0.12)), 0.022, (0.30, 0.33, 0.37), 0.8, part=F))
+marks.append(stroke([(-0.07, EYE_Y - 0.195, fz(-0.07, EYE_Y - 0.195)), (0.0, EYE_Y - 0.192, fz(0.0, EYE_Y - 0.192)), (0.07, EYE_Y - 0.195, fz(0.07, EYE_Y - 0.195))], 0.007, (0.26, 0.28, 0.32), part=F, depth=0.15, outline=False, min_texels=1.5))  # (a thin set mouth: thick, it gaped)
+marks.append(patch((0.0, EYE_Y - 0.33, fz(0.0, EYE_Y - 0.33)), 0.12, (0.40, 0.44, 0.48), 0.5, part=F))
+# the irises: dark blue, a dark pupil, on the eyes' fronts
+for s in (-1, 1):
+    ez = EYE_Z - 0.006 + 0.034 * 0.55
+    marks.append(patch((s * EYE_X, EYE_Y, ez), 0.017, (0.26, 0.38, 0.50), 1.0, part="Eyes"))
+    marks.append(patch((s * EYE_X, EYE_Y, ez), 0.007, (0.08, 0.09, 0.10), 1.0, part="Eyes"))
+# the boots' straps crossed, the tabs' fur trim, the belt
+for k in range(4):
+    marks.append(band((1, 1, 0), 0.18 + 0.13 * k, 0.21 + 0.13 * k, (0.24, 0.20, 0.16), part="Boots"))
+    marks.append(band((-1, 1, 0), 0.24 + 0.13 * k, 0.27 + 0.13 * k, (0.24, 0.20, 0.16), part="Boots"))
 marks.append(band((0, 1, 0), 1.18, 1.30, (0.70, 0.70, 0.67), part="Tabs"))
-marks.append(band((0, 1, 0), belt_lo + 0.015, belt_lo + 0.03, (0.42, 0.34, 0.25), part="Belt"))
-paint(out, "grimr", 512, up=(0.0, 1.0, 0.0), marks=marks, grain=1.6, density=52.0 / 300.0, grains={"Fur": 1.9})  # (to 512)
+marks.append(band((0, 1, 0), belt_lo + 0.015, belt_lo + 0.03, (0.40, 0.34, 0.28), part="Belt"))
+paint(out, "grimr", 512, up=(0.0, 1.0, 0.0), marks=marks, grain=0.8, density=52.0 / 300.0, grains={"Ruff": 1.4, "Fur": 1.4}, grain_cap=(0.08, 0.035), densities={"Face": 2.5})
 if preview:
     shots("grimr_tex_", VIEWS, colour="TEXTURE")
     shots("grimr_texclose_", (("0front", (0.0, 3.0, 7.0)), ("1three", (4.0, 3.2, 5.0)), ("2back", (-3.0, 3.4, -6.0)), ("3side", (7.0, 3.0, 0.5))), colour="TEXTURE", scale=1.6, target=(0.0, 3.0, 0.0))
