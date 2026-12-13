@@ -156,7 +156,7 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, densit
     for m in mats:
         look = m.get("iov_look")
         base = list(look[:3]) if look else [0.6, 0.6, 0.6]
-        _build(m, base, kind_of(m.name), span, upv, image)
+        _build(m, base, kind_of(m.name), span, upv, image, m.get("iov_ao_span"))
     sc.cycles.samples = 32
     bpy.ops.object.bake(type="EMIT")
     glow = _marks_and_glow(image, where, facing, which, mats, lo, span, marks or [], size, grain, upv, grains, grain_cap)
@@ -451,7 +451,10 @@ def _look(folder, name, mats, image, glow, meshes, span):
         sc.render.filepath = os.path.join(folder, "%s_look%d.png" % (name, i))
         bpy.ops.render.render(write_still=True)
 
-def _build(m, base, kind, span, upv, image):
+def _build(m, base, kind, span, upv, image, ao_span=None):
+    # (ao_span: how far its shade from closing in reaches, for a small part on a big creature, its material's
+    # iov_ao_span, metres: Kólga's maiden's face, a metre tall on a 33 m serpent, had its sockets and lips black)
+    ao_span = ao_span or span
     nt = m.node_tree
     for n in list(nt.nodes):
         nt.nodes.remove(n)
@@ -511,12 +514,12 @@ def _build(m, base, kind, span, upv, image):
     # the shade where the shape closes in, and its worn edges (occlusion from inside: the convex edges)
     ao = N("ShaderNodeAmbientOcclusion")
     ao.samples = 16
-    ao.inputs["Distance"].default_value = span * 0.15
+    ao.inputs["Distance"].default_value = ao_span * 0.15
     occl = mul_add(ao.outputs["AO"], 0.50, 0.50)  # (lighter in its hollows than it was: dark things went black in the game, Fable's second review)
     ao_in = N("ShaderNodeAmbientOcclusion")
     ao_in.samples = 16
     ao_in.inside = True
-    ao_in.inputs["Distance"].default_value = span * 0.035
+    ao_in.inputs["Distance"].default_value = ao_span * 0.035
     convex = math("SUBTRACT", 1.0, ao_in.outputs["AO"])
     edge = mul_add(clamp(math("MULTIPLY", convex, 1.6), 0.0, 1.0), 0.45, 1.0)
     # big blotches and a fine grain
