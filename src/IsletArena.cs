@@ -172,7 +172,7 @@ namespace IslandsOfValheim
             Location location = root.AddComponent<Location>();
             location.m_applyRandomDamage = false;
             location.m_exteriorRadius = ArenaReach;
-            IsletFar.Mark(root); // (its ground loads from afar with its trees, 2.4.0)
+            // (not IsletFar.Mark: the arena, its fight's place, still loads only close up, as before 2.4.0)
             ZoneManager.Instance.AddCustomLocation(new CustomLocation(root, false, config));
             if (bare) Plugin.Log.LogInfo("Registered test location " + locationName + " (the arena without its summit, for its draft)");
             else Plugin.Log.LogInfo("Registered location " + locationName + " (" + StorySpots + " possible spots, one is kept)");

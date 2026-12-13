@@ -19,18 +19,20 @@ namespace IslandsOfValheim
     {
         static readonly HashSet<int> islets = new HashSet<int>();
         static readonly int ProxyHash = "LocationProxy".GetStableHashCode();
+        internal static readonly List<string> Names = new List<string>(); // (what was marked: the dev tour lists it)
 
-        // A location of ours with its own ground (called as each is registered).
+        // A location of ours with its own ground (called as each is registered): our ground mesh, or the game's
+        // terrain raised to the islet (BakedGround: the large islets since 2.3, the one the streamer saw).
         internal static void Mark(GameObject root)
         {
             if (root == null) return;
+            bool ground = root.GetComponentInChildren<BakedGround>(true) != null;
             foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
-                if (t.name == "IoV_Ground")
-                {
-                    islets.Add(root.name.GetStableHashCode());
-                    return;
-                }
+                if (t.name == "IoV_Ground") ground = true;
+            if (ground && islets.Add(root.name.GetStableHashCode())) Names.Add(root.name);
         }
+
+        internal static bool IsIslet(string locationName) { return islets.Contains(locationName.GetStableHashCode()); }
 
         static void Far(ZNetView view)
         {

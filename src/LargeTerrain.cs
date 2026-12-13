@@ -58,6 +58,21 @@ namespace IslandsOfValheim
             near.Clear();
             Heightmap.FindHeightmap(transform.position, half * 1.42f + 4f, near);
             foreach (Heightmap h in near) if (h != null) h.Poke(0, false);
+            // and the far terrain's (TerrainLod's), which FindHeightmap doesn't list: it is built again only as the
+            // camera moves on, and from afar the islet's trees stood on the open sea, its ground came only with its
+            // zone's own heightmap close up (2.4.0, with IsletFar loading the islet from afar)
+            near.Clear();
+            foreach (Heightmap h in Heightmap.Instances)
+                if (h != null && h.IsDistantLod && h.isActiveAndEnabled && Overlaps(h)) near.Add(h);
+            foreach (Heightmap h in near) h.Regenerate();
+            near.Clear();
+        }
+
+        bool Overlaps(Heightmap map)
+        {
+            float mapHalf = map.m_width * map.m_scale * 0.5f, reach = half * 1.42f;
+            Vector3 o = map.transform.position, c = transform.position;
+            return Mathf.Abs(c.x - o.x) < mapHalf + reach && Mathf.Abs(c.z - o.z) < mapHalf + reach;
         }
 
         internal static bool Covers(Vector3 p)
