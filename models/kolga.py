@@ -300,7 +300,7 @@ part("Brows", "Back", merge(brows), lambda p: only("Bone.004"))
 # cheeks and the jaw's corners; a ridge from each brow down the snout
 horns, ridges, cheek, jspikes = [], [], [], []
 for s in (1, -1):
-    horns.append(cone(V((s * 0.5, mouth_y + 0.74, -0.12)), (s * 0.18, 0.55, -1.0), 1.85, 0.17, sides=7, bend=(s * 0.06, 0.45, 0.0)))  # (inside her arms: further out, they ran through her forearms)  # (beside her hips, as the concept's: behind her they were lost)
+    horns.append(cone(V((s * 0.66, mouth_y + 0.62, 0.0)), (s * 0.4, 0.5, -1.0), 1.85, 0.17, sides=7, bend=(s * 0.06, 0.45, 0.0)))  # (beside her hips, as the concept's: behind her they were lost; clear of her fists)
     horns.append(cone(V((s * 0.56, mouth_y + 0.55, -0.5)), (s * 0.6, 0.15, -1.0), 0.9, 0.1, sides=6))
     cheek.append(cone(V((s * 0.66, mouth_y + 0.25, -0.5)), (s * 0.7, -0.1, -1.0), 0.6, 0.08, sides=5))
     cheek.append(cone(V((s * 0.62, mouth_y + 0.42, -0.85)), (s * 0.6, 0.15, -1.0), 0.5, 0.07, sides=5))
@@ -404,20 +404,25 @@ def limb(path, sides=8):
     bm.faces.new(rings[-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return bm
+# her arms bent down, her fists at her hips holding the serpent's mane (the user's: her arms out and open, she stood
+# in a T as a doll in a shop window)
+FIST = V((0.178, -0.024, 0.05))
 arms = []
 for s in (1, -1):
     arms.append(limb([((s * 0.148, 0.368, -0.012), 0.052, 0.050),
-                      ((s * 0.184, 0.338, -0.016), 0.055, 0.052),   # (the shoulder's round)
-                      ((s * 0.214, 0.280, -0.030), 0.045, 0.043),
-                      ((s * 0.240, 0.215, -0.050), 0.038, 0.037),
-                      ((s * 0.262, 0.162, -0.066), 0.033, 0.032),   # (the elbow)
-                      ((s * 0.292, 0.095, -0.086), 0.038, 0.034),
-                      ((s * 0.318, 0.040, -0.100), 0.031, 0.026),
-                      ((s * 0.332, 0.008, -0.108), 0.025, 0.020),   # (the wrist)
-                      ((s * 0.346, -0.035, -0.116), 0.041, 0.015),  # (the open hand, its palm to her side)
-                      ((s * 0.357, -0.083, -0.121), 0.038, 0.012),
-                      ((s * 0.364, -0.118, -0.124), 0.020, 0.008)]))
-    arms.append(cone(V((s * 0.338, -0.028, -0.09)), (s * 0.25, -0.8, 0.45), 0.05, 0.012, sides=4))  # (her thumb)
+                      ((s * 0.184, 0.338, -0.020), 0.055, 0.052),   # (the shoulder's round)
+                      ((s * 0.208, 0.280, -0.045), 0.045, 0.043),
+                      ((s * 0.228, 0.215, -0.070), 0.038, 0.037),
+                      ((s * 0.238, 0.165, -0.084), 0.033, 0.032),   # (the elbow, back)
+                      ((s * 0.230, 0.112, -0.062), 0.037, 0.034),
+                      ((s * 0.213, 0.060, -0.022), 0.032, 0.028),
+                      ((s * 0.196, 0.014, 0.020), 0.024, 0.021)]))  # (the wrist)
+    fist = bmesh.new()
+    bmesh.ops.create_icosphere(fist, subdivisions=1, radius=0.031)
+    bmesh.ops.scale(fist, vec=(0.85, 1.05, 1.2), verts=fist.verts)
+    bmesh.ops.translate(fist, vec=(s * FIST.x, FIST.y, FIST.z), verts=fist.verts)
+    arms.append(fist)
+    arms.append(cone(V((s * (FIST.x - 0.02), FIST.y + 0.012, FIST.z + 0.022)), (-s * 0.6, -0.3, 0.5), 0.03, 0.011, sides=4))  # (her thumb round it)
 mparts["Arms"] = ("Ice", merge(arms))
 
 # her head: squarer than an egg (a flat front, a jaw, a chin, a full skull behind); her face's planes cut in
@@ -641,6 +646,41 @@ for o in scene().objects:
     if o.type == "MESH" and o.name in ("Skull", "Jaw", "TeethUp", "TeethLow", "Eyes", "Brows", "Ridges", "Horns", "CheekSpikes", "JawSpikes", "JawIcicles", "Maiden", "Arms", "MaidenHead", "MaidenFace", "MaidenEyes", "Circlet", "Hair"):
         for v in o.data.vertices:
             v.co = HINGE + (v.co - HINGE) * HS
+# ---- her mane: white locks from the top of her skull on each side of the maiden, back down the neck into the foam;
+# in each fist one, pulled up taut through it (the user's: she holds on by the mane) ----
+from mathutils.bvhtree import BVHTree as _B
+def _bvh(names):
+    vs, fs = [], []
+    for n_ in names:
+        o_ = bpy.data.objects[n_]
+        off = len(vs)
+        vs += [v.co.copy() for v in o_.data.vertices]
+        fs += [[off + i for i in p_.vertices] for p_ in o_.data.polygons]
+    return _B.FromPolygons(vs, fs)
+mane_bvh = _bvh(("Skull", "Body"))
+def on_top(x, z, lift):
+    for k_ in range(6):
+        h_ = mane_bvh.ray_cast(V((x, 30.0, z)), V((0.0, -1.0, 0.0)), 60.0)
+        if h_[0] is not None:
+            return h_[0] + V((0.0, lift, 0.0))
+        x *= 0.8
+    return V((x, spine_y(z), z))
+def to_big(p):
+    return HINGE + (p - HINGE) * HS
+mane = []
+for s in (1, -1):
+    fw = to_big(MM @ V((s * FIST.x, FIST.y, FIST.z)))
+    held = [on_top(fw.x * 0.92, fw.z + 0.85, -0.02), on_top(fw.x * 0.98, fw.z + 0.4, 0.1), fw, on_top(fw.x * 1.04, fw.z - 0.45, 0.2),
+            on_top(fw.x * 0.97, fw.z - 1.0, 0.12), on_top(fw.x * 0.88, fw.z - 1.6, 0.08), on_top(fw.x * 0.78, fw.z - 2.3, 0.04)]
+    mane.append(lock(held, [0.07, 0.1, 0.08, 0.12, 0.13, 0.1, 0.05], lambda p: V((0.0, 1.0, 0.0)), depth=0.6))
+    # (full: thin and flat, they were white sticks; in front of her on her skull's sides, behind her down the neck)
+    for i, (xf, z0, z1) in enumerate(((0.78, 0.9, -2.2), (0.9, 0.6, -2.6), (1.15, 0.75, -2.0), (1.3, 0.45, -1.6), (0.55, -0.7, -2.9), (0.28, -0.9, -3.1))):
+        pts = [on_top(fw.x * xf * (1.0 - 0.12 * j / 6) * (1.0 + 0.06 * math.sin(j * 1.3 + i)), fw.z + z0 + (z1 - z0) * j / 6, 0.03 + 0.12 * math.sin(math.pi * j / 6)) for j in range(7)]
+        mane.append(lock(pts, [0.07, 0.15, 0.19, 0.19, 0.16, 0.11, 0.04], lambda p: V((0.0, 1.0, 0.0)), depth=0.55))
+def mane_w(p):
+    zp = HINGE.z + (p.z - HINGE.z) / HS  # (where it lies on the head as made, before it grew)
+    return mix(only("Bone.004"), body_w(p), smooth01((-0.95 - zp) / 0.5))
+part("Mane", "Foam", merge(mane), mane_w)
 objects = [o for o in scene().objects if o.type == "MESH"]
 print("IoV parts:", ", ".join("%s %d" % (o.name, len(o.data.polygons)) for o in objects))
 
@@ -684,7 +724,7 @@ if preview:
 # ---- painted: her own density (the game's serpent's is about 11 texels a metre; hers, a 1024 picture, about twice:
 # Fable's "less for serpents") ----
 smooth_shading()
-for nm_ in ("Blades", "BladeIcicles", "JawIcicles", "Horns", "CheekSpikes", "JawSpikes", "Foam", "Maiden", "Arms", "MaidenHead", "MaidenFace", "Hair", "Circlet"):  # (flat: ice and bone catch the light in planes; her figure faceted, the concept's)
+for nm_ in ("Blades", "BladeIcicles", "JawIcicles", "Horns", "CheekSpikes", "JawSpikes", "Foam", "Mane", "Maiden", "Arms", "MaidenHead", "MaidenFace", "Hair", "Circlet"):  # (flat: ice and bone catch the light in planes; her figure faceted, the concept's)
     o_ = bpy.data.objects.get(nm_)
     if o_ is not None:
         for p_ in o_.data.polygons:
