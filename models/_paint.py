@@ -38,7 +38,10 @@ def kind_of(name):
 DENSITY = 300.0  # texels a metre, for every model (about the hardtack's and the meat's: Fable's third review); a picture
 # at least 128 (a fragment's 64 came out in blocks, seen close and as an icon)
 
-def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, density=1.0, grains=None):
+def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, density=1.0, grains=None, densities=None, grain_cap=None):
+    # (densities: a part's own times the density, by a word of its object's name: a boss's face at 2.5, so it has
+    # room for a face, Fable's sixth review; grain_cap: the paint's patches no bigger than so many metres along and
+    # across, for a creature, whose few texels a metre made them camouflage blotches a quarter metre wide)
     # (density: times the one DENSITY, for a thing whose drawing is what it is: the maps, at twice it, their ink and
     # runes at the one density were blots)
     size_cap = 1024
@@ -82,6 +85,16 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, densit
     bpy.ops.uv.smart_project(angle_limit=math.radians(72), island_margin=0.06, scale_to_bounds=False)
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.average_islands_scale()
+    if densities:
+        bpy.ops.object.mode_set(mode="OBJECT")
+        for o in meshes:
+            f_ = [v for w, v in densities.items() if w.lower() in o.name.lower()]
+            if f_ and o.data.uv_layers.active:
+                for d in o.data.uv_layers.active.data:
+                    d.uv = d.uv * f_[0]
+                print("IoV density of", o.name, "times", f_[0])
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
     # One density for every model (Fable's third review: the maps' texels far finer than the hardtack's, the vest's
     # fur collar far coarser): the picture's size from how big the model is and how much of the picture it covers,
     # DENSITY texels a metre, in steps of 32 (the size given only a cap). The gaps between the pieces two or three
@@ -146,7 +159,7 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, densit
         _build(m, base, kind_of(m.name), span, upv, image)
     sc.cycles.samples = 32
     bpy.ops.object.bake(type="EMIT")
-    glow = _marks_and_glow(image, where, facing, which, mats, lo, span, marks or [], size, grain, upv, grains)
+    glow = _marks_and_glow(image, where, facing, which, mats, lo, span, marks or [], size, grain, upv, grains, grain_cap)
     image.filepath_raw = os.path.join(out, name + "_tex.png")
     image.file_format = "PNG"
     image.save()
@@ -229,7 +242,7 @@ def _value_noise(p, cell, seed):
                 out = out + w * h(dx, dy, dz)
     return out
 
-def _marks_and_glow(image, where, facing, which, mats, lo, span, marks, size, grain=1.0, up=(0.0, 0.0, 1.0), grains=None):
+def _marks_and_glow(image, where, facing, which, mats, lo, span, marks, size, grain=1.0, up=(0.0, 0.0, 1.0), grains=None, grain_cap=None):
     import numpy as np
     colour = _pixels(image, size)
     pos = _pixels(where, size)[:, :3] * span + np.array(lo)
@@ -329,6 +342,8 @@ def _marks_and_glow(image, where, facing, which, mats, lo, span, marks, size, gr
     if grain < 0.99:  # (a worn cloth: its grain hangs down it)
         along = np.abs(np.array(up, dtype=np.float64))
     cell = np.where(along > 0.5, texel * 14.0, texel * 5.5)
+    if grain_cap:
+        cell = np.minimum(cell, np.where(along > 0.5, grain_cap[0], grain_cap[1]))
     big = _value_noise(pos, cell, 3)
     small = _value_noise(pos, cell * 0.45, 5)
     steps = np.where(big < 0.36, 0.86, np.where(big < 0.64, 1.0, 1.11))
