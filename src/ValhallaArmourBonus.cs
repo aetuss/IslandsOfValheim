@@ -89,7 +89,7 @@ namespace IslandsOfValheim
         // (the user's, 2026-12-14: ours are bosses too, m_boss).
         static bool Held(Player p)
         {
-            if (ValhallaSky.Here) return true;
+            if (ValhallaSky.Here || ValhallaDuel.Active) return true; // (the ring's own rule, twice over: Fable's armour audit)
             foreach (Character c in Character.GetAllCharacters())
                 if (c != null && c.IsBoss() && !c.IsDead() && Vector3.Distance(c.transform.position, p.transform.position) < BossNear) return true;
             return false;
@@ -128,18 +128,37 @@ namespace IslandsOfValheim
         [HarmonyPatch(typeof(Character), "CheckDeath")]
         static class Rise
         {
+            // (last of all: another mod's own rule that spares the player, Path of Valheiman's Mirror, goes first, and
+            // this fires only if the player is still dying after it; Fable's armour audit)
+            [HarmonyPriority(Priority.Last)]
             static void Prefix(Character __instance)
             {
                 Player p = __instance as Player;
                 if (p == null || p != Player.m_localPlayer || p.IsDead() || p.GetHealth() > 0f) return;
                 if (!Has(p, einherjarHash) || p.InGodMode() || Left(p, RiseKey) > 0f || Held(p)) return;
                 p.SetHealth(1f);
+                graceUntil = Time.time + Grace;
                 SetLeft(p, RiseKey, Every);
                 Showing(p, riseRestHash, Every);
                 p.Message(MessageHud.MessageType.Center, "$iov_rise_msg");
                 Send(1, p.transform.position, null);
                 Plugin.Instance.StartCoroutine(Heal(p));
                 Plugin.Debug("Einherjar: " + p.GetPlayerName() + " rises again");
+            }
+        }
+
+        // A moment's grace as you rise, so a poison or fire tick or a second blow doesn't end you at once (Fable's armour
+        // audit): blows on you count for nothing for 1.5 s.
+        const float Grace = 1.5f;
+        static float graceUntil;
+
+        [HarmonyPatch(typeof(Character), "RPC_Damage")]
+        static class GracePatch
+        {
+            static void Prefix(Character __instance, HitData hit)
+            {
+                if (hit == null || Time.time >= graceUntil || __instance != Player.m_localPlayer) return;
+                hit.ApplyModifier(0f);
             }
         }
 
@@ -176,13 +195,24 @@ namespace IslandsOfValheim
         // ---- the Raven's: a quarter more damage while sneaking (on top of the game's own sneak attack on a foe who
         // hasn't seen you) ----
 
+        // (sneaking: the player's own sneak toggle, which holds through a swing or a draw; the crouching animation
+        // the game reports ends as an attack starts, and the bonus almost never applied: Fable's armour audit)
+        static readonly System.Reflection.FieldInfo crouchToggled = AccessTools.Field(typeof(Player), "m_crouchToggled");
+
+        static bool Sneaking(Player p) { return p != null && crouchToggled != null && (bool)crouchToggled.GetValue(p); }
+
         internal class RavenSet : SE_Stats
         {
             public override void ModifyAttack(Skills.SkillType skill, ref HitData hitData)
             {
                 base.ModifyAttack(skill, ref hitData);
-                Player p = m_character as Player;
-                if (p != null && p.IsCrouching()) hitData.m_damage.Modify(SneakDamage);
+                if (Sneaking(m_character as Player)) hitData.m_damage.Modify(SneakDamage);
+            }
+
+            // quieter only while sneaking (the user's: "gizlice yürürken")
+            public override void ModifyNoise(float baseNoise, ref float noise)
+            {
+                if (Sneaking(m_character as Player)) base.ModifyNoise(baseNoise, ref noise);
             }
         }
 
@@ -239,20 +269,28 @@ namespace IslandsOfValheim
             }
         }
 
+        // (only drawn where someone can see it: not by every client on the server, wherever it is)
+        static bool Far(Vector3 at)
+        {
+            Player me = Player.m_localPlayer;
+            return me == null || Vector3.Distance(me.transform.position, at) > 100f;
+        }
+
         static bool CanDraw { get { return SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null; } }
 
         static void Got(int kind, Vector3 at, List<Vector3> foes)
         {
             if (kind == 1)
             {
-                if (CanDraw) LightBeam.Over(at, 2.6f, 1.3f, 0.5f, 1.4f, true);
+                if (CanDraw && !Far(at)) LightBeam.Over(at, 2.6f, 1.3f, 0.5f, 1.4f, true);
                 return;
             }
             if (kind != 2) return;
             fogs.Add(new Fog { at = at + Vector3.up * 1f, until = Time.time + FogLasts });
-            if (!CanDraw) return;
-            BossKit.Effect("sfx_raven_kaw", at + Vector3.up * 2f);
-            BossKit.Effect("vfx_odin_despawn", at);
+            if (!CanDraw || Far(at)) return;
+            // (each client's own, not networked: one caw and one puff for everyone, not one from every client)
+            RanPrice.LocalFx("sfx_raven_kaw", at + Vector3.up * 2f);
+            RanPrice.LocalFx("vfx_odin_despawn", at);
             FogCloud.Make(at, FogRadius, FogLasts);
             Vector3 from = at + Vector3.up * 9f;
             for (int i = 0; i < 2; i++)
@@ -471,8 +509,8 @@ namespace IslandsOfValheim
                 if (!struck)
                 {
                     struck = true;
-                    BossKit.Effect("vfx_raven_feathers", to);
-                    BossKit.Effect("sfx_raven_flap", to);
+                    RanPrice.LocalFx("vfx_raven_feathers", to);
+                    RanPrice.LocalFx("sfx_raven_flap", to);
                 }
                 transform.position = Vector3.Lerp(to, away, (t - In) / Out);
             }
