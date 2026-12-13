@@ -12,8 +12,8 @@ Valheim's ocean is mostly empty water. This mod fills it with around 130 islets:
 
 - **Requires:** BepInEx and [Jötunn](https://thunderstore.io/c/valheim/p/ValheimModding/Jotunn/). Install the mod on the server and on every player's game.
 - **Existing worlds:** yes. The islets a world is missing are added once; nothing already built is touched. Back up your world first: once the islets are in it, removing the mod isn't supported.
-- **Looks vanilla:** everything is built from the game's own pieces, no new models.
-- **Works with:** [Expand World Size](https://thunderstore.io/c/valheim/p/JereKuusela/Expand_World_Size/): the islets' rings grow with the world. Other mods that change world generation aren't tested.
+- **Looks:** the islets are built from the game's own pieces. The mod's items and bosses have models of their own, and the land boss fights have music of their own.
+- **Works with:** [Expand World Size](https://thunderstore.io/c/valheim/p/JereKuusela/Expand_World_Size/) (the islets' rings grow with the world), [FarLands](https://thunderstore.io/c/valheim/p/Ivvty/FarLands/) and [Path of Valheiman](https://thunderstore.io/c/valheim/p/treextr/PathOfValheiman/). See Compatibility below. Other mods that change world generation aren't tested.
 - **The tale:** optional; the islets work without it. To begin, find Sævar's harbour and talk to him. It's on an islet 2200-5800 m from the world centre, and a white anchor marks it on the map once someone has come near.
 - **Bugs and help:** on [our Discord](https://discord.gg/DmzA5TBFzJ), or in [GitHub issues](https://github.com/aetuss/IslandsOfValheim/issues).
 
@@ -186,7 +186,7 @@ The old Brim harbour in the Meadows waters, Ketill's islet in the Swamp waters, 
 <details>
 <summary>Spoilers: Part 1's bosses</summary>
 
-Four of the tale's foes are bosses of their own, each with its own look, words and fight in stages as its health runs down. They're made of the game's own creatures and effects; no new models are added.
+Four of the tale's foes are bosses of their own, each with its own body, words, music and fight in stages as its health runs down. They're made of the game's own creatures, but each now has a body of its own: no one should recognise those creatures in them. Each drops only its piece of the tale. A parry still works on them, but doesn't stagger them. The three keepers on the dark crag are a family, and their music shares one tune.
 
 | Boss | Where | Fight |
 |---|---|---|
@@ -204,6 +204,18 @@ Once Part 1 has ended, the tale goes on in Valhalla: Bragi's saga, a cook, einhe
 | ![Valhalla: standing stones, blue fires, and a torch-lit path from the glowing gate](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/valhalla.jpg) | ![The Brim Folk's village, their spirits by the fire](https://raw.githubusercontent.com/aetuss/IslandsOfValheim/main/docs/screenshots/brim-village.jpg) |
 |---|---|
 
+<details>
+<summary>Spoilers: Brokkr's armour</summary>
+
+Brokkr, one of the dwarf smiths, sells two armour sets. Each piece gives armour alone. The set's bonus comes only with all four pieces worn, and its saving bonus works once every 30 minutes of play. It doesn't work in boss fights or anywhere in Valhalla.
+
+| Set | When | Pieces (armour) | All four |
+|---|---|---|---|
+| Einherjar (heavy, a little slower) | once Starkaðr has been beaten | Einherjar Helm (40), Hauberk (45), Greaves (35), Cloak (15): 750, 1250, 1000 and 500 coins | A killing blow leaves you standing and a golden light heals you; your block is a quarter stronger. |
+| Raven (light) | once Odin has blessed you (each player's own) | Raven Hood (30), Jerkin (40), Leggings (30), Cloak (10): 500, 1000, 750 and 250 coins | When you're badly hurt, Huginn and Muninn come and hide you in a dark mist that your foes lose you in; you're quieter while sneaking and hit a quarter harder. |
+
+</details>
+
 ### Part 3: Rán's Price
 
 The third and last part takes you out to sea and below it: a new boss fight, new people, places and goods, and a choice at the end whose outcome you'll see in the world. It begins once the Valhalla part has ended.
@@ -219,7 +231,7 @@ Valheim decides where locations go when a world is created, and only builds them
 
 ## Multiplayer
 
-Install it on the server and on every player's game: the islets are part of the world, and everyone needs the mod to see them. Jötunn checks that everyone has the same version, and the server's gameplay settings are everyone's.
+Install it on the server and on every player's game: the islets are part of the world, and everyone needs the mod to see them. Jötunn checks that everyone has the same version, so the server and all players update together, and the server's gameplay settings are everyone's.
 
 It's made to work on multiplayer and dedicated servers, but it's mostly tested in single player. If something seems off when playing together, please report it on GitHub.
 
@@ -238,6 +250,12 @@ It's made to work on multiplayer and dedicated servers, but it's mostly tested i
 - `RestlessSea` (`Full`): while you carry a fragment of the tale, `Full` brings a storm and serpents, `StormOnly` the storm alone, `Off` neither.
 - `RestlessSeaSerpentMinutes` (2): how often, with `Full`, the sea may send a serpent after you.
 - `ChestLootMultiplier` (1): multiplies the stack sizes in islet chests, on islets nobody has reached yet.
+
+**Display and other mods:**
+
+- `IsletsFromAfar` (on, the server's): an islet's ground loads as far out as its trees, so from afar they don't stand on the open sea. Off: the ground comes only close up, a little lighter on a slow computer.
+- `FarLandsIslets` (on, each player's own): with FarLands, our islets' ground is shown in its far land too.
+- `PathOfValheimanBosses` (on, the server's): with Path of Valheiman, our story bosses take its stars and modifiers. Either way they drop none of its loot. Restart the game after changing it.
 
 **Debug:** `DebugLog` (off) writes how the islets were built and where they are to the BepInEx log.
 
@@ -259,12 +277,17 @@ It's made to work on multiplayer and dedicated servers, but it's mostly tested i
 
 **I lost a map or a fragment.** Whoever gave you a map gives it again, if you lost it before reading it or deleted its mark. A lost fragment can be had again from Sævar.
 
+**From afar, an islet's trees stand on the open sea.** Fixed in 2.4.0: an islet's ground now loads as far out as its trees. With FarLands, update to 2.4.0 and keep `FarLandsIslets` on.
+
 **Can I remove the mod?** The islets are part of your world, so removing the mod from a world that has them isn't supported. Back up your world first.
 
 ## Compatibility
 
 - [Expand World Size](https://thunderstore.io/c/valheim/p/JereKuusela/Expand_World_Size/): supported. The distances on this page are for a vanilla-sized world; with Expand World Size the rings grow with the world radius, so a Meadows islet is still near the centre and Ashlands islets are still far out. The outer ring is split by a line running east-west through the world centre, the same way the game divides the Deep North from the Ashlands, so that stays true in any world size.
 - [Riverheim](https://thunderstore.io/c/valheim/p/Gurebu/Riverheim/): tried in a new Riverheim world, with no problems seen. Riverheim itself needs a new world.
+- [FarLands](https://thunderstore.io/c/valheim/p/Ivvty/FarLands/): supported. Our islets' ground is given to its far land, so their trees don't stand on the sea from afar. On a server, the server tells each player where the islets are (`FarLandsIslets`).
+- [Path of Valheiman](https://thunderstore.io/c/valheim/p/treextr/PathOfValheiman/): supported. Our bosses drop none of its loot, only their piece of the tale. They take its stars and modifiers unless `PathOfValheimanBosses` is off. Valhalla's duellists are left alone. The Brim hearth's longer rest goes on top of its rest.
+- RuneheimUI and ImmersiveTrader: the tale's folders in the compendium open with either.
 - Other mods that add locations to the sea or change world generation, change creature levels or loot, change the trader's window, or freeze the sea: not tested. If one doesn't get along with this mod, please report it.
 
 ## Translations
@@ -283,7 +306,7 @@ The idea of raising the large islets out of the game's own terrain came from Shu
 
 ## Made with AI
 
-This mod was made with the help of AI: Claude, an AI model by Anthropic, was used to write its code and texts.
+This mod was made with the help of AI: Claude, an AI model by Anthropic, was used to write its code and texts and to make its models and music, all in code.
 
 ## License
 

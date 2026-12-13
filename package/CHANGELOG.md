@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.4.0
+
+- New look: the mod's items now have models of their own instead of recoloured game items. That covers the Seafarer set, worn and on the ground, the tale's fragments, maps and goods, the sea chart, Hermóðr's and Valhalla's goods, and their icons.
+- The bosses have bodies of their own: Ketill, Hafgufa, Grímr, Ormr, Hafdís and Kólga no longer look like reskinned game creatures. They keep the game's animations and their fights.
+- Music for the four land fights: Ketill, Grímr, Ormr and Hafdís now each have a piece of their own. The three on the hidden islet share one tune that grows from fight to fight.
+- Two new armour sets in Valhalla, sold by Brokkr the smith:
+  - the Einherjar set (heavy), once Starkaðr has been beaten;
+  - the Raven set (light), once Odin has blessed you.
+  - Each set's bonus comes only with all four pieces worn:
+    - Einherjar: once every 30 minutes a killing blow leaves you standing; your block is a quarter stronger.
+    - Raven: once every 30 minutes, when you're badly hurt, Huginn and Muninn come and hide you in a dark mist; you're quieter and hit harder while sneaking.
+  - The two bonuses that save you don't work in boss fights or in Valhalla.
+- The bosses drop only their piece of the tale now, not the drops of the creatures they were made from.
+- Parrying still works on Ketill, Grímr, Ormr and Hafdís, but no longer staggers them.
+- Fixed: from a few hundred metres, the trees on an islet stood on the open sea and its ground came only close up. An islet's ground now loads as far out as its trees. Islets already in a world are fixed the first time someone comes near them again.
+- With FarLands: our islets' ground is shown in its far land too, so their trees don't stand on the sea from afar. On a server, the server tells each player where the islets are.
+- With Path of Valheiman: our bosses drop none of its loot. They take its stars and modifiers unless you turn that off. Valhalla's duellists are left alone. The Brim hearth's longer rest now goes on top of its rest.
+- Fixed: the Brim harpoon's throw vanished in flight on servers.
+- Fixed: with ImmersiveTrader, the tale's folders in the compendium didn't open.
+- New settings: `IsletsFromAfar` (the server's), `FarLandsIslets` (each player's) and `PathOfValheimanBosses` (the server's).
+- Existing worlds and characters keep working: nothing is renamed or lost. Items already in your bags just get their new look.
+- The server and every player must update together: 2.3.3 and 2.4.0 can't play together.
+
 ## 2.3.3
 
 - Fixed: with RuneheimUI, the tale's folders in the compendium (Islands of Valheim I, II and III) didn't open, so the tale's pages couldn't be read. They open now, as in the game's own compendium.
