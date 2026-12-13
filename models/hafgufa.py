@@ -70,7 +70,7 @@ MAT = {
     "Belly": material("IoV_HafgufaBellyShell", (0.60, 0.60, 0.52), 0.85),
     "Fins": material("IoV_HafgufaFinsSkin", (0.27, 0.32, 0.31), 0.8),
     "Teeth": material("IoV_HafgufaTeethBone", (0.66, 0.60, 0.47), 0.6),  # (yellowed: whiter, they went sea-blue in the game's light)
-    "Mouth": material("IoV_HafgufaMouthFlesh", (0.36, 0.19, 0.18), 0.6),
+    "Mouth": material("IoV_HafgufaMouthFlesh", (0.28, 0.18, 0.18), 0.6),  # (less red: a lipstick mouth, Fable's seventh review)
     "Masts": material("IoV_HafgufaMastsDriftwood", (0.30, 0.27, 0.24), 0.9),  # (grey driftwood: brown, the sun made it orange lumber, Fable)
     "Rope": material("IoV_HafgufaNetTarred", (0.22, 0.19, 0.16), 1.0),  # (tarred: at 0.45 saturation it was orange tape, Fable)
     "Membrane": material("IoV_HafgufaFinMembrane", (0.22, 0.27, 0.27), 0.8),
@@ -508,8 +508,8 @@ for s in (1, -1):
     marks.append(patch(tuple(eye), 0.13, (0.12, 0.14, 0.15), 1.0, part="Back"))  # (the socket)
     eye_c = HINGE + (V((s * (skull_w(0.15) * 0.84), mouth_y + 0.46, 0.15)) - HINGE) * HS
     # (its pupil: a dark slit down the eye)
-    marks.append(patch(tuple(eye_c + V((s * 0.2, 0.0, 0.0))), 0.07, (0.05, 0.08, 0.07), 1.0, part="Eyes", glow=(0.0, 0.0, 0.0)))  # (a dark pupil, round: a stroke through a small island came out a lightning bolt, Fable)
-    marks.append(patch(tuple(HINGE + (V((0.0, mouth_y - 0.12, 0.5)) - HINGE) * HS), 0.45, (0.46, 0.25, 0.23), 0.8, part="Mouth"))  # (the tongue, lighter)
+    marks.append(patch(tuple(eye_c + V((s * 0.17, 0.0, 0.0))), 0.1, (0.05, 0.08, 0.07), 1.0, part="Eyes", glow=(0.0, 0.0, 0.0)))  # (bigger, on the eye's side: at 0.2 out it barely touched it, a plain cyan ball, Fable's seventh review)  # (a dark pupil, round: a stroke through a small island came out a lightning bolt, Fable)
+    marks.append(patch(tuple(HINGE + (V((0.0, mouth_y - 0.12, 0.5)) - HINGE) * HS), 0.55, (0.20, 0.13, 0.13), 0.8, part="Mouth"))  # (the throat darker, deep: a pink smudge in a flat slab read as a stain, Fable's seventh review)
 # barnacles: on her skull and the front of her back, pale; a few on the masts
 # scales: rows of dark arcs down her sides and back (the game's own scales are painted so, at its size)
 # (one arc every 0.8, wider, on the upper flank only; the back plain dark with a lighter line down the spine: thin and
@@ -521,7 +521,7 @@ for k in range(40):
     for a0 in (-1.5, -0.95, 0.95, 1.5):
         a = a0 + (0.27 if k % 2 else 0.0) * (1 if a0 > 0 else -1)
         pts = [on_body(z + 0.3 * math.cos(t), a + 0.25 * (t - 1.57) / 1.57, 0.0) for t in (0.0, 0.8, 1.57, 2.35, 3.14)]
-        marks.append(stroke([tuple(p) for p in pts], 0.07, (0.12, 0.14, 0.15), part="Hide", depth=0.15, outline=False))
+        marks.append(stroke([tuple(p) for p in pts], 0.07, (0.20, 0.24, 0.25), part="Hide", depth=0.15, outline=False))  # (scale shadow, not near-black dashes: tyre tracks, Fable's seventh review)
 marks.append(stroke([tuple(on_body(-1.0 - k * 1.0, 0.0, 0.0)) for k in range(31)], 0.12, (0.30, 0.36, 0.36), part="Back", depth=0.15, outline=False))
 # the belly's plates across, the jaw's underside the same
 for k in range(78):

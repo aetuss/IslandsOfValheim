@@ -63,7 +63,7 @@ namespace IslandsOfValheim
                 glow.SetParent(on, true);
                 glow.position = at; // (before the plate's cracks, where his light shows)
                 Light l = glow.GetComponent<Light>();
-                if (l != null) { l.range = 3f; l.intensity = 1.0f; }
+                if (l != null) { l.range = 2.4f; l.intensity = 0.7f; } // (smaller: a cyan pool on his chest, Fable's seventh review)
             }
             go.AddComponent<GrimrFight>();
             BossKit.RegisterLight(LastLight, Glow, 6f, 3f, 6f);

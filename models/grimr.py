@@ -147,9 +147,9 @@ for v in body.vertices:
             p.z += 0.03 * smooth01((p.z - 0.12) / 0.1)
 
 MAT = {
-    "Skin": material("IoV_GrimrSkin", (0.50, 0.55, 0.58), 0.85),          # frozen blue-grey
-    "Face": material("IoV_GrimrFace", (0.50, 0.55, 0.58), 0.85),          # (his face its own part, its own picture density)
-    "Ruff": material("IoV_GrimrRuffWolf", (0.62, 0.62, 0.60), 1.0),       # white-grey wolf, in tufts
+    "Skin": material("IoV_GrimrSkin", (0.53, 0.55, 0.56), 0.85),  # (less blue: in shade the sky made him the Jotun beside him, Fable's seventh review)          # frozen blue-grey
+    "Face": material("IoV_GrimrFace", (0.53, 0.55, 0.56), 0.85),          # (his face its own part, its own picture density)
+    "Ruff": material("IoV_GrimrRuffWolf", (0.70, 0.70, 0.67), 1.0),  # (as light as the fur: darker, in shade a spiked collar)       # white-grey wolf, in tufts
     "Ice": material("IoV_GrimrIcicles", (0.66, 0.74, 0.80), 0.3, 0.1),    # icicles: the frost giant's
     "Lining": material("IoV_GrimrHelmLining", (0.12, 0.12, 0.13), 1.0),
     "Tunic": material("IoV_GrimrTunicWool", (0.27, 0.30, 0.36), 0.95),    # deep navy-grey
@@ -559,11 +559,11 @@ part("Chain", "Chain", merge(links), lambda p: chain_w)
 # the wolf: a carved toy hanging on a cord from his belt at his right hip, swinging below it, seen side on: low and long,
 # a pointed snout, ears up, a heavy tail down (the user: it was pinned to his tabs, and long-legged and head-high it was
 # a horse)
-WA, WK = -0.6, 2.9  # (front left, 1.6 times as big: a 20-pixel smudge before, Fable)
+WA, WK = -0.6, 3.4  # (a little bigger again, and lower against the dark trousers: a khaki smudge on the tabs, Fable's seventh review)  # (front left, 1.6 times as big: a 20-pixel smudge before, Fable)
 knot = around(belt_lo + 0.01, WA, outer(belt_lo + 0.01, WA, t=hips_tree) + 0.05)
 out_dir = V((math.sin(WA), 0.0, math.cos(WA)))
 along = V((math.cos(WA), 0.0, -math.sin(WA)))  # (its length across his hip: side on to who stands before him)
-wolf_at = knot + out_dir * 0.16 + V((0, -0.3, 0))
+wolf_at = knot + out_dir * 0.17 + V((0, -0.36, 0))
 def wbox(o, s):
     x, y, z = o
     c = wolf_at + (along * z + V((0, y, 0)) + out_dir * x) * WK
@@ -729,7 +729,7 @@ o_ = bpy.data.objects.get("Face")
 if o_ is not None:
     for p_ in o_.data.polygons:
         p_.use_smooth = False  # (planes catch the light flat)
-glow = (0.45, 0.75, 1.0)
+glow = (0.27, 0.45, 0.60)  # (dimmer: at 0.45/0.75/1.0 the crack bloomed into a cyan blob and hid its line, Fable's seventh review)
 marks = []
 def fz(x, y):
     hit = tree.ray_cast(V((x, y, 1.5)), V((0, 0, -1)), 2.0)

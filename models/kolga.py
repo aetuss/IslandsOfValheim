@@ -71,8 +71,8 @@ MAT = {
     "Blades": material("IoV_KolgaBladesIce", (0.62, 0.74, 0.82), 0.3, 0.1),  # her fins: ragged ice
     "Teeth": material("IoV_KolgaTeethIce", (0.80, 0.86, 0.90), 0.4),
     "Mouth": material("IoV_KolgaMouthCold", (0.18, 0.17, 0.22), 0.6),
-    "Ice": material("IoV_KolgaMaidenIce", (0.72, 0.78, 0.82), 0.3, 0.05),  # her figure: pale ice (with a light of its own and bluer, the game's sky made her a saturated blue doll)
-    "Face": material("IoV_KolgaMaidenFace", (0.74, 0.79, 0.83), 0.3, 0.05),
+    "Ice": material("IoV_KolgaMaidenIce", (0.80, 0.77, 0.72), 0.6, 0.0),  # (matt, and warmer than she should look: the game's cyan shade made her pale grey a saturated blue doll; this lands as pale ice)  # her figure: pale ice (with a light of its own and bluer, the game's sky made her a saturated blue doll)
+    "Face": material("IoV_KolgaMaidenFace", (0.82, 0.79, 0.74), 0.6, 0.0),
     "Foam": material("IoV_KolgaFoamMane", (0.82, 0.86, 0.88), 1.0),        # her hair, sea-foam
     "Horn": material("IoV_KolgaHornBone", (0.46, 0.50, 0.55), 0.6),
 }
@@ -325,7 +325,7 @@ part("JawIcicles", "Blades", merge(icl), lambda p: only("Bone.005"))
 # face, long hair falling down her back and blown to one side, a pointed circlet; then set on the back of the skull
 # a giant's size, leaning a little back. All on the skull's bone (models/_face.py for her face)
 from _face import shape_face, lock
-MAT["Hair"] = material("IoV_KolgaMaidenHair", (0.76, 0.81, 0.85), 0.45, 0.05)
+MAT["Hair"] = material("IoV_KolgaMaidenHair", (0.82, 0.80, 0.76), 0.65, 0.0)
 MAT["Circlet"] = material("IoV_KolgaCirclet", (0.50, 0.62, 0.74), 0.25, 0.2)
 TORSO = [  # (y, half width, half depth, front-back shift, chest)
     (-0.16, 0.165, 0.115, -0.010, 0.0),
@@ -494,7 +494,7 @@ EYE_X = 0.032
 meyes = []
 for s in (1, -1):
     e = bmesh.new()
-    bmesh.ops.create_icosphere(e, subdivisions=1, radius=0.0115)
+    bmesh.ops.create_icosphere(e, subdivisions=1, radius=0.0155)  # (wider open: small and low under her brows she looked asleep, Fable's seventh review)
     bmesh.ops.scale(e, vec=(1.35, 0.55, 0.45), verts=e.verts)
     bmesh.ops.rotate(e, verts=e.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(s * 0.12, 3, "Z"))  # (a little raised at the outer corner)
     hit_ = head_bvh.ray_cast(V((s * EYE_X, EYE_Y - 0.002, HC.z + 0.3)), V((0.0, 0.0, -1.0)), 1.0)
@@ -769,10 +769,21 @@ def onface(x, y, lift=0.001):
     return tuple(HINGE + (MM @ V((x, y, front_z(x, y) + lift)) - HINGE) * HS)
 FD = (0.40, 0.50, 0.62)
 for s in (1, -1):
-    marks.append(stroke([onface(s * 0.012, EYE_Y + 0.021), onface(s * 0.032, EYE_Y + 0.027), onface(s * 0.053, EYE_Y + 0.02)], 0.0065 * FS, FD, part="MaidenFace", depth=0.04, outline=False, min_texels=0.3))
-    marks.append(stroke([onface(s * 0.019, EYE_Y + 0.004), onface(s * 0.032, EYE_Y + 0.009), onface(s * 0.047, EYE_Y + 0.006)], 0.0025 * FS, (0.40, 0.50, 0.62), part="MaidenFace", depth=0.04, outline=False, min_texels=0.3))
+    marks.append(stroke([onface(s * 0.012, EYE_Y + 0.021), onface(s * 0.032, EYE_Y + 0.027), onface(s * 0.053, EYE_Y + 0.02)], 0.0045 * FS, FD, part="MaidenFace", depth=0.04, outline=False, min_texels=0.3))
+    marks.append(stroke([onface(s * 0.015, EYE_Y + 0.006), onface(s * 0.032, EYE_Y + 0.0115), onface(s * 0.051, EYE_Y + 0.007)], 0.003 * FS, (0.34, 0.44, 0.56), part="MaidenFace", depth=0.04, outline=False, min_texels=0.3))
 MY_ = EYE_Y - 0.39 * HEAD_H
 marks.append(patch(onface(0.0, MY_ - 0.003), 0.012 * FS, (0.58, 0.68, 0.80), 0.3, part="MaidenFace"))  # (her lips a shade bluer: strong, they and the sockets came out as bruises)
+# her chest: frost lines in the ice (her collarbones, a line down her middle, a crack): a plain column, Fable's seventh review
+maiden_bvh = BVHTree.FromObject(bpy.data.objects["Maiden"], bpy.context.evaluated_depsgraph_get())
+def onchest(x, y):
+    w_ = HINGE + (MM @ V((x, y, 0.0)) - HINGE) * HS
+    h_ = maiden_bvh.ray_cast(w_ + V((0.0, 0.0, 3.0)), V((0.0, 0.0, -1.0)), 6.0)
+    return tuple(h_[0] + V((0.0, 0.0, 0.005))) if h_[0] is not None else tuple(w_)
+FROST = (0.86, 0.89, 0.90)
+for s in (1, -1):
+    marks.append(stroke([onchest(s * 0.025, 0.392), onchest(s * 0.075, 0.398), onchest(s * 0.125, 0.39)], 0.004 * FS, FROST, part="MaidenIce", depth=0.06, outline=False, min_texels=0.3))
+marks.append(stroke([onchest(0.0, 0.36), onchest(0.004, 0.29), onchest(0.0, 0.2)], 0.0035 * FS, FROST, part="MaidenIce", depth=0.06, outline=False, min_texels=0.3))
+marks.append(stroke([onchest(0.05, 0.16), onchest(0.07, 0.12), onchest(0.06, 0.07), onchest(0.08, 0.03)], 0.003 * FS, FROST, part="MaidenIce", depth=0.06, outline=False, min_texels=0.3))
 marks.append(stroke([onface(-0.021, MY_ + 0.001), onface(0.0, MY_ - 0.0015), onface(0.021, MY_ + 0.001)], 0.003 * FS, (0.30, 0.38, 0.50), part="MaidenFace", depth=0.04, outline=False, min_texels=0.3))
 paint(out, "kolga", 1024, up=(0.0, 1.0, 0.0), marks=marks, grain=0.8, density=0.15, grain_cap=(0.3, 0.12), densities={"MaidenFace": 6.0, "Maiden": 1.6, "MaidenHead": 1.6, "Arms": 1.6, "Hair": 1.4, "Eyes": 2.0})
 if preview:

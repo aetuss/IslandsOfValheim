@@ -211,7 +211,7 @@ MAT = {
     "Chain": material("IoV_KetillChainIron", (0.30, 0.27, 0.24), 0.7, 0.4),
     "Shard": material("IoV_KetillShardAmber", (0.80, 0.38, 0.10), 0.3, 0.0, (0.54, 0.21, 0.04)),  # (an ember: brighter, it clipped to pale yellow in the game)
     "Face": material("IoV_KetillFace", (0.50, 0.52, 0.42), 0.85),
-    "Eyes": material("IoV_KetillEyesDead", (0.62, 0.70, 0.64), 0.4, 0.0, (0.25, 0.30, 0.26)),  # (dead-pale, both dimly lit)
+    "Eyes": material("IoV_KetillEyesDead", (0.62, 0.70, 0.64), 0.4, 0.0, (0.12, 0.16, 0.13)),  # (dead-pale, both dimly lit: brighter, white dots in black, a skull's, Fable's seventh review)
     "Kelp": material("IoV_KetillKelp", (0.24, 0.29, 0.19), 0.9),
     "Lining": material("IoV_KetillHoodLining", (0.12, 0.12, 0.11), 1.0),
     "Belt": material("IoV_KetillBeltLeather", (0.28, 0.22, 0.17), 0.85),
@@ -867,7 +867,7 @@ for s in (1, -1):
         c = a.lerp(b, t)
         marks.append(stroke([tuple(c + (u * math.cos(math.tau * i / 16) + w * math.sin(math.tau * i / 16)) * 0.12) for i in range(17)], 0.03, (0.18, 0.14, 0.11), part="Bracers", depth=0.08))
 # the beard's locks: a light ridge down each, dark gaps between (no black mouth stroke: let his lower lip show)
-marks += beard_marks(beard_paths, stroke, "Beard", (0.46, 0.42, 0.35), (0.24, 0.22, 0.18), None, 0.008)  # (a softer step: stark, it was zebra stripes)# the boots: two rope wraps at the ankle, a crease, the turned-down cuff's leather darker (not stripes up the shin)
+marks += beard_marks(beard_paths, stroke, "Beard", (0.42, 0.39, 0.32), (0.28, 0.26, 0.21), None, 0.008)  # (softer again: in the game it was a grille, Fable's seventh review)# the boots: two rope wraps at the ankle, a crease, the turned-down cuff's leather darker (not stripes up the shin)
 for lo in (0.12,):
     marks.append(band((0, 1, 0), lo, lo + 0.03, (0.46, 0.40, 0.29), part="Boots"))  # (one rope, dull: two pale ones were a trainer's stripes)
 marks.append(band((0, 1, 0), -0.1, 0.045, (0.17, 0.13, 0.10), part="Boots"))  # (the sole)
@@ -895,7 +895,9 @@ for i in range(N):
         hp = rings[-1][i]
         marks.append(patch(tuple(hp.lerp(rings[-2][i], 0.4)), 0.07, (0.36, 0.38, 0.33), 0.75, part="Mantle"))
 for i, r_ in ((5, 0.15), (17, 0.12), (29, 0.18), (40, 0.14)):
-    marks.append(patch(tuple(rings[2][i]), r_, (0.44, 0.42, 0.35), 0.7, part="Mantle"))# the shard's warm light on the cloth behind it
+    marks.append(patch(tuple(rings[2][i]), r_, (0.44, 0.42, 0.35), 0.7, part="Mantle"))
+for i in range(3, N, max(1, N // 5)):  # (big soft stains down its back too: a plain sheet from behind, Fable's seventh review)
+    marks.append(patch(tuple(rings[len(rings) // 2][i]), 0.2, (0.44, 0.42, 0.35), 0.6, part="Mantle"))# the shard's warm light on the cloth behind it
 marks.append(patch(tuple(shard_c + V((0.0, 0.01, 0.03))), 0.14, (0.68, 0.42, 0.22), 0.7, part="Mantle", glow=(0.18, 0.07, 0.02)))  # (a halo: the ember's light on the cloth)
 # the plate's barnacles and rust
 marks.append(dots(tuple(plate_c + up_out * 0.13), 0.12, 6, 0.018, (0.62, 0.59, 0.52), part="Plate"))

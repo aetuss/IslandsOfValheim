@@ -147,11 +147,11 @@ MAT = {
     "Hood": material("IoV_OrmrHoodWool", (0.23, 0.23, 0.24), 0.95),
     "Lining": material("IoV_OrmrHoodLining", (0.12, 0.11, 0.11), 1.0),      # (the hood's rim closed to his head: no gap)
     "Ruff": material("IoV_OrmrRuffWet", (0.30, 0.29, 0.28), 1.0),           # wet dark wolf, behind his neck and on his right shoulder
-    "Beard": material("IoV_OrmrBeardGrey", (0.50, 0.49, 0.47), 1.0),
+    "Beard": material("IoV_OrmrBeardGrey", (0.42, 0.41, 0.40), 1.0),  # (a step darker: a white streak down his chest in the game, Fable's seventh review)
     "Belt": material("IoV_OrmrBeltLeather", (0.31, 0.26, 0.21), 0.85),
     "Iron": material("IoV_OrmrIronDull", (0.36, 0.37, 0.38), 0.65, 0.4),
     "Wood": material("IoV_OrmrTokensWood", (0.46, 0.39, 0.31), 0.9),
-    "Rope": material("IoV_OrmrRopeHemp", (0.50, 0.45, 0.36), 0.95),
+    "Rope": material("IoV_OrmrRopeHemp", (0.38, 0.34, 0.28), 0.95),  # (darker: the lightest, warmest thing on his front, it outshone the shard)
     "Claws": material("IoV_OrmrClawsHorn", (0.14, 0.13, 0.12), 0.6),
     "Eyes": material("IoV_OrmrEyeGrey", (0.52, 0.52, 0.50), 0.4),           # his right eye, still a man's
     "EyeCursed": material("IoV_OrmrEyeViolet", (0.36, 0.24, 0.55), 0.3, 0.0, (0.38, 0.22, 0.75)),  # his left, the curse's
@@ -368,7 +368,7 @@ part("EyeCursed", "EyeCursed", merge(eyes_l), lambda p: only("Head"))
 # ---- the beard: nine overlapping locks from his jaw, the top an inverted U round his mouth, a moustache of two
 # drooping locks (models/_face.py; one smooth shell read as a scarf, Fable's sixth review) ----
 locks_, beard_paths = beard(V((0.0, 0.0, 0.0)), around, lambda y, a: outer(y, a), n=9, angle=0.95, mouth_y=2.148, side_y=2.26,
-                            mouth_half=0.32, length=0.30, rnd=rnd, depth=0.55, curl_in=0.3, lie=0.012)
+                            mouth_half=0.32, length=0.25, rnd=rnd, depth=0.55, curl_in=0.3, lie=0.012)
 for s in (-1, 1):
     pts = [around(2.19, s * 0.05, outer(2.19, s * 0.05) + 0.008), around(2.17, s * 0.25, outer(2.17, s * 0.25) + 0.01),
            around(2.13, s * 0.42, outer(2.13, s * 0.42) + 0.012), around(2.08, s * 0.48, outer(2.08, s * 0.48) + 0.014)]
@@ -495,10 +495,10 @@ for k in range(3):
     path = []
     for i in range(40):
         a = math.tau * i / 40
-        y = 1.68 + 0.26 * math.sin(a) + 0.035 * k  # (high on his right (+x), low at his left; over the shard, not across it)
+        y = 1.68 + 0.26 * math.sin(a) + 0.028 * k  # (high on his right (+x), low at his left; over the shard, not across it)
         r = outer(y, a, -0.03, t=torso_tree, miss=0.12)
         path.append(around(y, a, min(r, 0.3) + 0.07 + 0.02 * k + 0.08 * max(0.0, math.sin(a)) * smooth01((y - 1.75) / 0.15), -0.03))  # (over the ruff on his right shoulder)
-    ropes.append(tube([tuple(p) for p in path], 0.03, sides=6, closed=True))  # (a real rope: thin, it read as a strap)
+    ropes.append(tube([tuple(p) for p in path], 0.024, sides=6, closed=True))  # (a real rope: thin, it read as a strap)
 part("Rope", "Rope", merge(ropes), lambda p: lean(body_w(p), "Spine2", 0.6))
 
 # ---- the belt: thick leather, a square buckle; his dead crew's arm-rings and tokens on cords ----
@@ -686,6 +686,9 @@ def crack(path_, w, tree_=None, rr=0.2):
         a = math.atan2(x, rr)
         pts3.append(around(y, a, outer(y, a, t=tree_) + 0.04))
     marks.append(stroke([tuple(p) for p in pts3], w, vein_c, part="Skin", depth=0.06, outline=False, glow=violet, min_texels=2.0, facing=(0.0, 0.0, 1.0)))  # (on his front only: it smeared onto his sides, the user saw)
+# (the skin round the veins darkened first: a pale grey border round them read as a torn shirt, Fable's seventh review)
+for x_, y_, r_ in ((0.02, 1.50, 0.13), (0.0, 1.64, 0.14), (-0.03, 1.78, 0.15), (-0.06, 1.92, 0.12), (0.06, 1.95, 0.1)):
+    marks.append(patch((x_, y_, fz(x_, y_)), r_, (0.31, 0.30, 0.31), 0.6, part="Skin", facing=(0.0, 0.0, 1.0)))
 crack(((0.025, 1.60), (-0.02, 1.70), (-0.05, 1.82), (-0.07, 1.93)), 0.03)
 crack(((-0.07, 1.93), (-0.08, 2.0), (-0.075, 2.08)), 0.024, rr=0.09)
 crack(((-0.05, 1.84), (-0.11, 1.87)), 0.015)
@@ -704,7 +707,7 @@ marks.append(stroke([(0.0, EYE_Y - 0.005, fz(0.0, EYE_Y - 0.005)), (0.0, EYE_Y -
 marks.append(patch((0.0, EYE_Y - 0.098, fz(0.0, EYE_Y - 0.098)), 0.016, (0.24, 0.21, 0.20), 0.8, part=F))
 marks.append(stroke([(-0.035, EYE_Y - 0.118, fz(-0.035, EYE_Y - 0.118)), (0.0, EYE_Y - 0.116, fz(0.0, EYE_Y - 0.116)), (0.035, EYE_Y - 0.118, fz(0.035, EYE_Y - 0.118))], 0.006, (0.17, 0.14, 0.14), part=F, depth=0.1, outline=False))
 # the beard's locks: a light ridge down each, dark between
-marks += beard_marks(beard_paths, stroke, "Beard", (0.58, 0.57, 0.54), (0.34, 0.33, 0.32), None, 0.009)  # (softer: at 0.64 over 0.28 the locks were stripes)
+marks += beard_marks(beard_paths, stroke, "Beard", (0.50, 0.49, 0.47), (0.30, 0.29, 0.28), None, 0.009)  # (softer: at 0.64 over 0.28 the locks were stripes)
 # light on the top planes (his shoulders, the hood's crown), so the dark masses part in shade
 for s in (-1, 1):
     marks.append(patch((s * 0.21, 1.98, -0.05), 0.1, (0.36, 0.36, 0.37), 0.5, part="Coat"))

@@ -33,13 +33,13 @@ def spow(v, e):
     return math.copysign(abs(v) ** e, v)
 
 MAT = {
-    "Skin": material("IoV_HafdisSkinAsh", (0.31, 0.30, 0.29), 0.9),        # charcoal-ash plates (their cracks painted, lit)
-    "Face": material("IoV_HafdisFaceAsh", (0.33, 0.32, 0.31), 0.9),
-    "Hair": material("IoV_HafdisHairAsh", (0.60, 0.60, 0.58), 1.0),        # ash grey, wild
+    "Skin": material("IoV_HafdisSkinAsh", (0.35, 0.34, 0.33), 0.9),  # (a step lighter, apart from the wrap and the feathers: one dark mass, Fable's seventh review)        # charcoal-ash plates (their cracks painted, lit)
+    "Face": material("IoV_HafdisFaceAsh", (0.39, 0.38, 0.36), 0.9),  # (lighter: her face was lost under her hair in the game)
+    "Hair": material("IoV_HafdisHairAsh", (0.54, 0.54, 0.52), 1.0),  # (a step down: it went cream in the sun)        # ash grey, wild
     "Feathers": material("IoV_HafdisFeathersBurnt", (0.25, 0.24, 0.23), 0.95),  # burnt dark grey, rust at the singed edges (painted)
     "Bone": material("IoV_HafdisWingBone", (0.44, 0.42, 0.38), 0.8),       # the wings' bare bone
     "Claws": material("IoV_HafdisClaws", (0.13, 0.12, 0.12), 0.6),
-    "Cloth": material("IoV_HafdisWrapScorched", (0.22, 0.20, 0.18), 1.0),  # the old dress, scorched
+    "Cloth": material("IoV_HafdisWrapScorched", (0.29, 0.24, 0.20), 1.0),  # (warmer: it was lost on her skin)  # the old dress, scorched
     "Gold": material("IoV_HafdisGoldBands", (0.60, 0.49, 0.30), 0.4, 0.7),
     "Eyes": material("IoV_HafdisEyesDawn", (0.96, 0.91, 0.74), 0.3, 0.0, (0.85, 0.74, 0.45)),  # white-gold, lit: the first dawn
 }
@@ -379,7 +379,7 @@ EYE_X = 0.032
 meyes = []
 for s in (1, -1):
     e = bmesh.new()
-    bmesh.ops.create_icosphere(e, subdivisions=1, radius=0.0115)
+    bmesh.ops.create_icosphere(e, subdivisions=1, radius=0.016)  # (bigger: she makes an offer, her eyes found at 5 m, Fable's seventh review)
     bmesh.ops.scale(e, vec=(1.35, 0.55, 0.45), verts=e.verts)
     bmesh.ops.rotate(e, verts=e.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(s * 0.14, 3, "Z"))
     hit_ = head_bvh_l.ray_cast(V((s * EYE_X, EYE_Y - 0.002, HC.z + 0.3)), V((0.0, 0.0, -1.0)), 1.0)
@@ -566,7 +566,7 @@ for side in ("l_", "r_"):
             L *= 0.55
         w = 0.34 + 0.1 * smooth01(u / 0.4)
         feathers.append(feather(root, d, L, w, 0.30 + 0.03 * (k % 2), ragged=burnt or rnd.random() < 0.3))
-        FEATHER_LINES.append((root + V((0, 0, 0.26)), root + d * L * 0.45 + V((0, 0, 0.26)), burnt))
+        FEATHER_LINES.append((root + V((0, 0, 0.26)), root + d * L * 0.45 + V((0, 0, 0.26)), burnt, u))
     for k in range(24):  # (the coverts: shorter, over the long ones' roots)
         u = 0.02 + 0.93 * k / 23
         root = edge_point(side, u) + V((0, -0.05, 0.0))
@@ -725,8 +725,10 @@ def onface(x, y, lift=0.001):
     return tuple(MH @ V((x, y, front_z(x, y) + lift)))
 FS = HSCL
 for s in (1, -1):
-    marks.append(stroke([onface(s * 0.012, EYE_Y + 0.021), onface(s * 0.032, EYE_Y + 0.026), onface(s * 0.053, EYE_Y + 0.019)], 0.006 * FS, (0.14, 0.13, 0.13), part="Face", depth=0.06, outline=False, min_texels=0.3))
+    marks.append(stroke([onface(s * 0.012, EYE_Y + 0.021), onface(s * 0.032, EYE_Y + 0.026), onface(s * 0.053, EYE_Y + 0.019)], 0.0042 * FS, (0.14, 0.13, 0.13), part="Face", depth=0.06, outline=False, min_texels=0.3))
     marks.append(stroke([onface(s * 0.019, EYE_Y + 0.004), onface(s * 0.032, EYE_Y + 0.009), onface(s * 0.047, EYE_Y + 0.006)], 0.003 * FS, (0.12, 0.11, 0.11), part="Face", depth=0.06, outline=False, min_texels=0.3))
+for s in (1, -1):  # (a soft dawn light round her eyes)
+    marks.append(patch(onface(s * EYE_X, EYE_Y), 0.022 * FS, (0.62, 0.56, 0.44), 0.45, part="Face", glow=(0.30, 0.25, 0.14)))
 MY_ = EYE_Y - 0.39 * HEAD_H
 marks.append(stroke([onface(-0.02, MY_ + 0.001), onface(0.0, MY_ - 0.001), onface(0.02, MY_ + 0.001)], 0.003 * FS, (0.12, 0.10, 0.10), part="Face", depth=0.06, outline=False, min_texels=0.3))
 for path_ in (((0.045, EYE_Y - 0.012), (0.05, EYE_Y - 0.04), (0.06, EYE_Y - 0.06), (0.055, EYE_Y - 0.085)),
@@ -734,10 +736,10 @@ for path_ in (((0.045, EYE_Y - 0.012), (0.05, EYE_Y - 0.04), (0.06, EYE_Y - 0.06
               ((-0.04, EYE_Y - 0.07), (-0.03, EYE_Y - 0.1), (-0.04, EYE_Y - 0.12))):
     marks.append(stroke([onface(x, y) for x, y in path_], 0.0035 * FS, DAWN, part="Face", depth=0.06, outline=False, glow=GLOWC, min_texels=0.3))
 # the feathers: dark shafts, singed rust edges, a light at some of their roots (the concept's)
-for a, b, burnt in FEATHER_LINES:
+for a, b, burnt, u in FEATHER_LINES:
     marks.append(stroke([tuple(a), tuple(b)], 0.03, (0.14, 0.13, 0.13), part="Feathers", depth=0.25, outline=False, min_texels=1.0))
-    if rnd.random() < 0.25:
-        marks.append(stroke([tuple(a), tuple(a.lerp(b, 0.5))], 0.04, DAWN, part="Feathers", depth=0.25, outline=False, glow=GLOWC, min_texels=1.0))
+    if u < 0.45 and rnd.random() < 0.45:  # (thin, down the shaft, on the inner wing only: wide dashes all over read as a barcode, Fable's seventh review)
+        marks.append(stroke([tuple(a), tuple(a.lerp(b, 0.7))], 0.018, DAWN, part="Feathers", depth=0.25, outline=False, glow=GLOWC, min_texels=0.6))
 for k in range(26):
     side = rnd.choice(("l_", "r_"))
     p = edge_point(side, rnd.random()) + V((0, -rnd.uniform(1.0, 3.2), 0.3))

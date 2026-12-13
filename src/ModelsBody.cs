@@ -216,6 +216,9 @@ namespace IslandsOfValheim
                     m.DisableKeyword("_METALLICGLOSSMAP");
                     m.DisableKeyword("_EMISSION");
                     if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", Color.black);
+                    // (its gloss from our numbers, not from the gloss map we took off: the Bonemaw's reads one, and with none
+                    // Kólga was full gloss and metal, the sky's blue in a mirror whatever her paint, 2026-12-13)
+                    if (m.HasProperty("_UseGlossmap")) m.SetFloat("_UseGlossmap", 0f);
                 }
                 m.name = "IoV_" + model + "_" + parts[i];
                 if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", painted != null ? painted : Texture2D.whiteTexture);
