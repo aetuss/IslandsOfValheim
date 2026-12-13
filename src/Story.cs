@@ -324,6 +324,7 @@ namespace IslandsOfValheim
                 body.m_name = "$iov_ketill";
                 body.m_boss = true;
                 body.m_bossEvent = "";
+                body.m_staggerWhenBlocked = false; // (a parry still blocks and still counts, but no longer staggers him: 2.4.0, the user's)
             }
             KetillBoss.Setup(go);
             CharacterDrop drops = go.GetComponent<CharacterDrop>();
@@ -411,6 +412,10 @@ namespace IslandsOfValheim
             body.m_name = keeper.Name;
             body.m_boss = true;
             body.m_bossEvent = "";
+            // A parry still blocks and still counts (the parry's own bonus, its stamina), but doesn't stagger a keeper:
+            // the game staggers a parried attacker only if it's m_staggerWhenBlocked (Humanoid.BlockAttack). Hafdís in
+            // Valhalla's ring is another prefab, her duel as it was (2.4.0, the user's).
+            body.m_staggerWhenBlocked = false;
             body.m_health = keeper.Health;
             keeper.Faction = body.m_faction;
             BaseAI ai = go.GetComponent<BaseAI>();
