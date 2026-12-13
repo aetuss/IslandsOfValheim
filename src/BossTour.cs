@@ -74,7 +74,8 @@ namespace IslandsOfValheim
             Vector3 faces = Facing(boss, -fwd);
             note(ours + " faces " + faces.ToString("F2") + ", " + theirs + " " + Facing(host, -fwd).ToString("F2") + " (its root " + boss.transform.forward.ToString("F2") + ")");
             Vector3 across = Vector3.Cross(Vector3.up, faces);
-            float apart = sea ? 14f : 1.25f;
+            float wide = Size(boss); // (a wide one apart from the game's by its size: Hafdís's 17 m wings lay over the valkyrie's, 2026-12-13)
+            float apart = sea ? 14f : Mathf.Max(1.25f, wide * 0.55f);
             Vector3 atOurs = stage - across * apart, atTheirs = stage + across * apart;
             atOurs.y = sea ? water : Ground(atOurs, stage.y);
             atTheirs.y = sea ? water : Ground(atTheirs, stage.y);
@@ -85,11 +86,12 @@ namespace IslandsOfValheim
             yield return Wait(2f);
             GripIn(boss);
             Parts(boss);
+            Parts(host, true); // (the game's, as it stands: where its own wings reach)
             Describe(boss);
             Describe(host);
             float tall = Height(boss);
             // (k: how much further every camera stands; a 75 m serpent framed by its length)
-            float k = sea ? Mathf.Max(1f, Size(boss) / 6f) : Mathf.Max(1f, tall / 3.2f); // (on land too: Grímr at 5.4 m filled the close shots with his belt, 2026-12-13)
+            float k = sea ? Mathf.Max(1f, Size(boss) / 6f) : Mathf.Max(1f, Mathf.Max(tall / 3.2f, wide / 8f)); // (on land too: Grímr at 5.4 m filled the close shots with his belt, 2026-12-13)
             if (sea) tall = Size(boss) / 1.8f;
             note("size " + Size(boss).ToString("F1") + " m, cameras x" + k.ToString("F1"));
             note(ours + " " + tall.ToString("F2") + " m tall, " + theirs + " " + Height(host).ToString("F2") + " m");
@@ -113,7 +115,7 @@ namespace IslandsOfValheim
                     // (where each faces: from its head to its eye, as posed; the root's turn isn't the body's)
                     Vector3 face = Facing(boss, fwd), mid = Centre(boss), them = Centre(host);
                     Vector3 side = Vector3.Cross(Vector3.up, face);
-                    Vector3 both = (mid + them) * 0.5f;
+                    Vector3 both = apart > 3f ? mid : (mid + them) * 0.5f; // (far apart: ours alone)
                     string name = "pose_" + Safe(clip.name) + "_" + Mathf.RoundToInt(f * 100f);
                     yield return Shoot(name + "_a_front", both + (face * 8f + side * 1.2f + Vector3.up * 0.6f) * k, both, Zoom(tall * 1.5f, 8f * k));
                     yield return Shoot(name + "_b_back", mid + (-face * 6f - side * 2f + Vector3.up * 0.8f) * k, mid, Zoom(tall * 1.35f, 6.3f * k));
@@ -451,11 +453,11 @@ namespace IslandsOfValheim
         // each part of its own body where it is as it stands (its idle pose), across the way it faces and its height and
         // depth from its root: a part reaching far out where it should not shows (a dark bar behind Grímr's neck,
         // 2026-12-13, never in the bind pose Blender draws)
-        static void Parts(GameObject go)
+        static void Parts(GameObject go, bool theirs = false)
         {
             foreach (SkinnedMeshRenderer r in go.GetComponentsInChildren<SkinnedMeshRenderer>())
             {
-                if (r.sharedMesh == null || !r.sharedMesh.name.StartsWith("IoV_skin")) continue;
+                if (r.sharedMesh == null || !theirs && !r.sharedMesh.name.StartsWith("IoV_skin") || theirs && !r.enabled) continue;
                 Mesh baked = new Mesh();
                 r.BakeMesh(baked, true);
                 Vector3[] v = baked.vertices;
@@ -467,7 +469,7 @@ namespace IslandsOfValheim
                     if (ix.Length == 0) continue;
                     Vector3 lo = Vector3.one * 1e9f, hi = -Vector3.one * 1e9f;
                     foreach (int i in ix) { Vector3 p = m.MultiplyPoint3x4(v[i]); lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
-                    note("part " + (s < mats.Length && mats[s] != null ? mats[s].name : "#" + s) + " x " + lo.x.ToString("F2") + ".." + hi.x.ToString("F2") + " y " + lo.y.ToString("F2") + ".." + hi.y.ToString("F2") + " z " + lo.z.ToString("F2") + ".." + hi.z.ToString("F2"));
+                    note((theirs ? "theirs " : "part ") + (s < mats.Length && mats[s] != null ? mats[s].name : "#" + s) + " x " + lo.x.ToString("F2") + ".." + hi.x.ToString("F2") + " y " + lo.y.ToString("F2") + ".." + hi.y.ToString("F2") + " z " + lo.z.ToString("F2") + ".." + hi.z.ToString("F2"));
                 }
                 Object.Destroy(baked);
             }

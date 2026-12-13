@@ -20,9 +20,18 @@ namespace IslandsOfValheim
         {
             Character body = go.GetComponent<Character>();
             BossKit.Steady(body, "Hafdís");
-            // a valkyrie's: dark bronze, pale gold, a warm gold glow
-            BossKit.TwoTone(go, "Hafdís", new Color(0.18f, 0.11f, 0.05f), new Color(0.55f, 0.38f, 0.16f), new Color(0.98f, 0.88f, 0.6f), Glow * 0.55f, 0.3f);
-            BossKit.AddGlow(go, Glow, 6f, 2f, "Hafdís");
+            // her own body (models/hafdis.py, 2026-12-13: no one should know the game's valkyrie in her), her light before
+            // her chest; else the old repaint, a valkyrie's: dark bronze, pale gold, a warm gold glow
+            bool own = Models.CreatureBody(go, "hafdis");
+            if (!own) BossKit.TwoTone(go, "Hafdís", new Color(0.18f, 0.11f, 0.05f), new Color(0.55f, 0.38f, 0.16f), new Color(0.98f, 0.88f, 0.6f), Glow * 0.55f, 0.3f);
+            BossKit.AddGlow(go, Glow, own ? 4f : 6f, 2f, "Hafdís");
+            Transform glow = BossKit.Bone(go.transform, BossKit.GlowChild), on;
+            Vector3 at;
+            if (own && glow != null && Models.BodyPoint(go, "hafdis", "@glowat", "spine2", out on, out at))
+            {
+                glow.SetParent(on, true);
+                glow.position = at;
+            }
             go.AddComponent<HafdisFight>();
             BossKit.RegisterLight(Mark, Glow, 3.5f, 4f, 1.8f);
             BossKit.RegisterLight(LastLight, Glow, 7f, 3.5f, 6f);
