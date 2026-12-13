@@ -454,7 +454,7 @@ for k, (y, op) in enumerate(HOOD):
         r = max(r, head_r + 0.03)
         edge = min(i, HN - i)
         if op > 0 and 2.08 < y < 2.26 and edge <= 1 and head_r > 0.02:
-            r = head_r + (0.008 if edge == 0 else 0.02)  # (its rim on his cheek)
+            r = head_r + (0.024 if edge == 0 else 0.032)  # (its rim on his cheek; 8 mm off, its thickness went into his face, the user saw)
         if op > 0 and y >= 2.28:
             r += 0.05 * max(0.0, math.cos(a)) ** 2  # (a brow, over his eyes: a shadow there, not a gap)
         if y < 2.1:
@@ -472,7 +472,7 @@ last = list(bm.verts)[-(HN + 2):-1]
 for a_, b_ in zip(last, last[1:]):
     bm.faces.new((a_, b_, tip))
 def hood_w(p):
-    k = smooth01((p.y - 2.0) / 0.12)
+    k = smooth01((p.y - 1.99) / 0.06)  # (on his head from his jaw up: three quarters on his back at the cheeks, it stayed as his head nodded walking and his face went into the rim, the user saw)
     return mix(lean(body_w(p), "Spine2", 0.5), only("Head"), k)
 part("Hood", "Hood", bm, hood_w, thick=0.015)
 # the lining: from the rim back to his head, near black, so nothing behind the rim is ever open
