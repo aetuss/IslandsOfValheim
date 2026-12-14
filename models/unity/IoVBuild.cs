@@ -44,6 +44,21 @@ public static class IoVBuild
                 texture.SaveAndReimport();
                 continue;
             }
+            if (path.EndsWith("_metal.png"))
+            {
+                // armour's metal map (models/_paint.py, shine): where it is bare metal, in every channel; data, not colour
+                texture.textureType = TextureImporterType.Default;
+                texture.sRGBTexture = false;
+                texture.mipmapEnabled = true;
+                texture.wrapMode = TextureWrapMode.Clamp;
+                texture.filterMode = FilterMode.Point;
+                texture.alphaSource = TextureImporterAlphaSource.FromInput;
+                texture.isReadable = false;
+                texture.textureCompression = TextureImporterCompression.CompressedHQ;
+                texture.assetBundleName = Bundle;
+                texture.SaveAndReimport();
+                continue;
+            }
             texture.textureType = TextureImporterType.Sprite;
             texture.spriteImportMode = SpriteImportMode.Single;
             texture.alphaIsTransparency = true;

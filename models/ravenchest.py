@@ -196,7 +196,7 @@ for side in (-1, 1):
 heads = [[(-0.9, 0.0), (0.9, 0.0)]]  # (one line: the two heads read as a domino's eyes, Fable's eighth review)
 marks += glyph(tuple(clasp + Vector((0, 0, 0.009))), (1, 0, 0), (0, 1, 0), heads, 0.024, 0.0040, (0.30, 0.30, 0.32), part="Silver", facing=(0, 0, 1))
 marks.append(band((0, 1, 0), 1.30, 1.70, (0.36, 0.37, 0.42), 0.30, part="Feathers", facing=(0, 1, 0), facing_min=0.2))
-paint(out, "ravenchest", 512, up=(0.0, 1.0, 0.0), marks=marks, grain=0.4)
+paint(out, "ravenchest", 512, up=(0.0, 1.0, 0.0), marks=marks, grain=0.4, shine=True)
 g.write_objects(out, "ravenchest", body, worn, adjust=jerkin_on_body)
 
 proof(body, "rchest", ground, (("front", (0.0, 1.25, 4.0), (0.0, 1.25, 0.0)), ("back", (0.0, 1.25, -4.0), (0.0, 1.25, 0.0)), ("three", (2.6, 1.6, 3.0), (0.0, 1.25, 0.0)), ("side", (4.0, 1.3, 0.0), (0.0, 1.3, 0.0))), 1.25, (700, 900))

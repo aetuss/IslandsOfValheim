@@ -234,7 +234,10 @@ namespace IslandsOfValheim
             Plugin.Debug(thing.name + ": the old look " + was.min.y.ToString("F3") + ".." + was.max.y.ToString("F3") + ", its collider " +
                 (hasCollider ? rests.min.y.ToString("F3") + ".." + rests.max.y.ToString("F3") : "none"));
 
-            Paint(mine, model, looks, shader);
+            // (armour, on the ground and on the head, on the game's armour material as worn armour is: ModelsWorn.cs)
+            ItemDrop.ItemData.ItemType kind = shared != null ? shared.m_itemType : ItemDrop.ItemData.ItemType.None;
+            bool armour = kind == ItemDrop.ItemData.ItemType.Helmet || kind == ItemDrop.ItemData.ItemType.Chest || kind == ItemDrop.ItemData.ItemType.Legs || kind == ItemDrop.ItemData.ItemType.Shoulder;
+            Paint(mine, model, looks, shader, armour);
             // The old look gone for good: its renderers off and their meshes taken away (so nothing can show them
             // again), and the thing's own levels of detail let go (they only ever switched between old looks).
             foreach (Renderer r in old)
@@ -321,14 +324,23 @@ namespace IslandsOfValheim
         // 2.3.x's first models copied the old material, its other maps, its glow and its colouring came along, and
         // the storm glass and the charm showed blue all over, the user saw), its painted texture (models/_paint.py:
         // its colours are in it), its gloss and metal, and its light.
-        static void Paint(List<Renderer> mine, string model, Dictionary<string, Look> looks, Shader shader)
+        static void Paint(List<Renderer> mine, string model, Dictionary<string, Look> looks, Shader shader, bool armour = false)
         {
             Texture2D painted = Bundle.LoadAsset<Texture2D>(model + "_tex");
             Texture2D glowMap = Bundle.LoadAsset<Texture2D>(model + "_glow"); // (where it gives light, if anywhere: its runes, embers, cracks)
+            Texture2D metal = armour ? Bundle.LoadAsset<Texture2D>(model + "_metal") : null;
             foreach (Renderer r in mine)
             {
                 Look look;
                 if (!looks.TryGetValue(r.gameObject.name, out look)) { Plugin.Log.LogWarning(model + ": no look for its part " + r.gameObject.name + "; grey"); look.Colour = new Color(0.6f, 0.6f, 0.6f); look.Gloss = 0.2f; }
+                Material worn = armour ? ArmourMaterial(model, r.gameObject.name, look, painted, metal, glowMap) : null;
+                if (worn != null)
+                {
+                    Material[] each = new Material[Mathf.Max(1, r.sharedMaterials.Length)];
+                    for (int i = 0; i < each.Length; i++) each[i] = worn;
+                    r.sharedMaterials = each;
+                    continue;
+                }
                 Material m = new Material(shader);
                 m.name = "IoV_" + model + "_" + r.gameObject.name;
                 if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", painted != null ? painted : Texture2D.whiteTexture);

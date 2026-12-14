@@ -35,10 +35,16 @@ def kind_of(name):
             return kind
     return "plain"
 
+# what shines as metal on armour (its metal map): the metal kind, and mail (painted plain, rings too fine to rust)
+def bare_metal(name):
+    return kind_of(name) == "metal" or "mail" in name.lower()
+
 DENSITY = 300.0  # texels a metre, for every model (about the hardtack's and the meat's: Fable's third review); a picture
 # at least 128 (a fragment's 64 came out in blocks, seen close and as an icon)
 
-def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, density=1.0, grains=None, densities=None, grain_cap=None):
+def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, density=1.0, grains=None, densities=None, grain_cap=None, shine=False):
+    # (shine: armour's metal map too, <name>_metal.png, where it is bare metal: the game draws it on its armour's own
+    # material, which shines there as the game's armour does, src/ModelsWorn.cs; the user saw ours dull, 2026-12-14)
     # (densities: a part's own times the density, by a word of its object's name: a boss's face at 2.5, so it has
     # room for a face, Fable's sixth review; grain_cap: the paint's patches no bigger than so many metres along and
     # across, for a creature, whose few texels a metre made them camouflage blotches a quarter metre wide)
@@ -159,6 +165,8 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, densit
         _build(m, base, kind_of(m.name), span, upv, image, m.get("iov_ao_span"))
     sc.cycles.samples = 32
     bpy.ops.object.bake(type="EMIT")
+    if shine and any(bare_metal(m.name) for m in mats):
+        _metal_map(out, name, sc, mats, size)
     glow = _marks_and_glow(image, where, facing, which, mats, lo, span, marks or [], size, grain, upv, grains, grain_cap)
     image.filepath_raw = os.path.join(out, name + "_tex.png")
     image.file_format = "PNG"
@@ -170,6 +178,30 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, densit
     print("IoV painted:", name, size, "marks", len(marks or []), "glow map" if glow is not None else "no glow")
     if os.environ.get("IOV_LOOK"):
         _look(os.environ["IOV_LOOK"], name, mats, image, glow, meshes, span)
+
+# ---- the metal map: each part's "iov_metal" baked (bare metal white, rust and the rest black), all four channels ----
+def _metal_map(out, name, sc, mats, size):
+    import numpy as np
+    baked = bpy.data.images.new("iov_metal_bake", size, size, alpha=False, float_buffer=True)
+    baked.colorspace_settings.name = "Non-Color"
+    for m in mats:
+        nt = m.node_tree
+        outn = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+        nt.links.new(nt.nodes["iov_metal"].outputs[0], outn.inputs["Surface"])
+        tex = nt.nodes.active
+        tex.image = baked
+    sc.cycles.samples = 16
+    bpy.ops.object.bake(type="EMIT")
+    v = np.clip(_pixels(baked, size)[:, 0], 0.0, 1.0)
+    img = bpy.data.images.new(name + "_metal", size, size, alpha=True)
+    img.colorspace_settings.name = "Non-Color"
+    flat = np.repeat(v[:, None], 4, axis=1).astype(np.float32)
+    img.pixels.foreach_set(flat.reshape(-1))
+    img.update()
+    img.filepath_raw = os.path.join(out, name + "_metal.png")
+    img.file_format = "PNG"
+    img.save()
+    print("IoV metal map:", name, "bare metal on %.0f%% of it" % (100.0 * float((v > 0.5).mean())))
 
 # ---- the data passes: one float picture each, baked on the same unwrapping ----
 def _data_pass(sc, mats, size, what, make):
@@ -601,6 +633,13 @@ def _build(m, base, kind, span, upv, image, ao_span=None):
     L(temp.outputs[2], emit.inputs["Color"])
     outn = N("ShaderNodeOutputMaterial")
     L(emit.outputs[0], outn.inputs["Surface"])
+    # where it is bare metal, for its metal map (paint's shine): its metal white, its rust and every other kind black
+    metal = N("ShaderNodeEmission")
+    metal.name = "iov_metal"
+    if rust is not None:
+        L(clamp(mul_add(rust, -1.3, 1.0), 0.0, 1.0), metal.inputs["Color"])
+    else:
+        metal.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0) if bare_metal(m.name) else (0.0, 0.0, 0.0, 1.0)
     tex = N("ShaderNodeTexImage")
     tex.image = image
     tex.interpolation = "Closest"

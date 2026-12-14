@@ -99,5 +99,5 @@ marks = [band((0, 0, 1), -0.01, 0.014, (0.28, 0.30, 0.36), 0.7, part="Felt", fac
          patch((-W / 2 + 0.02, 0.0, 0.06), 0.035, (0.30, 0.32, 0.38), 0.6, part="Felt")]
 # its icon from in front, three-quarters, a little above: the bicorne's shape, its brim up off the crown, its braid
 # and cockade (Fable's third review); on the ground it stands as worn (stand)
-export(out, "captainhat", icon_from=(0.42, -0.90, 0.30), icon_roll=-4.0, fit=True, seat=(0.0, 0.065, 0.0), marks=marks, grain=0.45, stand=True)
+export(out, "captainhat", icon_from=(0.42, -0.90, 0.30), icon_roll=-4.0, fit=True, seat=(0.0, 0.065, 0.0), marks=marks, grain=0.45, stand=True, shine=True)
 pictures(out, "captainhat", (0.0, 0.0, H / 2), 0.4)

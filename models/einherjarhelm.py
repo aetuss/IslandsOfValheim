@@ -153,6 +153,6 @@ marks.append(band((0, 0, 1), -0.03, 0.03, (0.34, 0.35, 0.36), 0.40, part="Steel"
 
 seat = seat_of([o for o in scene().objects if o.type == "MESH"])
 # its icon three-quarters from the front, a little above (the band, the nasal and the mail's fall)
-export(out, "einherjarhelm", icon_from=(0.55, -0.85, 0.28), icon_roll=-3.0, fit=True, seat=seat, marks=marks, grain=0.45, stand=True)
+export(out, "einherjarhelm", icon_from=(0.55, -0.85, 0.28), icon_roll=-3.0, fit=True, seat=seat, marks=marks, grain=0.45, stand=True, shine=True)
 proof_hat("einherjarhelm", [o for o in scene().objects if o.type == "MESH"], head)  # (after the export: with its paint)
 pictures(out, "einherjarhelm", (0.0, 0.0, 0.05), 0.42)

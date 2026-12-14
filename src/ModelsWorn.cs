@@ -26,6 +26,54 @@ namespace IslandsOfValheim
             return playerBody;
         }
 
+        // The game's own armour material (its iron chest's, on the game's creature shader: how its armour is lit, wet in
+        // the rain, and shining where its metal map says: bare metal at its metal gloss, the rest at its gloss; the
+        // 2026-12-14 tour read the game's armour so, the user saw ours dull beside it on the Standard shader)
+        static Material armourBasis;
+        static Material ArmourBasis()
+        {
+            if (armourBasis != null) return armourBasis;
+            GameObject chest = PrefabManager.Instance.GetPrefab("ArmorIronChest");
+            if (chest != null)
+                foreach (SkinnedMeshRenderer r in chest.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    if (r.sharedMaterial != null && r.sharedMaterial.HasProperty("_MetallicGlossMap") && r.sharedMaterial.HasProperty("_MetalGloss")) { armourBasis = r.sharedMaterial; break; }
+            if (armourBasis == null) Plugin.Log.LogWarning("The game's armour material wasn't found: our armour stays on the Standard shader");
+            return armourBasis;
+        }
+
+        // A part of our armour on it: our picture, our metal map (none: no bare metal), its gloss; none of the game's
+        // maps. Null if the game's material isn't there.
+        static Material ArmourMaterial(string model, string part, Look look, Texture2D painted, Texture2D metal, Texture2D glowMap)
+        {
+            Material basis = ArmourBasis();
+            if (basis == null) return null;
+            Material m = new Material(basis);
+            m.name = "IoV_" + model + "_" + part;
+            foreach (string map in m.GetTexturePropertyNames()) { m.SetTexture(map, null); m.SetTextureScale(map, Vector2.one); m.SetTextureOffset(map, Vector2.zero); }
+            m.DisableKeyword("_NORMALMAP");
+            m.DisableKeyword("_EMISSION");
+            if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", Color.black);
+            m.SetTexture("_MainTex", painted != null ? painted : Texture2D.whiteTexture);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", painted != null ? Color.white : look.Colour);
+            // (a metal part's picture lighter: bare metal shows no colour of its own, only what it mirrors, and our steel,
+            // painted dark for the Standard shader, was near black beside the game's grey iron, the 2026-12-14 tour)
+            if (painted != null && metal != null && look.Metallic > 0f && m.HasProperty("_Color"))
+            {
+                float k = Mathf.Min(1.3f, 0.80f / Mathf.Max(0.05f, look.Colour.maxColorComponent)); // (1.5 was a mirror in the sun from in front)
+                m.SetColor("_Color", new Color(k, k, k, 1f));
+            }
+            m.EnableKeyword("_METALLICGLOSSMAP");
+            m.SetTexture("_MetallicGlossMap", metal != null ? metal : Texture2D.blackTexture);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 1f);
+            if (m.HasProperty("_MetalColor")) m.SetColor("_MetalColor", Color.white);
+            if (m.HasProperty("_UseGlossmap")) m.SetFloat("_UseGlossmap", 0f);
+            if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", look.Gloss);
+            // (bare metal about as the game's: its iron 0.73, its flametal 0.65, its padded 0.81; steel 0.65, gold 0.75)
+            if (m.HasProperty("_MetalGloss")) m.SetFloat("_MetalGloss", Mathf.Clamp(look.Gloss + 0.35f, 0.60f, 0.75f));
+            Glow(m, look, glowMap);
+            return m;
+        }
+
         // The item's worn look made ours: the game's skinned meshes under its "attach_skin" taken out, ours put in,
         // and the game's painting of the body for it (its armour material) left off. False: it keeps the game's.
         internal static bool Wear(string prefab, string model)
@@ -85,11 +133,14 @@ namespace IslandsOfValheim
             if (shader == null) shader = body.sharedMaterial != null ? body.sharedMaterial.shader : null;
             Texture2D painted = Bundle.LoadAsset<Texture2D>(model + "_tex");
             Texture2D glowMap = Bundle.LoadAsset<Texture2D>(model + "_glow");
+            Texture2D metal = Bundle.LoadAsset<Texture2D>(model + "_metal");
             Material[] materials = new Material[parts.Count];
             for (int i = 0; i < parts.Count; i++)
             {
                 Look look;
                 if (!looks.TryGetValue(parts[i], out look)) { look.Colour = new Color(0.6f, 0.6f, 0.6f); look.Gloss = 0.2f; }
+                Material armour = ArmourMaterial(model, parts[i], look, painted, metal, glowMap);
+                if (armour != null) { materials[i] = armour; continue; }
                 Material m = new Material(shader);
                 m.name = "IoV_" + model + "_" + parts[i];
                 if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", painted != null ? painted : Texture2D.whiteTexture);
@@ -317,6 +368,7 @@ namespace IslandsOfValheim
             bool shaded = normals.Count == points.Count && normals.TrueForAll(x => x.sqrMagnitude > 0.5f);
             if (shaded) mesh.SetNormals(normals);
             else mesh.RecalculateNormals();
+            mesh.RecalculateTangents(); // (the game's armour shader lights by them: without, a shade can fall black)
             mesh.RecalculateBounds();
             return mesh;
         }

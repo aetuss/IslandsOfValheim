@@ -122,7 +122,7 @@ marks.append(band((0, 1, 0), 0.0, 0.30, (0.18, 0.16, 0.14), 0.5, part="Wool"))
 for thigh in thighs:
     for tt, a0, a1 in ((0.35, -0.9, -0.2), (0.55, 0.3, 1.0), (0.80, -0.6, 0.2), (0.93, -0.4, 0.5)):
         marks.append(stroke([tuple(thigh(tt, a0, 0.024)), tuple(thigh(tt + 0.07, (a0 + a1) / 2, 0.025)), tuple(thigh(tt + 0.03, a1, 0.024))], 0.006, (0.16, 0.15, 0.15), part="Wool", depth=0.03))
-paint(out, "einherjarlegs", 512, up=(0.0, 1.0, 0.0), grain=0.5, marks=marks)
+paint(out, "einherjarlegs", 512, up=(0.0, 1.0, 0.0), grain=0.5, marks=marks, shine=True)
 g.write_objects(out, "einherjarlegs", body, worn, adjust=legs_follow)
 
 proof(body, "legs", ground, (("front", (0.0, 0.6, 4.0), (0.0, 0.6, 0.0)), ("back", (0.0, 0.6, -4.0), (0.0, 0.6, 0.0)), ("side", (4.0, 0.6, 0.0), (0.0, 0.6, 0.0))), 1.3, (600, 900))

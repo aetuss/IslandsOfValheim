@@ -84,6 +84,15 @@ namespace IslandsOfValheim
                 if (s.m_armor < 14f && k != ItemDrop.ItemData.ItemType.Shoulder) continue;
                 note("vanilla " + g.name + " (" + k + "): armour " + s.m_armor + " +" + s.m_armorPerLevel + "/level to q" + s.m_maxQuality + ", weight " + s.m_weight + ", pace " + s.m_movementModifier + ", set " + s.m_setName + " " + (s.m_setStatusEffect != null ? s.m_setStatusEffect.name : "") + ", equip " + (s.m_equipStatusEffect != null ? s.m_equipStatusEffect.name : ""));
             }
+            // the game's worn armour, its materials (how theirs shine: shader, maps, numbers), beside ours
+            foreach (string name in new[] { "ArmorIronChest", "HelmetIron", "ArmorFlametalChest", "ArmorCarapaceChest", "ArmorPaddedCuirass", "HelmetPadded", "ArmorLeatherChest", BrokkrGoods.EinherjarChest, BrokkrGoods.EinherjarHelm })
+            {
+                GameObject g = ObjectDB.instance.GetItemPrefab(name);
+                if (g == null) { note("materials: no " + name); continue; }
+                foreach (Renderer r in g.GetComponentsInChildren<Renderer>(true))
+                    foreach (Material m in r.sharedMaterials)
+                        if (m != null) note("materials " + name + " " + r.GetType().Name + " " + r.gameObject.name + ": " + Described(m));
+            }
             int unset = only.IndexOf("-unset:");
             if (unset >= 0)
                 foreach (string key in only.Substring(unset + 7).Split(','))
@@ -471,6 +480,32 @@ namespace IslandsOfValheim
             return prefab.Substring(4).ToLowerInvariant();
         }
         const string HermodShoe = Hermod.Shoe;
+
+        // a material as it is: its shader, keywords and every property (maps with their size and scale)
+        static string Described(Material m)
+        {
+            System.Text.StringBuilder s = new System.Text.StringBuilder(m.name + " (" + m.shader.name + ") keywords [" + string.Join(" ", m.shaderKeywords) + "] queue " + m.renderQueue);
+            Shader sh = m.shader;
+            for (int i = 0; i < sh.GetPropertyCount(); i++)
+            {
+                string p = sh.GetPropertyName(i);
+                switch (sh.GetPropertyType(i))
+                {
+                    case UnityEngine.Rendering.ShaderPropertyType.Texture:
+                        Texture t = m.GetTexture(p);
+                        s.Append(" | " + p + "=" + (t != null ? t.name + " " + t.width + "x" + t.height + " x" + m.GetTextureScale(p).ToString("F2") : "-"));
+                        break;
+                    case UnityEngine.Rendering.ShaderPropertyType.Color:
+                    case UnityEngine.Rendering.ShaderPropertyType.Vector:
+                        s.Append(" | " + p + "=" + m.GetVector(p).ToString("F2"));
+                        break;
+                    default:
+                        s.Append(" | " + p + "=" + m.GetFloat(p).ToString("F2"));
+                        break;
+                }
+            }
+            return s.ToString();
+        }
 
         static string Short(string prefab) { return prefab.StartsWith("IoV_") ? prefab.Substring(4) : "vanilla_" + prefab; }
 

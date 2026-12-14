@@ -195,7 +195,7 @@ wolf = [[(-0.9, 0.95), (-0.55, 0.5), (-0.75, 0.05), (0.0, -0.95), (0.75, 0.05), 
 marks += glyph(tuple(front + Vector((0, 0.002, 0.022))), (1, 0, 0), (0, 1, 0), wolf, 0.042, 0.0045, (0.36, 0.27, 0.14), part="Gold", facing=(0, 0, 1))
 marks.append(stroke([tuple(p) for p in t.ring(0.982, 0.051, count=36)], 0.0030, (0.50, 0.40, 0.27), part="Belt", depth=0.02))
 marks.append(stroke([tuple(p) for p in t.ring(1.048, 0.049, count=36)], 0.0030, (0.50, 0.40, 0.27), part="Belt", depth=0.02))
-paint(out, "einherjarchest", 512, up=(0.0, 1.0, 0.0), marks=marks, grain=0.4)
+paint(out, "einherjarchest", 512, up=(0.0, 1.0, 0.0), marks=marks, grain=0.4, shine=True)
 g.write_objects(out, "einherjarchest", body, worn, adjust=hauberk_on_body)
 
 proof(body, "chest", ground, (("front", (0.0, 1.25, 4.0), (0.0, 1.25, 0.0)), ("back", (0.0, 1.25, -4.0), (0.0, 1.25, 0.0)), ("three", (2.6, 1.6, 3.0), (0.0, 1.25, 0.0))), 1.25, (700, 900))
