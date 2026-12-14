@@ -356,7 +356,7 @@ namespace IslandsOfValheim
         // (the user's, 2026-12-14: no cloud, the six seconds of the ravens' strikes; not to bosses, nor to Valhalla's
         // einherjar). Kept on every client by the player's id, so it holds for the creatures whichever client runs them.
 
-        const float Lost = 6f;
+        const float Lost = 6.5f; // (the last blow at 5.85 s, a little room past it)
         static readonly Dictionary<ZDOID, float> hidden = new Dictionary<ZDOID, float>();
         static readonly List<ZDOID> over = new List<ZDOID>();
 
@@ -408,6 +408,17 @@ namespace IslandsOfValheim
             static void Postfix(Transform me, Character target, ref bool __result)
             {
                 if (__result && Any() && Hidden(target) && !Immune(me)) __result = false;
+            }
+        }
+
+        // a creature that hunts the player (a raid's) finds the nearest one without sensing them: not a hidden one
+        // (Fable's follow-up review)
+        [HarmonyPatch(typeof(BaseAI), "FindEnemy")]
+        static class LostHunt
+        {
+            static void Postfix(BaseAI __instance, ref Character __result)
+            {
+                if (__result != null && Any() && Hidden(__result) && !Immune(__instance.transform)) __result = null;
             }
         }
 

@@ -328,7 +328,7 @@ namespace IslandsOfValheim
                 }
                 Day(0.5f);
                 // the set's bonus fired: the Einherjar's rise (a blow that would kill: health to nothing), the Raven's
-                // ravens and cloud (a foe near, health low); each looked at as it happens
+                // ravens, and six seconds of foes losing you (a foe near, health low); each looked at as it happens
                 if (set == "einherjar" || set == "raven")
                 {
                     BrokkrGoods.Ready(player);
