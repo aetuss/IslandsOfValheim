@@ -212,7 +212,7 @@ Brokkr, one of the dwarf smiths, sells two armour sets. Each piece gives armour 
 | Set | When | Pieces (armour) | All four |
 |---|---|---|---|
 | Einherjar (heavy, a little slower) | once Starkaðr has been beaten | Einherjar Helm (40), Hauberk (45), Greaves (35), Cloak (15): 750, 1250, 1000 and 500 coins | A killing blow leaves you standing and a golden light heals you; your block is a quarter stronger. |
-| Raven (light) | once Odin has blessed you (each player's own) | Raven Hood (30), Jerkin (40), Leggings (30), Cloak (10): 500, 1000, 750 and 250 coins | When you're badly hurt, Huginn and Muninn strike your foes and hide you in a dark mist that your foes lose you in; you're quieter while sneaking and hit a quarter harder. |
+| Raven (light) | once Odin has blessed you (each player's own) | Raven Hood (30), Jerkin (40), Leggings (30), Cloak (10): 500, 1000, 750 and 250 coins | When you're badly hurt, Huginn and Muninn strike your foes for six seconds, and for those six seconds your foes lose you; you're quieter while sneaking and hit a quarter harder. |
 
 </details>
 

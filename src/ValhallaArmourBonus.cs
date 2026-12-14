@@ -11,13 +11,13 @@ namespace IslandsOfValheim
     //   blow that would kill you leaves you at 1 health and Valhalla's light gives back three tenths of it over three
     //   seconds (they fall each day in the yard and rise again by evening);
     // - the Raven's: quieter, a quarter more damage while sneaking, and once in a quarter of an hour of play, hard pressed (under
-    //   a quarter of your health, a foe near), Huginn and Muninn come down at your foes and leave a dark cloud: whoever
-    //   is in it can't be seen, heard or followed by a creature from outside it or through it.
+    //   a quarter of your health, a monster near), Huginn and Muninn come down at your foes and strike them for six
+    //   seconds, and for those six seconds creatures can't see, hear or follow you, wherever you go.
     // The two triggered bonuses don't fire, and don't use their time, in Valhalla or with a boss near (the user's). Their
     // time is play time (as the game's forsaken power: it runs while you play, not while you're away, and sleep doesn't
     // skip it), kept with the player as seconds left; an icon at the top of the screen counts it down.
     // Multiplayer: the triggers are the local player's own (a player's damage and death are handled on their own
-    // client); what's seen and the cloud go to everyone by a routed call, and each client keeps the cloud for the
+    // client); what's seen and who's hidden go to everyone by a routed call, and each client keeps it for the
     // creatures it runs (a creature's mind runs on its owner's client), so it works whoever owns them.
     // Path of Valheiman patches the same methods: only postfixes and prefixes that never skip the game's own.
     static class ArmourBonus
@@ -28,7 +28,7 @@ namespace IslandsOfValheim
         const string BonusRpc = "IoV_ArmourBonus";
         // (every quarter of an hour of play, twice in a game day: the user's, 2026-12-14; it was half an hour)
         const float Every = 900f, RiseHeal = 0.30f, RiseOver = 3f, BlockPower = 1.25f, SneakDamage = 1.25f;
-        const float Pressed = 0.25f, FoeNear = 30f, BossNear = 80f, FogRadius = 5f, FogLasts = 8f;
+        const float Pressed = 0.25f, FoeNear = 30f, BossNear = 80f;
         static int einherjarHash, ravenHash, riseRestHash, ravensRestHash;
 
         internal static void Register(StatusEffect einherjar, StatusEffect ravens)
@@ -243,7 +243,7 @@ namespace IslandsOfValheim
             Plugin.Debug("Raven: Huginn and Muninn come for " + p.GetPlayerName() + " (" + near.Count + " foes near)");
         }
 
-        // Each raven strikes its foe three times while the cloud lasts (the user's, 2026-12-14: they came and went in
+        // Each raven strikes its foe three times in six seconds (the user's, 2026-12-14: they came and went in
         // a second and struck nobody): a buffet, and Odin's own blow, past any armour or resistance (the plain damage no
         // creature resists; a beak's pierce barely scratched a draugr, the user's): an eighth of the foe's health, never
         // less than 120, so it counts in any land. Each raven's last blow staggers its foe (the plain damage itself never
@@ -265,19 +265,22 @@ namespace IslandsOfValheim
                 hit.m_pushForce = RavenPush;
                 hit.m_hitType = HitData.HitType.PlayerHit;
                 // (no attacker: a creature hit turns on its attacker and learns where they stand, MonsterAI.OnDamaged,
-                // and the ravens' blows mustn't point it back at the player the cloud is hiding)
+                // and the ravens' blows mustn't point it back at the player the ravens are hiding)
                 foe.Damage(hit);
                 if (k == RavenFlight.Strikes - 1 && !foe.IsDead()) foe.Stagger(hit.m_dir);
             }
         }
 
-        // ---- what's seen, and the cloud, for everyone ----
+        // ---- what's seen, and who the ravens hide, for everyone ----
 
         static void Send(int kind, Vector3 at, List<Character> foes)
         {
+            Player me = Player.m_localPlayer;
+            ZNetView mine = me != null ? me.GetComponent<ZNetView>() : null;
             ZPackage pkg = new ZPackage();
             pkg.Write(kind);
             pkg.Write(at);
+            pkg.Write(mine != null && mine.IsValid() ? mine.GetZDO().m_uid : ZDOID.None);
             pkg.Write(foes != null ? foes.Count : 0);
             if (foes != null)
                 foreach (Character f in foes)
@@ -294,6 +297,7 @@ namespace IslandsOfValheim
         {
             int kind = pkg.ReadInt();
             Vector3 at = pkg.ReadVector3();
+            ZDOID player = pkg.ReadZDOID();
             int n = pkg.ReadInt();
             List<Vector3> foes = new List<Vector3>();
             List<Character> who = new List<Character>();
@@ -304,7 +308,7 @@ namespace IslandsOfValheim
                 GameObject go = id != ZDOID.None && ZNetScene.instance != null ? ZNetScene.instance.FindInstance(id) : null;
                 who.Add(go != null ? go.GetComponent<Character>() : null);
             }
-            Got(kind, at, foes, who);
+            Got(kind, at, player, foes, who);
         }
 
         [HarmonyPatch(typeof(Game), "Start")]
@@ -312,7 +316,7 @@ namespace IslandsOfValheim
         {
             static void Postfix()
             {
-                fogs.Clear();
+                hidden.Clear();
                 ZRoutedRpc.instance.Register<ZPackage>(BonusRpc, (sender, pkg) => Read(pkg));
             }
         }
@@ -326,7 +330,7 @@ namespace IslandsOfValheim
 
         static bool CanDraw { get { return SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null; } }
 
-        static void Got(int kind, Vector3 at, List<Vector3> foes, List<Character> who)
+        static void Got(int kind, Vector3 at, ZDOID player, List<Vector3> foes, List<Character> who)
         {
             if (kind == 1)
             {
@@ -334,12 +338,10 @@ namespace IslandsOfValheim
                 return;
             }
             if (kind != 2) return;
-            fogs.Add(new Fog { at = at + Vector3.up * 1f, until = Time.time + FogLasts });
+            if (player != ZDOID.None) hidden[player] = Time.time + Lost;
             if (!CanDraw || Far(at)) return;
-            // (each client's own, not networked: one caw and one puff for everyone, not one from every client)
+            // (each client's own, not networked: one caw for everyone, not one from every client)
             RanPrice.LocalFx("sfx_raven_kaw", at + Vector3.up * 2f);
-            RanPrice.LocalFx("vfx_odin_despawn", at);
-            FogCloud.Make(at, FogRadius, FogLasts);
             Vector3 from = at + Vector3.up * 9f;
             for (int i = 0; i < 2; i++)
             {
@@ -350,36 +352,30 @@ namespace IslandsOfValheim
             }
         }
 
-        // ---- the cloud: who is in it is lost to creatures (not to bosses, nor to Valhalla's einherjar) ----
+        // ---- while the ravens strike, their player is lost to creatures wherever they go: unseen, unheard, let go of
+        // (the user's, 2026-12-14: no cloud, the six seconds of the ravens' strikes; not to bosses, nor to Valhalla's
+        // einherjar). Kept on every client by the player's id, so it holds for the creatures whichever client runs them.
 
-        struct Fog { internal Vector3 at; internal float until; }
-        static readonly List<Fog> fogs = new List<Fog>();
+        const float Lost = 6f;
+        static readonly Dictionary<ZDOID, float> hidden = new Dictionary<ZDOID, float>();
+        static readonly List<ZDOID> over = new List<ZDOID>();
 
         static bool Any()
         {
-            if (fogs.Count == 0) return false;
-            fogs.RemoveAll(f => f.until < Time.time);
-            return fogs.Count > 0;
+            if (hidden.Count == 0) return false;
+            over.Clear();
+            foreach (KeyValuePair<ZDOID, float> h in hidden) if (h.Value < Time.time) over.Add(h.Key);
+            foreach (ZDOID id in over) hidden.Remove(id);
+            return hidden.Count > 0;
         }
 
-        static bool InFog(Vector3 p)
+        static bool Hidden(Character target)
         {
-            foreach (Fog f in fogs) if (f.until >= Time.time && Vector3.Distance(f.at, p) < FogRadius) return true;
-            return false;
-        }
-
-        // inside a cloud, or seen through one
-        static bool Hidden(Vector3 eye, Vector3 target)
-        {
-            if (InFog(target)) return true;
-            foreach (Fog f in fogs)
-            {
-                if (f.until < Time.time) continue;
-                Vector3 d = target - eye;
-                float t = Mathf.Clamp01(Vector3.Dot(f.at - eye, d) / Mathf.Max(1e-4f, d.sqrMagnitude));
-                if (Vector3.Distance(eye + d * t, f.at) < FogRadius * 0.8f) return true;
-            }
-            return false;
+            Player p = target as Player;
+            if (p == null) return false;
+            ZNetView nview = p.GetComponent<ZNetView>();
+            float until;
+            return nview != null && nview.IsValid() && hidden.TryGetValue(nview.GetZDO().m_uid, out until) && until >= Time.time;
         }
 
         static bool Immune(Transform me)
@@ -391,18 +387,18 @@ namespace IslandsOfValheim
         [HarmonyPatch(typeof(BaseAI), "CanSenseTarget", new[] { typeof(Transform), typeof(Vector3), typeof(float), typeof(float), typeof(float), typeof(bool), typeof(bool), typeof(Character), typeof(bool), typeof(bool) })]
         static class LostSense
         {
-            static void Postfix(Transform me, Vector3 eyePoint, Character target, ref bool __result)
+            static void Postfix(Transform me, Character target, ref bool __result)
             {
-                if (__result && target is Player && Any() && Hidden(eyePoint, target.GetCenterPoint()) && !Immune(me)) __result = false;
+                if (__result && Any() && Hidden(target) && !Immune(me)) __result = false;
             }
         }
 
         [HarmonyPatch(typeof(BaseAI), "CanSeeTarget", new[] { typeof(Transform), typeof(Vector3), typeof(float), typeof(float), typeof(bool), typeof(bool), typeof(Character) })]
         static class LostSight
         {
-            static void Postfix(Transform me, Vector3 eyePoint, Character target, ref bool __result)
+            static void Postfix(Transform me, Character target, ref bool __result)
             {
-                if (__result && target is Player && Any() && Hidden(eyePoint, target.GetCenterPoint()) && !Immune(me)) __result = false;
+                if (__result && Any() && Hidden(target) && !Immune(me)) __result = false;
             }
         }
 
@@ -411,104 +407,26 @@ namespace IslandsOfValheim
         {
             static void Postfix(Transform me, Character target, ref bool __result)
             {
-                if (__result && target is Player && Any() && InFog(target.GetCenterPoint()) && !Immune(me)) __result = false;
+                if (__result && Any() && Hidden(target) && !Immune(me)) __result = false;
             }
         }
 
         static readonly System.Reflection.FieldInfo targetOf = AccessTools.Field(typeof(MonsterAI), "m_targetCreature"); // (the old compiler has no ref returns: no FieldRef)
 
-        // and a creature already after someone in the cloud lets them go (it may find them again once they're out)
+        // and a creature already after them lets them go (it may find them again once the ravens are gone)
         [HarmonyPatch(typeof(MonsterAI), "UpdateAI")]
         static class LetGo
         {
             static void Prefix(MonsterAI __instance)
             {
-                if (!Any()) return;
-                Character target = targetOf != null ? targetOf.GetValue(__instance) as Character : null;
-                if (target == null || !(target is Player) || Immune(__instance.transform)) return;
-                if (!Hidden(__instance.transform.position + Vector3.up * 1.5f, target.GetCenterPoint())) return;
+                if (!Any() || targetOf == null) return;
+                Character target = targetOf.GetValue(__instance) as Character;
+                if (target == null || !Hidden(target) || Immune(__instance.transform)) return;
                 targetOf.SetValue(__instance, null);
             }
         }
     }
 
-    // A dark cloud made in code (no game effect lasts so long): soft dark puffs round a place, rising slowly, gone after
-    // its time. Local to each client.
-    class FogCloud : MonoBehaviour
-    {
-        static Material material;
-
-        internal static void Make(Vector3 at, float radius, float lasts)
-        {
-            GameObject go = new GameObject("IoV_RavenFog");
-            go.transform.position = at + Vector3.up * 0.8f;
-            ParticleSystem ps = go.AddComponent<ParticleSystem>();
-            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            ParticleSystem.MainModule main = ps.main;
-            main.duration = Mathf.Max(0.5f, lasts - 2.5f);
-            main.loop = false;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(2.2f, 3.2f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.1f, 0.5f);
-            main.startSize = new ParticleSystem.MinMaxCurve(2.4f, 4.2f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.11f, 0.11f, 0.13f, 0.45f), new Color(0.20f, 0.20f, 0.23f, 0.32f)); // (lighter: a black void at 0.7, the tour)
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.maxParticles = 400;
-            main.gravityModifier = -0.02f;
-            ParticleSystem.EmissionModule emission = ps.emission;
-            emission.rateOverTime = 60f;
-            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 50) });
-            ParticleSystem.ShapeModule shape = ps.shape;
-            shape.shapeType = ParticleSystemShapeType.Sphere;
-            shape.radius = radius * 0.75f;
-            ParticleSystem.ColorOverLifetimeModule fade = ps.colorOverLifetime;
-            fade.enabled = true;
-            Gradient g = new Gradient();
-            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                      new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.2f), new GradientAlphaKey(1f, 0.7f), new GradientAlphaKey(0f, 1f) });
-            fade.color = g;
-            ParticleSystem.SizeOverLifetimeModule grow = ps.sizeOverLifetime;
-            grow.enabled = true;
-            grow.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.7f, 1f, 1.3f));
-            ParticleSystemRenderer r = go.GetComponent<ParticleSystemRenderer>();
-            r.material = Material();
-            r.renderMode = ParticleSystemRenderMode.Billboard;
-            ps.Play();
-            Destroy(go, lasts + 3.5f);
-        }
-
-        // a soft round puff, made here (the game's smoke's own material drew hard white squares: its picture sheet and
-        // colours are its own), on a shader that takes each puff's colour and its fading
-        static Material Material()
-        {
-            if (material != null) return material;
-            const int n = 64;
-            Texture2D puff = new Texture2D(n, n, TextureFormat.RGBA32, false);
-            Color[] px = new Color[n * n];
-            for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++)
-                {
-                    float dx = (x + 0.5f) / n * 2f - 1f, dy = (y + 0.5f) / n * 2f - 1f;
-                    float d = Mathf.Sqrt(dx * dx + dy * dy);
-                    float a = Mathf.Clamp01(1f - d);
-                    a = a * a * (3f - 2f * a);
-                    a *= 0.85f + 0.15f * Mathf.Sin(x * 0.7f) * Mathf.Cos(y * 0.6f);
-                    px[y * n + x] = new Color(1f, 1f, 1f, a);
-                }
-            puff.SetPixels(px);
-            puff.wrapMode = TextureWrapMode.Clamp;
-            puff.Apply(false, true);
-            foreach (string name in new[] { "Sprites/Default", "Legacy Shaders/Particles/Alpha Blended", "Particles/Standard Unlit", "Unlit/Transparent" })
-            {
-                Shader s = Shader.Find(name);
-                if (s == null) continue;
-                material = new Material(s);
-                material.mainTexture = puff;
-                material.renderQueue = 3000;
-                break;
-            }
-            return material;
-        }
-    }
     // One of Odin's ravens: the game's crow's look (only its look: none of its own workings), swooping from the sky at
     // a foe, rising and circling, and diving at it again, three times (following it as it moves), its feathers flying
     // at each strike, then away. Local to each client; the blows themselves are the player's (ArmourBonus.Strikes),
@@ -520,7 +438,8 @@ namespace IslandsOfValheim
         float start, delay, seed;
         int struck;
         internal const int Strikes = 3;
-        const float In = 1.1f, Gap = 2.4f, Rise = 1.1f, Out = 1.3f;
+        // (the three strikes within six seconds, the user's: at 1, 3.2 and 5.4 s, the second raven's 0.45 s later)
+        const float In = 1.0f, Gap = 2.2f, Rise = 1.0f, Out = 1.3f;
 
         // the second raven a moment after the first; a strike at the end of each dive
         internal static float Delay(int i) { return i == 0 ? 0f : 0.45f; }
