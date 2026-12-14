@@ -223,14 +223,16 @@ namespace IslandsOfValheim
         {
             if (p.IsDead() || p.GetHealth() <= 0f || p.GetHealth() > p.GetMaxHealth() * Pressed) return;
             if (!Has(p, ravenHash) || Left(p, RavensKey) > 0f) return;
-            Character foe = ValhallaGifts.Foe(p, p.transform.position, FoeNear);
-            if (foe == null || Held(p)) return;
+            // (only a monster near counts: a deer or a hare is the player's "enemy" too by faction, and the ravens and
+            // their quarter of an hour mustn't go on it; Fable's review)
+            List<Character> near = new List<Character>();
+            foreach (Character c in Character.GetAllCharacters())
+                if (c != null && c != p && !c.IsDead() && c.GetComponent<MonsterAI>() != null && BaseAI.IsEnemy(p, c) &&
+                    Vector3.Distance(c.transform.position, p.transform.position) < FoeNear) near.Add(c);
+            if (near.Count == 0 || Held(p)) return;
             SetLeft(p, RavensKey, Every);
             Showing(p, ravensRestHash, Every);
             // (one raven at each of the two nearest foes, both at the one if there's only one)
-            List<Character> near = new List<Character>();
-            foreach (Character c in Character.GetAllCharacters())
-                if (c != null && c != p && !c.IsDead() && BaseAI.IsEnemy(p, c) && Vector3.Distance(c.transform.position, p.transform.position) < FoeNear) near.Add(c);
             near.Sort((a, b) => Vector3.Distance(a.transform.position, p.transform.position).CompareTo(Vector3.Distance(b.transform.position, p.transform.position)));
             List<Character> at = new List<Character>();
             for (int i = 0; i < 2 && near.Count > 0; i++) at.Add(near[Mathf.Min(i, near.Count - 1)]);
@@ -242,9 +244,10 @@ namespace IslandsOfValheim
         }
 
         // Each raven strikes its foe three times while the cloud lasts (the user's, 2026-12-14: they came and went in
-        // a second and struck nobody): a buffet that staggers, and Odin's own blow, past any armour or resistance (the
-        // plain damage no creature resists; a beak's pierce barely scratched a draugr, the user's): an eighth of the foe's
-        // health, never less than 120, so it counts in any land.
+        // a second and struck nobody): a buffet, and Odin's own blow, past any armour or resistance (the plain damage no
+        // creature resists; a beak's pierce barely scratched a draugr, the user's): an eighth of the foe's health, never
+        // less than 120, so it counts in any land. Each raven's last blow staggers its foe (the plain damage itself never
+        // does; only that one, as a staggered foe takes double: Fable's review).
         const float RavenBlow = 120f, RavenShare = 0.125f, RavenPush = 30f;
 
         static IEnumerator Strikes(Player p, Character foe, float delay)
@@ -260,11 +263,11 @@ namespace IslandsOfValheim
                 hit.m_point = foe.GetCenterPoint();
                 hit.m_dir = (foe.transform.position - p.transform.position).normalized;
                 hit.m_pushForce = RavenPush;
-                hit.m_staggerMultiplier = 2f;
                 hit.m_hitType = HitData.HitType.PlayerHit;
                 // (no attacker: a creature hit turns on its attacker and learns where they stand, MonsterAI.OnDamaged,
                 // and the ravens' blows mustn't point it back at the player the cloud is hiding)
                 foe.Damage(hit);
+                if (k == RavenFlight.Strikes - 1 && !foe.IsDead()) foe.Stagger(hit.m_dir);
             }
         }
 

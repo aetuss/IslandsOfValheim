@@ -160,6 +160,17 @@ namespace IslandsOfValheim
             if (told.Add(name)) Plugin.Debug(name + ": " + (gone.Count > 0 ? "leaves nothing behind now (was: " + string.Join(", ", gone.ToArray()) + ")" : "left nothing behind anyway"));
         }
 
+        // ... and every projectile one of our bosses throws by the game's own attacks too (Hafdís keeps the Fallen
+        // Valkyrie's own, whose feathers may be among them: Fable's review, 2026-12-14). Never skips the game's own.
+        [HarmonyPatch(typeof(Projectile), "Setup")]
+        static class NoLootOfOurs
+        {
+            static void Postfix(Projectile __instance, Character owner)
+            {
+                if (owner != null && PovCompat.IsOurs(owner)) NoLoot(__instance.gameObject);
+            }
+        }
+
         static bool Loot(GameObject thing)
         {
             return thing != null && (thing.GetComponentInChildren<ItemDrop>(true) != null || thing.GetComponentInChildren<Pickable>(true) != null ||

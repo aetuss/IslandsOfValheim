@@ -38,6 +38,17 @@ namespace IslandsOfValheim
 
         static string[] Bosses { get { return new[] { Story.Ketill, Story.Grimr, Story.OrmrBoss, Story.Hafdis, RanNet.Hafgufa, Kolga.Prefab }; } }
 
+        // One of our bosses or Valhalla's duellists (by its prefab's name; looked up once, it's asked for every
+        // projectile thrown in the game)
+        static HashSet<string> ours;
+
+        internal static bool IsOurs(Character c)
+        {
+            if (c == null) return false;
+            if (ours == null) { ours = new HashSet<string>(Bosses); foreach (string d in Duellists) ours.Add(d); }
+            return ours.Contains(Utils.GetPrefabName(c.gameObject));
+        }
+
         static string[] Duellists
         {
             get

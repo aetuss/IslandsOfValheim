@@ -30,9 +30,11 @@ namespace IslandsOfValheim
         // the rain, and shining where its metal map says: bare metal at its metal gloss, the rest at its gloss; the
         // 2026-12-14 tour read the game's armour so, the user saw ours dull beside it on the Standard shader)
         static Material armourBasis;
+        static bool armourLooked; // (looked for once: not again, nor warned again, for every part of every piece)
         static Material ArmourBasis()
         {
-            if (armourBasis != null) return armourBasis;
+            if (armourBasis != null || armourLooked) return armourBasis;
+            armourLooked = true;
             GameObject chest = PrefabManager.Instance.GetPrefab("ArmorIronChest");
             if (chest != null)
                 foreach (SkinnedMeshRenderer r in chest.GetComponentsInChildren<SkinnedMeshRenderer>(true))
