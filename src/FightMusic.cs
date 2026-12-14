@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -41,12 +42,12 @@ namespace IslandsOfValheim
 
         static IEnumerator Load(MusicMan music)
         {
-            string dir = Path.Combine(Path.GetDirectoryName(Plugin.Instance.Info.Location), "music");
+            string home = Path.GetDirectoryName(Plugin.Instance.Info.Location);
             int got = 0;
             foreach (string piece in new[] { "ketill", "grimr", "ormr", "hafdis" })
             {
-                string path = Path.Combine(dir, piece + "_fight.ogg");
-                if (!File.Exists(path)) { Plugin.Log.LogWarning("Fight music: " + path + " not found, that fight keeps the game's"); continue; }
+                string path = Find(home, piece + "_fight.ogg");
+                if (path == null) { Plugin.Log.LogWarning("Fight music: " + piece + "_fight.ogg not found beside the mod, that fight keeps the game's"); continue; }
                 using (UnityWebRequest req = UnityWebRequestMultimedia.GetAudioClip("file:///" + path.Replace('\\', '/'), AudioType.OGGVORBIS))
                 {
                     // (kept compressed in memory, unpacked as it plays: about 1.4 MB each instead of some 30 MB of raw sound)
@@ -63,6 +64,23 @@ namespace IslandsOfValheim
                 }
             }
             Plugin.Log.LogInfo("Fight music: " + got + " of 4 pieces loaded");
+        }
+
+        // Where a piece lies: in music/ as the package has it, or right beside the dll, since a mod manager (Gale) may
+        // flatten the package's folders, or anywhere else under the mod's folder.
+        static string Find(string home, string file)
+        {
+            string path = Path.Combine(Path.Combine(home, "music"), file);
+            if (File.Exists(path)) return path;
+            path = Path.Combine(home, file);
+            if (File.Exists(path)) return path;
+            try
+            {
+                string[] found = Directory.GetFiles(home, file, SearchOption.AllDirectories);
+                if (found.Length > 0) return found[0];
+            }
+            catch (Exception) { }
+            return null;
         }
 
         static void Add(MusicMan music, string name, AudioClip clip)
