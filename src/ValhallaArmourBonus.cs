@@ -262,7 +262,8 @@ namespace IslandsOfValheim
                 hit.m_pushForce = RavenPush;
                 hit.m_staggerMultiplier = 2f;
                 hit.m_hitType = HitData.HitType.PlayerHit;
-                hit.SetAttacker(p);
+                // (no attacker: a creature hit turns on its attacker and learns where they stand, MonsterAI.OnDamaged,
+                // and the ravens' blows mustn't point it back at the player the cloud is hiding)
                 foe.Damage(hit);
             }
         }
