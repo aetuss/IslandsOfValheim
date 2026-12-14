@@ -102,6 +102,7 @@ namespace IslandsOfValheim
             {
                 yield return Beside(ketill.transform.position, 6f);
                 yield return Shot("03_ketill");
+                yield return ShotOf("03_ketill_close", ketill);
                 yield return Kill(ketill);
                 Check("Ketill falls", ketill == null || ketill.IsDead());
                 yield return Wait(2f);
@@ -190,6 +191,8 @@ namespace IslandsOfValheim
                     if (who == null) continue;
                     yield return Wait(4f); // (Hafdís: her offer spoken)
                     yield return Shot("13_" + (i + 1) + "_" + keeper.Prefab.Replace("IoV_", "").ToLowerInvariant());
+                    yield return ShotOf("13_" + (i + 1) + "_" + keeper.Prefab.Replace("IoV_", "").ToLowerInvariant() + "_close", who);
+                    Check(keeper.Prefab + " in its hollow (within 30 m of its middle)", who != null && Utils.DistanceXZ(who.transform.position, hollow) < 30f, who != null ? Utils.DistanceXZ(who.transform.position, hollow).ToString("F1") + " m off" : "");
                     yield return Kill(who);
                     yield return Wait(2f);
                     Check(keeper.Prefab + " falls", Story.Key(keeper.Down), keeper.Down);
@@ -840,8 +843,8 @@ namespace IslandsOfValheim
         {
             float water = ZoneSystem.instance.m_waterLevel;
             int tried = 0;
-            for (float r = 500f; r <= 3000f && tried < 6; r += 150f)
-                for (int i = 0; i < 16 && tried < 6; i++)
+            for (float r = 500f; r <= 5000f && tried < 10; r += 150f) // (wider: a fresh world's harbour by the coast found none within 3 km, 2026-12-14)
+                for (int i = 0; i < 16 && tried < 10; i++)
                 {
                     float a = i * Mathf.PI * 2f / 16f;
                     Vector3 p = near + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r;
@@ -856,7 +859,7 @@ namespace IslandsOfValheim
                     if (!deep) continue;
                     bool clear = true;
                     foreach (ZoneSystem.LocationInstance l in ZoneSystem.instance.GetLocationList())
-                        if (Utils.DistanceXZ(l.m_position, p) < 350f) { clear = false; break; }
+                        if (Utils.DistanceXZ(l.m_position, p) < 250f) { clear = false; break; }
                     if (!clear) continue;
                     tried++;
                     yield return new Vector3(p.x, water, p.z);
@@ -1314,6 +1317,7 @@ namespace IslandsOfValheim
                 {
                     if (drop == null || Utils.GetPrefabName(drop.gameObject) != prefab) continue;
                     if (Vector3.Distance(drop.transform.position, Me.transform.position) > 6f) yield return Beside(drop.transform.position, 1.2f);
+                    if (drop == null) break; // (taken up on the way: the game's own auto-pickup; the run fell over here once)
                     Me.Pickup(drop.gameObject, false, false);
                     break;
                 }
@@ -1361,6 +1365,26 @@ namespace IslandsOfValheim
         {
             foreach (string k in ZoneSystem.instance.GetGlobalKeys()) if (k.StartsWith(prefix)) return true;
             return false;
+        }
+
+        // A picture of a creature itself: the camera before it, looking at it (the game's camera stilled a moment).
+        static IEnumerator ShotOf(string name, Character who)
+        {
+            if (who == null) yield break;
+            Camera cam = Utils.GetMainCamera();
+            if (cam == null) yield break;
+            if (GameCamera.instance != null) GameCamera.instance.enabled = false;
+            Vector3 c = who.GetCenterPoint();
+            float size = Mathf.Max(2f, who.GetRadius() * 2f + who.GetHeight());
+            Vector3 face = who.transform.forward;
+            face.y = 0f;
+            if (face.sqrMagnitude < 0.01f) face = Vector3.forward;
+            Vector3 from = c + face.normalized * size * 2.2f + Vector3.up * size * 0.4f;
+            cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(c - from));
+            yield return Wait(0.8f);
+            ScreenCapture.CaptureScreenshot(Path.Combine(dir, name + ".png"));
+            yield return Wait(0.8f);
+            if (GameCamera.instance != null) GameCamera.instance.enabled = true;
         }
 
         static IEnumerator Shot(string name)

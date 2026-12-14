@@ -140,10 +140,30 @@ namespace IslandsOfValheim
             Traverse menu = Traverse.Create(FejdStartup.instance);
             menu.Method("OnStartGame").GetValue();
             yield return Wait(2f);
-            menu.Method("SetSelectedProfile", new object[] { character }).GetValue();
+            // (a character or world not there yet is made, as a player would at the menu, saved locally: a fresh test
+            // character and world of their own for the tale's run, never the user's)
+            if (!PlayerProfile.HaveProfile(character.ToLower()))
+            {
+                Note("making a new character " + character);
+                menu.Method("OnCharacterNew").GetValue();
+                yield return Wait(2f);
+                Traverse.Create(menu.Field("m_csNewCharacterName").GetValue()).Property("text").SetValue(character);
+                menu.Method("OnNewCharacterDone", new object[] { true }).GetValue();
+                yield return Wait(3f);
+            }
+            menu.Method("SetSelectedProfile", new object[] { character.ToLower() }).GetValue();
             yield return Wait(1f);
             menu.Method("OnCharacterStart").GetValue();
             yield return Wait(3f);
+            if (menu.Method("FindWorld", new object[] { world }).GetValue() == null)
+            {
+                Note("making a new world " + world);
+                menu.Method("OnWorldNew").GetValue();
+                yield return Wait(2f);
+                Traverse.Create(menu.Field("m_newWorldName").GetValue()).Property("text").SetValue(world);
+                menu.Method("OnNewWorldDone", new object[] { true }).GetValue();
+                yield return Wait(3f);
+            }
             object chosen = menu.Method("FindWorld", new object[] { world }).GetValue();
             if (chosen == null) { Note("no world named " + world); Quit(); yield break; }
             menu.Field("m_world").SetValue(chosen);

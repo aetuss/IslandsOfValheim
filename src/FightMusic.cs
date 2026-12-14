@@ -49,6 +49,9 @@ namespace IslandsOfValheim
                 if (!File.Exists(path)) { Plugin.Log.LogWarning("Fight music: " + path + " not found, that fight keeps the game's"); continue; }
                 using (UnityWebRequest req = UnityWebRequestMultimedia.GetAudioClip("file:///" + path.Replace('\\', '/'), AudioType.OGGVORBIS))
                 {
+                    // (kept compressed in memory, unpacked as it plays: about 1.4 MB each instead of some 30 MB of raw sound)
+                    DownloadHandlerAudioClip handler = req.downloadHandler as DownloadHandlerAudioClip;
+                    if (handler != null) handler.compressed = true;
                     yield return req.SendWebRequest();
                     if (req.result != UnityWebRequest.Result.Success) { Plugin.Log.LogWarning("Fight music: " + piece + " couldn't be read: " + req.error); continue; }
                     AudioClip clip = DownloadHandlerAudioClip.GetContent(req);

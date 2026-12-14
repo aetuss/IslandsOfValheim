@@ -68,6 +68,9 @@ namespace IslandsOfValheim
         [HarmonyPatch(typeof(Skills), "RaiseSkill")]
         static class Learn
         {
+            // (first of all: Path of Valheiman, by default, freezes the game's skills and turns each raise into its own
+            // tree experience from this same factor; read after ours, the blessing's tenth goes into its experience too)
+            [HarmonyPriority(Priority.First)]
             static void Prefix(Skills __instance, ref float factor) { if (factor > 0f && Blessed(__instance)) factor *= Learning; }
         }
 
