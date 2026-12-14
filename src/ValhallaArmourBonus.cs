@@ -509,7 +509,21 @@ namespace IslandsOfValheim
                 struck++;
             }
             if (struck == 0) transform.position = Vector3.Lerp(from, Target(), Mathf.SmoothStep(0f, 1f, t / In));
-            else if (struck >= Strikes) transform.position = Vector3.Lerp(last, away, Mathf.Clamp01((t - StrikeAt(Strikes - 1)) / Out));
+            else if (struck >= Strikes)
+            {
+                float s = (t - StrikeAt(Strikes - 1)) / Out;
+                transform.position = Vector3.Lerp(last, away, Mathf.Clamp01(s));
+                // gone back to the Allfather: a puff of his dark smoke and a scatter of feathers, and the bird is gone
+                // (the user's, 2026-12-14)
+                if (s >= 1f)
+                {
+                    RanPrice.LocalFx("vfx_odin_despawn", transform.position);
+                    RanPrice.LocalFx("vfx_raven_feathers", transform.position);
+                    RanPrice.LocalFx("sfx_raven_kaw", transform.position);
+                    Destroy(gameObject);
+                    return;
+                }
+            }
             else
             {
                 float s = t - StrikeAt(struck - 1);
