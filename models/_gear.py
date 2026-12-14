@@ -83,16 +83,25 @@ class LegSides:
 CAPE_TORSO = {0, 1, 2, 3, 4, 7, 26}
 
 class Cape:
-    def __init__(self, body, top=1.72, hem=0.66, rows=10, cols=8, width=(0.27, 0.13), hem_of=None, puff=None, folds=0.018):
+    def __init__(self, body, top=1.72, hem=0.66, rows=10, cols=8, width=(0.27, 0.13), hem_of=None, puff=None, folds=0.018, clear=0.0):
         # hem_of(u): the hem's height across (u -1 the right .. 1 the left), for a ragged one; puff(t): how much further
-        # off the back at t down it (a fur mantle's top standing out)
+        # off the back at t down it (a fur mantle's top standing out); clear: metres more off the back, for a cape worn
+        # over armour that stands out from the body (the Valhalla sets' scales and plates, the user saw them through it)
         self.body, self.top, self.hem, self.rows, self.cols = body, top, hem, rows, cols
-        self.width, self.hem_of, self.puff, self.folds = width, hem_of, puff, folds
+        self.width, self.hem_of, self.puff, self.folds, self.clear = width, hem_of, puff, folds, clear
         self.grid = [[self.point(r, c) for c in range(cols + 1)] for r in range(rows + 1)]
 
     def back_of(self, x, y):
-        r = self.body.outermost(Vector((x, y, 0.0)), Vector((0.0, 0.0, -1.0)), CAPE_TORSO | {8, 27, 45, 49}, far=0.6)
-        return -r if r > 0 else -0.10
+        # (the cloth hangs straight down from what stands out above it and beside it, the buttocks: never into the gap
+        # between the legs, where nothing is met; it dipped there, its middle a hand's breadth into the body, and the
+        # chest's back tab stood 15 cm through it, the user saw, 2026-12-14)
+        zs = []
+        for dx in (-0.05, 0.0, 0.05):
+            for dy in (0.0, 0.08, 0.16):
+                r = self.body.outermost(Vector((x + dx, y + dy, 0.0)), Vector((0.0, 0.0, -1.0)), CAPE_TORSO | {8, 27, 45, 49}, far=0.6)
+                if r > 0:
+                    zs.append(-r)
+        return min(zs) if zs else -0.10
 
     def point(self, r, c):
         t = r / self.rows
@@ -101,7 +110,7 @@ class Cape:
         y_top = self.top - 0.17 * u * u
         hem = self.hem_of(u) if self.hem_of else self.hem
         y = y_top + (hem - y_top) * t
-        z = self.back_of(x, y) - 0.035 - 0.07 * t
+        z = self.back_of(x, y) - 0.035 - self.clear - 0.07 * t
         z -= self.folds * math.sin(u * 4.5 * math.pi / 2) * t
         if self.puff:
             z -= self.puff(t)
