@@ -9,8 +9,8 @@
   - the Einherjar set (heavy), once Starkaðr has been beaten;
   - the Raven set (light), once Odin has blessed you.
   - Each set's bonus comes only with all four pieces worn:
-    - Einherjar: once every 30 minutes a killing blow leaves you standing; your block is a quarter stronger.
-    - Raven: once every 30 minutes, when you're badly hurt, Huginn and Muninn come and hide you in a dark mist; you're quieter and hit harder while sneaking.
+    - Einherjar: once every 15 minutes of play (twice a game day) a killing blow leaves you standing; your block is a quarter stronger.
+    - Raven: once every 15 minutes of play (twice a game day), when you're badly hurt, Huginn and Muninn strike your foes and hide you in a dark mist; you're quieter and hit harder while sneaking.
   - The two bonuses that save you don't work in boss fights or in Valhalla.
 - The bosses drop only their piece of the tale now, not the drops of the creatures they were made from.
 - Parrying still works on Ketill, Grímr, Ormr and Hafdís, but no longer staggers them.

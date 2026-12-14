@@ -32,7 +32,7 @@ namespace IslandsOfValheim
         {
             // (no piece gives anything but its armour: only the four worn together give the set's bonus, the user's,
             // 2026-12-14; ArmourBonus)
-            // ---- the Einherjar's: block power a quarter more, and once in half an hour of play a killing blow leaves you
+            // ---- the Einherjar's: block power a quarter more, and once in a quarter of an hour of play a killing blow leaves you
             // standing (they fall each day and rise again by evening) ----
             SE_Stats chosen = SeafarerGear.Effect(ArmourBonus.EinherjarSet, "iov_se_einherjar", false);
             // (the numbers the user's, 2026-12-14: round, and not above the game's best before any upgrade (Deep North's heavy,
@@ -43,7 +43,7 @@ namespace IslandsOfValheim
             Piece(EinherjarCape, new[] { "CapeDeerHide", "CapeLinen" }, "iov_einherjarcape", 15f, 4f, 0f, null, "einherjarcape", true);
             Set("IoV_Einherjar", chosen, EinherjarHelm, EinherjarChest, EinherjarLegs, EinherjarCape);
 
-            // ---- the Raven's: quieter, a quarter more damage while sneaking, and once in half an hour of play, hard
+            // ---- the Raven's: quieter, a quarter more damage while sneaking, and once in a quarter of an hour of play, hard
             // pressed, Huginn and Muninn come and leave a cloud in which your foes lose you ----
             ArmourBonus.RavenSet ravens = ScriptableObject.CreateInstance<ArmourBonus.RavenSet>();
             ravens.name = ArmourBonus.RavenSetName;

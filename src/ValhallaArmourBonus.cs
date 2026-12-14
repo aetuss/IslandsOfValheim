@@ -7,10 +7,10 @@ using UnityEngine;
 namespace IslandsOfValheim
 {
     // The two Valhalla sets' bonuses, only with all four pieces worn (the user's, 2026-12-14; BrokkrGoods):
-    // - the Einherjar's: blocks a quarter stronger (the block power, parries too), and once in half an hour of play a
+    // - the Einherjar's: blocks a quarter stronger (the block power, parries too), and once in a quarter of an hour of play a
     //   blow that would kill you leaves you at 1 health and Valhalla's light gives back three tenths of it over three
     //   seconds (they fall each day in the yard and rise again by evening);
-    // - the Raven's: quieter, a quarter more damage while sneaking, and once in half an hour of play, hard pressed (under
+    // - the Raven's: quieter, a quarter more damage while sneaking, and once in a quarter of an hour of play, hard pressed (under
     //   a quarter of your health, a foe near), Huginn and Muninn come down at your foes and leave a dark cloud: whoever
     //   is in it can't be seen, heard or followed by a creature from outside it or through it.
     // The two triggered bonuses don't fire, and don't use their time, in Valhalla or with a boss near (the user's). Their
@@ -26,7 +26,8 @@ namespace IslandsOfValheim
         const string RiseRest = "IoV_SE_RiseRest", RavensRest = "IoV_SE_RavensRest";
         const string RiseKey = "IoV_RiseLeft", RavensKey = "IoV_RavensLeft";
         const string BonusRpc = "IoV_ArmourBonus";
-        const float Every = 1800f, RiseHeal = 0.30f, RiseOver = 3f, BlockPower = 1.25f, SneakDamage = 1.25f;
+        // (every quarter of an hour of play, twice in a game day: the user's, 2026-12-14; it was half an hour)
+        const float Every = 900f, RiseHeal = 0.30f, RiseOver = 3f, BlockPower = 1.25f, SneakDamage = 1.25f;
         const float Pressed = 0.25f, FoeNear = 30f, BossNear = 80f, FogRadius = 5f, FogLasts = 8f;
         static int einherjarHash, ravenHash, riseRestHash, ravensRestHash;
 
