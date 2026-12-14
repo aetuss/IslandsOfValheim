@@ -18,7 +18,7 @@ namespace IslandsOfValheim
     {
         public const string Guid = "IslandsOfValheim";
         public const string ModName = "IslandsOfValheim";
-        public const string Version = "2.4.0";
+        public const string Version = "2.4.1";
 
         internal static ConfigEntry<string> GroundStyle;
         internal static ConfigEntry<int> SeaTraderIslets;
@@ -172,7 +172,9 @@ namespace IslandsOfValheim
             Step("the rewards' icons", ValhallaGifts.Register); // (Valhalla arc)
             Step("Valhalla's feast", ValhallaFeast.Register); // Sæhrímnir's meat, Andhrímnir's plate for each of you once a day
             Step("the dwarf-work", DwarfWork.Register); // Eitri's, once a day (Valhalla)
-            Step("the game's skeletons, written out", RigDump.Run); // (DebugLog only: for making our own armour and bosses)
+#if IOV_DEV
+            Step("the game's skeletons, written out", RigDump.Run); // (DebugLog only: for making our own armour and bosses; development builds only)
+#endif
             Took("Items and creatures");
         }
 

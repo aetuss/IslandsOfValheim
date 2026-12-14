@@ -41,6 +41,14 @@ public static class IoVCheck
             Debug.Log("IoV check: " + model + " model " + (go != null ? "OK:" + parts : "MISSING") + "; icon " + (icon != null ? "OK " + icon.rect.size : "MISSING") +
                 "; looks " + (looks != null ? "OK" : "MISSING"));
         }
+        // and each piece of music (IOV_MUSIC: their names) there, whole, as a sound (NO SOUND stops the build)
+        string pieces = System.Environment.GetEnvironmentVariable("IOV_MUSIC");
+        if (!string.IsNullOrEmpty(pieces))
+            foreach (string piece in pieces.Split(','))
+            {
+                AudioClip clip = bundle.LoadAsset<AudioClip>(piece);
+                Debug.Log("IoV check: music " + piece + " " + (clip != null && clip.length > 1f ? "OK " + clip.length.ToString("0.0") + " s, " + clip.channels + " channels, " + clip.frequency + " Hz" : "NO SOUND"));
+            }
         bundle.Unload(true);
     }
 }

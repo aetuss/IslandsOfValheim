@@ -50,9 +50,24 @@ foreach ($file in Get-ChildItem $assets -File)
     $base = ($file.Name -replace '\.meta$', '' -replace '\.[^.]+$', '') -replace '(_iconshape|_icon|_looks|_skin|_tex|_glow|_metal)$', ''
     if ($names -notcontains $base) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($file.FullName, 'OnlyErrorDialogs', 'SendToRecycleBin'); Write-Output "Removed from the Unity project: $($file.Name)" }
 }
+# the land fights' music (models/music/*.ogg) into the bundle too, in a folder of its own (Assets/IoVMusic: the model
+# clean-up above doesn't touch it), so the mod loads it from the dll and needs no web request for a file of its own
+# (Hexium's scan held 2.4.0 for UnityWebRequest, 2026-12-14); this run's pieces only
+$music = Join-Path $Project "Assets\IoVMusic"
+New-Item -ItemType Directory -Force $music | Out-Null
+$pieces = @(Get-ChildItem (Join-Path $root "music") -Filter *.ogg | ForEach-Object { $_.BaseName })
+# (every piece FightMusic asks for must be there, or that fight would quietly keep the game's music: Fable's review)
+foreach ($want in "ketill_fight", "grimr_fight", "ormr_fight", "hafdis_fight") { if ($pieces -notcontains $want) { throw "models/music has no $want.ogg" } }
+foreach ($file in Get-ChildItem $music -File)
+{
+    $base = $file.Name -replace '\.meta$', '' -replace '\.[^.]+$', ''
+    if ($pieces -notcontains $base) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($file.FullName, 'OnlyErrorDialogs', 'SendToRecycleBin'); Write-Output "Removed from the Unity project: $($file.Name)" }
+}
+Copy-Item (Join-Path $root "music\*.ogg") $music -Force
 $bundle = Join-Path $Project "Bundles\iov_models"
 Remove-Item $bundle, "$bundle.manifest" -ErrorAction SilentlyContinue
 $env:IOV_MODELS = $names -join ","
+$env:IOV_MUSIC = $pieces -join ","
 $log = Join-Path $Previews "unity.log"
 & $Unity -batchmode -quit -projectPath $Project -executeMethod IoVBuild.Build -logFile $log | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Unity's build failed (exit $LASTEXITCODE); see $log" }
@@ -65,7 +80,7 @@ $check = Join-Path $Previews "unity-check.log"
 if ($LASTEXITCODE -ne 0) { throw "Unity's check failed (exit $LASTEXITCODE); see $check" }
 $checked = Select-String -Path $check -Pattern "IoV check" | ForEach-Object { $_.Line }
 $checked | ForEach-Object { Write-Output $_ }
-if (-not $checked -or ($checked | Where-Object { $_ -match "MISSING|doesn't open|NO LOOK" })) { throw "The bundle failed its check; see $check" }
+if (-not $checked -or ($checked | Where-Object { $_ -match "MISSING|doesn't open|NO LOOK|NO SOUND" })) { throw "The bundle failed its check; see $check" }
 # and each model drawn as the game draws it (Renders, for looking at before anyone plays it)
 $render = Join-Path $Previews "unity-render.log"
 & $Unity -batchmode -quit -projectPath $Project -executeMethod IoVRender.Render -logFile $render | Out-Null

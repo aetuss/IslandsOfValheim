@@ -1,3 +1,5 @@
+#if IOV_DEV
+// (development only, not in a release: it writes files, which a mod site's scan may hold a package for; 2.4.1)
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -348,3 +350,4 @@ namespace IslandsOfValheim
         }
     }
 }
+#endif

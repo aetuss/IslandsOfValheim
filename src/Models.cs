@@ -47,6 +47,13 @@ namespace IslandsOfValheim
             }
         }
 
+        // A sound of ours from the bundle (the land fights' music, FightMusic): null if it isn't there.
+        internal static AudioClip Sound(string name)
+        {
+            AssetBundle b = Bundle;
+            return b != null ? b.LoadAsset<AudioClip>(name) : null;
+        }
+
         // How one part of a model looks: its colour (as the game shows it), how glossy (0 matt, 1 a mirror), how
         // metallic, and a light of its own (black for none).
         internal struct Look

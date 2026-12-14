@@ -9,7 +9,7 @@ using UnityEngine;
 
 public static class IoVBuild
 {
-    const string Source = "Assets/IoV", Bundle = "iov_models", Output = "Bundles";
+    const string Source = "Assets/IoV", Music = "Assets/IoVMusic", Bundle = "iov_models", Output = "Bundles";
 
     public static void Build()
     {
@@ -91,6 +91,22 @@ public static class IoVBuild
             AssetImporter text = AssetImporter.GetAtPath(AssetDatabase.GUIDToAssetPath(guid));
             text.assetBundleName = Bundle;
             text.SaveAndReimport();
+        }
+        // the land fights' music (Assets/IoVMusic), kept compressed (Vorbis) and unpacked as it plays, as the mod
+        // loaded the files before; in the same bundle, so the mod reads it from the dll (no web request)
+        foreach (string guid in AssetDatabase.FindAssets("t:AudioClip", new[] { Music }))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            AudioImporter audio = (AudioImporter)AssetImporter.GetAtPath(path);
+            AudioImporterSampleSettings sound = audio.defaultSampleSettings;
+            sound.loadType = AudioClipLoadType.CompressedInMemory;
+            sound.compressionFormat = AudioCompressionFormat.Vorbis;
+            sound.quality = 0.85f;
+            audio.defaultSampleSettings = sound;
+            audio.forceToMono = false;
+            audio.loadInBackground = false;
+            audio.assetBundleName = Bundle;
+            audio.SaveAndReimport();
         }
         Directory.CreateDirectory(Output);
         BuildPipeline.BuildAssetBundles(Output, BuildAssetBundleOptions.ChunkBasedCompression, BuildTarget.StandaloneWindows64);

@@ -1,16 +1,12 @@
-using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.IO;
 using HarmonyLib;
 using UnityEngine;
-using UnityEngine.Networking;
 
 namespace IslandsOfValheim
 {
     // The four land fights' own music (2.4.0, the user's): Ketill's, and the hidden islet's family, Grímr the son,
     // Ormr the father, Hafdís the mother, one tune of theirs through all three (made in code: music/fightmusic.py).
-    // The pieces lie beside the mod as music/<name>_fight.ogg; each is loaded at the start into the game's own music
+    // The pieces are in the mod's own bundle (models/music, 2.4.1); each is loaded at the start into the game's own music
     // (MusicMan, as a named piece, looped) and played the way a raid's is (RanMusic), while one of them fights near
     // you. When the fight is over the piece fades out into the game's own music; from one of the family to the next
     // (each comes as the one before falls) it goes straight over, the one fading into the next.
@@ -36,51 +32,25 @@ namespace IslandsOfValheim
             {
                 if (loaded || Plugin.Instance == null) return;
                 loaded = true;
-                __instance.StartCoroutine(Load(__instance));
+                Load(__instance);
             }
         }
 
-        static IEnumerator Load(MusicMan music)
+        static void Load(MusicMan music)
         {
-            string home = Path.GetDirectoryName(Plugin.Instance.Info.Location);
             int got = 0;
             foreach (string piece in new[] { "ketill", "grimr", "ormr", "hafdis" })
             {
-                string path = Find(home, piece + "_fight.ogg");
-                if (path == null) { Plugin.Log.LogWarning("Fight music: " + piece + "_fight.ogg not found beside the mod, that fight keeps the game's"); continue; }
-                using (UnityWebRequest req = UnityWebRequestMultimedia.GetAudioClip("file:///" + path.Replace('\\', '/'), AudioType.OGGVORBIS))
-                {
-                    // (kept compressed in memory, unpacked as it plays: about 1.4 MB each instead of some 30 MB of raw sound)
-                    DownloadHandlerAudioClip handler = req.downloadHandler as DownloadHandlerAudioClip;
-                    if (handler != null) handler.compressed = true;
-                    yield return req.SendWebRequest();
-                    if (req.result != UnityWebRequest.Result.Success) { Plugin.Log.LogWarning("Fight music: " + piece + " couldn't be read: " + req.error); continue; }
-                    AudioClip clip = DownloadHandlerAudioClip.GetContent(req);
-                    if (clip == null || music == null) continue;
-                    clip.name = Prefix + piece;
-                    Add(music, Prefix + piece, clip);
-                    lists[piece] = new[] { Prefix + piece };
-                    got++;
-                }
+                // (from the mod's own bundle, inside the dll, kept compressed and unpacked as it plays: no file beside
+                // the mod to find, and no web request to read one, which Hexium's scan held 2.4.0 for)
+                AudioClip clip = Models.Sound(piece + "_fight");
+                if (clip == null) { Plugin.Log.LogWarning("Fight music: " + piece + "_fight isn't in the mod's bundle, that fight keeps the game's"); continue; }
+                clip.name = Prefix + piece;
+                Add(music, Prefix + piece, clip);
+                lists[piece] = new[] { Prefix + piece };
+                got++;
             }
             Plugin.Log.LogInfo("Fight music: " + got + " of 4 pieces loaded");
-        }
-
-        // Where a piece lies: in music/ as the package has it, or right beside the dll, since a mod manager (Gale) may
-        // flatten the package's folders, or anywhere else under the mod's folder.
-        static string Find(string home, string file)
-        {
-            string path = Path.Combine(Path.Combine(home, "music"), file);
-            if (File.Exists(path)) return path;
-            path = Path.Combine(home, file);
-            if (File.Exists(path)) return path;
-            try
-            {
-                string[] found = Directory.GetFiles(home, file, SearchOption.AllDirectories);
-                if (found.Length > 0) return found[0];
-            }
-            catch (Exception) { }
-            return null;
         }
 
         static void Add(MusicMan music, string name, AudioClip clip)
