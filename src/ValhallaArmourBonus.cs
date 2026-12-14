@@ -241,8 +241,10 @@ namespace IslandsOfValheim
         }
 
         // Each raven strikes its foe three times while the cloud lasts (the user's, 2026-12-14: they came and went in
-        // a second and struck nobody): a beak's pierce and a buffet that staggers.
-        const float RavenPierce = 60f, RavenPush = 30f;
+        // a second and struck nobody): a buffet that staggers, and Odin's own blow, past any armour or resistance (the
+        // plain damage no creature resists; a beak's pierce barely scratched a draugr, the user's): an eighth of the foe's
+        // health, never less than 120, so it counts in any land.
+        const float RavenBlow = 120f, RavenShare = 0.125f, RavenPush = 30f;
 
         static IEnumerator Strikes(Player p, Character foe, float delay)
         {
@@ -253,7 +255,7 @@ namespace IslandsOfValheim
                 while (Time.time < when) yield return null;
                 if (p == null || foe == null || foe.IsDead() || Vector3.Distance(foe.transform.position, p.transform.position) > FoeNear * 2f) yield break;
                 HitData hit = new HitData();
-                hit.m_damage.m_pierce = RavenPierce;
+                hit.m_damage.m_damage = Mathf.Max(RavenBlow, foe.GetMaxHealth() * RavenShare);
                 hit.m_point = foe.GetCenterPoint();
                 hit.m_dir = (foe.transform.position - p.transform.position).normalized;
                 hit.m_pushForce = RavenPush;
