@@ -226,29 +226,78 @@ namespace IslandsOfValheim
             if (foe == null || Held(p)) return;
             SetLeft(p, RavensKey, Every);
             Showing(p, ravensRestHash, Every);
-            // (at the two nearest foes)
-            List<Vector3> at = new List<Vector3>();
+            // (one raven at each of the two nearest foes, both at the one if there's only one)
             List<Character> near = new List<Character>();
             foreach (Character c in Character.GetAllCharacters())
                 if (c != null && c != p && !c.IsDead() && BaseAI.IsEnemy(p, c) && Vector3.Distance(c.transform.position, p.transform.position) < FoeNear) near.Add(c);
             near.Sort((a, b) => Vector3.Distance(a.transform.position, p.transform.position).CompareTo(Vector3.Distance(b.transform.position, p.transform.position)));
-            for (int i = 0; i < near.Count && i < 2; i++) at.Add(near[i].GetCenterPoint());
+            List<Character> at = new List<Character>();
+            for (int i = 0; i < 2 && near.Count > 0; i++) at.Add(near[Mathf.Min(i, near.Count - 1)]);
             p.Message(MessageHud.MessageType.Center, "$iov_ravens_msg");
             Send(2, p.transform.position, at);
-            Plugin.Debug("Raven: Huginn and Muninn come for " + p.GetPlayerName() + " (" + at.Count + " foes)");
+            // the blows are the player's own, struck from here (a blow on a creature another client runs goes to it)
+            for (int i = 0; i < at.Count; i++) Plugin.Instance.StartCoroutine(Strikes(p, at[i], RavenFlight.Delay(i)));
+            Plugin.Debug("Raven: Huginn and Muninn come for " + p.GetPlayerName() + " (" + near.Count + " foes near)");
+        }
+
+        // Each raven strikes its foe three times while the cloud lasts (the user's, 2026-12-14: they came and went in
+        // a second and struck nobody): a beak's pierce and a buffet that staggers.
+        const float RavenPierce = 60f, RavenPush = 30f;
+
+        static IEnumerator Strikes(Player p, Character foe, float delay)
+        {
+            float start = Time.time;
+            for (int k = 0; k < RavenFlight.Strikes; k++)
+            {
+                float when = start + delay + RavenFlight.StrikeAt(k);
+                while (Time.time < when) yield return null;
+                if (p == null || foe == null || foe.IsDead() || Vector3.Distance(foe.transform.position, p.transform.position) > FoeNear * 2f) yield break;
+                HitData hit = new HitData();
+                hit.m_damage.m_pierce = RavenPierce;
+                hit.m_point = foe.GetCenterPoint();
+                hit.m_dir = (foe.transform.position - p.transform.position).normalized;
+                hit.m_pushForce = RavenPush;
+                hit.m_staggerMultiplier = 2f;
+                hit.m_hitType = HitData.HitType.PlayerHit;
+                hit.SetAttacker(p);
+                foe.Damage(hit);
+            }
         }
 
         // ---- what's seen, and the cloud, for everyone ----
 
-        static void Send(int kind, Vector3 at, List<Vector3> foes)
+        static void Send(int kind, Vector3 at, List<Character> foes)
         {
-            if (ZRoutedRpc.instance == null) { Got(kind, at, foes); return; }
             ZPackage pkg = new ZPackage();
             pkg.Write(kind);
             pkg.Write(at);
             pkg.Write(foes != null ? foes.Count : 0);
-            if (foes != null) foreach (Vector3 f in foes) pkg.Write(f);
+            if (foes != null)
+                foreach (Character f in foes)
+                {
+                    ZNetView nview = f.GetComponent<ZNetView>();
+                    pkg.Write(f.GetCenterPoint());
+                    pkg.Write(nview != null && nview.IsValid() ? nview.GetZDO().m_uid : ZDOID.None);
+                }
+            if (ZRoutedRpc.instance == null) { pkg.SetPos(0); Read(pkg); return; }
             ZRoutedRpc.instance.InvokeRoutedRPC(ZRoutedRpc.Everybody, BonusRpc, pkg);
+        }
+
+        static void Read(ZPackage pkg)
+        {
+            int kind = pkg.ReadInt();
+            Vector3 at = pkg.ReadVector3();
+            int n = pkg.ReadInt();
+            List<Vector3> foes = new List<Vector3>();
+            List<Character> who = new List<Character>();
+            for (int i = 0; i < n && i < 4; i++)
+            {
+                foes.Add(pkg.ReadVector3());
+                ZDOID id = pkg.ReadZDOID();
+                GameObject go = id != ZDOID.None && ZNetScene.instance != null ? ZNetScene.instance.FindInstance(id) : null;
+                who.Add(go != null ? go.GetComponent<Character>() : null);
+            }
+            Got(kind, at, foes, who);
         }
 
         [HarmonyPatch(typeof(Game), "Start")]
@@ -257,15 +306,7 @@ namespace IslandsOfValheim
             static void Postfix()
             {
                 fogs.Clear();
-                ZRoutedRpc.instance.Register<ZPackage>(BonusRpc, (sender, pkg) =>
-                {
-                    int kind = pkg.ReadInt();
-                    Vector3 at = pkg.ReadVector3();
-                    int n = pkg.ReadInt();
-                    List<Vector3> foes = new List<Vector3>();
-                    for (int i = 0; i < n && i < 4; i++) foes.Add(pkg.ReadVector3());
-                    Got(kind, at, foes);
-                });
+                ZRoutedRpc.instance.Register<ZPackage>(BonusRpc, (sender, pkg) => Read(pkg));
             }
         }
 
@@ -278,7 +319,7 @@ namespace IslandsOfValheim
 
         static bool CanDraw { get { return SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null; } }
 
-        static void Got(int kind, Vector3 at, List<Vector3> foes)
+        static void Got(int kind, Vector3 at, List<Vector3> foes, List<Character> who)
         {
             if (kind == 1)
             {
@@ -295,8 +336,10 @@ namespace IslandsOfValheim
             Vector3 from = at + Vector3.up * 9f;
             for (int i = 0; i < 2; i++)
             {
-                Vector3 to = foes != null && foes.Count > 0 ? foes[Mathf.Min(i, foes.Count - 1)] : at + Quaternion.Euler(0f, i * 180f, 0f) * Vector3.forward * 4f + Vector3.up;
-                RavenFlight.Make(from + Quaternion.Euler(0f, i * 180f + 30f, 0f) * Vector3.forward * 5f, to, i == 0 ? 0f : 0.35f);
+                int j = foes != null && foes.Count > 0 ? Mathf.Min(i, foes.Count - 1) : -1;
+                Vector3 to = j >= 0 ? foes[j] : at + Quaternion.Euler(0f, i * 180f, 0f) * Vector3.forward * 4f + Vector3.up;
+                Character foe = j >= 0 && who != null && j < who.Count ? who[j] : null;
+                RavenFlight.Make(from + Quaternion.Euler(0f, i * 180f + 30f, 0f) * Vector3.forward * 5f, to, foe, RavenFlight.Delay(i), i);
             }
         }
 
@@ -460,15 +503,29 @@ namespace IslandsOfValheim
         }
     }
     // One of Odin's ravens: the game's crow's look (only its look: none of its own workings), swooping from the sky at
-    // a foe and away again, its feathers flying as it strikes. Local to each client.
+    // a foe, rising and circling, and diving at it again, three times (following it as it moves), its feathers flying
+    // at each strike, then away. Local to each client; the blows themselves are the player's (ArmourBonus.Strikes),
+    // on the same times.
     class RavenFlight : MonoBehaviour
     {
-        Vector3 from, to, away;
-        float start, delay;
-        bool struck;
-        const float In = 1.1f, Out = 1.3f;
+        Vector3 from, to, away, last, hover;
+        Character foe;
+        float start, delay, seed;
+        int struck;
+        internal const int Strikes = 3;
+        const float In = 1.1f, Gap = 2.4f, Rise = 1.1f, Out = 1.3f;
 
-        internal static void Make(Vector3 from, Vector3 to, float delay)
+        // the second raven a moment after the first; a strike at the end of each dive
+        internal static float Delay(int i) { return i == 0 ? 0f : 0.45f; }
+        internal static float StrikeAt(int k) { return In + k * Gap; }
+
+        Vector3 Target()
+        {
+            if (foe != null && !foe.IsDead()) to = foe.GetCenterPoint();
+            return to;
+        }
+
+        internal static void Make(Vector3 from, Vector3 to, Character foe, float delay, int which)
         {
             GameObject crow = PrefabManager.Instance.GetPrefab("Crow");
             if (crow == null) return;
@@ -492,10 +549,11 @@ namespace IslandsOfValheim
             RavenFlight f = bird.AddComponent<RavenFlight>();
             f.from = from;
             f.to = to;
-            f.away = to + (to - from).normalized * 6f + Vector3.up * 10f;
+            f.foe = foe;
             f.delay = delay;
+            f.seed = which * 180f + Random.Range(0f, 60f);
             f.start = Time.time;
-            Destroy(bird, delay + In + Out + 0.5f);
+            Destroy(bird, delay + StrikeAt(Strikes - 1) + Out + 0.5f);
         }
 
         void Update()
@@ -503,16 +561,23 @@ namespace IslandsOfValheim
             float t = Time.time - start - delay;
             if (t < 0f) return;
             Vector3 was = transform.position;
-            if (t < In) transform.position = Vector3.Lerp(from, to, Mathf.SmoothStep(0f, 1f, t / In));
+            // a strike each time a dive ends: the feathers where it lands, then up and round for the next
+            while (struck < Strikes && t >= StrikeAt(struck))
+            {
+                last = Target();
+                RanPrice.LocalFx("vfx_raven_feathers", last);
+                RanPrice.LocalFx("sfx_raven_flap", last);
+                hover = last + Quaternion.Euler(0f, seed + struck * 140f, 0f) * Vector3.forward * 4.5f + Vector3.up * 5f;
+                away = last + Quaternion.Euler(0f, seed, 0f) * Vector3.forward * 8f + Vector3.up * 12f;
+                struck++;
+            }
+            if (struck == 0) transform.position = Vector3.Lerp(from, Target(), Mathf.SmoothStep(0f, 1f, t / In));
+            else if (struck >= Strikes) transform.position = Vector3.Lerp(last, away, Mathf.Clamp01((t - StrikeAt(Strikes - 1)) / Out));
             else
             {
-                if (!struck)
-                {
-                    struck = true;
-                    RanPrice.LocalFx("vfx_raven_feathers", to);
-                    RanPrice.LocalFx("sfx_raven_flap", to);
-                }
-                transform.position = Vector3.Lerp(to, away, (t - In) / Out);
+                float s = t - StrikeAt(struck - 1);
+                if (s < Rise) transform.position = Vector3.Lerp(last, hover, Mathf.SmoothStep(0f, 1f, s / Rise));
+                else transform.position = Vector3.Lerp(hover, Target(), Mathf.SmoothStep(0f, 1f, (s - Rise) / (Gap - Rise)));
             }
             Vector3 way = transform.position - was;
             if (way.sqrMagnitude > 1e-6f) transform.rotation = Quaternion.LookRotation(way);

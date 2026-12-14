@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using HarmonyLib;
 using Jotunn.Managers;
 using UnityEngine;
@@ -137,6 +138,32 @@ namespace IslandsOfValheim
             timed.m_timeout = seconds;
             timed.m_triggerOnAwake = true;
             PrefabManager.Instance.AddPrefab(new Jotunn.Entities.CustomPrefab(go, false));
+        }
+
+        // A game projectile thrown for one of our bosses leaves nothing to pick up where it lands: our bosses leave only
+        // their piece of the tale (2.4.0, the user's: Hafdís's feathers left a Celestial feather). After its Setup.
+        static readonly HashSet<string> told = new HashSet<string>();
+
+        internal static void NoLoot(GameObject go)
+        {
+            Projectile p = go != null ? go.GetComponent<Projectile>() : null;
+            if (p == null) return;
+            List<string> gone = new List<string>();
+            if (p.m_respawnItemOnHit || p.m_spawnItem != null) gone.Add("its item");
+            p.m_respawnItemOnHit = false;
+            p.m_spawnItem = null;
+            if (Loot(p.m_spawnOnHit)) { gone.Add(p.m_spawnOnHit.name); p.m_spawnOnHit = null; }
+            if (p.m_randomSpawnOnHit != null)
+                for (int i = p.m_randomSpawnOnHit.Count - 1; i >= 0; i--)
+                    if (Loot(p.m_randomSpawnOnHit[i])) { gone.Add(p.m_randomSpawnOnHit[i].name); p.m_randomSpawnOnHit.RemoveAt(i); }
+            string name = go.name.Replace("(Clone)", "");
+            if (told.Add(name)) Plugin.Debug(name + ": " + (gone.Count > 0 ? "leaves nothing behind now (was: " + string.Join(", ", gone.ToArray()) + ")" : "left nothing behind anyway"));
+        }
+
+        static bool Loot(GameObject thing)
+        {
+            return thing != null && (thing.GetComponentInChildren<ItemDrop>(true) != null || thing.GetComponentInChildren<Pickable>(true) != null ||
+                thing.GetComponentInChildren<CharacterDrop>(true) != null || thing.GetComponentInChildren<DropOnDestroyed>(true) != null);
         }
 
         internal static void Effect(string name, Vector3 at)

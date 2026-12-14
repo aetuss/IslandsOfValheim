@@ -200,6 +200,7 @@ namespace IslandsOfValheim
                     hit.SetAttacker(body);
                     projectile.Setup(body, velocity, -1f, hit, null, null);
                 }
+                BossKit.NoLoot(go);
                 yield return new WaitForSeconds(0.12f);
             }
             Plugin.Debug("Hafdís: feather rain (" + count + ")");

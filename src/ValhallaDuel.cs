@@ -616,6 +616,7 @@ namespace IslandsOfValheim
                     hit.SetAttacker(body);
                     projectile.Setup(body, velocity, -1f, hit, null, null);
                 }
+                BossKit.NoLoot(go);
                 yield return new WaitForSeconds(0.14f);
             }
             Plugin.Debug("T5: Hafdís's feathers (" + EchoFeathers + ", " + echoPierce.ToString("F0") + " pierce)");
