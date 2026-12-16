@@ -646,6 +646,21 @@ namespace IslandsOfValheim
             LODGroup lod = beacon.GetComponent<LODGroup>();
             Note("  its LOD group: " + (lod != null ? lod.lodCount + " levels, size " + lod.size.ToString("F1") : "none") + "; lights " + beacon.GetComponentsInChildren<Light>(true).Length +
                  ", particle systems " + beacon.GetComponentsInChildren<ParticleSystem>(true).Length + ", colliders " + beacon.GetComponentsInChildren<Collider>(true).Length);
+            // does it stand flat: the ground round its plinth against its ground line (0 in its own space), not before its
+            // door, where its steps are
+            float lo = 99f, hi = -99f;
+            int seen = 0;
+            foreach (float r in new[] { 2.6f, 3.2f })
+                for (int a = 0; a < 360; a += 30)
+                {
+                    if (Mathf.Abs(Mathf.DeltaAngle(a, 90f)) < 31f) continue;
+                    float y;
+                    if (!GroundAt(Ring(a, r, 1.5f), out y)) continue;
+                    lo = Mathf.Min(lo, y);
+                    hi = Mathf.Max(hi, y);
+                    seen++;
+                }
+            Note("  the ground round it (" + seen + " points, 2.6 and 3.2 m out): " + lo.ToString("F2") + " to " + hi.ToString("F2") + " m against its ground line; its foundation goes " + IsletLighthouses.Foundation.ToString("F1") + " m down");
         }
 
         // A game's piece as a still look only (its mesh and materials: no net object, nothing left in the world).

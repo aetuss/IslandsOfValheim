@@ -53,6 +53,10 @@ namespace IslandsOfValheim
         };
 
         // The lantern room's measures in the prefab's space (y up, the door at +z): from models/lighthouse.py.
+        // How deep its foundation goes under the ground line (models/lighthouse.py's FOUND): on a slight slope it never
+        // floats (the user's wish, 2026-12-17).
+        internal const float Foundation = 1.8f;
+
         internal const float BowlZ = 8.33f, BowlTop = 8.45f, FlamesY = 8.55f, RoomMiddle = 9.15f, EaveY = 10.09f, ApexY = 12.32f, LandingY = 7.88f;
 
         internal static string Name(IsletTier tier) { return "IoV_Lighthouse_" + tier.Name; }
@@ -133,7 +137,7 @@ namespace IslandsOfValheim
             }
             // near, then a few hundred triangles out to about 3 km (a light on the sea at night)
             LODGroup lod = go.AddComponent<LODGroup>();
-            lod.SetLODs(new[] { new LOD(0.08f, near.ToArray()), new LOD(0.003f, far.ToArray()) });
+            lod.SetLODs(new[] { new LOD(0.25f, near.ToArray()), new LOD(0.003f, far.ToArray()) }); // (the far look, with its glowing window band, from some 50 m: the near look's windows are open, lit only by the fire)
             lod.RecalculateBounds();
 
             Fire(lit.transform);
@@ -154,7 +158,7 @@ namespace IslandsOfValheim
         {
             Bounds all, door;
             if (!Models.PartBounds(root, made, "FarStone", out all)) return;
-            made.localPosition -= new Vector3(all.center.x, all.min.y + 0.6f, all.center.z);
+            made.localPosition -= new Vector3(all.center.x, all.min.y + Foundation, all.center.z);
             if (Models.PartBounds(root, made, "Door", out door))
             {
                 float angle = Mathf.Atan2(door.center.x, door.center.z) * Mathf.Rad2Deg; // the door's way, from +z
@@ -450,7 +454,7 @@ namespace IslandsOfValheim
         internal static readonly Color Warm = new Color(1f, 0.42f, 0.12f) * 1.3f; // (2.6 bloomed to white, Fable's review: the point light lights the room, this is a fill)
         // (the far look's window band far brighter: the bloom makes it a point of light out at sea, as the game's fires
         // are; a glow sprite of our own never drew in the tours, 2026-12-16)
-        internal static float FarBoost = 6f;
+        internal static float FarBoost = 8f;
         internal static readonly Color FarWarm = new Color(1f, 0.62f, 0.28f) * 1.3f;
         internal Renderer[] renderers, far; // (found again in Awake: a copy of the prefab doesn't carry these)
         MaterialPropertyBlock block, farBlock;
@@ -539,6 +543,12 @@ namespace IslandsOfValheim
             tier = meadows;
             locationName = LighthouseTestName;
             SetVariant(0);
+            // a level pad for it, a little wider than its plinth: the ground raised (never dug) to the plateau's highest
+            // within 3.4 m of the middle, eased into the plateau over 2 m (the user's wish: it stands on flat ground)
+            riseAt = Vector2.zero;
+            riseRadius = 3.4f;
+            riseFade = 2f;
+            riseTo = PlateauHeight + 0.12f;
             root = ZoneManager.Instance.CreateLocationContainer(locationName);
             parent = root.transform;
             built = 0;
@@ -546,8 +556,11 @@ namespace IslandsOfValheim
             BuildGround();
             PlaceRocks();
             PlacePlants();
-            // in the middle, its foundation's 0.6 m in the ground (At leaves a piece placed this low where it is)
-            At(IsletLighthouses.Name(meadows), new Vector3(0f, GroundMin(0f, 0f, 2.4f) - 0.6f, 0f), new Vector3(0f, 180f, 0f), false); // (its door to the noon sun, for the pictures)
+            // in the middle, its foundation 1.8 m in the ground (At leaves a piece placed this low where it is); nothing
+            // else stands within 8 m of it (the rocks are on the slopes and the shore, the bushes past the plateau's edge)
+            At(IsletLighthouses.Name(meadows), new Vector3(0f, GroundMin(0f, 0f, 2.4f) - IsletLighthouses.Foundation, 0f), new Vector3(0f, 180f, 0f), false); // (its door to the noon sun, for the pictures)
+            riseRadius = 0f; // (none for the next islet built)
+            riseFade = 3f;
             root.AddComponent<Location>().m_applyRandomDamage = false;
             LocationConfig config = new LocationConfig();
             config.Biome = Heightmap.Biome.Ocean;

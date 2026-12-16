@@ -34,7 +34,7 @@ out = begin()
 rnd = random.Random(1627)
 
 # ---- the measures (metres; the mod's IsletLighthouses keeps the lantern room's in step) ----
-PLINTH_R, PLINTH_TOP, FOUND = 2.40, 0.55, -0.60   # the plinth: its radius, its top (the floor inside); its foot underground
+PLINTH_R, PLINTH_TOP, FOUND = 2.40, 0.55, -1.80   # the plinth: its radius, its top (the floor inside); its foot 1.8 m underground (on a slight slope it never floats: the user's wish, 2026-12-17)
 SHAFT_R0, SHAFT_R1 = 1.95, 1.62                   # the tower's radius at its foot and at its top
 R_IN = 1.32                                       # the hollow inside, the same all the way up
 SHAFT_TOP = 7.10
@@ -49,7 +49,7 @@ SEG = 24                                          # the tower's sides
 COURSE = 0.46                                     # a course of the tower's stone
 DOOR_W = 1.10
 DOOR_TOP = PLINTH_TOP + 2.14                      # the door's lintel's foot
-NEWEL_R = 0.20                                    # (the stair's way between the newel and the wall 1.12 m: the player is 0.98 across)
+NEWEL_R = 0.24                                    # (the stair's way between the newel and the wall 1.08 m: the player is 0.98 across)
 STEPS, TURNS = 30, 2.5                            # the stair: its steps, how many times round
 STAIR_START = math.radians(-60.0)                 # where it starts: just past the door, so it passes over the door 2.7 m up
 STEP_ANGLE = TURNS * math.tau / STEPS
@@ -281,7 +281,7 @@ def S():
 stone, timber, door, door_iron, roof, iron, bronze, soot, slit, glow, hinge = ([] for _ in range(11))
 
 # the plinth, a step in to the tower, the tower: hollow, a door's hole through its foot
-plinth = lathe([(PLINTH_R + 0.05, FOUND), (PLINTH_R, PLINTH_TOP - 0.12), (PLINTH_R - 0.10, PLINTH_TOP), (shaft_r(PLINTH_TOP) + 0.02, PLINTH_TOP)], SEG, wobble=by_hand)
+plinth = lathe([(PLINTH_R + 0.05, FOUND), (PLINTH_R + 0.03, (FOUND + PLINTH_TOP) / 2), (PLINTH_R, PLINTH_TOP - 0.12), (PLINTH_R - 0.10, PLINTH_TOP), (shaft_r(PLINTH_TOP) + 0.02, PLINTH_TOP)], SEG, wobble=by_hand)
 stone.append(win_cyl(plinth, PLINTH_R, STONE_WIN, S(), cell=(3 * math.tau * PLINTH_R / SEG, 1.3), z0=FOUND))
 zs = sorted(set([PLINTH_TOP, DOOR_TOP, SHAFT_TOP] + [PLINTH_TOP + COURSE * i for i in range(1, 40) if PLINTH_TOP + COURSE * i < SHAFT_TOP - 0.05]))
 zs = [z for k, z in enumerate(zs) if k == 0 or z - zs[k - 1] > 0.12]
@@ -296,8 +296,8 @@ flags = facing(lathe([(R_IN + 0.02, PLINTH_TOP + 0.003), (0.0, PLINTH_TOP + 0.00
 stone.append(win_cyl(flags, R_IN, STONE_WIN, S()))
 # the door's way through the wall: its sides and head, stones from the outside face to the inside
 for side in (-1, 1):
-    stone.append(win_box(block((side * 0.77, -1.61, (PLINTH_TOP + DOOR_TOP) / 2), (0.44, 0.78, DOOR_TOP - PLINTH_TOP), 0.0, 0.006), STONE_WIN, S()))  # (not into the room: its corner and the newel left the player no way through, 2026-12-17)
-stone.append(win_box(block((0.0, -1.61, DOOR_TOP + 0.14), (1.98, 0.78, 0.28), 0.0, 0.006), STONE_WIN, S()))
+    stone.append(win_box(block((side * 0.75, -1.55, (PLINTH_TOP + DOOR_TOP) / 2), (0.40, 0.90, DOOR_TOP - PLINTH_TOP), 0.0, 0.004), STONE_WIN, S()))  # (to the inside wall's cut edge; what you bump into, the Col, stops short of the room)
+stone.append(win_box(block((0.0, -1.55, DOOR_TOP + 0.14), (1.70, 0.90, 0.28), 0.0, 0.004), STONE_WIN, S()))  # (no wider than the lintel: its ends stood out over it as dark blades)
 # a course standing out where the tower ends, under the corbels; the corbels in two steps; the core up to the gallery
 stone.append(win_cyl(lathe([(SHAFT_R1 - 0.02, SHAFT_TOP - 0.22), (SHAFT_R1 + 0.12, SHAFT_TOP - 0.18), (SHAFT_R1 + 0.14, SHAFT_TOP), (SHAFT_R1 - 0.1, SHAFT_TOP)], SEG, wobble=by_hand), SHAFT_R1, STONE_WIN, S(), cell=(4 * math.tau * SHAFT_R1 / SEG, 1.0), z0=SHAFT_TOP - 0.5))
 for i in range(12):
@@ -312,7 +312,7 @@ for side in (-1, 1):
     x = side * (DOOR_W / 2 + 0.19)
     z = PLINTH_TOP
     for h in (0.78, 0.62, 0.74):
-        stone.append(win_box(block((x, front + 0.08, z + h / 2), (0.40 + rnd.uniform(0, 0.04), 0.62, h - 0.02), 0.0, 0.008), STONE_WIN, S()))
+        stone.append(win_box(block((x, -shaft_r(z + h / 2) + 0.10, z + h / 2), (0.40 + rnd.uniform(0, 0.03), 0.62, h - 0.02), 0.0, 0.004), STONE_WIN, S()))  # (sunk into the wall as it tapers, square: Fable's reviews)
         z += h
 lintel_z = DOOR_TOP
 stone.append(win_box(block((0.0, front + 0.06, lintel_z + 0.25), (DOOR_W + 0.75, 0.66, 0.50), 0.0, 0.008), STONE_WIN, S()))
@@ -352,8 +352,8 @@ for (a_deg, z0, z1) in ((-35.0, 3.30, 4.15), (125.0, 5.05, 5.85)):
 for k in range(1, STEPS + 1):
     a0 = STAIR_START + (k - 1) * STEP_ANGLE
     top = PLINTH_TOP + k * STEP_RISE
-    stone.append(win_box(sector(NEWEL_R - 0.06, R_IN + 0.06, a0 - 0.01, a0 + STEP_ANGLE + 0.04, top - 0.20, top, 2), STONE_WIN, S()))
-stone.append(win_cyl(lathe([(0.0, PLINTH_TOP - 0.01), (NEWEL_R, PLINTH_TOP - 0.01), (NEWEL_R, BOWL_Z - 0.14), (NEWEL_R + 0.08, BOWL_Z - 0.06), (NEWEL_R + 0.08, BOWL_Z), (0.0, BOWL_Z)], 10), NEWEL_R, STONE_WIN, S(), cell=(2 * math.tau * NEWEL_R / 10, 1.38)))
+    stone.append(win_box(sector(NEWEL_R - 0.06, R_IN + 0.06, a0 - 0.01, a0 + STEP_ANGLE + 0.04, top - STEP_RISE - 0.06, top, 2), STONE_WIN, S()))  # (a full riser thick, over the one below: thin, they read as blades, Fable's second review)
+stone.append(win_cyl(lathe([(0.0, PLINTH_TOP - 0.01)] + [(NEWEL_R, PLINTH_TOP - 0.01 + COURSE * k) for k in range(int((BOWL_Z - 0.14 - PLINTH_TOP) / COURSE) + 1)] + [(NEWEL_R, BOWL_Z - 0.14), (NEWEL_R + 0.08, BOWL_Z - 0.06), (NEWEL_R + 0.08, BOWL_Z), (0.0, BOWL_Z)], 12), NEWEL_R, STONE_WIN, S(), cell=(3 * math.tau * NEWEL_R / 12, 3 * COURSE)))  # (in courses: as one tall face it ran off the stone's part of the picture into white)
 # the landing in the lantern room: planks from the newel to the wall, a rail where it drops to the stair below
 for i in range(5):
     a0 = LANDING_A0 + (LANDING_A1 - LANDING_A0) * i / 5
@@ -378,7 +378,7 @@ for z, rr in ((DECK_Z1 + RAIL_H, 0.055), (DECK_Z1 + RAIL_H * 0.5, 0.040)):
 # the lantern room: a stone wall up to the sill but for its doorway bay, eight posts, the windows between, a head beam
 BAY = math.radians(22.5)
 stone.append(win_cyl(sector(LANT_IN, LANT_R, GALLERY_BAY + BAY, GALLERY_BAY + math.tau - BAY, DECK_Z1, SILL_Z - 0.06, 14), LANT_R, STONE_WIN, S(), cell=(4 * math.tau * LANT_R / 16, 1.0), z0=DECK_Z1))
-timber.append(grain_round(sector(LANT_IN - 0.02, LANT_R + 0.07, GALLERY_BAY + BAY, GALLERY_BAY + math.tau - BAY, SILL_Z - 0.06, SILL_Z, 14), LANT_R))
+timber.append(grain_round(sector(LANT_IN - 0.04, LANT_R + 0.07, GALLERY_BAY + BAY, GALLERY_BAY + math.tau - BAY, SILL_Z - 0.10, SILL_Z, 14), LANT_R))
 timber.append(grain(sector(LANT_IN, LANT_R + 0.05, GALLERY_BAY - BAY, GALLERY_BAY + BAY, DECK_Z1, DECK_Z1 + 0.04, 2)))  # the doorway's threshold
 for i in range(POSTS):
     a = math.tau * (i + 0.5) / POSTS
@@ -387,13 +387,17 @@ for i in range(POSTS):
 timber.append(grain_round(ring(LANT_IN - 0.04, LANT_R + 0.06, HEAD_Z0, HEAD_Z1, 16), LANT_R))
 # its inside: soot-dark walls and ceiling (seen through the windows); the glow just inside them, lit (not over the
 # doorway)
-soot.append(cut(inward(plain(lathe([(LANT_IN - 0.01, DECK_Z1), (LANT_IN - 0.01, HEAD_Z0), (LANT_IN - 0.01, HEAD_Z1)], 16, caps=False))), lambda c: in_bay(c, HEAD_Z0)))
+# (no wall of soot or glow across the windows: from the landing they were a black drum, lit an orange sheet; the bays are open, Fable's second review)
 ceil = bmesh.new()
 ceil.faces.new([ceil.verts.new(((LANT_IN - 0.01) * math.cos(math.tau * i / 16), (LANT_IN - 0.01) * math.sin(math.tau * i / 16), HEAD_Z1 - 0.005)) for i in reversed(range(16))])
-soot.append(plain(ceil))
-glow.append(cut(inward(uv_up(lathe([(LANT_IN - 0.04, SILL_Z - 0.10), (LANT_IN - 0.04, HEAD_Z0), (LANT_IN - 0.04, HEAD_Z1 - 0.02)], 16, caps=False), DECK_Z1, HEAD_Z1)), lambda c: in_bay(c, HEAD_Z0)))
+soot.append(facing(plain(ceil), lambda f: f.normal.z < 0))  # (its face down: from the landing it showed the roof's underside, smeared)
+# (the glow is the far look's only, FarGlow)
 # the brazier: an iron bowl on the newel's top
-iron.append(lathe([(0.0, BOWL_Z - 0.01), (0.20, BOWL_Z - 0.01), (0.31, BOWL_Z + 0.11), (0.34, BOWL_Z + 0.19), (0.30, BOWL_Z + 0.19), (0.24, BOWL_Z + 0.12), (0.0, BOWL_Z + 0.09)], 10, caps=False))
+iron.append(lathe([(0.0, BOWL_Z - 0.01), (0.20, BOWL_Z - 0.01), (0.31, BOWL_Z + 0.11), (0.35, BOWL_Z + 0.18), (0.38, BOWL_Z + 0.19), (0.38, BOWL_Z + 0.22), (0.30, BOWL_Z + 0.21), (0.24, BOWL_Z + 0.12), (0.0, BOWL_Z + 0.09)], 10, caps=False))
+for k in range(7):  # cold coals in it (the game's glowing ones lie on them, lit)
+    a = math.tau * k / 7 + 0.3
+    rr = 0.06 + 0.14 * (k % 3) / 2
+    soot.append(block((rr * math.cos(a), rr * math.sin(a), BOWL_Z + 0.12 + 0.02 * (k % 2)), (0.11, 0.09, 0.07), a, 0.015))
 
 # the roof: a cone of shingles in courses (each course's lower edge standing out over the one below), a little flare
 # at the eave; under it a soffit, and rafter ends
@@ -432,7 +436,7 @@ bmesh.ops.recalc_face_normals(vane, faces=vane.faces)
 bronze.append(vane)
 
 # ================= the far look (a few hundred triangles) =================
-far_prof = [(PLINTH_R, FOUND), (PLINTH_R, PLINTH_TOP), (SHAFT_R0, PLINTH_TOP)]
+far_prof = [(PLINTH_R, FOUND), (PLINTH_R, (FOUND + PLINTH_TOP) / 2), (PLINTH_R, PLINTH_TOP), (SHAFT_R0, PLINTH_TOP)]
 far_prof += [(shaft_r(z), z) for z in (PLINTH_TOP + 1.38, PLINTH_TOP + 2.76, PLINTH_TOP + 4.14, PLINTH_TOP + 5.52)]
 far_prof += [(SHAFT_R1, SHAFT_TOP), (SHAFT_R1 + 0.7, DECK_Z0 - 0.05), (0.0, DECK_Z0 - 0.05)]
 far_stone = [win_cyl(lathe(far_prof, 10, caps=False), SHAFT_R0, STONE_WIN, S(), cell=(math.tau * SHAFT_R0 / 10, 1.38), z0=PLINTH_TOP),
@@ -483,8 +487,8 @@ for (zt, y0, y1) in STEPS_OUT:
 STONE_LOOK = ((0.52, 0.51, 0.48), 0.92, 0.0)
 SOOT_LOOK = ((0.10, 0.09, 0.08), 0.95, 0.0)
 SLIT_LOOK = ((0.07, 0.07, 0.07), 0.98, 0.0)
-DARK_IRON = ((0.17, 0.16, 0.15), 0.45, 0.45)   # (the shared iron, metallic, showed the sky: pale grey tape, Fable's review)
-DARK_BRONZE = ((0.40, 0.28, 0.12), 0.45, 0.55) # (the vane: not a cream flag)
+DARK_IRON = ((0.17, 0.16, 0.15), 0.70, 0.40)   # (the shared iron, metallic, showed the sky: pale grey tape, Fable's review)
+DARK_BRONZE = ((0.40, 0.28, 0.12), 0.75, 0.45) # (the vane: not a cream flag)
 ROOF_LOOK = ((0.30, 0.24, 0.18), 0.90, 0.0)
 GLOW_COL = (1.0, 0.55, 0.22)
 parts = [("Stone", stone, STONE_LOOK, None), ("Timber", timber, WOOD, None), ("Door", door, DARK_WOOD, None), ("DoorIron", door_iron, DARK_IRON, None),
@@ -493,6 +497,8 @@ parts = [("Stone", stone, STONE_LOOK, None), ("Timber", timber, WOOD, None), ("D
          ("FarStone", far_stone, STONE_LOOK, None), ("FarTimber", far_timber, WOOD, None), ("FarRoof", far_roof, ROOF_LOOK, None),
          ("FarSoot", far_soot, SOOT_LOOK, None), ("FarGlow", far_glow, ((0.95, 0.62, 0.30), 0.9, 0.0), GLOW_COL)]
 for name, bms, look, glow_col in parts:
+    if not bms:  # (the near Glow is gone: the far look's only)
+        continue
     for b in bms:
         if not b.loops.layers.uv.get("UVMap"):
             plain(b)
