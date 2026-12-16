@@ -21,7 +21,9 @@ public static class IoVBuild
             model.importAnimation = false;
             model.importCameras = false;
             model.importLights = false;
-            model.isReadable = false;
+            // (the lighthouse's meshes kept readable: its Col part is the collider you walk up its stair on, which the
+            // game can't make from an unreadable mesh)
+            model.isReadable = Path.GetFileNameWithoutExtension(path) == "lighthouse";
             model.assetBundleName = path.EndsWith("_iconshape.fbx") ? "" : Bundle; // (a garment's worn shape: for its icon only)
             model.SaveAndReimport();
         }

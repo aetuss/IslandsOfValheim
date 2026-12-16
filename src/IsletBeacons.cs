@@ -343,8 +343,8 @@ namespace IslandsOfValheim
         }
     }
 
-    // The brazier on top of a beacon tower, or a lighthouse (whose door, LighthouseDoor, is where it's lit: hovering or
-    // using the rest of the tower does nothing, so the hover text shows only at the door).
+    // The brazier on top of a beacon tower, or a lighthouse (whose brazier up its stair, LighthouseBrazier, is where it's
+    // lit: hovering or using the rest of the tower does nothing).
     class IsletBeacon : MonoBehaviour, Hoverable, Interactable
     {
         // Beacons whose reward this player already asked for in this session.
@@ -361,7 +361,7 @@ namespace IslandsOfValheim
             nview = GetComponent<ZNetView>();
             if (nview == null || nview.GetZDO() == null) return;
             tier = IsletBeacons.TierOf(Utils.GetPrefabName(gameObject));
-            atDoor = GetComponentInChildren<LighthouseDoor>(true) != null;
+            atDoor = GetComponentInChildren<LighthouseBrazier>(true) != null;
             Transform found = Find(transform, IsletBeacons.FlamesName);
             if (found != null) flames = found.gameObject;
             nview.Register(IsletBeacons.LightRpc, RPC_Light);
@@ -409,7 +409,7 @@ namespace IslandsOfValheim
             if (Rewarded.Add(nview.GetZDO().m_uid)) IsletBeacons.RequestReward(transform.position, tier);
         }
 
-        bool atDoor; // a lighthouse: lit at its door only
+        bool atDoor; // a lighthouse: lit at its brazier only, up its stair (LighthouseBrazier)
 
         public bool Interact(Humanoid user, bool hold, bool alt) { return !atDoor && Use(user, hold); }
 

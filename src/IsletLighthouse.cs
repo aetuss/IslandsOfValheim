@@ -53,7 +53,7 @@ namespace IslandsOfValheim
         };
 
         // The lantern room's measures in the prefab's space (y up, the door at +z): from models/lighthouse.py.
-        internal const float BowlTop = 8.42f, FlamesY = 8.62f, RoomMiddle = 9.15f, EaveY = 10.09f, ApexY = 12.05f;
+        internal const float BowlZ = 8.33f, BowlTop = 8.45f, FlamesY = 8.55f, RoomMiddle = 9.15f, EaveY = 10.09f, ApexY = 12.32f, LandingY = 7.88f;
 
         internal static string Name(IsletTier tier) { return "IoV_Lighthouse_" + tier.Name; }
 
@@ -98,9 +98,27 @@ namespace IslandsOfValheim
             Dictionary<string, Models.Look> looks = Models.LooksOf(Model);
             Material glow = GlowMaterial();
             List<Renderer> near = new List<Renderer>(), far = new List<Renderer>(), glowing = new List<Renderer>(), farGlowing = new List<Renderer>();
+            // what you walk on and bump into: the model's Col part, never drawn (models/lighthouse.py; kept readable by
+            // models/unity/IoVBuild.cs, or the game couldn't collide with it)
+            Vector3 hinge = Vector3.zero;
+            bool hasHinge = false, hasCol = false;
             foreach (MeshRenderer r in made.GetComponentsInChildren<MeshRenderer>(true))
             {
                 string part = r.gameObject.name;
+                MeshFilter filter = r.GetComponent<MeshFilter>();
+                if (part == "Col" || part == "Hinge")
+                {
+                    if (part == "Col" && filter != null && filter.sharedMesh != null && filter.sharedMesh.isReadable)
+                    {
+                        r.gameObject.AddComponent<MeshCollider>().sharedMesh = filter.sharedMesh;
+                        hasCol = true;
+                    }
+                    Bounds b;
+                    if (part == "Hinge" && Models.PartBounds(go.transform, made.transform, "Hinge", out b)) { hinge = b.center; hasHinge = true; }
+                    Object.DestroyImmediate(r);
+                    if (part == "Hinge" && filter != null) Object.DestroyImmediate(filter);
+                    continue;
+                }
                 bool isFar = part.StartsWith("Far");
                 string role = isFar ? part.Substring(3) : part;
                 Material m = role == "Glow" ? glow : MaterialFor(role, palette, looks, part);
@@ -121,11 +139,13 @@ namespace IslandsOfValheim
             Fire(lit.transform);
             lit.AddComponent<LighthouseFlicker>(); // (it finds the Glow and FarGlow parts itself)
 
-            Solid(go, solid);
-            Door(go);
+            if (!hasCol) Plugin.Log.LogWarning("Lighthouse: its collider mesh isn't readable; nothing to walk on (rebuild the bundle)");
+            if (hasHinge) Door(go, made.transform, hinge);
+            else Plugin.Log.LogWarning("Lighthouse: no hinge marker; its door won't open");
+            Brazier(go);
             go.AddComponent<IsletBeacon>();
             PrefabManager.Instance.AddPrefab(new CustomPrefab(go, false));
-            Plugin.Log.LogInfo("Lighthouse " + go.name + ": " + near.Count + " near parts, " + far.Count + " far, " + glowing.Count + " glowing");
+            Plugin.Log.LogInfo("Lighthouse " + go.name + ": " + near.Count + " near parts, " + far.Count + " far, " + glowing.Count + " glowing, collider " + hasCol + ", hinge " + hasHinge);
         }
 
         // The model stood up: its foot's middle at the prefab's origin (the ground; its foundation goes 0.6 m under it),
@@ -237,15 +257,21 @@ namespace IslandsOfValheim
             Fireplace fire = brazier != null ? brazier.GetComponent<Fireplace>() : null;
             Transform high = fire != null && fire.m_enabledObjectHigh != null ? fire.m_enabledObjectHigh.transform : null;
             Part(fire != null ? fire.m_enabledObject : null, lit, "IoV_LighthouseCoals", BowlTop);
-            GameObject flames = Part(high != null && high.Find("fx_Brazier_flames") != null ? high.Find("fx_Brazier_flames").gameObject : null, lit, "IoV_LighthouseFlames", FlamesY); // (up over the bowl's rim, to show over the sill)
+            // (the brazier's flames as the game burns them, blue at their foot; its older, plain ones only if those are gone:
+            // they washed out as badly against the lit room, the tour's side by side with the game's brazier, 2026-12-17)
+            Transform flameSource = high != null ? (high.Find("fx_Brazier_flames") ?? high.Find("Particles")) : null;
+            GameObject flames = Part(flameSource != null ? flameSource.gameObject : null, lit, "IoV_LighthouseFlames", FlamesY); // (up over the bowl's rim, to show over the sill)
             Part(high != null && high.Find("sfx_fire_loop") != null ? high.Find("sfx_fire_loop").gameObject : null, lit, "IoV_LighthouseCrackle", BowlTop + 0.6f);
             if (flames != null)
                 foreach (ParticleSystem p in flames.GetComponentsInChildren<ParticleSystem>(true))
                 {
                     ParticleSystem.MainModule main = p.main;
                     if (p.name == "flare") p.gameObject.SetActive(false); // (its flare is hidden in the room anyway; the far glow is the far look's, LighthouseFlicker)
-                    // (the brazier's flames rise some 3 m: here they'd go out through the roof as smoke, the tour saw)
-                    else main.startLifetimeMultiplier *= FlameLife;
+                    else
+                    {
+                        p.gameObject.SetActive(true); // (the older ones are off in the game's brazier)
+                        main.startLifetimeMultiplier *= FlameLife;
+                    }
                 }
             if (flames == null) Plugin.Log.LogWarning("Lighthouse: no brazier flames found; its lantern room only glows");
             GameObject glow = new GameObject("IoV_LighthouseGlow");
@@ -256,7 +282,7 @@ namespace IslandsOfValheim
             // (mid-window, wide: the soffit, the rafter ends and the rail catch its orange, so it reads lit from the ground,
             // Fable's review)
             light.range = 22f;
-            light.intensity = 2.2f;
+            light.intensity = 1.8f; // (2.2 washed the flames out against the walls, seen from the landing)
             light.color = new Color(1f, 0.55f, 0.25f);
             light.shadows = LightShadows.None;
             LightLod lod = glow.AddComponent<LightLod>();
@@ -269,7 +295,7 @@ namespace IslandsOfValheim
         }
 
         // How long the lantern room's flames live, of the brazier's (so they stay in the room).
-        internal static float FlameLife = 0.8f;
+        internal static float FlameLife = 1f;
 
         // A copy of a part of the game's fire, at that height in the lantern room, on.
         static GameObject Part(GameObject from, Transform lit, string name, float y)
@@ -284,74 +310,118 @@ namespace IslandsOfValheim
             return part;
         }
 
-        // What you bump into: the tower's rough shape as one mesh of its own (our model's meshes can't be read for
-        // colliding), and the steps; from models/lighthouse.py's measures (y up, the door at +z).
-        static void Solid(GameObject go, int layer)
+        // The door: its planks and iron swing on the model's hinge (inward, the way away from the tower's middle being
+        // wrong), a box to bump into and use on it; open or shut in the lighthouse's ZDO, for everyone (LighthouseDoor).
+        static void Door(GameObject go, Transform made, Vector3 hinge)
         {
-            List<Vector3> v = new List<Vector3>();
-            List<int> t = new List<int>();
-            Prism(v, t, 2.36f, 2.36f, -0.6f, 0.55f);  // the plinth
-            Prism(v, t, 1.90f, 1.56f, 0.55f, 7.1f);   // the tower
-            Prism(v, t, 1.70f, 1.70f, 7.1f, 7.7f);    // the corbels' course
-            Prism(v, t, 2.24f, 2.24f, 7.7f, 7.88f);   // the gallery
-            Prism(v, t, 1.42f, 1.42f, 7.88f, EaveY);  // the lantern room
-            Prism(v, t, 1.84f, 0.05f, EaveY, ApexY);  // the roof
-            Mesh mesh = new Mesh();
-            mesh.name = "IoV_LighthouseSolid";
-            mesh.SetVertices(v);
-            mesh.SetTriangles(t, 0);
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            GameObject solid = new GameObject("IoV_LighthouseSolid");
-            solid.layer = layer;
-            solid.transform.SetParent(go.transform, false);
-            solid.AddComponent<MeshCollider>().sharedMesh = mesh;
-            // the steps up to the door
-            BoxCollider steps = solid.AddComponent<BoxCollider>();
-            steps.center = new Vector3(0f, -0.1f, 2.36f + 0.39f);
-            steps.size = new Vector3(1.6f, 1.0f, 0.8f);
+            Bounds leaf;
+            if (!Models.PartBounds(go.transform, made, "Door", out leaf)) return;
+            GameObject pivot = new GameObject("IoV_LighthouseDoor");
+            pivot.layer = LayerMask.NameToLayer("piece");
+            pivot.transform.SetParent(go.transform, false);
+            pivot.transform.localPosition = new Vector3(hinge.x, 0f, hinge.z);
+            foreach (MeshRenderer r in made.GetComponentsInChildren<MeshRenderer>(true))
+                if (r.name == "Door" || r.name == "DoorIron") r.transform.SetParent(pivot.transform, true);
+            BoxCollider box = pivot.AddComponent<BoxCollider>();
+            box.center = leaf.center - pivot.transform.localPosition;
+            box.size = new Vector3(Mathf.Max(leaf.size.x, 0.12f), leaf.size.y, Mathf.Max(leaf.size.z, 0.12f));
+            LighthouseDoor door = pivot.AddComponent<LighthouseDoor>();
+            // inward: the way that brings its free edge nearer the tower's middle
+            Vector3 edge = new Vector3(leaf.center.x - hinge.x, 0f, leaf.center.z - hinge.z);
+            Vector3 plus = Quaternion.Euler(0f, 88f, 0f) * edge + new Vector3(hinge.x, 0f, hinge.z);
+            Vector3 minus = Quaternion.Euler(0f, -88f, 0f) * edge + new Vector3(hinge.x, 0f, hinge.z);
+            door.m_openAngle = plus.sqrMagnitude < minus.sqrMagnitude ? 88f : -88f;
+            if (doorOpen == null)
+            {
+                GameObject wooden = PrefabManager.Instance.GetPrefab("wood_door");
+                global::Door vanilla = wooden != null ? wooden.GetComponent<global::Door>() : null;
+                if (vanilla != null) { doorOpen = vanilla.m_openEffects; doorClose = vanilla.m_closeEffects; }
+            }
+            Plugin.Debug("Lighthouse door: hinge at " + hinge.ToString("F2") + ", the leaf " + leaf.center.ToString("F2") + " " + leaf.size.ToString("F2") + ", opens " + door.m_openAngle);
         }
 
-        // A closed prism of 12 sides round the up axis, from radius r0 at y0 to r1 at y1.
-        static void Prism(List<Vector3> v, List<int> t, float r0, float r1, float y0, float y1)
-        {
-            const int n = 12;
-            int b = v.Count;
-            for (int i = 0; i < n; i++)
-            {
-                float a = i * Mathf.PI * 2f / n;
-                v.Add(new Vector3(Mathf.Cos(a) * r0, y0, Mathf.Sin(a) * r0));
-                v.Add(new Vector3(Mathf.Cos(a) * r1, y1, Mathf.Sin(a) * r1));
-            }
-            v.Add(new Vector3(0f, y0, 0f));
-            v.Add(new Vector3(0f, y1, 0f));
-            int bottom = b + 2 * n, top = bottom + 1;
-            for (int i = 0; i < n; i++)
-            {
-                int j = (i + 1) % n;
-                int a0 = b + 2 * i, a1 = a0 + 1, c0 = b + 2 * j, c1 = c0 + 1;
-                t.Add(a0); t.Add(a1); t.Add(c1);
-                t.Add(a0); t.Add(c1); t.Add(c0);
-                t.Add(bottom); t.Add(a0); t.Add(c0);
-                t.Add(top); t.Add(c1); t.Add(a1);
-            }
-        }
+        // the game's wooden door's sounds
+        internal static EffectList doorOpen, doorClose;
 
-        // Where it's lit: at its door, a box over the door (nobody has to climb), which hands it to the beacon.
-        static void Door(GameObject go)
+        // Where it's lit: the brazier on the newel's top, in the lantern room (you climb the stair to it).
+        static void Brazier(GameObject go)
         {
-            GameObject door = new GameObject("IoV_LighthouseDoor");
-            door.layer = LayerMask.NameToLayer("piece");
-            door.transform.SetParent(go.transform, false);
-            door.transform.localPosition = new Vector3(0f, 1.6f, 1.92f + 0.12f);
-            BoxCollider box = door.AddComponent<BoxCollider>();
-            box.size = new Vector3(1.2f, 2.2f, 0.3f);
-            door.AddComponent<LighthouseDoor>();
+            GameObject bowl = new GameObject("IoV_LighthouseBrazier");
+            bowl.layer = LayerMask.NameToLayer("piece");
+            bowl.transform.SetParent(go.transform, false);
+            bowl.transform.localPosition = new Vector3(0f, BowlZ + 0.12f, 0f);
+            SphereCollider reach = bowl.AddComponent<SphereCollider>();
+            reach.radius = 0.45f;
+            reach.isTrigger = true; // (to hover and use only: solid, it caught the climber's head under it, 2026-12-17)
+            bowl.AddComponent<LighthouseBrazier>();
         }
     }
 
-    // The lighthouse's door: hovering it and using it are the beacon's (on the prefab's root).
+    // The lighthouse's door: opens and shuts for everyone (its state in the lighthouse's ZDO, set by its owner).
     class LighthouseDoor : MonoBehaviour, Hoverable, Interactable
+    {
+        internal const string OpenKey = "IoV_LighthouseDoorOpen", SetRpc = "IoV_LighthouseDoorSet";
+        public float m_openAngle = 88f; // (public: a copy of the prefab carries it)
+        ZNetView nview;
+        float angle;
+        bool shown, ready;
+
+        void Start()
+        {
+            nview = GetComponentInParent<ZNetView>();
+            if (nview == null || !nview.IsValid()) return;
+            nview.Register<bool>(SetRpc, RPC_Set);
+            shown = Open;
+            angle = shown ? m_openAngle : 0f;
+            transform.localRotation = Quaternion.Euler(0f, angle, 0f);
+            ready = true;
+        }
+
+        bool Open { get { return nview != null && nview.IsValid() && nview.GetZDO().GetBool(OpenKey, false); } }
+
+        void Update()
+        {
+            if (!ready || nview == null || !nview.IsValid()) return;
+            bool open = Open;
+            if (open != shown)
+            {
+                shown = open;
+                EffectList sound = open ? IsletLighthouses.doorOpen : IsletLighthouses.doorClose;
+                if (sound != null) sound.Create(transform.position, transform.rotation);
+            }
+            float want = open ? m_openAngle : 0f;
+            if (Mathf.Abs(want - angle) < 0.01f) return;
+            angle = Mathf.MoveTowards(angle, want, 160f * Time.deltaTime);
+            transform.localRotation = Quaternion.Euler(0f, angle, 0f);
+        }
+
+        // On the owner: open or shut it.
+        void RPC_Set(long sender, bool open)
+        {
+            if (nview.IsOwner()) nview.GetZDO().Set(OpenKey, open);
+        }
+
+        public bool Interact(Humanoid user, bool hold, bool alt)
+        {
+            if (hold || !ready || !(user is Player)) return false;
+            nview.InvokeRPC(SetRpc, !Open);
+            return true;
+        }
+
+        public bool UseItem(Humanoid user, ItemDrop.ItemData item) { return false; }
+
+        public string GetHoverText()
+        {
+            return Localization.instance.Localize("$iov_lighthouse\n[<color=yellow><b>$KEY_Use</b></color>] " + (Open ? "$piece_door_close" : "$piece_door_open"));
+        }
+
+        public string GetHoverName() { return Texts.Get("iov_lighthouse"); }
+
+        public float GetHoverOffset() { return 0f; }
+    }
+
+    // The brazier in the lantern room: hovering it and lighting it are the beacon's (on the prefab's root).
+    class LighthouseBrazier : MonoBehaviour, Hoverable, Interactable
     {
         IsletBeacon beacon;
 
@@ -374,7 +444,6 @@ namespace IslandsOfValheim
 
         public bool UseItem(Humanoid user, ItemDrop.ItemData item) { return false; }
     }
-
     // The lit lantern room's glow, flickering with the fire (only while it burns: it's on IoV_Flames).
     class LighthouseFlicker : MonoBehaviour
     {
