@@ -97,7 +97,7 @@ namespace IslandsOfValheim
 
             Dictionary<string, Models.Look> looks = Models.LooksOf(Model);
             Material glow = GlowMaterial();
-            List<Renderer> near = new List<Renderer>(), far = new List<Renderer>(), glowing = new List<Renderer>();
+            List<Renderer> near = new List<Renderer>(), far = new List<Renderer>(), glowing = new List<Renderer>(), farGlowing = new List<Renderer>();
             foreach (MeshRenderer r in made.GetComponentsInChildren<MeshRenderer>(true))
             {
                 string part = r.gameObject.name;
@@ -109,7 +109,7 @@ namespace IslandsOfValheim
                 if (role == "Glow")
                 {
                     r.transform.SetParent(lit.transform, true);
-                    glowing.Add(r);
+                    (isFar ? farGlowing : glowing).Add(r);
                 }
                 (isFar ? far : near).Add(r);
             }
@@ -119,7 +119,7 @@ namespace IslandsOfValheim
             lod.RecalculateBounds();
 
             Fire(lit.transform);
-            lit.AddComponent<LighthouseFlicker>().renderers = glowing.ToArray();
+            lit.AddComponent<LighthouseFlicker>(); // (it finds the Glow and FarGlow parts itself)
 
             Solid(go, solid);
             Door(go);
@@ -243,12 +243,11 @@ namespace IslandsOfValheim
                 foreach (ParticleSystem p in flames.GetComponentsInChildren<ParticleSystem>(true))
                 {
                     ParticleSystem.MainModule main = p.main;
-                    if (p.name == "flare") p.gameObject.SetActive(false); // (its soft flare stood above the roof as a pink puff, the tour saw; LighthouseHalo is the light seen from afar)
+                    if (p.name == "flare") p.gameObject.SetActive(false); // (its flare is hidden in the room anyway; the far glow is the far look's, LighthouseFlicker)
                     // (the brazier's flames rise some 3 m: here they'd go out through the roof as smoke, the tour saw)
                     else main.startLifetimeMultiplier *= FlameLife;
                 }
             if (flames == null) Plugin.Log.LogWarning("Lighthouse: no brazier flames found; its lantern room only glows");
-            Halo(lit, flames);
             GameObject glow = new GameObject("IoV_LighthouseGlow");
             glow.transform.SetParent(lit, false);
             glow.transform.localPosition = new Vector3(0f, RoomMiddle, 0f);
@@ -271,77 +270,6 @@ namespace IslandsOfValheim
 
         // How long the lantern room's flames live, of the brazier's (so they stay in the room).
         internal static float FlameLife = 0.8f;
-
-        // The light seen from the sea: a soft warm glow drawn over the lantern room, facing the camera, that grows
-        // with distance so it stays a point of light far out, and shows only at dusk and night (LighthouseHalo).
-        static void Halo(Transform lit, GameObject flames)
-        {
-            Shader additive = null;
-            if (flames != null)
-                foreach (ParticleSystemRenderer r in flames.GetComponentsInChildren<ParticleSystemRenderer>(true))
-                    if (r.sharedMaterial != null && r.sharedMaterial.shader.name.Contains("Additive")) additive = r.sharedMaterial.shader;
-            if (additive == null)
-            {
-                GameObject brazier = PrefabManager.Instance.GetPrefab("piece_brazierfloor01");
-                if (brazier != null)
-                    foreach (ParticleSystemRenderer r in brazier.GetComponentsInChildren<ParticleSystemRenderer>(true))
-                        if (r.sharedMaterial != null && r.sharedMaterial.shader.name.Contains("Additive")) { additive = r.sharedMaterial.shader; break; }
-            }
-            if (additive == null) { Plugin.Log.LogWarning("Lighthouse: no additive shader of the game's: no glow seen from afar"); return; }
-            const int n = 64;
-            Texture2D spot = new Texture2D(n, n, TextureFormat.RGBA32, false);
-            spot.wrapMode = TextureWrapMode.Clamp;
-            for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++)
-                {
-                    float dx = (x + 0.5f) / n * 2f - 1f, dy = (y + 0.5f) / n * 2f - 1f;
-                    float r = Mathf.Sqrt(dx * dx + dy * dy);
-                    float k = Mathf.Clamp01(1f - r);
-                    k = k * k * (0.35f + 0.65f * k * k); // (a bright core, a soft wide edge)
-                    spot.SetPixel(x, y, new Color(k, k * 0.72f, k * 0.42f, k));
-                }
-            spot.Apply(false, true);
-            Material m = new Material(additive);
-            m.name = "IoV_LighthouseHalo";
-            m.mainTexture = spot;
-            if (m.HasProperty("_TintColor")) m.SetColor("_TintColor", new Color(0.5f, 0.5f, 0.5f, 0.5f));
-            Mesh quad = new Mesh();
-            quad.name = "IoV_LighthouseHalo";
-            quad.vertices = new[] { new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f) };
-            quad.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f) };
-            quad.colors = new[] { Color.white, Color.white, Color.white, Color.white }; // (the game's particle shaders take their colour from the vertices: without, nothing showed, the tour saw)
-            quad.triangles = new[] { 0, 2, 1, 0, 3, 2 };
-            quad.RecalculateBounds();
-            quad.bounds = new Bounds(Vector3.zero, Vector3.one * 60f); // (never culled for its small mesh: it's moved and sized each frame)
-            GameObject halo = new GameObject("IoV_LighthouseHalo");
-            halo.transform.SetParent(lit, false);
-            halo.transform.localPosition = new Vector3(0f, RoomMiddle, 0f);
-            GameObject disc = new GameObject("IoV_LighthouseHaloDisc");
-            disc.transform.SetParent(halo.transform, false);
-            disc.AddComponent<MeshFilter>().sharedMesh = quad;
-            MeshRenderer drawn = disc.AddComponent<MeshRenderer>();
-            drawn.sharedMaterial = m;
-            drawn.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            drawn.receiveShadows = false;
-            // and the game's own flare, the glow its fires show from afar, a metre big here (the halo scales it)
-            Transform flare = null;
-            if (flames != null)
-                foreach (Transform t in flames.GetComponentsInChildren<Transform>(true)) if (t.name == "flare") flare = t;
-            if (flare != null)
-            {
-                GameObject copy = Object.Instantiate(flare.gameObject, halo.transform, false);
-                copy.name = "IoV_LighthouseHaloFlare";
-                copy.SetActive(true);
-                copy.transform.localPosition = Vector3.zero;
-                ParticleSystem p = copy.GetComponent<ParticleSystem>();
-                if (p != null)
-                {
-                    ParticleSystem.MainModule main = p.main;
-                    main.startSize = new ParticleSystem.MinMaxCurve(1f);
-                    main.scalingMode = ParticleSystemScalingMode.Hierarchy;
-                }
-            }            halo.AddComponent<LighthouseHalo>();
-        }
 
         // A copy of a part of the game's fire, at that height in the lantern room, on.
         static GameObject Part(GameObject from, Transform lit, string name, float y)
@@ -451,83 +379,47 @@ namespace IslandsOfValheim
     class LighthouseFlicker : MonoBehaviour
     {
         internal static readonly Color Warm = new Color(1f, 0.42f, 0.12f) * 1.3f; // (2.6 bloomed to white, Fable's review: the point light lights the room, this is a fill)
-        internal Renderer[] renderers;
-        MaterialPropertyBlock block;
+        // (the far look's window band far brighter: the bloom makes it a point of light out at sea, as the game's fires
+        // are; a glow sprite of our own never drew in the tours, 2026-12-16)
+        internal static float FarBoost = 6f;
+        internal static readonly Color FarWarm = new Color(1f, 0.62f, 0.28f) * 1.3f;
+        internal Renderer[] renderers, far; // (found again in Awake: a copy of the prefab doesn't carry these)
+        MaterialPropertyBlock block, farBlock;
         static readonly int Emission = Shader.PropertyToID("_EmissionColor");
         float seed;
 
         void Awake()
         {
             block = new MaterialPropertyBlock();
+            farBlock = new MaterialPropertyBlock();
             seed = Random.Range(0f, 100f);
+            List<Renderer> near = new List<Renderer>(), away = new List<Renderer>();
+            foreach (MeshRenderer r in GetComponentsInChildren<MeshRenderer>(true))
+                if (r.name == "Glow") near.Add(r);
+                else if (r.name == "FarGlow") away.Add(r);
+            renderers = near.ToArray();
+            far = away.ToArray();
         }
 
         void Update()
         {
-            if (renderers == null) return;
             float t = Time.time * 2.2f + seed;
             float k = 0.86f + 0.10f * Mathf.PerlinNoise(t, 0.3f) + 0.06f * Mathf.PerlinNoise(t * 3.1f, 1.7f);
-            block.SetColor(Emission, Warm * k);
+            // (brighter and yellower with distance, whichever look is drawn: the game's own lod bias keeps the near look
+            // out past 150 m, where the windows were a dim red speck beside a campfire, the tour saw)
+            Camera cam = Utils.GetMainCamera();
+            float d = cam != null ? Vector3.Distance(cam.transform.position, transform.position) : 0f;
+            float away = Mathf.Clamp01((d - 40f) / 110f);
+            Color c = Color.Lerp(Warm, FarWarm, away) * Mathf.Lerp(1f, FarBoost, away) * k;
+            block.SetColor(Emission, c);
+            farBlock.SetColor(Emission, c);
             foreach (Renderer r in renderers)
                 if (r != null && r.isVisible) r.SetPropertyBlock(block);
+            foreach (Renderer r in far)
+                if (r != null && r.isVisible) r.SetPropertyBlock(farBlock);
         }
     }
 
-    // The lit lighthouse's light seen from afar: faces the camera from just in front of the lantern room, nothing
-    // close by (there the windows and the fire are its light), growing in from 30 m and bigger with distance (a point
-    // of light out at sea, as the game's fires are); full at night, little by day.
-    class LighthouseHalo : MonoBehaviour
-    {
-        internal static float Near = 30f, Full = 90f, Angle = 0.022f, Biggest = 16f, Out = 2.7f;
-        Renderer[] drawn;
-        Material[] own;
-        Color[] tints;
-        static readonly int Tint = Shader.PropertyToID("_TintColor");
-
-        void Awake()
-        {
-            // (each its own copy of its material: each lighthouse fades its own)
-            drawn = GetComponentsInChildren<Renderer>(true);
-            own = new Material[drawn.Length];
-            tints = new Color[drawn.Length];
-            for (int i = 0; i < drawn.Length; i++)
-            {
-                own[i] = drawn[i].material;
-                tints[i] = own[i].HasProperty(Tint) ? own[i].GetColor(Tint) : Color.white;
-            }
-        }
-
-        void LateUpdate()
-        {
-            Camera cam = Utils.GetMainCamera();
-            if (cam == null || drawn == null) return;
-            Transform room = transform.parent;
-            Vector3 middle = room.TransformPoint(new Vector3(0f, IsletLighthouses.RoomMiddle, 0f));
-            Vector3 toCam = cam.transform.position - middle;
-            float d = toCam.magnitude;
-            float dark = 1f;
-            if (EnvMan.instance != null)
-            {
-                float f = EnvMan.instance.GetDayFraction();
-                dark = Mathf.Lerp(0.15f, 1f, Mathf.Clamp01((Mathf.Abs(f - 0.5f) - 0.18f) / 0.1f));
-            }
-            float k = Mathf.Clamp01((d - Near) / (Full - Near)) * dark;
-            bool on = k > 0.01f && d > Out + 0.5f;
-            for (int i = 0; i < drawn.Length; i++) if (drawn[i] != null) drawn[i].enabled = on;
-            if (!on) return;
-            transform.position = middle + toCam / d * Out; // (out past the eave and the rail, so nothing of the lighthouse hides it)
-            transform.rotation = cam.transform.rotation;
-            float size = Mathf.Clamp(d * Angle, 3f, Biggest);
-            transform.localScale = new Vector3(size, size, size);
-            for (int i = 0; i < own.Length; i++)
-                if (own[i] != null && own[i].HasProperty(Tint)) own[i].SetColor(Tint, tints[i] * k);
-        }
-
-        void OnDestroy()
-        {
-            if (own != null) foreach (Material m in own) if (m != null) Destroy(m);
-        }
-    }
     // The models' side of it: one of our models from the bundle as it is (for a thing that's ours through and through,
     // not a game's thing dressed: the lighthouse), its parts' looks, their bounds, a plain material.
     static partial class Models

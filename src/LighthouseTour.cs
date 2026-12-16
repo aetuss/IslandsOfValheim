@@ -160,19 +160,6 @@ namespace IslandsOfValheim
             by = Realtime + 60f;
             while ((beacon = Find()) == null && Realtime < by) yield return Wait(1f);
             yield return Wait(3f);
-            // the far light up close (drawn from 0 m, full at once), to see it at all; and what floats over the roof
-            if (beacon != null)
-            {
-                float near = LighthouseHalo.Near, full = LighthouseHalo.Full;
-                LighthouseHalo.Near = 0f;
-                LighthouseHalo.Full = 1f;
-                yield return State("night_lit");
-                yield return Shoot("halo_test_25m", Around(20f, 25f, 6f), Base(8.9f));
-                Halo("halo test");
-                LighthouseHalo.Near = near;
-                LighthouseHalo.Full = full;
-                Over();
-            }
             if (beacon != null) yield return Light();
 
             // back
@@ -285,48 +272,6 @@ namespace IslandsOfValheim
                          ", from " + p.transform.position.y.ToString("F1") + " up to " + (got > 0 ? top.ToString("F1") : "-") + " (the roof's apex " + (beacon.transform.position.y + IsletLighthouses.ApexY).ToString("F1") + ")");
                 }
             }
-            if (state.EndsWith("_lit")) Halo(state);
-            if (state == "night_unlit" && beacon != null) Over();
-        }
-
-        // Every particle system and smoke near the lighthouse and above its gallery, whoever's.
-        static void Over()
-        {
-            Vector3 b = beacon.transform.position;
-            foreach (ParticleSystem p in Object.FindObjectsOfType<ParticleSystem>())
-                if (p != null && p.particleCount > 0 && Utils.DistanceXZ(p.transform.position, b) < 15f && p.transform.position.y > b.y + 6f)
-                    Note("  over it: particles " + PathOf(p.transform) + " at " + p.transform.position.ToString("F1") + ", " + p.particleCount);
-            foreach (Smoke s in Object.FindObjectsOfType<Smoke>())
-                if (s != null && Utils.DistanceXZ(s.transform.position, b) < 15f)
-                    Note("  over it: smoke " + PathOf(s.transform) + " at " + s.transform.position.ToString("F1"));
-            foreach (Renderer r in Object.FindObjectsOfType<Renderer>())
-                if (r != null && r.enabled && r.isVisible && Utils.DistanceXZ(r.bounds.center, b) < 4f && r.bounds.center.y > b.y + IsletLighthouses.ApexY + 0.5f)
-                    Note("  over it: drawn " + r.GetType().Name + " " + PathOf(r.transform) + " at " + r.bounds.center.ToString("F1") + " (" + (r.sharedMaterial != null ? r.sharedMaterial.name : "-") + ")");
-        }
-
-        static string PathOf(Transform t)
-        {
-            string p = t.name;
-            for (Transform u = t.parent; u != null; u = u.parent) p = u.name + "/" + p;
-            return p;
-        }
-
-        // The far light: is it drawn, where, how big, how bright, and the time of day it reads.
-        static void Halo(string state)
-        {
-            LighthouseHalo halo = beacon != null ? beacon.GetComponentInChildren<LighthouseHalo>(true) : null;
-            if (halo == null) { Note("  halo: none"); return; }
-            Camera cam = Utils.GetMainCamera();
-            string parts = "";
-            foreach (Renderer r in halo.GetComponentsInChildren<Renderer>(true))
-            {
-                Material m = r.sharedMaterial;
-                ParticleSystem p = r.GetComponent<ParticleSystem>();
-                parts += "; " + r.name + " " + (r.enabled ? "on" : "off") + (r.isVisible ? " seen" : "") + " tint " + (m != null && m.HasProperty("_TintColor") ? m.GetColor("_TintColor").ToString("F2") : "-") +
-                         (p != null ? ", " + p.particleCount + " particles" + (p.isPlaying ? " playing" : "") : "");
-            }
-            Note("  halo (" + state + "): " + (halo.gameObject.activeInHierarchy ? "active" : "inactive") + ", at " + halo.transform.position.ToString("F1") + " scale " + halo.transform.localScale.x.ToString("F1") +
-                 ", day fraction " + (EnvMan.instance != null ? EnvMan.instance.GetDayFraction().ToString("F2") : "-") + ", camera " + (cam != null ? Vector3.Distance(cam.transform.position, halo.transform.position).ToString("F0") + " m" : "none") + parts);
         }
 
         static bool particlesTold;
