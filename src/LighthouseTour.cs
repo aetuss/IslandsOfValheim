@@ -18,6 +18,7 @@ namespace IslandsOfValheim
     {
         static System.Action<string> say;
         static string dir;
+        internal static bool insideOnly; // (the inside and its walls only: no outside pictures)
         static float lastWord;
         static bool over;
         const float Silence = 120f;
@@ -117,6 +118,7 @@ namespace IslandsOfValheim
             SetLit(false);
             yield return Wait(2f);
 
+            if (!insideOnly) {
             // the unwrapping beside the game's: a stone wall and a wooden wall of the game's, close
             List<GameObject> props = new List<GameObject>();
             props.Add(Prop("stone_wall_4x2", Local(new Vector3(4.6f, 0f, 1.2f)), 90f));
@@ -155,6 +157,7 @@ namespace IslandsOfValheim
                 }
             }
 
+            }
             // in by the door, up the stair (the player walking it), the brazier lit as a player lights it
             yield return Go(Hover());
             by = Realtime + 60f;
@@ -162,6 +165,7 @@ namespace IslandsOfValheim
             yield return Wait(3f);
             if (beacon != null) yield return Inside();
             if (beacon != null) yield return Climb();
+            if (beacon != null) yield return Walls();
             if (beacon != null) yield return Light();
 
             // back
@@ -350,6 +354,97 @@ namespace IslandsOfValheim
             across.y = IsletLighthouses.LandingY + 1.9f;
             Vector3 eye = beacon.transform.TransformPoint(across);
             yield return Shoot("climb_on_landing", eye, player.transform.position + Vector3.up * 1.2f);
+            foreach (Renderer r in player.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = false;
+            if (control != null) control.enabled = true;
+            Traverse.Create(player).Field("m_debugFly").SetValue(true);
+        }
+
+        // ---- what stops you and the camera (the user's try, 2026-12-17: through the wall from the stair, the camera
+        // out through it, a closed ceiling overhead that you went through) ----
+
+        static IEnumerator Walls()
+        {
+            yield return State("day_unlit");
+            GameCamera gc = GameCamera.instance;
+            int camMask = gc != null ? Traverse.Create(gc).Field("m_blockCameraMask").GetValue<LayerMask>().value : 0;
+            if (camMask == 0) camMask = LayerMask.GetMask("Default", "static_solid", "Default_small", "piece", "terrain", "vehicle");
+            float width = gc != null ? Traverse.Create(gc).Field("m_raycastWidth").GetValue<float>() : 0.35f;
+            Note("the walls: the camera's mask " + camMask + ", its width " + width.ToString("F2"));
+            // out from the newel, all round and up: the inside wall must stop a ray (the door's way left out)
+            int outTold = 0, outMissed = 0;
+            float farthest = 0f;
+            foreach (float h in new[] { 1.2f, 2.5f, 4f, 5.5f, 7f })
+                for (int deg = 0; deg < 360; deg += 30)
+                {
+                    if (h < 2.9f && Mathf.Abs(Mathf.DeltaAngle(deg, 90f)) < 40f) continue;
+                    Vector3 o = Local(Ring(deg, 0.35f, h), false);
+                    Vector3 d = (Local(Ring(deg, 1f, h), false) - o).normalized;
+                    RaycastHit hit;
+                    outTold++;
+                    if (Physics.SphereCast(o, Mathf.Min(width, 0.2f), d, out hit, 3f, camMask)) farthest = Mathf.Max(farthest, 0.35f + hit.distance);
+                    else { outMissed++; if (outMissed <= 4) Note("  OUT through the wall at " + deg + " degrees, " + h.ToString("F1") + " m up"); }
+                }
+            Note("the inside wall: " + (outTold - outMissed) + " of " + outTold + " rays out stopped, the farthest " + farthest.ToString("F2") + " m from the axis (the wall at " + 1.32f.ToString("F2") + ")");
+            // up from under the stair: the turn above must stop a ray (no ceiling to go through)
+            int upTold = 0, upMissed = 0;
+            foreach (float h in new[] { 1.5f, 2.5f, 3.5f, 4.5f })
+                for (int deg = 0; deg < 360; deg += 30)
+                {
+                    upTold++;
+                    if (!Physics.Raycast(Local(Ring(deg, 0.8f, h), false), Vector3.up, 3.2f, camMask)) { upMissed++; if (upMissed <= 4) Note("  UP through the stair at " + deg + " degrees, " + h.ToString("F1") + " m up"); }
+                }
+            Note("the stair overhead: " + (upTold - upMissed) + " of " + upTold + " rays up stopped");
+            // out across the gallery: the rail must stop a ray
+            int railMissed = 0;
+            for (int deg = 0; deg < 360; deg += 30)
+                if (!Physics.Raycast(Local(Ring(deg, 2.2f, IsletLighthouses.LandingY + 0.5f), false), (Local(Ring(deg, 3f, IsletLighthouses.LandingY + 0.5f), false) - Local(Ring(deg, 2.2f, IsletLighthouses.LandingY + 0.5f), false)).normalized, 0.8f, camMask)) railMissed++;
+            Note("the gallery's rail: " + (12 - railMissed) + " of 12 rays out stopped");
+
+            // the player on the stair, pushing into the wall, the game's own camera behind
+            PlayerController control = player.GetComponent<PlayerController>();
+            Traverse.Create(player).Field("m_debugFly").SetValue(false);
+            foreach (Renderer r in player.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = true;
+            int k = 0;
+            float worstPlayer = 0f, worstCam = 0f;
+            foreach (float deg in new[] { 200f, 20f, 290f, 110f })
+            {
+                k++;
+                float h = 1.0f + k * 1.5f, y;
+                if (!GroundAt(Ring(deg, 0.8f, h), out y)) { Note("  no stair under " + deg + " degrees at " + h.ToString("F1")); continue; }
+                yield return Go(Local(Ring(deg, 0.8f, y + 0.15f), false));
+                if (control != null) control.enabled = false;
+                if (gc != null) { gc.enabled = true; Traverse.Create(gc).Field("m_distance").SetValue(4f); }
+                yield return Wait(1f);
+                float maxR = 0f, maxCam = 0f;
+                // into the wall for 2.5 s, then facing in (the camera behind is then out toward the wall) for 1.5 s
+                for (int phase = 0; phase < 2; phase++)
+                {
+                    float from = Realtime;
+                    while (Realtime - from < (phase == 0 ? 2.5f : 1.5f))
+                    {
+                        Vector3 pl = beacon.transform.InverseTransformPoint(player.transform.position);
+                        Vector3 outW = beacon.transform.TransformDirection(new Vector3(pl.x, 0f, pl.z).normalized);
+                        player.SetLookDir(phase == 0 ? outW : -outW, 0f);
+                        player.SetControls(phase == 0 ? Vector3.forward : Vector3.zero, false, false, false, false, false, false, false, false, false, false, false);
+                        maxR = Mathf.Max(maxR, new Vector2(pl.x, pl.z).magnitude);
+                        Camera cam = Utils.GetMainCamera();
+                        if (cam != null)
+                        {
+                            Vector3 cl = beacon.transform.InverseTransformPoint(cam.transform.position);
+                            if (cl.y < IsletLighthouses.LandingY) maxCam = Mathf.Max(maxCam, new Vector2(cl.x, cl.z).magnitude);
+                        }
+                        yield return null;
+                    }
+                }
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "wall_cam_" + k + ".png"));
+                yield return Wait(0.8f);
+                worstPlayer = Mathf.Max(worstPlayer, maxR);
+                worstCam = Mathf.Max(worstCam, maxCam);
+                Note("  on the stair at " + deg + " degrees, " + y.ToString("F1") + " m up: pushed into the wall the player got " + maxR.ToString("F2") + " m out, the camera " + maxCam.ToString("F2") + " m out");
+            }
+            Note("the walls held: the player at most " + worstPlayer.ToString("F2") + " m out (the wall 1.32, the player's half-width 0.49), the camera at most " + worstCam.ToString("F2") + " m out" + (worstPlayer < 1.0f && worstCam < 1.32f ? " - OK" : " - NOT OK"));
+            player.SetControls(Vector3.zero, false, false, false, false, false, false, false, false, false, false, false);
+            if (gc != null) gc.enabled = false;
             foreach (Renderer r in player.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = false;
             if (control != null) control.enabled = true;
             Traverse.Create(player).Field("m_debugFly").SetValue(true);

@@ -450,12 +450,16 @@ far_roof = [win_cone(lathe([(0.0, EAVE_Z - 0.05), (EAVE_R + 0.03, EAVE_Z - 0.08)
 # ================= what you walk on and bump into (Col: never drawn) =================
 col = []
 col.append(lathe([(0.0, FOUND), (PLINTH_R, FOUND), (PLINTH_R, PLINTH_TOP), (0.0, PLINTH_TOP)], 16))  # the plinth, the floor inside
-col.append(cut(lathe([(SHAFT_R0, PLINTH_TOP), (shaft_r(DOOR_TOP), DOOR_TOP), (SHAFT_R1, SHAFT_TOP), (SHAFT_R1, DECK_Z0)], SEG, caps=False), lambda c: in_door(c, 0.85)))
-col.append(cut(lathe([(R_IN, PLINTH_TOP), (R_IN, DOOR_TOP), (R_IN, DECK_Z1 - 0.2)], SEG, caps=False), lambda c: in_door(c, 0.75)))
+# (a sheet stops you, and the camera, only from its front: every sheet here faces the side you are on. The inside
+# wall faced out, and from the stair you walked through it and the camera saw out, the user's try, 2026-12-17)
+def out_from_axis(f):
+    return f.normal.x * f.calc_center_median().x + f.normal.y * f.calc_center_median().y > 0
+col.append(facing(cut(lathe([(SHAFT_R0, PLINTH_TOP), (shaft_r(DOOR_TOP), DOOR_TOP), (SHAFT_R1, SHAFT_TOP), (SHAFT_R1, DECK_Z0)], SEG, caps=False), lambda c: in_door(c, 0.85)), out_from_axis))
+col.append(facing(cut(lathe([(R_IN, PLINTH_TOP), (R_IN, DOOR_TOP), (R_IN, DECK_Z0 + 0.05)], SEG, caps=False), lambda c: in_door(c, 0.75)), lambda f: not out_from_axis(f)))
 for side in (-1, 1):
     col.append(box((side * 0.80, -1.65, (PLINTH_TOP + DOOR_TOP) / 2), (0.50, 0.80, DOOR_TOP - PLINTH_TOP)))  # (behind the inside face)
 col.append(ring(R_IN, DECK_R, DECK_Z0, DECK_Z1, SEG))                                   # the gallery's floor
-col.append(lathe([(RAIL_R, DECK_Z1), (RAIL_R, DECK_Z1 + 1.0)], SEG, caps=False))       # its rail
+col.append(ring(RAIL_R - 0.07, RAIL_R + 0.07, DECK_Z1, DECK_Z1 + 1.0, SEG))            # its rail (solid: as a sheet it faced out, and from the gallery you walked through it)
 col.append(sector(LANT_IN, LANT_R, GALLERY_BAY + BAY, GALLERY_BAY + math.tau - BAY, DECK_Z1, SILL_Z, 14))
 for i in range(POSTS):
     a = math.tau * (i + 0.5) / POSTS
@@ -477,6 +481,13 @@ for k in (1, 2, 3):  # (and on, level with the landing, under its first few degr
 for (p0, p1), (q0, q1) in zip(rows, rows[1:]):
     ramp.faces.new((p0, p1, q1, q0))
 col.append(facing(ramp, lambda f: f.normal.z > 0))
+# and its underside, the steps' (from the turn below the camera rose through the stair into the turn above: a closed
+# ceiling you went through, the user's try, 2026-12-17)
+under = bmesh.new()
+urows = [(under.verts.new(p.co - Vector((0.0, 0.0, STEP_RISE + 0.06))), under.verts.new(q.co - Vector((0.0, 0.0, STEP_RISE + 0.06)))) for (p, q) in rows]
+for (p0, p1), (q0, q1) in zip(urows, urows[1:]):
+    under.faces.new((p0, p1, q1, q0))
+col.append(facing(under, lambda f: f.normal.z < 0))
 col.append(sector(NEWEL_R, LANT_IN, LANDING_A0 + math.radians(1.0), LANDING_A1, DECK_Z1 - 0.12, DECK_Z1, 6))   # the landing (the ramp runs on under its start)
 col.append(radial((NEWEL_R + LANT_IN) / 2, DECK_Z1 + 0.5, (LANT_IN - NEWEL_R, 0.10, 1.0), LANDING_A1 - 0.06))  # its rail
 for (zt, y0, y1) in STEPS_OUT:
