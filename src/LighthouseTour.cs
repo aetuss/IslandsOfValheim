@@ -1,0 +1,631 @@
+#if IOV_DEV
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using HarmonyLib;
+using UnityEngine;
+
+namespace IslandsOfValheim
+{
+    // Development only (AutoTour's "lighthouse"): the lighthouse on its test islet (IsletBuilder.LighthouseTestName),
+    // pictured by day and by night, unlit and lit, close up and from the sea at three distances (the player moved out
+    // with the camera, so what loads from afar is what shows). Before the pictures: what the game made of it (its parts'
+    // materials, the game's pieces it borrows from) and a vanilla stone wall and wooden wall set beside it for a
+    // picture, to match our unwrapping to the game's (both gone before the rest). After them: lighting it at its door
+    // as a player does (its fuel given), the fuel taken, the wave come; the wave taken away again.
+    // So that it never hangs: every wait has its limit, and a watchdog quits the game should the tour fall silent.
+    static class LighthouseTour
+    {
+        static System.Action<string> say;
+        static string dir;
+        static float lastWord;
+        static bool over;
+        const float Silence = 120f;
+
+        static void Note(string what)
+        {
+            lastWord = Time.realtimeSinceStartup;
+            say(what);
+        }
+
+        internal static IEnumerator Run(string toDir, System.Action<string> toNote)
+        {
+            dir = toDir;
+            say = toNote;
+            over = false;
+            lastWord = Time.realtimeSinceStartup;
+            Plugin.Instance.StartCoroutine(Watchdog());
+            try
+            {
+                IEnumerator body = Body();
+                while (true)
+                {
+                    object current;
+                    try
+                    {
+                        if (!body.MoveNext()) break;
+                        current = body.Current;
+                    }
+                    catch (System.Exception e) { Note("the tour threw: " + e); break; }
+                    yield return current;
+                }
+            }
+            finally { over = true; }
+        }
+
+        static IEnumerator Watchdog()
+        {
+            while (!over)
+            {
+                yield return new WaitForSecondsRealtime(10f);
+                if (!over && Time.realtimeSinceStartup - lastWord > Silence)
+                {
+                    say("stuck: no word from the tour for " + Silence.ToString("F0") + " s, quitting");
+                    AutoTour.Quit();
+                    yield break;
+                }
+            }
+        }
+
+        static Player player;
+        static Vector3 at, start;
+        static IsletBeacon beacon;
+        static float water;
+
+        static IEnumerator Body()
+        {
+            player = Player.m_localPlayer;
+            if (player == null || ZoneSystem.instance == null) { Note("no player"); yield break; }
+            start = player.transform.position;
+            water = ZoneSystem.instance.m_waterLevel;
+            Probe();
+
+            string problem;
+            if (!TerrainIsletTest.Place(IsletBuilder.LighthouseTestName, 50f, 300f, 0f, out at, out problem)) { Note("not placed: " + problem); yield break; }
+            at.y = water;
+            Note("the test islet at " + at.ToString("F0"));
+
+            player.SetGodMode(true);
+            player.SetGhostMode(true);
+            Traverse.Create(player).Field("m_debugFly").SetValue(true);
+            SetTime(0.5f);
+            if (Hud.instance != null)
+            {
+                Traverse.Create(Hud.instance).Field("m_userHidden").SetValue(true);
+                GameObject root = Traverse.Create(Hud.instance).Field("m_rootObject").GetValue<GameObject>();
+                if (root != null) root.SetActive(false);
+            }
+            List<Renderer> hidden = new List<Renderer>();
+            foreach (Renderer r in player.GetComponentsInChildren<Renderer>(true))
+                if (r != null && r.enabled) { r.enabled = false; hidden.Add(r); }
+
+            yield return Go(Hover());
+            float by = Realtime + 90f;
+            while ((beacon = Find()) == null && Realtime < by) yield return Wait(1f);
+            if (beacon == null) { Note("no lighthouse came on the islet"); yield break; }
+            yield return Wait(4f);
+            // its door to the noon sun (the test islet places it so since the third tour; one placed before is turned)
+            ZNetView turnView = beacon.GetComponent<ZNetView>();
+            if (Mathf.Abs(Mathf.DeltaAngle(beacon.transform.eulerAngles.y, 180f)) > 1f && turnView != null && turnView.IsValid())
+            {
+                if (!turnView.IsOwner()) turnView.ClaimOwnership();
+                beacon.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                turnView.GetZDO().SetRotation(beacon.transform.rotation);
+            }
+            Note("the lighthouse at " + beacon.transform.position.ToString("F1") + ", turned " + beacon.transform.eulerAngles.y.ToString("F0"));
+            Describe();
+            SetLit(false);
+            yield return Wait(2f);
+
+            // the unwrapping beside the game's: a stone wall and a wooden wall of the game's, close
+            List<GameObject> props = new List<GameObject>();
+            props.Add(Prop("stone_wall_4x2", Local(new Vector3(4.6f, 0f, 1.2f)), 90f));
+            props.Add(Prop("woodwall", Local(new Vector3(-4.2f, 0f, 1.6f)), 90f));
+            yield return Shoot("00_scale_stone", Local(new Vector3(6.5f, 2.2f, 6.5f)), Local(new Vector3(2.5f, 1.8f, 0.8f)));
+            yield return Shoot("00_scale_wood", Local(new Vector3(-6.5f, 2.2f, 6.5f)), Local(new Vector3(-2.5f, 1.8f, 1.0f)));
+            foreach (GameObject p in props) if (p != null) Object.Destroy(p);
+
+            // close: by day and night, unlit and lit
+            string[] states = { "day_unlit", "day_lit", "night_lit", "night_unlit" };
+            foreach (string state in states)
+            {
+                yield return State(state);
+                yield return Shoot(state + "_1_front", Around(0f, 11f, 2.2f), Base(5.5f));
+                if (state == "night_lit") yield return MeasureFps(state);
+                yield return Shoot(state + "_2_three_quarter", Around(38f, 17f, 6f), Base(6.5f));
+                yield return Shoot(state + "_3_door", Around(8f, 4.6f, 1.7f), Base(1.9f));
+                yield return Shoot(state + "_4_lantern", Around(-28f, 6.5f, 10.5f), Base(9.2f));
+                if (state == "day_unlit") yield return Shoot(state + "_5_back", Around(180f, 15f, 3f), Base(6f));
+                if (state == "day_unlit") yield return MeasureFps(state);
+            }
+
+            // from the sea, the player out there too
+            Vector3 way = OpenSea();
+            foreach (float d in new[] { 60f, 150f, 320f })
+            {
+                Vector3 eye = new Vector3(at.x, water + 4f, at.z) + way * d;
+                yield return Go(eye + Vector3.up * 2f);
+                yield return Wait(6f);
+                beacon = Find();
+                Note("at " + d.ToString("F0") + " m: the lighthouse " + (beacon != null ? "loaded" : "NOT loaded"));
+                foreach (string state in new[] { "night_lit", "night_unlit", "day_unlit", "day_lit" })
+                {
+                    yield return State(state);
+                    yield return Shoot("far" + d.ToString("000") + "_" + state, eye, BaseAt(7f));
+                }
+            }
+
+            // lit at its door as a player lights it
+            yield return Go(Hover());
+            by = Realtime + 60f;
+            while ((beacon = Find()) == null && Realtime < by) yield return Wait(1f);
+            yield return Wait(3f);
+            // the far light up close (drawn from 0 m, full at once), to see it at all; and what floats over the roof
+            if (beacon != null)
+            {
+                float near = LighthouseHalo.Near, full = LighthouseHalo.Full;
+                LighthouseHalo.Near = 0f;
+                LighthouseHalo.Full = 1f;
+                yield return State("night_lit");
+                yield return Shoot("halo_test_25m", Around(20f, 25f, 6f), Base(8.9f));
+                Halo("halo test");
+                LighthouseHalo.Near = near;
+                LighthouseHalo.Full = full;
+                Over();
+            }
+            if (beacon != null) yield return Light();
+
+            // back
+            SetTime(-1f);
+            foreach (Renderer r in hidden) if (r != null) r.enabled = true;
+            if (GameCamera.instance != null) GameCamera.instance.enabled = true;
+            Traverse.Create(player).Field("m_debugFly").SetValue(false);
+            player.TeleportTo(start, player.transform.rotation, true);
+            yield return Wait(12f);
+            if (Game.instance != null) Traverse.Create(Game.instance).Method("SavePlayerProfile", new object[] { false }).GetValue();
+            Note("the character back at " + player.transform.position.ToString("F0") + " and saved");
+        }
+
+        // ---- lighting it ----
+
+        static IEnumerator Light()
+        {
+            SetLit(false);
+            yield return Wait(2f);
+            LighthouseDoor door = beacon.GetComponentInChildren<LighthouseDoor>(true);
+            Note("the door " + (door != null ? "at " + door.transform.position.ToString("F1") + ", hover: " + door.GetHoverText().Replace("\n", " | ") : "MISSING"));
+            Note("the tower's own hover (should be empty): '" + beacon.GetHoverText() + "', its own use: " + beacon.Interact(player, false, false));
+            if (door == null) yield break;
+            Cost[] fuel = null;
+            IsletTier tier = IsletBeacons.TierOf(Utils.GetPrefabName(beacon.gameObject));
+            if (tier != null && tier.BeaconFuel.Count > 0) fuel = tier.BeaconFuel[0];
+            if (fuel == null) { Note("no fuel known"); yield break; }
+            Inventory bag = player.GetInventory();
+            foreach (Cost c in fuel) bag.AddItem(ZNetScene.instance.GetPrefab(c.Item), c.Amount);
+            int before = Creatures();
+            string had = Count(bag, fuel);
+            bool took = door.Interact(player, false, false);
+            yield return Wait(4f);
+            Note("lit at the door: used " + took + ", lit " + Lit() + ", fuel " + had + " -> " + Count(bag, fuel) + ", creatures near " + before + " -> " + Creatures());
+            Note("the door's hover now: " + door.GetHoverText().Replace("\n", " | "));
+            yield return State("day_lit");
+            yield return Shoot("zz_lit_at_door", Around(25f, 22f, 8f), Base(4f));
+            // the wave taken away again (it stays on the test islet otherwise)
+            int gone = 0;
+            foreach (Character c in Character.GetAllCharacters().ToArray())
+                if (c != null && !c.IsPlayer() && Utils.DistanceXZ(c.transform.position, at) < 45f && c.GetComponent<ZNetView>() != null) { ZNetScene.instance.Destroy(c.gameObject); gone++; }
+            Note("the wave taken away: " + gone);
+            SetLit(false);
+            yield return Wait(2f);
+            Note("left unlit: " + !Lit());
+        }
+
+        static string Count(Inventory bag, Cost[] fuel)
+        {
+            List<string> parts = new List<string>();
+            foreach (Cost c in fuel) parts.Add(bag.CountItems(IsletBeacons.ItemName(c.Item), -1, true) + " " + c.Item);
+            return string.Join(", ", parts.ToArray());
+        }
+
+        static int Creatures()
+        {
+            int n = 0;
+            foreach (Character c in Character.GetAllCharacters())
+                if (c != null && !c.IsPlayer() && Utils.DistanceXZ(c.transform.position, at) < 45f) n++;
+            return n;
+        }
+
+        // ---- what's there ----
+
+        static IsletBeacon Find()
+        {
+            foreach (IsletBeacon b in Object.FindObjectsOfType<IsletBeacon>())
+                if (b != null && Utils.DistanceXZ(b.transform.position, at) < 20f && Utils.GetPrefabName(b.gameObject).StartsWith("IoV_Lighthouse_")) return b;
+            return null;
+        }
+
+        static bool Lit()
+        {
+            ZNetView v = beacon != null ? beacon.GetComponent<ZNetView>() : null;
+            return v != null && v.IsValid() && v.GetZDO().GetBool(IsletBeacons.LitKey, false);
+        }
+
+        static void SetLit(bool lit)
+        {
+            ZNetView v = beacon != null ? beacon.GetComponent<ZNetView>() : null;
+            if (v == null || !v.IsValid()) { Note("  can't set it " + (lit ? "lit" : "unlit") + ": not loaded"); return; }
+            if (!v.IsOwner()) v.ClaimOwnership();
+            v.GetZDO().Set(IsletBeacons.LitKey, lit);
+        }
+
+        static IEnumerator State(string state)
+        {
+            SetTime(state.StartsWith("night") ? 0.02f : 0.5f);
+            if (beacon == null) beacon = Find();
+            SetLit(state.EndsWith("_lit"));
+            yield return Wait(2.5f);
+            if (state.EndsWith("_lit") && !particlesTold && beacon != null)
+            {
+                particlesTold = true;
+                foreach (ParticleSystem p in beacon.GetComponentsInChildren<ParticleSystem>(true))
+                {
+                    Renderer r = p.GetComponent<Renderer>();
+                    ParticleSystem.Particle[] all = new ParticleSystem.Particle[p.particleCount];
+                    int got = p.GetParticles(all);
+                    float top = float.MinValue;
+                    for (int i = 0; i < got; i++)
+                    {
+                        Vector3 at3 = p.main.simulationSpace == ParticleSystemSimulationSpace.World ? all[i].position : p.transform.TransformPoint(all[i].position);
+                        top = Mathf.Max(top, at3.y);
+                    }
+                    Note("  particles " + p.name + ": " + (p.isPlaying ? "playing" : "not playing") + ", " + p.particleCount + " now, renderer " + (r != null && r.enabled ? "on" : "off") +
+                         (r != null && r.isVisible ? " seen" : "") + ", size " + p.main.startSize.constant.ToString("F1") + ", life " + p.main.startLifetimeMultiplier.ToString("F2") +
+                         ", speed " + p.main.startSpeedMultiplier.ToString("F2") + ", space " + p.main.simulationSpace + ", scaling " + p.main.scalingMode + ", gravity " + p.main.gravityModifierMultiplier.ToString("F2") +
+                         ", velocity " + p.velocityOverLifetime.enabled + " (y " + p.velocityOverLifetime.y.constant.ToString("F2") + " x" + p.velocityOverLifetime.yMultiplier.ToString("F2") + "), force " + p.forceOverLifetime.enabled +
+                         ", from " + p.transform.position.y.ToString("F1") + " up to " + (got > 0 ? top.ToString("F1") : "-") + " (the roof's apex " + (beacon.transform.position.y + IsletLighthouses.ApexY).ToString("F1") + ")");
+                }
+            }
+            if (state.EndsWith("_lit")) Halo(state);
+            if (state == "night_unlit" && beacon != null) Over();
+        }
+
+        // Every particle system and smoke near the lighthouse and above its gallery, whoever's.
+        static void Over()
+        {
+            Vector3 b = beacon.transform.position;
+            foreach (ParticleSystem p in Object.FindObjectsOfType<ParticleSystem>())
+                if (p != null && p.particleCount > 0 && Utils.DistanceXZ(p.transform.position, b) < 15f && p.transform.position.y > b.y + 6f)
+                    Note("  over it: particles " + PathOf(p.transform) + " at " + p.transform.position.ToString("F1") + ", " + p.particleCount);
+            foreach (Smoke s in Object.FindObjectsOfType<Smoke>())
+                if (s != null && Utils.DistanceXZ(s.transform.position, b) < 15f)
+                    Note("  over it: smoke " + PathOf(s.transform) + " at " + s.transform.position.ToString("F1"));
+            foreach (Renderer r in Object.FindObjectsOfType<Renderer>())
+                if (r != null && r.enabled && r.isVisible && Utils.DistanceXZ(r.bounds.center, b) < 4f && r.bounds.center.y > b.y + IsletLighthouses.ApexY + 0.5f)
+                    Note("  over it: drawn " + r.GetType().Name + " " + PathOf(r.transform) + " at " + r.bounds.center.ToString("F1") + " (" + (r.sharedMaterial != null ? r.sharedMaterial.name : "-") + ")");
+        }
+
+        static string PathOf(Transform t)
+        {
+            string p = t.name;
+            for (Transform u = t.parent; u != null; u = u.parent) p = u.name + "/" + p;
+            return p;
+        }
+
+        // The far light: is it drawn, where, how big, how bright, and the time of day it reads.
+        static void Halo(string state)
+        {
+            LighthouseHalo halo = beacon != null ? beacon.GetComponentInChildren<LighthouseHalo>(true) : null;
+            if (halo == null) { Note("  halo: none"); return; }
+            Camera cam = Utils.GetMainCamera();
+            string parts = "";
+            foreach (Renderer r in halo.GetComponentsInChildren<Renderer>(true))
+            {
+                Material m = r.sharedMaterial;
+                ParticleSystem p = r.GetComponent<ParticleSystem>();
+                parts += "; " + r.name + " " + (r.enabled ? "on" : "off") + (r.isVisible ? " seen" : "") + " tint " + (m != null && m.HasProperty("_TintColor") ? m.GetColor("_TintColor").ToString("F2") : "-") +
+                         (p != null ? ", " + p.particleCount + " particles" + (p.isPlaying ? " playing" : "") : "");
+            }
+            Note("  halo (" + state + "): " + (halo.gameObject.activeInHierarchy ? "active" : "inactive") + ", at " + halo.transform.position.ToString("F1") + " scale " + halo.transform.localScale.x.ToString("F1") +
+                 ", day fraction " + (EnvMan.instance != null ? EnvMan.instance.GetDayFraction().ToString("F2") : "-") + ", camera " + (cam != null ? Vector3.Distance(cam.transform.position, halo.transform.position).ToString("F0") + " m" : "none") + parts);
+        }
+
+        static bool particlesTold;
+
+        static void SetTime(float t)
+        {
+            if (EnvMan.instance == null) return;
+            EnvMan.instance.m_debugTimeOfDay = t >= 0f;
+            EnvMan.instance.m_debugTime = Mathf.Max(0f, t);
+            EnvMan.instance.m_debugEnv = t >= 0f ? "Clear" : "";
+        }
+
+        // Only the probe: the game's pieces, its fires' parts.
+        internal static IEnumerator ProbeOnly(string toDir, System.Action<string> toNote)
+        {
+            dir = toDir;
+            say = toNote;
+            lastWord = Time.realtimeSinceStartup;
+            Probe();
+            // the pictures of the game's building materials (atlases: which part of each picture a piece uses), and how
+            // the game's pieces of each land use them
+            HashSet<string> dumped = new HashSet<string>();
+            foreach (string name in new[] { "stone_wall_4x2", "stone_wall_2x1", "stone_floor_2x2", "stone_arch", "stone_pillar", "woodwall", "wood_pole2", "wood_door", "darkwood_roof", "wood_roof",
+                "blackmarble_2x1x1", "blackmarble_column_1", "blackmarble_floor", "Piece_grausten_wall_1x2", "Piece_grausten_wall_2x2", "Piece_grausten_pillarbase_medium", "Piece_grausten_floor_2x2", "ashwood_wall", "ashwood_roof", "darkwood_beam" })
+            {
+                GameObject prefab = ZNetScene.instance.GetPrefab(name);
+                if (prefab == null) { Note("uv " + name + ": none"); continue; }
+                foreach (MeshRenderer r in prefab.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    MeshFilter f = r.GetComponent<MeshFilter>();
+                    Material m = r.sharedMaterial;
+                    if (f == null || f.sharedMesh == null || m == null || m.mainTexture == null || r.name.ToLowerInvariant().Contains("snow")) continue;
+                    Mesh mesh = f.sharedMesh;
+                    Note("uv " + name + "/" + r.name + ": " + m.name + " (" + m.shader.name + ") tex " + m.mainTexture.name + " ST " + m.GetVector("_MainTex_ST").ToString("F3") + " mesh " + mesh.bounds.size.ToString("F2") +
+                         (mesh.isReadable ? " " + Density(mesh, Vector3.one) : " not readable") + " keywords [" + string.Join(" ", m.shaderKeywords) + "]");
+                    foreach (string p in new[] { "_MainTex", "_BumpMap" })
+                    {
+                        Texture t = m.HasProperty(p) ? m.GetTexture(p) : null;
+                        if (t != null && dumped.Add(t.name)) Dump(t, p == "_BumpMap");
+                    }
+                    break;
+                }
+            }
+            foreach (string name in new[] { "piece_brazierfloor01", "piece_groundtorch", "fire_pit", "piece_walltorch" })
+                Hierarchy(name);
+            yield break;
+        }
+
+        // A picture of the game's as a .bmp in the tour's folder (drawn into a render texture and read back: the game's
+        // pictures can't be read). A normal map as it is stored.
+        static void Dump(Texture t, bool linear)
+        {
+            try
+            {
+                RenderTexture rt = RenderTexture.GetTemporary(t.width, t.height, 0, RenderTextureFormat.ARGB32, linear ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.sRGB);
+                Graphics.Blit(t, rt);
+                RenderTexture was = RenderTexture.active;
+                RenderTexture.active = rt;
+                Texture2D read = new Texture2D(t.width, t.height, TextureFormat.RGBA32, false, linear);
+                read.ReadPixels(new Rect(0, 0, t.width, t.height), 0, 0);
+                read.Apply();
+                RenderTexture.active = was;
+                RenderTexture.ReleaseTemporary(rt);
+                Color32[] px = read.GetPixels32();
+                int w = t.width, h = t.height, row = (w * 3 + 3) & ~3;
+                using (FileStream fs = File.Create(Path.Combine(dir, "tex_" + t.name + ".bmp")))
+                using (BinaryWriter bw = new BinaryWriter(fs))
+                {
+                    bw.Write((byte)'B'); bw.Write((byte)'M'); bw.Write(54 + row * h); bw.Write(0); bw.Write(54);
+                    bw.Write(40); bw.Write(w); bw.Write(h); bw.Write((short)1); bw.Write((short)24); bw.Write(0); bw.Write(row * h); bw.Write(2835); bw.Write(2835); bw.Write(0); bw.Write(0);
+                    byte[] line = new byte[row];
+                    for (int y = 0; y < h; y++)
+                    {
+                        for (int x = 0; x < w; x++) { Color32 c = px[y * w + x]; line[x * 3] = c.b; line[x * 3 + 1] = c.g; line[x * 3 + 2] = c.r; }
+                        bw.Write(line);
+                    }
+                }
+                Object.Destroy(read);
+                Note("dumped " + t.name + " " + w + "x" + h);
+            }
+            catch (System.Exception e) { Note("couldn't dump " + t.name + ": " + e.Message); }
+        }
+
+        // A prefab's parts: each object, its components, a renderer's materials and a particle system's look.
+        static void Hierarchy(string name)
+        {
+            GameObject prefab = ZNetScene.instance.GetPrefab(name);
+            if (prefab == null) { Note("tree " + name + ": none"); return; }
+            Fireplace fire = prefab.GetComponent<Fireplace>();
+            if (fire != null)
+                Note("tree " + name + ": fireplace enabled " + (fire.m_enabledObject != null ? fire.m_enabledObject.name : "-") + ", low " + (fire.m_enabledObjectLow != null ? fire.m_enabledObjectLow.name : "-") +
+                     ", high " + (fire.m_enabledObjectHigh != null ? fire.m_enabledObjectHigh.name : "-"));
+            foreach (Transform t in prefab.GetComponentsInChildren<Transform>(true))
+            {
+                List<string> parts = new List<string>();
+                foreach (Component c in t.GetComponents<Component>())
+                {
+                    if (c == null || c is Transform) continue;
+                    string s = c.GetType().Name;
+                    Renderer r = c as Renderer;
+                    if (r != null && r.sharedMaterial != null) s += "[" + r.sharedMaterial.name + " (" + r.sharedMaterial.shader.name + ")" + (r is ParticleSystemRenderer ? " " + ((ParticleSystemRenderer)r).renderMode : "") + "]";
+                    Light l = c as Light;
+                    if (l != null) s += "[range " + l.range + ", intensity " + l.intensity + ", " + l.color + "]";
+                    ParticleSystem p = c as ParticleSystem;
+                    if (p != null) s += "[size " + p.main.startSize.constant.ToString("F2") + ", life " + p.main.startLifetime.constant.ToString("F2") + ", max " + p.main.maxParticles + "]";
+                    parts.Add(s);
+                }
+                string path = t.name;
+                for (Transform u = t.parent; u != null && u != prefab.transform.parent; u = u.parent) path = u.name + "/" + path;
+                Note("tree " + path + " " + t.localPosition.ToString("F2") + (t.gameObject.activeSelf ? "" : " (off)") + ": " + string.Join(", ", parts.ToArray()));
+            }
+        }
+
+        // The game's pieces the lighthouse borrows from, and what the game made of the lighthouse.
+        static void Probe()
+        {
+            foreach (string name in new[] { "stone_wall_4x2", "stone_pillar", "wood_pole2", "woodwall", "darkwood_roof", "wood_roof" })
+            {
+                GameObject prefab = ZNetScene.instance.GetPrefab(name);
+                if (prefab == null) { Note("probe " + name + ": none"); continue; }
+                foreach (MeshRenderer r in prefab.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    MeshFilter f = r.GetComponent<MeshFilter>();
+                    Mesh mesh = f != null ? f.sharedMesh : null;
+                    Material m = r.sharedMaterial;
+                    if (m == null || mesh == null || m.mainTexture == null || r.name.ToLowerInvariant().Contains("snow")) continue;
+                    if (mesh.isReadable)
+                        Note("probe " + name + "/" + r.name + " channels: colours " + mesh.colors.Length + ", uv2 " + mesh.uv2.Length + ", uv3 " + mesh.uv3.Length + ", tangents " + mesh.tangents.Length + ", verts " + mesh.vertexCount +
+                             (mesh.colors.Length > 0 ? ", colour min/max " + MinMax(mesh.colors) : ""));
+                    Texture tex = m.mainTexture;
+                    string line = "probe " + name + "/" + r.name + ": " + m.name + " (" + m.shader.name + ") tex " + (tex != null ? tex.name + " " + tex.width + "x" + tex.height : "none") +
+                        " scale " + m.mainTextureScale.ToString("F2") + " keywords [" + string.Join(" ", m.shaderKeywords) + "] mesh " + mesh.name + " " + mesh.bounds.size.ToString("F2") +
+                        (mesh.isReadable ? " readable, " + Density(mesh, r.transform.lossyScale) : " not readable");
+                    Note(line);
+                    List<string> props = new List<string>();
+                    for (int i = 0; i < m.shader.GetPropertyCount(); i++)
+                    {
+                        string p = m.shader.GetPropertyName(i);
+                        UnityEngine.Rendering.ShaderPropertyType type = m.shader.GetPropertyType(i);
+                        if (type == UnityEngine.Rendering.ShaderPropertyType.Texture) { Texture t = m.GetTexture(p); props.Add(p + "=" + (t != null ? t.name : "-")); }
+                        else if (type == UnityEngine.Rendering.ShaderPropertyType.Float || type == UnityEngine.Rendering.ShaderPropertyType.Range) props.Add(p + "=" + m.GetFloat(p).ToString("0.##"));
+                        else if (type == UnityEngine.Rendering.ShaderPropertyType.Color || type == UnityEngine.Rendering.ShaderPropertyType.Vector) props.Add(p + "=" + m.GetVector(p).ToString("0.##"));
+                    }
+                    Note("  " + string.Join(" ", props.ToArray()));
+                    break; // (its first, nearest look)
+                }
+            }
+        }
+
+        static string MinMax(Color[] colours)
+        {
+            Color lo = colours[0], hi = colours[0];
+            foreach (Color c in colours) { lo = new Color(Mathf.Min(lo.r, c.r), Mathf.Min(lo.g, c.g), Mathf.Min(lo.b, c.b), Mathf.Min(lo.a, c.a)); hi = new Color(Mathf.Max(hi.r, c.r), Mathf.Max(hi.g, c.g), Mathf.Max(hi.b, c.b), Mathf.Max(hi.a, c.a)); }
+            return lo.ToString("F2") + " / " + hi.ToString("F2");
+        }
+
+        // Texels of the main picture over metres of the mesh's surface, and how the uv's run, from a readable mesh.
+        static string Density(Mesh mesh, Vector3 scale)
+        {
+            Vector3[] v = mesh.vertices;
+            Vector2[] uv = mesh.uv;
+            Color[] colours = mesh.colors;
+            int[] t = mesh.triangles;
+            if (uv == null || uv.Length != v.Length) return "no uv";
+            double area = 0, uvArea = 0;
+            for (int i = 0; i < t.Length; i += 3)
+            {
+                Vector3 a = Vector3.Scale(v[t[i]], scale), b = Vector3.Scale(v[t[i + 1]], scale), c = Vector3.Scale(v[t[i + 2]], scale);
+                area += Vector3.Cross(b - a, c - a).magnitude * 0.5;
+                Vector2 p = uv[t[i]], q = uv[t[i + 1]], s = uv[t[i + 2]];
+                uvArea += Mathf.Abs((q.x - p.x) * (s.y - p.y) - (s.x - p.x) * (q.y - p.y)) * 0.5;
+            }
+            Vector2 lo = uv[0], hi = uv[0];
+            foreach (Vector2 p in uv) { lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p); }
+            string col = colours != null && colours.Length > 0 ? " colours e.g. " + colours[0] + " .. " + colours[colours.Length / 2] : " no colours";
+            return "metres per uv " + (area > 0 && uvArea > 0 ? System.Math.Sqrt(area / uvArea).ToString("F2") : "?") + ", uv " + lo.ToString("F2") + ".." + hi.ToString("F2") + col;
+        }
+
+        static void Describe()
+        {
+            int tris = 0;
+            foreach (Renderer r in beacon.GetComponentsInChildren<Renderer>(true))
+            {
+                MeshFilter f = r.GetComponent<MeshFilter>();
+                Material m = r.sharedMaterial;
+                if (f != null && f.sharedMesh != null && f.sharedMesh.isReadable) tris += f.sharedMesh.triangles.Length / 3;
+                Note("  " + r.GetType().Name + " " + r.name + ": " + (r.enabled && r.gameObject.activeInHierarchy ? "on" : "off") + ", " + (m != null ? m.name + " (" + m.shader.name + ") scale " + m.mainTextureScale.ToString("F2") : "no material") +
+                    ", bounds " + r.bounds.min.ToString("F1") + ".." + r.bounds.max.ToString("F1"));
+            }
+            LODGroup lod = beacon.GetComponent<LODGroup>();
+            Note("  its LOD group: " + (lod != null ? lod.lodCount + " levels, size " + lod.size.ToString("F1") : "none") + "; lights " + beacon.GetComponentsInChildren<Light>(true).Length +
+                 ", particle systems " + beacon.GetComponentsInChildren<ParticleSystem>(true).Length + ", colliders " + beacon.GetComponentsInChildren<Collider>(true).Length);
+        }
+
+        // A game's piece as a still look only (its mesh and materials: no net object, nothing left in the world).
+        static GameObject Prop(string name, Vector3 pos, float yaw)
+        {
+            GameObject prefab = ZNetScene.instance.GetPrefab(name);
+            if (prefab == null) return null;
+            MeshRenderer from = null;
+            foreach (MeshRenderer r in prefab.GetComponentsInChildren<MeshRenderer>(true))
+                if (r.GetComponent<MeshFilter>() != null && r.sharedMaterial != null && r.sharedMaterial.mainTexture != null && !r.name.ToLowerInvariant().Contains("snow")) { from = r; break; }
+            if (from == null) return null;
+            GameObject go = new GameObject("IoV_TourProp_" + name);
+            go.transform.position = pos;
+            go.transform.rotation = beacon.transform.rotation * Quaternion.Euler(0f, yaw, 0f);
+            go.AddComponent<MeshFilter>().sharedMesh = from.GetComponent<MeshFilter>().sharedMesh;
+            go.AddComponent<MeshRenderer>().sharedMaterials = from.sharedMaterials;
+            Bounds b = go.GetComponent<MeshRenderer>().bounds;
+            go.transform.position += Vector3.up * (pos.y - b.min.y);
+            return go;
+        }
+
+        // ---- places ----
+
+        static Vector3 Local(Vector3 p)
+        {
+            Vector3 w = beacon.transform.TransformPoint(p);
+            if (p.y == 0f) w.y = Ground(w);
+            return w;
+        }
+
+        // Round the lighthouse: yaw from its door's way (0 the front), so far out, so high over its foot.
+        static Vector3 Around(float yaw, float distance, float height)
+        {
+            Vector3 dir = beacon.transform.rotation * (Quaternion.Euler(0f, yaw, 0f) * Vector3.forward);
+            return beacon.transform.position + dir * distance + Vector3.up * height;
+        }
+
+        // where the hidden player waits while the islet is pictured: off to one side, high (the night's cold breath of a player
+        // hovering over it showed as a puff of smoke over the roof, 2026-12-16)
+        static Vector3 Hover() { return new Vector3(at.x - 30f, water + 34f, at.z - 30f); }
+
+        static Vector3 Base(float height) { return beacon.transform.position + Vector3.up * height; }
+
+        static Vector3 BaseAt(float height) { return new Vector3(at.x, water + IsletBuilder.SmallPlateau + height, at.z); }
+
+        static float Ground(Vector3 p)
+        {
+            RaycastHit hit;
+            int mask = LayerMask.GetMask("Default", "static_solid", "terrain");
+            if (Physics.Raycast(new Vector3(p.x, p.y + 40f, p.z), Vector3.down, out hit, 80f, mask)) return hit.point.y;
+            return p.y;
+        }
+
+        // Of eight ways out from the islet, the one with the most open water.
+        static Vector3 OpenSea()
+        {
+            Vector3 best = Vector3.back;
+            int bestWet = -1;
+            for (int k = 0; k < 8; k++)
+            {
+                Vector3 d = Quaternion.Euler(0f, k * 45f + 20f, 0f) * Vector3.forward;
+                int wet = 0;
+                for (float f = 40f; f <= 330f; f += 30f)
+                {
+                    Vector3 p = at + d * f;
+                    if (WorldGenerator.instance.GetHeight(p.x, p.z) < water - 2f) wet++;
+                }
+                if (wet > bestWet) { bestWet = wet; best = d; }
+            }
+            return best;
+        }
+
+        static IEnumerator Go(Vector3 to)
+        {
+            player.TeleportTo(to, player.transform.rotation, true);
+            yield return Wait(1f);
+            float by = Realtime + 60f;
+            while (player != null && player.IsTeleporting() && Realtime < by) yield return Wait(0.5f);
+            Rigidbody body = player != null ? player.GetComponent<Rigidbody>() : null;
+            if (body != null) body.velocity = Vector3.zero;
+        }
+
+        // ---- pictures ----
+
+        static IEnumerator Shoot(string name, Vector3 from, Vector3 lookAt)
+        {
+            if (GameCamera.instance != null) GameCamera.instance.enabled = false;
+            Camera cam = Utils.GetMainCamera();
+            if (cam == null) { Note("  no camera for " + name); yield break; }
+            cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(lookAt - from));
+            yield return Wait(1.5f);
+            ScreenCapture.CaptureScreenshot(Path.Combine(dir, name + ".png"));
+            yield return Wait(0.8f);
+            Note("  " + name);
+        }
+
+        static IEnumerator MeasureFps(string state)
+        {
+            int frames = 0;
+            float from = Realtime;
+            while (Realtime - from < 3f) { frames++; yield return null; }
+            Note("  " + (frames / (Realtime - from)).ToString("F1") + " fps (" + state + ", looking at it)");
+        }
+
+        static float Realtime { get { return UnityEngine.Time.realtimeSinceStartup; } }
+
+        static IEnumerator Wait(float seconds) { yield return new WaitForSecondsRealtime(seconds); }
+    }
+}
+#endif

@@ -396,6 +396,12 @@ namespace IslandsOfValheim
                             IsletBuilder.ValhallaArrival.x, IsletBuilder.ValhallaArrival.z);
                         return;
                     }
+                    // Work in progress: the lighthouse on a Meadows islet of its own; you come out before its door.
+                    if (args.Length > 1 && string.Equals(args[1], "lighthouse_meadows", System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        TerrainIsletTest.Goto(args.Context, IsletBuilder.LighthouseTestName, IsletBuilder.SmallPlateau, 50f, 300f, 0f, 0f, 6f);
+                        return;
+                    }
                     // Work in progress: one small islet design on its own, unturned (iov_goto small_meadows_2).
                     foreach (IsletTier tier in IsletTier.All)
                         for (int n = 1; n <= 9; n++)
@@ -451,6 +457,7 @@ namespace IslandsOfValheim
                     foreach (IsletBuilder.LargeKind kind in IsletBuilder.LargeKinds) names.Add("draft_" + LargeArg(kind).Substring(6));
                     names.Add("draft_arena");
                     names.Add("draft_valhalla");
+                    names.Add("lighthouse_meadows");
                     foreach (IsletTier tier in IsletTier.All)
                         for (int n = 1; n <= 3; n++) names.Add(SmallArg(tier, n));
 #endif

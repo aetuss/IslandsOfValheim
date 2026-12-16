@@ -94,7 +94,7 @@ namespace IslandsOfValheim
             foreach (IsletTier tier in IsletTier.All)
             {
                 int[] counts = new int[2];
-                byHash[IsletBeacons.PrefabName(tier).GetStableHashCode()] = counts;
+                foreach (string name in IsletBeacons.PrefabNames(tier)) byHash[name.GetStableHashCode()] = counts; // (its old braziers and its lighthouses together)
                 result[tier] = counts;
             }
             foreach (ZDO zdo in SeaChart.AllZdos())

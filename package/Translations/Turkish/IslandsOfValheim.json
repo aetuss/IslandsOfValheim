@@ -740,6 +740,7 @@
   "iov_p3_page": "Rán'ın Bedeli",
   "iov_p3_page_text": "Denizdeyken geminin yanında, dalgaların arasından Rán'ın kızı belirdi. Rán ölülerinden vazgeçti ama ışığından vazgeçmeyecek. Işığını geri alana kadar Brim gemisi denize açılamayacak. Brim köyündeki Sævar daha fazlasını biliyor olabilir.",
   "iov_beacon_count": "Bu sularda yanan işaret ateşleri: {0} / {1}. Hepsini yakarsan bu sular korunur.",
+  "iov_lighthouse": "Eski deniz feneri",
   "iov_kept_now": "{0}: bütün işaret ateşleri yanıyor. Bu sular artık korunuyor.",
   "iov_waters_meadows": "Çayır suları",
   "iov_waters_swamp": "Bataklık suları",

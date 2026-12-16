@@ -51,10 +51,15 @@ namespace IslandsOfValheim
 
         internal static string PrefabName(IsletTier tier) { return "IoV_Beacon_" + tier.Name; }
 
+        // Every prefab that is a beacon of this land: the old brazier on its pillar and the lighthouse (IsletLighthouses,
+        // the islet rework), one lit state, one logic, counted together.
+        internal static string[] PrefabNames(IsletTier tier) { return new[] { PrefabName(tier), IsletLighthouses.Name(tier) }; }
+
         internal static IsletTier TierOf(string prefabName)
         {
             foreach (IsletTier tier in IsletTier.All)
-                if (PrefabName(tier) == prefabName) return tier;
+                foreach (string name in PrefabNames(tier))
+                    if (name == prefabName) return tier;
             return null;
         }
 
@@ -338,7 +343,8 @@ namespace IslandsOfValheim
         }
     }
 
-    // The brazier on top of a beacon tower.
+    // The brazier on top of a beacon tower, or a lighthouse (whose door, LighthouseDoor, is where it's lit: hovering or
+    // using the rest of the tower does nothing, so the hover text shows only at the door).
     class IsletBeacon : MonoBehaviour, Hoverable, Interactable
     {
         // Beacons whose reward this player already asked for in this session.
@@ -355,6 +361,7 @@ namespace IslandsOfValheim
             nview = GetComponent<ZNetView>();
             if (nview == null || nview.GetZDO() == null) return;
             tier = IsletBeacons.TierOf(Utils.GetPrefabName(gameObject));
+            atDoor = GetComponentInChildren<LighthouseDoor>(true) != null;
             Transform found = Find(transform, IsletBeacons.FlamesName);
             if (found != null) flames = found.gameObject;
             nview.Register(IsletBeacons.LightRpc, RPC_Light);
@@ -402,7 +409,11 @@ namespace IslandsOfValheim
             if (Rewarded.Add(nview.GetZDO().m_uid)) IsletBeacons.RequestReward(transform.position, tier);
         }
 
-        public bool Interact(Humanoid user, bool hold, bool alt)
+        bool atDoor; // a lighthouse: lit at its door only
+
+        public bool Interact(Humanoid user, bool hold, bool alt) { return !atDoor && Use(user, hold); }
+
+        internal bool Use(Humanoid user, bool hold)
         {
             if (hold || tier == null || Lit || Time.time - paidAt < 3f) return false;
             Player player = user as Player;
@@ -449,15 +460,20 @@ namespace IslandsOfValheim
         public bool UseItem(Humanoid user, ItemDrop.ItemData item) { return false; }
 
         // The hud shows hover text as it is: it has to be translated here.
-        public string GetHoverText()
+        public string GetHoverText() { return atDoor ? "" : HoverText(); }
+
+        internal string HoverText()
         {
             if (tier == null) return "";
             // Name, then one line each, the way vanilla hover texts are put together.
-            if (Lit) return Localization.instance.Localize("$iov_beacon\n$iov_beacon_lit");
-            return Localization.instance.Localize("$iov_beacon\n[<color=yellow><b>$KEY_Use</b></color>] $iov_beacon_light\n") + IsletBeacons.CostText(tier);
+            string name = atDoor ? "$iov_lighthouse" : "$iov_beacon";
+            if (Lit) return Localization.instance.Localize(name + "\n$iov_beacon_lit");
+            return Localization.instance.Localize(name + "\n[<color=yellow><b>$KEY_Use</b></color>] $iov_beacon_light\n") + IsletBeacons.CostText(tier);
         }
 
-        public string GetHoverName() { return Texts.Get("iov_beacon"); }
+        public string GetHoverName() { return atDoor ? "" : HoverName(); }
+
+        internal string HoverName() { return Texts.Get(atDoor ? "iov_lighthouse" : "iov_beacon"); }
 
         public float GetHoverOffset() { return 0f; }
     }

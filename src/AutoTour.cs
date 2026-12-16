@@ -196,6 +196,8 @@ namespace IslandsOfValheim
             if (only.StartsWith("boss")) { yield return BossTour.Run(dir, Note, only); Note("done"); Quit(); yield break; }
             if (only.StartsWith("models")) { yield return ModelTour.Run(dir, Note, only);Note("done"); Quit(); yield break; }
             if (only == "islets") { yield return IsletFarTour.Run(dir, Note); Note("done"); Quit(); yield break; }
+            if (only == "lighthouse") { yield return LighthouseTour.Run(dir, Note); Note("done"); Quit(); yield break; }
+            if (only == "lighthouse_probe") { yield return LighthouseTour.ProbeOnly(dir, Note); Note("done"); Quit(); yield break; }
             if (only.StartsWith("inventory")) { yield return IsletInventoryTour.Run(dir, Note, only, 3000f); Note("done"); Quit(); yield break; }
             if (only == "loadtime") { Note("done"); Quit(); yield break; } // (only the times above: menu, world)
             if (only == "music") { yield return MusicTour.Run(Note); Note("done"); Quit(); yield break; }

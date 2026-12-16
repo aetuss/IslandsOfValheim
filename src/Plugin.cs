@@ -161,6 +161,7 @@ namespace IslandsOfValheim
             Step("the kept waters", SeaBoons.Register); // and Njörðr's boons (after the goods whose icons they take)
             Step("the islets' prefabs", IsletPrefabs.Register);
             Step("the beacons", IsletBeacons.Register);
+            Step("the lighthouses", IsletLighthouses.Register); // (the islet rework: the beacon as a lighthouse of our own)
             Step("the fishing grounds", IsletFishing.Register);
             Step("the large islets' prefabs", IsletBuilder.RegisterLargePrefabs); // after the beacons and chests
             Step("the chests' loot", IsletPrefabs.ApplyLootMultiplier); // (every chest made: ChestLootMultiplier on them all)
@@ -190,6 +191,7 @@ namespace IslandsOfValheim
                 }
 #if IOV_DEV
             Step("the small test islets", IsletBuilder.RegisterSmallTests); // design work: each small design on its own (iov_goto small_meadows_2)
+            Step("the lighthouse test islet", IsletBuilder.RegisterLighthouseTest); // (iov_goto lighthouse_meadows; the lighthouse tour)
 #endif
             // (2.3.2: always made, whatever SeaTraderIslets says; it only decides how many are placed. Every
             // client builds a place's looks from its own copy, so one that hadn't made them saw nothing there.)
