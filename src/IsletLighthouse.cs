@@ -31,6 +31,7 @@ namespace IslandsOfValheim
             internal string Piece;
             internal Vector4 Place;
             internal bool Own;
+            internal Color Tint = Color.white; // (times the material's own colour)
             internal Look(string piece, Vector4 place) { Piece = piece; Place = place; }
             internal Look(string piece) { Piece = piece; Own = true; }
         }
@@ -47,12 +48,12 @@ namespace IslandsOfValheim
             { "Meadows", new Palette {
                 Stone = new Look("stone_wall_4x2", new Vector4(1f / 5.3f, 1f / 5.3f, 0.004f, 0.012f)),
                 Timber = new Look("wood_pole2"),
-                Door = new Look("wood_door"),
+                Door = new Look("wood_door") { Tint = new Color(0.72f, 0.64f, 0.56f) }, // (the plain door too orange and clean beside the stone, Fable's review)
                 Roof = new Look("darkwood_roof", new Vector4(1f / 5.08f, 1f / 5.08f, 0.02f, 0f)) } },
         };
 
         // The lantern room's measures in the prefab's space (y up, the door at +z): from models/lighthouse.py.
-        internal const float BowlTop = 8.42f, RoomMiddle = 8.9f, ApexY = 11.8f;
+        internal const float BowlTop = 8.42f, FlamesY = 8.62f, RoomMiddle = 9.15f, EaveY = 10.09f, ApexY = 12.05f;
 
         internal static string Name(IsletTier tier) { return "IoV_Lighthouse_" + tier.Name; }
 
@@ -191,6 +192,7 @@ namespace IslandsOfValheim
                 m.mainTextureScale = new Vector2(look.Place.x, look.Place.y);
                 m.mainTextureOffset = new Vector2(look.Place.z, look.Place.w);
             }
+            if (m.HasProperty("_Color")) m.SetColor("_Color", m.GetColor("_Color") * look.Tint);
             borrowed[key] = m;
             Plugin.Debug("Lighthouse " + role + ": " + from.name + " (" + from.shader.name + ") from " + look.Piece + ", its picture at " + m.GetVector("_MainTex_ST").ToString("F3"));
             return m;
@@ -206,9 +208,11 @@ namespace IslandsOfValheim
             ramp.wrapMode = TextureWrapMode.Clamp;
             for (int y = 0; y < 32; y++)
             {
+                // (v 0 the room's floor, 0.25 the bowl, 0.88 the head beam: full by the fire, a quarter up at the beam and
+                // redder, so the windows aren't an even cream card, Fable's review)
                 float t = y / 31f;
-                float k = Mathf.Lerp(1f, 0.35f, Mathf.SmoothStep(0f, 1f, t));
-                Color c = new Color(k, k * Mathf.Lerp(0.95f, 0.8f, t), k * Mathf.Lerp(0.9f, 0.7f, t));
+                float k = Mathf.Lerp(1f, 0.22f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 0.9f, t)));
+                Color c = new Color(k, k * Mathf.Lerp(1f, 0.7f, t), k * Mathf.Lerp(1f, 0.55f, t));
                 ramp.SetPixel(0, y, c);
                 ramp.SetPixel(1, y, c);
             }
@@ -233,7 +237,7 @@ namespace IslandsOfValheim
             Fireplace fire = brazier != null ? brazier.GetComponent<Fireplace>() : null;
             Transform high = fire != null && fire.m_enabledObjectHigh != null ? fire.m_enabledObjectHigh.transform : null;
             Part(fire != null ? fire.m_enabledObject : null, lit, "IoV_LighthouseCoals", BowlTop);
-            GameObject flames = Part(high != null && high.Find("fx_Brazier_flames") != null ? high.Find("fx_Brazier_flames").gameObject : null, lit, "IoV_LighthouseFlames", BowlTop);
+            GameObject flames = Part(high != null && high.Find("fx_Brazier_flames") != null ? high.Find("fx_Brazier_flames").gameObject : null, lit, "IoV_LighthouseFlames", FlamesY); // (up over the bowl's rim, to show over the sill)
             Part(high != null && high.Find("sfx_fire_loop") != null ? high.Find("sfx_fire_loop").gameObject : null, lit, "IoV_LighthouseCrackle", BowlTop + 0.6f);
             if (flames != null)
                 foreach (ParticleSystem p in flames.GetComponentsInChildren<ParticleSystem>(true))
@@ -250,9 +254,11 @@ namespace IslandsOfValheim
             glow.transform.localPosition = new Vector3(0f, RoomMiddle, 0f);
             Light light = glow.AddComponent<Light>();
             light.type = LightType.Point;
-            light.range = 16f;
-            light.intensity = 1.6f;
-            light.color = new Color(1f, 0.62f, 0.32f);
+            // (mid-window, wide: the soffit, the rafter ends and the rail catch its orange, so it reads lit from the ground,
+            // Fable's review)
+            light.range = 22f;
+            light.intensity = 2.2f;
+            light.color = new Color(1f, 0.55f, 0.25f);
             light.shadows = LightShadows.None;
             LightLod lod = glow.AddComponent<LightLod>();
             lod.m_lightDistance = 120f;
@@ -263,9 +269,8 @@ namespace IslandsOfValheim
             flicker.m_movement = 0.05f;
         }
 
-        // How long
-        // the lantern room's flames live, of the brazier's (so they stay in the room).
-        internal static float FlameLife = 0.55f;
+        // How long the lantern room's flames live, of the brazier's (so they stay in the room).
+        internal static float FlameLife = 0.8f;
 
         // The light seen from the sea: a soft warm glow drawn over the lantern room, facing the camera, that grows
         // with distance so it stays a point of light far out, and shows only at dusk and night (LighthouseHalo).
@@ -361,8 +366,8 @@ namespace IslandsOfValheim
             Prism(v, t, 1.90f, 1.56f, 0.55f, 7.1f);   // the tower
             Prism(v, t, 1.70f, 1.70f, 7.1f, 7.7f);    // the corbels' course
             Prism(v, t, 2.24f, 2.24f, 7.7f, 7.88f);   // the gallery
-            Prism(v, t, 1.42f, 1.42f, 7.88f, 9.84f);  // the lantern room
-            Prism(v, t, 1.84f, 0.05f, 9.84f, ApexY);  // the roof
+            Prism(v, t, 1.42f, 1.42f, 7.88f, EaveY);  // the lantern room
+            Prism(v, t, 1.84f, 0.05f, EaveY, ApexY);  // the roof
             Mesh mesh = new Mesh();
             mesh.name = "IoV_LighthouseSolid";
             mesh.SetVertices(v);
@@ -445,7 +450,7 @@ namespace IslandsOfValheim
     // The lit lantern room's glow, flickering with the fire (only while it burns: it's on IoV_Flames).
     class LighthouseFlicker : MonoBehaviour
     {
-        internal static readonly Color Warm = new Color(1f, 0.55f, 0.22f) * 2.6f;
+        internal static readonly Color Warm = new Color(1f, 0.42f, 0.12f) * 1.3f; // (2.6 bloomed to white, Fable's review: the point light lights the room, this is a fill)
         internal Renderer[] renderers;
         MaterialPropertyBlock block;
         static readonly int Emission = Shader.PropertyToID("_EmissionColor");

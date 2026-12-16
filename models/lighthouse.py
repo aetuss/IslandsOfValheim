@@ -34,9 +34,9 @@ SHAFT_TOP = 7.10
 DECK_Z0, DECK_Z1, DECK_R = 7.70, 7.88, 2.24       # the gallery's floor
 RAIL_R, RAIL_H = 2.13, 0.92
 LANT_R, LANT_IN = 1.38, 1.13                      # the lantern room's wall, outside and in
-SILL_Z, HEAD_Z0, HEAD_Z1 = 8.42, 9.62, 9.88       # the windows between the sill and the head beam
+SILL_Z, HEAD_Z0, HEAD_Z1 = 8.42, 9.87, 10.13      # the windows between the sill and the head beam (taller: Fable's review)
 POSTS = 8
-EAVE_R, EAVE_Z, APEX_Z = 1.84, 9.84, 11.80        # the roof
+EAVE_R, EAVE_Z, APEX_Z = 1.84, 10.09, 12.05       # the roof (some 47 degrees)
 SEG = 24                                          # the tower's sides
 COURSE = 0.46                                     # a course of the tower's stone
 
@@ -113,8 +113,10 @@ def win_cyl(bm, radius, win, seed, cell=(1.9, 3 * COURSE), z0=PLINTH_TOP):
         us = [a * radius for a in _angles(f)]
         zs = [l.vert.co.z for l in f.loops]
         cu, cz = sum(us) / len(us), sum(zs) / len(zs)
-        i, j = math.floor(cu / cell[0]), math.floor((cz - z0) / cell[1])
-        side.append((f, i, j, [(u - i * cell[0], z - (z0 + j * cell[1])) for u, z in zip(us, zs)]))
+        j = math.floor((cz - z0) / cell[1])
+        shift = cell[0] / 2 if j % 2 else 0.0  # (every other row of cells half a cell along: no straight seams up the tower)
+        i = math.floor((cu - shift) / cell[0])
+        side.append((f, i, j, [(u - shift - i * cell[0], z - (z0 + j * cell[1])) for u, z in zip(us, zs)]))
     # each cell's patch as big as its faces reach (a face is in the cell its middle is in), wherever it fits
     reach = {}
     for f, i, j, pts in side:
@@ -128,14 +130,19 @@ def win_cyl(bm, radius, win, seed, cell=(1.9, 3 * COURSE), z0=PLINTH_TOP):
     return bm
 
 def win_cone(bm, apex_z, win, seed):
-    # a roof: each face its own patch, v down the slope (the grain), u the way round at that height
+    # a roof: each face its own patch, laid flat on it: v straight down its slope (the grain) at its middle, u across
+    # (the way round sheared the grain on the tapering faces into a harlequin, Fable's review)
     lay = _uv_layer(bm)
+    down = Vector((0.0, 0.0, -1.0))
     for k, f in enumerate(bm.faces):
-        pts = []
-        for l, a in zip(f.loops, _angles(f)):
-            x, y, z = l.vert.co
-            r = math.hypot(x, y)
-            pts.append((a * max(r, 0.2), math.hypot(r, apex_z - z)))
+        n = f.normal
+        c = f.calc_center_median()
+        g = down - n * down.dot(n)
+        if g.length < 0.2:  # (a flat face, the soffit: down the slope is out from the middle)
+            g = Vector((c.x, c.y, 0.0))
+        g = g.normalized() if g.length > 1e-6 else Vector((1.0, 0.0, 0.0))
+        across = n.cross(g).normalized()
+        pts = [((l.vert.co - c).dot(across), -(l.vert.co - c).dot(g)) for l in f.loops]
         u0, v0 = min(p[0] for p in pts), min(p[1] for p in pts)
         eu, ev = max(p[0] for p in pts) - u0, max(p[1] for p in pts) - v0
         s = min(1.0, win[0] / max(eu, 1e-4), win[1] / max(ev, 1e-4))
@@ -203,7 +210,7 @@ def radial(r, z, size, a, jitter=0.0):
 # the stone a little uneven, course by course (dry stone: no two courses quite the same)
 def by_hand(a, z):
     c = int(z / COURSE)
-    return 1.0 + 0.010 * math.sin(3 * a + c * 1.7) + 0.008 * math.sin(7 * a + c * 2.9)
+    return 1.0 + 0.007 * math.sin(3 * a + c * 1.7) + 0.005 * math.sin(7 * a + c * 2.9)  # (more and it looked like clay, Fable's review)
 
 seeds = iter(range(100, 10000, 37))
 def S():
@@ -235,12 +242,12 @@ for side in (-1, 1):
     x = side * (DOOR_W / 2 + 0.19)
     z = PLINTH_TOP
     for h in (0.78, 0.62, 0.74):
-        stone.append(win_box(block((x + side * rnd.uniform(-0.02, 0.03), front - 0.02, z + h / 2), (0.40 + rnd.uniform(0, 0.06), 0.62, h - 0.02), 0.0, 0.014), STONE_WIN, S()))
+        stone.append(win_box(block((x, front + 0.08, z + h / 2), (0.40 + rnd.uniform(0, 0.04), 0.62, h - 0.02), 0.0, 0.008), STONE_WIN, S()))  # (sunk into the wall, square: Fable's review)
         z += h
 lintel_z = PLINTH_TOP + 0.78 + 0.62 + 0.74
-stone.append(win_box(block((0.0, front - 0.04, lintel_z + 0.22), (DOOR_W + 0.95, 0.66, 0.44), 0.0, 0.014), STONE_WIN, S()))
+stone.append(win_box(block((0.0, front + 0.06, lintel_z + 0.25), (DOOR_W + 0.75, 0.66, 0.50), 0.0, 0.008), STONE_WIN, S()))
 # a relieving stone over the lintel
-stone.append(win_box(block((0.0, front + 0.02, lintel_z + 0.62), (0.70, 0.50, 0.36), 0.0, 0.01), STONE_WIN, S()))
+stone.append(win_box(block((0.0, front + 0.10, lintel_z + 0.66), (0.70, 0.50, 0.34), 0.0, 0.008), STONE_WIN, S()))
 for (zt, y0, y1) in ((0.40, -PLINTH_R + 0.05, -PLINTH_R - 0.40), (0.18, -PLINTH_R - 0.40, -PLINTH_R - 0.78)):
     stone.append(win_box(block((0.0, (y0 + y1) / 2, (zt + FOUND) / 2), (DOOR_W + 0.55, abs(y1 - y0), zt - FOUND), 0.0, 0.012), STONE_WIN, S()))
 # the door: upright planks (the grain up them), two iron straps, a ring
@@ -252,23 +259,23 @@ for i in range(planks):
     top = lintel_z + rnd.uniform(-0.03, 0.0)
     door.append(grain(block((x, door_y + rnd.uniform(-0.01, 0.01), (PLINTH_TOP + top) / 2), (w - 0.012, 0.09, top - PLINTH_TOP), 0.0, 0.004)))
 for z in (PLINTH_TOP + 0.45, lintel_z - 0.45):
-    iron.append(block((0.0, door_y - 0.055, z), (DOOR_W - 0.06, 0.025, 0.075)))
+    iron.append(block((0.0, door_y - 0.065, z), (DOOR_W - 0.04, 0.04, 0.10)))
     for x in (-0.42, -0.14, 0.14, 0.42):
-        iron.append(block((x, door_y - 0.07, z), (0.035, 0.02, 0.035)))
-handle = [(0.30 + 0.075 * math.sin(math.tau * i / 8), door_y - 0.085, 1.35 - 0.075 * math.cos(math.tau * i / 8)) for i in range(8)]
-iron.append(tube(handle, 0.014, 4, closed=True))
+        iron.append(block((x, door_y - 0.09, z), (0.05, 0.02, 0.05)))
+handle = [(0.30 + 0.085 * math.sin(math.tau * i / 8), door_y - 0.11, 1.35 - 0.085 * math.cos(math.tau * i / 8)) for i in range(8)]
+iron.append(tube(handle, 0.022, 5, closed=True))
 
 # two slit windows up the tower, dark, each in a frame of stones
 for (a_deg, z0, z1) in ((-35.0, 3.30, 4.15), (125.0, 5.05, 5.85)):
     a = math.radians(a_deg) - math.pi / 2
     r = shaft_r((z0 + z1) / 2)
-    slit.append(radial(r + 0.005, (z0 + z1) / 2, (0.12, 0.20, z1 - z0), a))
+    slit.append(radial(r - 0.055, (z0 + z1) / 2, (0.12, 0.30, z1 - z0), a))  # (dark, set back between its frame stones)
     for side in (-1, 1):
-        c = Vector(((r + 0.02) * math.cos(a), (r + 0.02) * math.sin(a), (z0 + z1) / 2))
+        c = Vector(((r - 0.03) * math.cos(a), (r - 0.03) * math.sin(a), (z0 + z1) / 2))
         tang = Vector((-math.sin(a), math.cos(a), 0.0))
-        stone.append(win_box(block(tuple(c + tang * side * 0.17), (0.16, 0.22, z1 - z0 + 0.1), a + math.pi / 2, 0.01), STONE_WIN, S()))
-    stone.append(win_box(radial(r + 0.03, z1 + 0.10, (0.24, 0.55, 0.18), a, 0.01), STONE_WIN, S()))
-    stone.append(win_box(radial(r + 0.03, z0 - 0.08, (0.22, 0.50, 0.14), a, 0.01), STONE_WIN, S()))
+        stone.append(win_box(block(tuple(c + tang * side * 0.24), (0.22, 0.22, z1 - z0 + 0.1), a + math.pi / 2, 0.008), STONE_WIN, S()))
+    stone.append(win_box(radial(r + 0.0, z1 + 0.10, (0.22, 0.74, 0.18), a, 0.008), STONE_WIN, S()))
+    stone.append(win_box(radial(r + 0.0, z0 - 0.08, (0.20, 0.70, 0.14), a, 0.008), STONE_WIN, S()))
 
 # the gallery: a timber floor round the lantern room, posts and a rail
 deck = lathe([(0.0, DECK_Z0), (DECK_R, DECK_Z0), (DECK_R + 0.02, DECK_Z1), (0.0, DECK_Z1)], 16)
@@ -285,7 +292,7 @@ stone.append(win_cyl(ring(LANT_IN, LANT_R, DECK_Z1, SILL_Z - 0.06, 16, by_hand),
 timber.append(grain_round(ring(LANT_IN - 0.02, LANT_R + 0.07, SILL_Z - 0.06, SILL_Z, 16), LANT_R))  # the sill
 for i in range(POSTS):
     a = math.tau * (i + 0.5) / POSTS
-    timber.append(grain(radial((LANT_R + LANT_IN) / 2, (SILL_Z + HEAD_Z0) / 2, (0.24, 0.22, HEAD_Z0 - SILL_Z), a, 0.006)))
+    timber.append(grain(radial((LANT_R + LANT_IN) / 2, (SILL_Z + HEAD_Z0) / 2, (0.22, 0.17, HEAD_Z0 - SILL_Z), a, 0.006)))
 timber.append(grain_round(ring(LANT_IN - 0.04, LANT_R + 0.06, HEAD_Z0, HEAD_Z1, 16), LANT_R))
 # its inside: soot-dark walls, floor and ceiling (seen through the windows); the glow just inside them, lit
 soot.append(inward(plain(lathe([(LANT_IN - 0.01, DECK_Z1), (LANT_IN - 0.01, HEAD_Z1)], 16, caps=False))))
@@ -326,10 +333,10 @@ for i in range(16):
     a = math.tau * (i + 0.25) / 16
     timber.append(grain(radial(EAVE_R - 0.25, EAVE_Z - 0.16, (0.55, 0.10, 0.12), a, 0.005)))
 # the finial: an iron rod and knob, and a Norse weather vane (a quadrant flag) on it
-iron.append(lathe([(0.0, APEX_Z - 0.10), (0.05, APEX_Z - 0.10), (0.05, APEX_Z + 0.12), (0.10, APEX_Z + 0.20), (0.05, APEX_Z + 0.28), (0.03, APEX_Z + 0.30), (0.03, APEX_Z + 0.95), (0.0, APEX_Z + 0.97)], 8, caps=False))
+iron.append(lathe([(0.0, APEX_Z - 0.10), (0.05, APEX_Z - 0.10), (0.05, APEX_Z + 0.12), (0.10, APEX_Z + 0.20), (0.06, APEX_Z + 0.28), (0.045, APEX_Z + 0.30), (0.045, APEX_Z + 0.95), (0.0, APEX_Z + 0.97)], 8, caps=False))
 vane = bmesh.new()
 V0 = APEX_Z + 0.42
-pts = [(0.03, 0.0, V0), (0.03, 0.0, V0 + 0.42)] + [(0.03 + 0.48 * math.sin(t * math.pi / 2), 0.0, V0 + 0.42 * math.cos(t * math.pi / 2)) for t in (0.25, 0.5, 0.75, 1.0)]
+pts = [(0.04, 0.0, V0), (0.04, 0.0, V0 + 0.42)] + [(0.04 + 0.48 * k * math.sin(t * math.pi / 2), 0.0, V0 + 0.42 * k * math.cos(t * math.pi / 2)) for t, k in ((0.15, 1.0), (0.25, 0.86), (0.35, 1.0), (0.5, 1.0), (0.6, 0.86), (0.7, 1.0), (0.85, 1.0), (0.92, 0.86), (1.0, 1.0))]  # (its curved edge notched, as the old vanes' were)
 front_v = [vane.verts.new((x, -0.018, z)) for (x, _, z) in pts]
 back_v = [vane.verts.new((x, 0.018, z)) for (x, _, z) in pts]
 vane.faces.new(front_v)
@@ -341,7 +348,7 @@ bmesh.ops.recalc_face_normals(vane, faces=vane.faces)
 bronze.append(vane)
 for i in range(3):  # the vane's little tassels hanging off its curved edge
     t = 0.3 + 0.3 * i
-    x = 0.03 + 0.48 * math.sin(t * math.pi / 2)
+    x = 0.04 + 0.48 * math.sin(t * math.pi / 2)
     z = V0 + 0.42 * math.cos(t * math.pi / 2)
     bronze.append(tube([(x, 0.0, z), (x + 0.03, 0.0, z - 0.10)], 0.012, 4))
 
@@ -362,10 +369,12 @@ far_roof = [win_cone(lathe([(0.0, EAVE_Z - 0.05), (EAVE_R + 0.03, EAVE_Z - 0.08)
 STONE_LOOK = ((0.52, 0.51, 0.48), 0.92, 0.0)
 SOOT_LOOK = ((0.10, 0.09, 0.08), 0.95, 0.0)
 SLIT_LOOK = ((0.07, 0.07, 0.07), 0.98, 0.0)
+DARK_IRON = ((0.17, 0.16, 0.15), 0.45, 0.45)   # (the shared iron, metallic, showed the sky: pale grey tape, Fable's review)
+DARK_BRONZE = ((0.40, 0.28, 0.12), 0.45, 0.55) # (the vane: not a cream flag)
 ROOF_LOOK = ((0.30, 0.24, 0.18), 0.90, 0.0)
 GLOW_COL = (1.0, 0.55, 0.22)
 parts = [("Stone", stone, STONE_LOOK, None), ("Timber", timber, WOOD, None), ("Door", door, DARK_WOOD, None), ("Roof", roof, ROOF_LOOK, None),
-         ("Iron", iron, IRON, None), ("Bronze", bronze, BRONZE, None), ("Soot", soot, SOOT_LOOK, None), ("Slit", slit, SLIT_LOOK, None),
+         ("Iron", iron, DARK_IRON, None), ("Bronze", bronze, DARK_BRONZE, None), ("Soot", soot, SOOT_LOOK, None), ("Slit", slit, SLIT_LOOK, None),
          ("Glow", glow, ((0.95, 0.62, 0.30), 0.9, 0.0), GLOW_COL),
          ("FarStone", far_stone, STONE_LOOK, None), ("FarTimber", far_timber, WOOD, None), ("FarRoof", far_roof, ROOF_LOOK, None),
          ("FarSoot", far_soot, SOOT_LOOK, None), ("FarGlow", far_glow, ((0.95, 0.62, 0.30), 0.9, 0.0), GLOW_COL)]
