@@ -136,6 +136,8 @@ namespace IslandsOfValheim
                 if (Time.realtimeSinceStartup > giveUp) { Note("the main menu never came"); Quit(); yield break; }
                 yield return Wait(1f);
             }
+            // (how long the game took to its menu, the mods' loading in it: the load-time measurement, 2026-12-16)
+            Note("the main menu, " + Time.realtimeSinceStartup.ToString("F1") + " s after the game started");
             yield return Wait(3f);
             Traverse menu = Traverse.Create(FejdStartup.instance);
             menu.Method("OnStartGame").GetValue();
@@ -171,6 +173,7 @@ namespace IslandsOfValheim
             if (open != null) open.isOn = false;
             menu.Method("OnWorldStart").GetValue();
             Note("starting the world");
+            float startedAt = Time.realtimeSinceStartup;
 
             // in the world
             while (Player.m_localPlayer == null || ZNetScene.instance == null)
@@ -178,6 +181,7 @@ namespace IslandsOfValheim
                 if (Time.realtimeSinceStartup > giveUp) { Note("never came into the world"); Quit(); yield break; }
                 yield return Wait(1f);
             }
+            Note("in the world, " + (Time.realtimeSinceStartup - startedAt).ToString("F1") + " s after starting it");
             // (a boss tour's player safe the moment he is in: a Grímr left awake by a test killed him in the 15 s
             // before the tour began, 2026-12-13, and the tour fell apart)
             if (only.StartsWith("boss")) { Player.m_localPlayer.SetGodMode(true); Player.m_localPlayer.SetGhostMode(true); }
@@ -192,6 +196,8 @@ namespace IslandsOfValheim
             if (only.StartsWith("boss")) { yield return BossTour.Run(dir, Note, only); Note("done"); Quit(); yield break; }
             if (only.StartsWith("models")) { yield return ModelTour.Run(dir, Note, only);Note("done"); Quit(); yield break; }
             if (only == "islets") { yield return IsletFarTour.Run(dir, Note); Note("done"); Quit(); yield break; }
+            if (only.StartsWith("inventory")) { yield return IsletInventoryTour.Run(dir, Note, only, 3000f); Note("done"); Quit(); yield break; }
+            if (only == "loadtime") { Note("done"); Quit(); yield break; } // (only the times above: menu, world)
             if (only == "music") { yield return MusicTour.Run(Note); Note("done"); Quit(); yield break; }
             if (only == "navprobe") { yield return StoryRun.NavProbe(dir, Note); Note("done"); Quit(); yield break; }
             Player player = Player.m_localPlayer;
@@ -682,7 +688,7 @@ namespace IslandsOfValheim
             Note(lines.Count + " pieces written");
         }
 
-        static void Quit()
+        internal static void Quit()
         {
             if (notes != null) { notes.Flush(); notes.Close(); notes = null; }
             Application.Quit();

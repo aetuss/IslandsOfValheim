@@ -79,30 +79,39 @@ namespace IslandsOfValheim
             ZoneSystem zones = ZoneSystem.instance;
             Player player = Player.m_localPlayer;
             if (zones == null || player == null || WorldGenerator.instance == null) return;
-            Vector3 spot = Vector3.zero;
-            bool have = false;
-            foreach (ZoneSystem.LocationInstance instance in zones.GetLocationList())
-                if (instance.m_location != null && instance.m_location.m_prefabName == name) { spot = instance.m_position; have = true; break; }
-            if (!have)
-            {
-                ZoneSystem.ZoneLocation location = null;
-                foreach (ZoneSystem.ZoneLocation l in zones.m_locations)
-                    if (l != null && l.m_prefabName == name) { location = l; break; }
-                if (location == null || registerLocation == null || spawnLocation == null) { context.AddString("The test location " + name + " isn't registered."); return; }
-                if (!FindSpot(out spot, reach, from)) { context.AddString("No open, deep water found near the centre of the world."); return; }
-                spot.y = zones.m_waterLevel;
-                Vector2s zone = ZoneSystem.GetZone(spot);
-                HashSet<Vector2s> generated = generatedZones != null ? generatedZones.GetValue(zones) as HashSet<Vector2s> : null;
-                bool built = generated != null && generated.Contains(zone);
-                registerLocation.Invoke(zones, new object[] { location, spot, built });
-                if (built)
-                    // Turned, as world generation turns locations, so the ground is seen to turn with it.
-                    spawnLocation.Invoke(zones, new object[] { location, 1234, spot, Quaternion.Euler(0f, turn, 0f), ZoneSystem.SpawnMode.Full, new List<GameObject>(), false });
-                Plugin.Log.LogInfo("Test location " + name + " placed at " + spot.ToString("F0") + (built ? " (zone already there: built now)" : " (built when the zone is)"));
-            }
+            Vector3 spot;
+            string problem;
+            if (!Place(name, reach, from, turn, out spot, out problem)) { context.AddString(problem); return; }
             Vector3 target = new Vector3(spot.x + dx, zones.m_waterLevel + top + 4f, spot.z + dz);
             player.TeleportTo(target, player.transform.rotation, true);
             context.AddString("Teleporting to the test location " + name + " at " + spot.x.ToString("0", CultureInfo.InvariantCulture) + ", " + spot.z.ToString("0", CultureInfo.InvariantCulture) + ".");
+        }
+
+        // Where a test location is: the one placed before, or else placed now in open water (also for the islet
+        // inventory tour, IsletInventoryTour). False, with why, when it can't be.
+        internal static bool Place(string name, float reach, float from, float turn, out Vector3 spot, out string problem)
+        {
+            ZoneSystem zones = ZoneSystem.instance;
+            spot = Vector3.zero;
+            problem = null;
+            if (zones == null || WorldGenerator.instance == null) { problem = "No world."; return false; }
+            foreach (ZoneSystem.LocationInstance instance in zones.GetLocationList())
+                if (instance.m_location != null && instance.m_location.m_prefabName == name) { spot = instance.m_position; return true; }
+            ZoneSystem.ZoneLocation location = null;
+            foreach (ZoneSystem.ZoneLocation l in zones.m_locations)
+                if (l != null && l.m_prefabName == name) { location = l; break; }
+            if (location == null || registerLocation == null || spawnLocation == null) { problem = "The test location " + name + " isn't registered."; return false; }
+            if (!FindSpot(out spot, reach, from)) { problem = "No open, deep water found near the centre of the world."; return false; }
+            spot.y = zones.m_waterLevel;
+            Vector2s zone = ZoneSystem.GetZone(spot);
+            HashSet<Vector2s> generated = generatedZones != null ? generatedZones.GetValue(zones) as HashSet<Vector2s> : null;
+            bool built = generated != null && generated.Contains(zone);
+            registerLocation.Invoke(zones, new object[] { location, spot, built });
+            if (built)
+                // Turned, as world generation turns locations, so the ground is seen to turn with it.
+                spawnLocation.Invoke(zones, new object[] { location, 1234, spot, Quaternion.Euler(0f, turn, 0f), ZoneSystem.SpawnMode.Full, new List<GameObject>(), false });
+            Plugin.Log.LogInfo("Test location " + name + " placed at " + spot.ToString("F0") + (built ? " (zone already there: built now)" : " (built when the zone is)"));
+            return true;
         }
 
         // The open sea closest to the world's centre: a spot in the Ocean biome at least 10 m deep, with deep
