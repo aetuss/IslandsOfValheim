@@ -9,6 +9,7 @@ import os, sys, math, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _iov import *
 from _garment import Body, Garment, ring_loft, lean_to
+from _tailor import skirt
 import bmesh
 from mathutils import Vector, Matrix
 
@@ -105,7 +106,7 @@ for y0, y1 in ((1.12, 1.21), (1.21, 1.31), (1.31, 1.41)):
 for k in range(6):
     centre = math.radians(30 + 60 * k)
     a0, a1 = centre - math.radians(29), centre + math.radians(29)  # (closer: their edging read as a dashed line, Fable's third review)
-    rows = [ring(y, 0.040 + (1.0 - y) * 0.22, start=a0, end=a1, count=3) for y in (1.00, 0.93, 0.86, 0.80)]
+    rows = skirt(ring, centre_z, (1.00, 0.93, 0.86, 0.80), lambda y: 0.040 + (1.0 - y) * 0.22, a0, a1, 3)
     ring_loft(g, "Tabs", rows, from_spine, closed=False)
     trim([r[0] for r in rows] + list(rows[-1]) + [r[-1] for r in reversed(rows)], r=0.0075)
 
