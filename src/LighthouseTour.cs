@@ -150,7 +150,7 @@ namespace IslandsOfValheim
                 yield return Wait(6f);
                 beacon = Find();
                 Note("at " + d.ToString("F0") + " m: the lighthouse " + (beacon != null ? "loaded" : "NOT loaded"));
-                foreach (string state in new[] { "night_lit", "night_unlit", "day_unlit" })
+                foreach (string state in new[] { "night_lit", "night_unlit", "day_unlit", "day_lit" })
                 {
                     yield return State(state);
                     yield return Shoot("far" + d.ToString("000") + "_" + state, eye, BaseAt(7f));
@@ -280,7 +280,7 @@ namespace IslandsOfValheim
             int jumps = 0, shot = 0;
             float[] shotAt = { 3f, 6f, 9f, IsletLighthouses.LandingY - 1.4f };
             string[] shotName = { "tp_1_stair_low", "tp_2_stair_mid", "tp_3_stair_high", "tp_4_up_through_the_opening" };
-            float closest = 9f;
+            float closest = 9f, camWorst = 0f;
             while (Realtime - started < 90f)
             {
                 Vector3 p = beacon.transform.InverseTransformPoint(player.transform.position);
@@ -307,6 +307,12 @@ namespace IslandsOfValheim
                     Vector3 outward = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang));
                     want = tangent + outward * Mathf.Clamp((1.45f - r) * 3f, -0.8f, 0.8f);
                     if (p.y > 1.5f) closest = Mathf.Min(closest, r);
+                }
+                Camera climbCam = Utils.GetMainCamera();
+                if (climbCam != null && stage == 1)
+                {
+                    Vector3 cl = beacon.transform.InverseTransformPoint(climbCam.transform.position);
+                    if (cl.y > 0.6f && cl.y < IsletLighthouses.LandingY - 0.3f) camWorst = Mathf.Max(camWorst, new Vector2(cl.x, cl.z).magnitude);
                 }
                 else want = want.normalized;
                 Vector3 dirWorld = beacon.transform.TransformDirection(want.normalized);
@@ -342,7 +348,7 @@ namespace IslandsOfValheim
             player.SetControls(Vector3.zero, false, false, false, false, false, false, false, false, false, false, false);
             yield return Wait(0.6f);
             Vector3 end = beacon.transform.InverseTransformPoint(player.transform.position);
-            Note("the climb: " + (arrived ? "UP in the lantern room" : "NOT up") + " after " + (Realtime - started).ToString("F0") + " s, " + jumps + " jumps, at height " + end.y.ToString("F2") + ", " + new Vector2(end.x, end.z).magnitude.ToString("F2") + " m out (on the stair never nearer the well than " + closest.ToString("F2") + " m)");
+            Note("the climb: " + (arrived ? "UP in the lantern room" : "NOT up") + " after " + (Realtime - started).ToString("F0") + " s, " + jumps + " jumps, at height " + end.y.ToString("F2") + ", " + new Vector2(end.x, end.z).magnitude.ToString("F2") + " m out (on the stair never nearer the well than " + closest.ToString("F2") + " m); the camera on the way at most " + camWorst.ToString("F2") + " m from the axis (the wall at " + IsletLighthouses.InsideR.ToString("F2") + ")" + (camWorst < IsletLighthouses.InsideR + 0.01f ? " - OK" : " - IN THE WALL"));
             // looking round the room, to the brazier
             LighthouseBrazier fireAt = beacon.GetComponentInChildren<LighthouseBrazier>(true);
             Vector3 toFire = fireAt != null ? fireAt.transform.position - player.transform.position : beacon.transform.TransformDirection(new Vector3(-end.x, 0f, -end.z));
@@ -397,7 +403,17 @@ namespace IslandsOfValheim
         // through the floor's opening looking up, and from the room down the well.
         static IEnumerator Opening()
         {
+            // by day, then by night with only the sconces lighting it (2026-12-18: the inside was a dim blue climb)
+            foreach (string state in new[] { "day_unlit", "night_unlit" })
+            {
+                yield return State(state);
+                yield return Opening(state.StartsWith("night") ? "_night" : "");
+            }
             yield return State("day_unlit");
+        }
+
+        static IEnumerator Opening(string suffix)
+        {
             if (landing < -999f) { Note("the opening: the floor not found, no pictures"); yield break; }
             float top = IsletLighthouses.LandingY;
             PlayerController control = player.GetComponent<PlayerController>();
@@ -421,9 +437,9 @@ namespace IslandsOfValheim
                 Vector3 look = i < 2 ? inward * 0.35f + Vector3.up : i == 2 ? (Ring(landing + 250f, 1.3f, 0f) - at).normalized + Vector3.down * 0.9f : (Ring(90f, 2.4f, 0f) - Ring(90f, 0.9f, 0f)).normalized + Vector3.down * 0.7f;
                 float from = Realtime;
                 while (Realtime - from < 2f) { player.SetLookDir(beacon.transform.TransformDirection(look.normalized), 0f); player.SetControls(Vector3.zero, false, false, false, false, false, false, false, false, false, false, false); yield return null; }
-                ScreenCapture.CaptureScreenshot(Path.Combine(dir, names[i] + ".png"));
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, names[i] + suffix + ".png"));
                 yield return Wait(0.6f);
-                Note("  " + names[i] + " (standing at " + y.ToString("F1") + ", the camera " + CameraOut() + ")");
+                Note("  " + names[i] + suffix + " (standing at " + y.ToString("F1") + ", the camera " + CameraOut() + ")");
             }
             if (gc != null) gc.enabled = false;
             foreach (Renderer r in player.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = false;
@@ -543,10 +559,61 @@ namespace IslandsOfValheim
             foreach (Cost c in fuel) bag.AddItem(ZNetScene.instance.GetPrefab(c.Item), c.Amount);
             int before = Creatures();
             string had = Count(bag, fuel);
-            bool took = door.Interact(player, false, false);
+            // as a player lights it: standing on the lantern room's floor a step from it, looking at it, the game's own
+            // hover finding it and the game's own use key's path (Player.Interact) lighting it
+            bool took = false, viaHover = false;
+            PlayerController control = player.GetComponent<PlayerController>();
+            GameCamera gc = GameCamera.instance;
+            Vector3 bl = beacon.transform.InverseTransformPoint(door.transform.position);
+            float bAng = Mathf.Atan2(bl.z, bl.x) * Mathf.Rad2Deg;
+            float standAng = landing > -999f ? Mathf.LerpAngle(landing + 10f, bAng, 0.6f) : bAng - 50f;
+            float sy;
+            if (GroundAt(Ring(standAng, 1.4f, IsletLighthouses.LandingY + 1f), out sy))
+            {
+                Traverse.Create(player).Field("m_debugFly").SetValue(false);
+                foreach (Renderer r in player.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = true;
+                yield return Go(Local(Ring(standAng, 1.4f, sy + 0.1f), false));
+                if (control != null) control.enabled = false;
+                if (gc != null) { gc.enabled = true; Traverse.Create(gc).Field("m_distance").SetValue(3f); }
+                float from = Realtime;
+                GameObject hovered = null;
+                while (Realtime - from < 3f)
+                {
+                    Vector3 look = door.transform.position - (player.transform.position + Vector3.up * 1.6f);
+                    player.SetLookDir(look.normalized, 0f);
+                    player.SetControls(Vector3.zero, false, false, false, false, false, false, false, false, false, false, false);
+                    hovered = player.GetHoverObject();
+                    yield return null;
+                }
+                viaHover = hovered != null && hovered.GetComponentInParent<LighthouseBrazier>() != null;
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "zz_1_at_the_brazier_unlit.png"));
+                yield return Wait(0.6f);
+                Note("standing by the brazier (floor height " + sy.ToString("F2") + "): the game's hover finds " + (hovered != null ? hovered.name : "nothing") + (viaHover ? " - the brazier" : " - NOT the brazier") + "; the camera " + CameraOut());
+                if (viaHover)
+                {
+                    Traverse.Create(player).Method("Interact", new object[] { hovered, false, false }).GetValue();
+                    took = Lit();
+                }
+            }
+            else Note("no floor to stand on by the brazier at " + standAng.ToString("F0") + " degrees");
+            if (!viaHover) took = door.Interact(player, false, false); // (so the rest still runs; the line above says it failed)
             yield return Wait(4f);
-            Note("lit at the brazier: used " + took + ", lit " + Lit() + ", fuel " + had + " -> " + Count(bag, fuel) + ", creatures near " + before + " -> " + Creatures());
+            Note("lit at the brazier" + (viaHover ? " (by the game's use key)" : " (DIRECTLY, not as a player)") + ": lit " + Lit() + ", fuel " + had + " -> " + Count(bag, fuel) + ", creatures near " + before + " -> " + Creatures());
             Note("the brazier's hover now: " + door.GetHoverText().Replace("\n", " | "));
+            if (viaHover)
+            {
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "zz_2_at_the_brazier_lit.png"));
+                yield return Wait(0.6f);
+                yield return State("night_lit");
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "zz_3_at_the_brazier_lit_night.png"));
+                yield return Wait(0.6f);
+                Note("  zz_1..3 at the brazier; creatures near now " + Creatures());
+            }
+            if (gc != null) gc.enabled = false;
+            foreach (Renderer r in player.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = false;
+            if (control != null) control.enabled = true;
+            Traverse.Create(player).Field("m_debugFly").SetValue(true);
+            Note("took: " + took);
             yield return State("day_lit");
             yield return Shoot("zz_lit_at_brazier", Around(25f, 22f, 8f), Base(4f));
             // the wave taken away again (it stays on the test islet otherwise)

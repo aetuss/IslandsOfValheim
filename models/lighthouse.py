@@ -469,6 +469,17 @@ for k in range(7):  # cold coals in it (the game's glowing ones lie on them, lit
     rr = 0.06 + 0.14 * (k % 3) / 2
     soot.append(at_brazier(block((rr * math.cos(a), rr * math.sin(a), BOWL_Z + 0.12 + 0.02 * (k % 2)), (0.11, 0.09, 0.07), a, 0.015)))
 braz_mark = [at_brazier(box((0.0, 0.0, 1.0), (0.03, 0.03, 0.03)))]  # (low: the mod reads only where it is round, and skips a part more than 10 m from the foot)
+# the sconces: where the mod hangs the game's wall torch, always burning (the inside was a dim blue climb, 2026-12-18):
+# five on the inside wall, 2.4 m over the stair under each, every 130 degrees of it (the last under the wall's top),
+# and one on the lantern room's post past where the stair comes up. A small box at each, where it meets the wall; the
+# mod reads its points (all of them: this part's bounds would be skipped, high)
+sconce_mark = []
+for f in (0.10, 0.26, 0.42, 0.58, 0.72):
+    a = STAIR_START + f * TURNS * math.tau
+    sconce_mark.append(mx(box(((R_IN - 0.01) * math.cos(a), (R_IN - 0.01) * math.sin(a), stair_z(a) + 2.4), (0.03, 0.03, 0.03))))
+_post = min((math.tau * (i + 0.5) / POSTS for i in range(POSTS)), key=lambda p: abs(((p - (STAIR_TOP + math.radians(55.0))) + math.pi) % math.tau - math.pi))
+_post_r = (LANT_R + LANT_IN) / 2 - 0.11 - 0.01   # (the post's inside face)
+sconce_mark.append(mx(box((_post_r * math.cos(_post), _post_r * math.sin(_post), DECK_Z1 + 1.85), (0.03, 0.03, 0.03))))
 # the roof: a cone of shingles in courses (each course's lower edge standing out over the one below), a little flare
 # at the eave; under it a soffit, and rafter ends
 def roof_line(t):
@@ -589,7 +600,7 @@ ROOF_LOOK = ((0.30, 0.24, 0.18), 0.90, 0.0)
 GLOW_COL = (1.0, 0.55, 0.22)
 parts = [("Stone", stone, STONE_LOOK, None), ("Inner", inner, STONE_LOOK, None), ("Flag", flag, STONE_LOOK, None), ("Timber", timber, WOOD, None), ("Door", door, DARK_WOOD, None), ("DoorIron", door_iron, DARK_IRON, None),
          ("Roof", roof, ROOF_LOOK, None), ("Iron", iron, DARK_IRON, None), ("Bronze", bronze, DARK_BRONZE, None), ("Soot", soot, SOOT_LOOK, None),
-         ("Slit", slit, SLIT_LOOK, None), ("Glow", glow, ((0.95, 0.62, 0.30), 0.9, 0.0), GLOW_COL), ("Hinge", hinge, DARK_IRON, None), ("BrazierMark", braz_mark, DARK_IRON, None), ("Col", col, SLIT_LOOK, None),
+         ("Slit", slit, SLIT_LOOK, None), ("Glow", glow, ((0.95, 0.62, 0.30), 0.9, 0.0), GLOW_COL), ("Hinge", hinge, DARK_IRON, None), ("BrazierMark", braz_mark, DARK_IRON, None), ("SconceMarks", sconce_mark, DARK_IRON, None), ("Col", col, SLIT_LOOK, None),
          ("FarStone", far_stone, STONE_LOOK, None), ("FarTimber", far_timber, WOOD, None), ("FarRoof", far_roof, ROOF_LOOK, None),
          ("FarSoot", far_soot, SOOT_LOOK, None), ("FarGlow", far_glow, ((0.95, 0.62, 0.30), 0.9, 0.0), GLOW_COL)]
 for name, bms, look, glow_col in parts:
