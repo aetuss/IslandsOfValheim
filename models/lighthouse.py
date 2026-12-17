@@ -439,8 +439,22 @@ for z, rr in ((DECK_Z1 + RAIL_H, 0.055), (DECK_Z1 + RAIL_H * 0.5, 0.040)):
 
 # the lantern room: a stone wall up to the sill but for its doorway bay, eight posts, the windows between, a head beam
 BAY = math.radians(22.5)
-stone.append(win_cyl(sector(LANT_IN, LANT_R, GALLERY_BAY + BAY, GALLERY_BAY + math.tau - BAY, DECK_Z1, SILL_Z - 0.06, 14), LANT_R, STONE_WIN, S(), cell=(4 * math.tau * LANT_R / 16, 1.0), z0=DECK_Z1))
+_sill = sector(LANT_IN, LANT_R, GALLERY_BAY + BAY, GALLERY_BAY + math.tau - BAY, DECK_Z1, SILL_Z - 0.06, 14)
+_sill.normal_update()
+bmesh.ops.delete(_sill, geom=[f for f in _sill.faces if f.normal.x * f.calc_center_median().x + f.normal.y * f.calc_center_median().y < -0.5 * f.calc_center_median().xy.length], context="FACES")  # (its inside face is the masonry lining's below: the two a centimetre apart flickered, the game's stone showing in patches)
+stone.append(win_cyl(_sill, LANT_R, STONE_WIN, S(), cell=(4 * math.tau * LANT_R / 16, 1.0), z0=DECK_Z1))
 timber.append(grain_round(sector(LANT_IN - 0.04, LANT_R + 0.07, GALLERY_BAY + BAY, GALLERY_BAY + math.tau - BAY, SILL_Z - 0.10, SILL_Z, 14), LANT_R))
+# its inside face on the inside's masonry, a hair in front of the outer stone's (from the landing, the game's 128 px
+# stone was coarse blocks at arm's length, the tour of 2026-12-18)
+sill_in = bmesh.new()
+_cols = []
+for i in range(15):  # (the stone's own fourteen facets, each a centimetre in front: finer, its middles fell behind the stone's flat faces, unseen)
+    a = GALLERY_BAY + BAY + (math.tau - 2 * BAY) * i / 14
+    _cols.append((sill_in.verts.new(((LANT_IN - 0.01) * math.cos(a), (LANT_IN - 0.01) * math.sin(a), DECK_Z1)),
+                  sill_in.verts.new(((LANT_IN - 0.01) * math.cos(a), (LANT_IN - 0.01) * math.sin(a), SILL_Z - 0.10))))
+for (b0, t0), (b1, t1) in zip(_cols, _cols[1:]):
+    sill_in.faces.new((b0, b1, t1, t0))
+inner.append(round_metres(facing(sill_in, lambda f: f.normal.x * f.calc_center_median().x + f.normal.y * f.calc_center_median().y < 0)))
 timber.append(grain(sector(LANT_IN, LANT_R + 0.05, GALLERY_BAY - BAY, GALLERY_BAY + BAY, DECK_Z1, DECK_Z1 + 0.04, 2)))  # the doorway's threshold
 for i in range(POSTS):
     a = math.tau * (i + 0.5) / POSTS

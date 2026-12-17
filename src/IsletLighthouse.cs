@@ -406,7 +406,7 @@ namespace IslandsOfValheim
             Plugin.Debug("Lighthouse: " + marks.Count + " sconces, at " + string.Join(" ", marks.ConvertAll(m => m.ToString("F1")).ToArray()));
         }
 
-        internal static float SconceRange = 6.5f, SconceIntensity = 1.3f;
+        internal static float SconceRange = 7.5f, SconceIntensity = 1.4f; // (6.5 and 1.3 left the stair between two of them a dim purple by night)
 
         // How long the lantern room's flames live, of the brazier's (so they stay in the room).
         internal static float FlameLife = 1f;
@@ -466,7 +466,7 @@ namespace IslandsOfValheim
             bowl.transform.localPosition = new Vector3(at.x, BowlZ + 0.12f, at.z);
             SphereCollider reach = bowl.AddComponent<SphereCollider>();
             reach.radius = 0.45f;
-            reach.isTrigger = true; // (to hover and use only: solid, it caught the climber's head under it, 2026-12-17)
+            reach.isTrigger = true; // (to hover and use only, the game's hover ray meets triggers (the tour, aiming at it as a player does, 2026-12-18); solid, it caught the climber's head when it stood over the well, 2026-12-17)
             bowl.AddComponent<LighthouseBrazier>();
         }
     }

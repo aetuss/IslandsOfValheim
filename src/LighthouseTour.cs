@@ -309,7 +309,7 @@ namespace IslandsOfValheim
                     if (p.y > 1.5f) closest = Mathf.Min(closest, r);
                 }
                 Camera climbCam = Utils.GetMainCamera();
-                if (climbCam != null && stage == 1)
+                if (climbCam != null && stage == 1 && p.y > 1.2f) // (on the stair: coming in by the door the camera is still outside behind)
                 {
                     Vector3 cl = beacon.transform.InverseTransformPoint(climbCam.transform.position);
                     if (cl.y > 0.6f && cl.y < IsletLighthouses.LandingY - 0.3f) camWorst = Mathf.Max(camWorst, new Vector2(cl.x, cl.z).magnitude);
@@ -566,9 +566,15 @@ namespace IslandsOfValheim
             GameCamera gc = GameCamera.instance;
             Vector3 bl = beacon.transform.InverseTransformPoint(door.transform.position);
             float bAng = Mathf.Atan2(bl.z, bl.x) * Mathf.Rad2Deg;
-            float standAng = landing > -999f ? Mathf.LerpAngle(landing + 10f, bAng, 0.6f) : bAng - 50f;
-            float sy;
-            if (GroundAt(Ring(standAng, 1.4f, IsletLighthouses.LandingY + 1f), out sy))
+            // (a place on the floor itself, either side of it, 1.1 to 1.3 m from it: the stand's top is ground too)
+            float standAng = bAng, sy = 0f;
+            bool onFloor = false;
+            foreach (float off in new[] { 50f, -50f, 60f, -60f, 70f, -70f })
+            {
+                float y;
+                if (GroundAt(Ring(bAng + off, 1.4f, IsletLighthouses.LandingY + 1f), out y) && Mathf.Abs(y - IsletLighthouses.LandingY) < 0.1f) { standAng = bAng + off; sy = y; onFloor = true; break; }
+            }
+            if (onFloor)
             {
                 Traverse.Create(player).Field("m_debugFly").SetValue(false);
                 foreach (Renderer r in player.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = true;
@@ -579,13 +585,32 @@ namespace IslandsOfValheim
                 GameObject hovered = null;
                 while (Realtime - from < 3f)
                 {
-                    Vector3 look = door.transform.position - (player.transform.position + Vector3.up * 1.6f);
-                    player.SetLookDir(look.normalized, 0f);
+                    // (the screen's middle on it, as a player aims: the game's hover follows the camera's ray, not the eye's)
+                    Camera aim = Utils.GetMainCamera();
+                    Vector3 look = (door.transform.position - (aim != null ? aim.transform.position : player.transform.position + Vector3.up * 1.6f)).normalized;
+                    player.SetLookDir(look, 0f);
+                    // (the mouse's look: its yaw and pitch, which the game's camera follows; SetLookDir alone left it level)
+                    Traverse.Create(player).Field("m_lookYaw").SetValue(Quaternion.Euler(0f, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg, 0f));
+                    Traverse.Create(player).Field("m_lookPitch").SetValue(-Mathf.Asin(Mathf.Clamp(look.y, -1f, 1f)) * Mathf.Rad2Deg);
                     player.SetControls(Vector3.zero, false, false, false, false, false, false, false, false, false, false, false);
                     hovered = player.GetHoverObject();
                     yield return null;
                 }
                 viaHover = hovered != null && hovered.GetComponentInParent<LighthouseBrazier>() != null;
+                {
+                    // what the game's hover ray meets (Player.FindHoverObject: the camera's ray, its interact mask)
+                    Camera aim = Utils.GetMainCamera();
+                    int mask = Traverse.Create(player).Field("m_interactMask").GetValue<int>();
+                    if (aim != null)
+                    {
+                        RaycastHit[] hits = Physics.RaycastAll(aim.transform.position, aim.transform.forward, 50f, mask);
+                        System.Array.Sort(hits, (x, y) => x.distance.CompareTo(y.distance));
+                        List<string> met = new List<string>();
+                        for (int i = 0; i < hits.Length && i < 4; i++) met.Add(hits[i].collider.name + " (" + LayerMask.LayerToName(hits[i].collider.gameObject.layer) + (hits[i].collider.isTrigger ? ", trigger" : "") + ") at " + hits[i].distance.ToString("F2"));
+                        float off = Vector3.Cross(aim.transform.forward, door.transform.position - aim.transform.position).magnitude;
+                        Note("  the hover ray (mask " + mask + ", the brazier's layer in it " + ((mask & (1 << door.gameObject.layer)) != 0) + ", triggers hit " + Physics.queriesHitTriggers + ", passing " + off.ToString("F2") + " m from the bowl's middle): " + (met.Count > 0 ? string.Join("; ", met.ToArray()) : "nothing"));
+                    }
+                }
                 ScreenCapture.CaptureScreenshot(Path.Combine(dir, "zz_1_at_the_brazier_unlit.png"));
                 yield return Wait(0.6f);
                 Note("standing by the brazier (floor height " + sy.ToString("F2") + "): the game's hover finds " + (hovered != null ? hovered.name : "nothing") + (viaHover ? " - the brazier" : " - NOT the brazier") + "; the camera " + CameraOut());
