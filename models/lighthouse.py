@@ -385,6 +385,7 @@ for k in range(1, STEPS + 1):
     if k % 2 == 1:  # (all the way up: it runs on into the floor's rail round the well)
         timber.append(mx(grain(radial(RAIL_STAIR, top + 0.47, (0.08, 0.08, 0.94), a, 0.004))))
     rail_pts.append((RAIL_STAIR * math.cos(a), RAIL_STAIR * math.sin(a), top + 0.95))
+rail_pts.append((RAIL_STAIR * math.cos(STAIR_TOP), RAIL_STAIR * math.sin(STAIR_TOP), DECK_Z1 + 0.95))  # (on to where the floor's rail starts: it stopped half a step short, a gap at the top, the user's try, 2026-12-18)
 timber.append(mx(grain_round(tube(rail_pts, 0.04, 5), RAIL_STAIR)))
 
 # the lantern room's floor: planks from the well's edge to the wall, from where the stair comes up round to past
@@ -407,6 +408,7 @@ for i in range(n + 1):
     if i < n:
         timber.append(mx(grain(radial(r, DECK_Z1 + 0.47, (0.08, 0.08, 0.94), a, 0.004))))
     floor_rail.append((r * math.cos(a), r * math.sin(a), DECK_Z1 + 0.95))
+floor_rail.insert(0, (r * math.cos(FLOOR_A0 - 0.06), r * math.sin(FLOOR_A0 - 0.06), DECK_Z1 + 0.94))  # (a little back over the stair's rail's end: the two meet with no gap)
 timber.append(mx(grain_round(tube(floor_rail, 0.045, 5), WELL_R)))
 for r in (WELL_R + 0.35, (WELL_R + R_IN) / 2 + 0.2, R_IN - 0.10):  # and across its far edge, where it drops 2.6 m to the stair
     timber.append(mx(grain(radial(r, DECK_Z1 + 0.47, (0.08, 0.08, 0.94), FLOOR_A1 - 0.04, 0.004))))
