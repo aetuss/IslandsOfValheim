@@ -521,7 +521,7 @@ namespace IslandsOfValheim
             LightBeam.Over(transform.position, 3f, 1.8f, 0.9f, 2f, true);
             yield return new WaitForSeconds(1f);
             ZNetView nview = GetComponent<ZNetView>();
-            if (nview != null && nview.IsValid() && nview.IsOwner() && ZNetScene.instance != null) ZNetScene.instance.Destroy(gameObject);
+            if (nview != null && nview.IsValid() && nview.IsOwner() && ZNetScene.instance != null) { NetRelease.Children(gameObject); ZNetScene.instance.Destroy(gameObject); }
         }
     }
 }

@@ -214,6 +214,9 @@ namespace IslandsOfValheim
             if (clear == null) { Plugin.Log.LogWarning(prefab + ": its cape cloth's kept setup can't be cleared; it keeps the game's"); return false; }
             clear.Invoke(init, null);
             enabled.SetValue(pre, false);
+            // (a game update changing the cloth's selection costs only this, not our cape: Fable's review)
+            try { Surrounded(data2, all, prefab); }
+            catch (System.Exception e) { Plugin.Log.LogWarning(prefab + ": its cape cloth's selection couldn't be widened: " + (e.InnerException ?? e).Message); }
             cape.sharedMesh = mesh;
             Transform[] bodyBones = body.bones;
             Transform[] bones = new Transform[bodyBones.Length];
@@ -256,6 +259,91 @@ namespace IslandsOfValheim
             cape.sharedMaterials = materials;
             Plugin.Log.LogInfo(thing.name + ": its own worn cape " + model + " (" + mesh.vertexCount / 3 + " triangles, " + parts.Count + " parts) on the game's cape cloth, built from it; its material on " + (capeMaterial != null ? capeMaterial.shader.name : "Standard"));
             return true;
+        }
+
+        // The cloth's selection (the game's cape's held and moving points) with moving points all round it, 10 cm
+        // apart, away from the held ones. The cloth, built as the cape is put on, keeps only the triangles of the mesh
+        // with a selection point near (within 1.5 times 0.077 of the cape's height: MagicaCloth's SelectionMesh), and
+        // it takes the mesh as the body stands then: a cape weighted to the back swings off the game's few points as
+        // the back bends, and the cloth dropped what swung off, a third of the cape some times, other parts other
+        // times. The rest of the mesh hung on what was kept, and moved as a second piece, and a point left on one edge
+        // hung to the ground, the user saw in the 2.4.1 build, 2026-12-17. (The game's own capes are built ahead,
+        // from their own meshes, and never meet it.)
+        static readonly List<object> surrounded = new List<object>();
+        static void Surrounded(object data2, System.Reflection.BindingFlags all, string prefab)
+        {
+            System.Reflection.FieldInfo field = data2.GetType().GetField("selectionData", all);
+            object old = field != null ? field.GetValue(data2) : null;
+            if (old == null) { Plugin.Log.LogWarning(prefab + ": its cape cloth has no selection; left as it is"); return; }
+            foreach (object done in surrounded) if (ReferenceEquals(done, old)) return; // (one cloth, more than one cape on it)
+            System.Type type = old.GetType();
+            System.Array positions = type.GetField("positions", all).GetValue(old) as System.Array;
+            System.Array attributes = type.GetField("attributes", all).GetValue(old) as System.Array;
+            if (positions == null || attributes == null || positions.Length != attributes.Length || positions.Length == 0) { Plugin.Log.LogWarning(prefab + ": its cape cloth's selection is empty; left as it is"); return; }
+            System.Type float3 = positions.GetType().GetElementType(), attribute = attributes.GetType().GetElementType();
+            System.Reflection.ConstructorInfo make = float3.GetConstructor(new[] { typeof(float), typeof(float), typeof(float) });
+            System.Reflection.FieldInfo fx = float3.GetField("x"), fy = float3.GetField("y"), fz = float3.GetField("z"), value = attribute.GetField("Value", all);
+            if (make == null || fx == null || value == null) { Plugin.Log.LogWarning(prefab + ": its cape cloth's selection isn't the one the mod knows; left as it is"); return; }
+            // (the game's selection is in its cape's own space: the body's, a hundredth of a metre to the unit)
+            const float unit = 0.01f;
+            List<Vector3> at = new List<Vector3>();
+            List<byte> kinds = new List<byte>();
+            List<Vector3> held = new List<Vector3>();
+            byte moving = 0, holding = 0;
+            for (int i = 0; i < positions.Length; i++)
+            {
+                object p = positions.GetValue(i);
+                Vector3 v = new Vector3((float)fx.GetValue(p), (float)fy.GetValue(p), (float)fz.GetValue(p)) / unit;
+                byte kind = (byte)value.GetValue(attributes.GetValue(i));
+                // (its points left out of the cloth, the deer hide's collar before the neck: ours has nothing there,
+                // and the top of ours, put on as the body turned, came nearest them and was left out, held by nothing)
+                if ((kind & 3) == 0) continue;
+                at.Add(v);
+                kinds.Add(kind);
+                if ((kind & 1) != 0) { held.Add(v); holding = kind; } // (Flag_Fixed)
+                else if (kind == 2) moving = kind; // (Flag_Move alone)
+            }
+            if (at.Count == 0) { Plugin.Log.LogWarning(prefab + ": its cape cloth's selection has no points to keep; left as it is"); return; }
+            if (moving == 0) moving = 2;
+            if (holding == 0) holding = 1;
+            // (round all of the game's points, 35 cm beyond them every way: its capes' spaces differ, the linen's
+            // upright on y, the deer hide's, that ours are on, on z)
+            Bounds round = new Bounds(at[0], Vector3.zero);
+            foreach (Vector3 v in at) round.Encapsulate(v);
+            round.Expand(0.7f);
+            int added = 0;
+            for (float x = round.min.x; x <= round.max.x + 0.001f; x += 0.1f)
+                for (float y = round.min.y; y <= round.max.y + 0.001f; y += 0.1f)
+                    for (float z = round.min.z; z <= round.max.z + 0.001f; z += 0.1f)
+                    {
+                        // (held themselves near the game's held points, 18 cm round them: put on as the body stands
+                        // turned, the top of ours meets them a little aside, and only one shoulder of it was held)
+                        Vector3 v = new Vector3(x, y, z);
+                        bool near = false;
+                        foreach (Vector3 h in held) if ((h - v).sqrMagnitude < 0.18f * 0.18f) { near = true; break; }
+                        at.Add(v);
+                        kinds.Add(near ? holding : moving);
+                        added++;
+                    }
+            object made = System.Activator.CreateInstance(type);
+            System.Array newPositions = System.Array.CreateInstance(float3, at.Count), newAttributes = System.Array.CreateInstance(attribute, at.Count);
+            for (int i = 0; i < at.Count; i++)
+            {
+                newPositions.SetValue(make.Invoke(new object[] { at[i].x * unit, at[i].y * unit, at[i].z * unit }), i);
+                object a = System.Activator.CreateInstance(attribute);
+                value.SetValue(a, kinds[i]);
+                newAttributes.SetValue(a, i);
+            }
+            type.GetField("positions", all).SetValue(made, newPositions);
+            type.GetField("attributes", all).SetValue(made, newAttributes);
+            foreach (string copied in new[] { "maxConnectionDistance", "userEdit" })
+            {
+                System.Reflection.FieldInfo f = type.GetField(copied, all);
+                if (f != null) f.SetValue(made, f.GetValue(old));
+            }
+            field.SetValue(data2, made);
+            surrounded.Add(made);
+            Plugin.Log.LogInfo(prefab + ": its cape cloth's selection, " + positions.Length + " points (" + held.Count + " held), with " + added + " moving ones round it, " + round.min.ToString("F2") + ".." + round.max.ToString("F2"));
         }
 
         // The mesh with its triangles' corners joined where they are one point (the same place and the same place on

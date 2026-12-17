@@ -7,6 +7,23 @@ from mathutils import Vector
 TORSO = {0, 1, 2, 3, 4, 7, 26, 45, 49}
 ARMS = {8, 27}
 
+def skirt(ring, centre_z, ys, out_by, start, end, count):
+    # a skirt's rows (the tabs below a belt), hanging from the hips: at every angle each row at least as far out as the
+    # one above it, then out_by(y) beyond. (Each row measured alone met, below the crotch, only the inner thigh near
+    # the middle, 3 cm out where the rest was 15: the front tabs' inner edges fell in between the legs, an odd skirt
+    # there on all three chests, the user's roadmap for 2.4.1, 2026-12-17.) ring: a Tailor's ring, or the vest's own.
+    angles = [start + (end - start) * k / count for k in range(count + 1)]
+    rows, last = [], None
+    for y in ys:
+        zc = centre_z(y)
+        reach = [math.hypot(p.x, p.z - zc) for p in ring(y, 0.0, start=start, end=end, count=count)]
+        if last is not None:
+            reach = [max(r, l) for r, l in zip(reach, last)]
+        last = reach
+        o = out_by(y)
+        rows.append([Vector((math.sin(a) * (r + o), y, zc + math.cos(a) * (r + o))) for a, r in zip(angles, reach)])
+    return rows
+
 class Tailor:
     def __init__(self, body, garment):
         self.body, self.g = body, garment

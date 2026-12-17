@@ -8,7 +8,7 @@ import os, sys, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _iov import *
 from _garment import Body, Garment, ring_loft, lean_to
-from _tailor import Tailor
+from _tailor import Tailor, skirt
 from _gear import proof
 import bmesh
 from mathutils import Vector, Matrix
@@ -30,7 +30,7 @@ ring_loft(g, "Leather", jerkin + [t.ring(NECK - 0.006, 0.022, count=N, bones=NEC
 for k in range(6):
     centre = math.radians(30 + 60 * k)
     a0, a1 = centre - math.radians(28), centre + math.radians(28)
-    rows = [t.ring(y, 0.038 + (1.0 - y) * 0.22, start=a0, end=a1, count=4) for y in (1.00, 0.93, 0.86, 0.79)]
+    rows = skirt(t.ring, t.centre_z, (1.00, 0.93, 0.86, 0.79), lambda y: 0.038 + (1.0 - y) * 0.22, a0, a1, 4)
     ring_loft(g, "Tabs", rows, t.from_spine, closed=False)
     t.trim([r[0] for r in rows] + list(rows[-1]) + [r[-1] for r in reversed(rows)], "Trim", r=0.0070)
 # the lacing up the front (a cord crossing a seam from the belt to the breast)

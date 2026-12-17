@@ -13,7 +13,7 @@ Valheim's ocean is mostly empty water. This mod fills it with around 130 islets:
 - **Requires:** BepInEx and [Jötunn](https://thunderstore.io/c/valheim/p/ValheimModding/Jotunn/). Install the mod on the server and on every player's game.
 - **Existing worlds:** yes. The islets a world is missing are added once; nothing already built is touched. Back up your world first: once the islets are in it, removing the mod isn't supported.
 - **Looks:** the islets are built from the game's own pieces. The mod's items and bosses have models of their own, and the land boss fights have music of their own.
-- **Works with:** [Expand World Size](https://thunderstore.io/c/valheim/p/JereKuusela/Expand_World_Size/) (the islets' rings grow with the world), [FarLands](https://thunderstore.io/c/valheim/p/Ivvty/FarLands/) and [Path of Valheiman](https://thunderstore.io/c/valheim/p/treextr/PathOfValheiman/). See Compatibility below. Other mods that change world generation aren't tested.
+- **Works with:** [Expand World Size](https://thunderstore.io/c/valheim/p/JereKuusela/Expand_World_Size/) (the islets' rings grow with the world), [FarLands](https://thunderstore.io/c/valheim/p/Ivvty/FarLands/), [Path of Valheiman](https://thunderstore.io/c/valheim/p/treextr/PathOfValheiman/) and [Star Level System](https://thunderstore.io/c/valheim/p/MidnightMods/StarLevelSystem/). See Compatibility below. Other mods that change world generation aren't tested.
 - **The tale:** optional; the islets work without it. To begin, find Sævar's harbour and talk to him. It's on an islet 2200-5800 m from the world centre, and a white anchor marks it on the map once someone has come near.
 - **Bugs and help:** on [our Discord](https://discord.gg/DmzA5TBFzJ), or in [GitHub issues](https://github.com/aetuss/IslandsOfValheim/issues).
 
@@ -287,8 +287,13 @@ It's made to work on multiplayer and dedicated servers, but it's mostly tested i
 - [Riverheim](https://thunderstore.io/c/valheim/p/Gurebu/Riverheim/): tried in a new Riverheim world, with no problems seen. Riverheim itself needs a new world.
 - [FarLands](https://thunderstore.io/c/valheim/p/Ivvty/FarLands/): supported. Our islets' ground is given to its far land, so their trees don't stand on the sea from afar. On a server, the server tells each player where the islets are (`FarLandsIslets`).
 - [Path of Valheiman](https://thunderstore.io/c/valheim/p/treextr/PathOfValheiman/): supported. Our bosses drop none of its loot, only their piece of the tale. They take its stars and modifiers unless `PathOfValheimanBosses` is off. Valhalla's duellists are left alone. The Brim hearth's longer rest goes on top of its rest.
+- [Star Level System](https://thunderstore.io/c/valheim/p/MidnightMods/StarLevelSystem/): supported. Our bosses take its stars and boss modifiers unless `StarLevelSystemBosses` is off. Either way they keep their own loot, only their piece of the tale. Valhalla's duellists are always left alone. Our islets are kept from its Location Reset.
+- [ValheimRAFT](https://thunderstore.io/c/valheim/p/zolantris/ValheimRAFT/): its vehicles aren't the game's ships, so for Rán's price (part 3 of the tale) sail out on one of the game's own ships: Kólga only comes to those.
+- [Seasons](https://thunderstore.io/c/valheim/p/shudnal/Seasons/): while it keeps the sea frozen in winter, no ship sails, so Kólga and her whirlpool wait for the thaw. The islets can be reached on foot over the ice meanwhile.
+- [Dive In](https://thunderstore.io/c/valheim/p/sighsorry/Dive_In/): works with it.
+- [ServerSideMap](https://thunderstore.io/c/valheim/p/Mydayyy/ServerSideMap/): works with it. If you share your saved pins with it (`/convertpins`), the islets and places of the tale you've marked show for everyone.
 - RuneheimUI and ImmersiveTrader: the tale's folders in the compendium open with either.
-- Other mods that add locations to the sea or change world generation, change creature levels or loot, change the trader's window, or freeze the sea: not tested. If one doesn't get along with this mod, please report it.
+- Other mods that add locations to the sea or change world generation, change creature levels or loot, or change the trader's window: not tested. If one doesn't get along with this mod, please report it.
 
 ## Translations
 

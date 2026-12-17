@@ -775,7 +775,7 @@ namespace IslandsOfValheim
                 LightBeam.Over(transform.position, 3f, 1.8f, 0.9f, 2f, true);
             }
             ZNetView nview = GetComponent<ZNetView>();
-            if (Time.time > yieldedAt + stays + 1f && nview != null && nview.IsOwner()) ZNetScene.instance.Destroy(gameObject);
+            if (Time.time > yieldedAt + stays + 1f && nview != null && nview.IsOwner()) { NetRelease.Children(gameObject); ZNetScene.instance.Destroy(gameObject); }
         }
 
         bool kneelPending;
@@ -1062,7 +1062,7 @@ namespace IslandsOfValheim
         {
             foreach (Character c in fighters)
                 if (c != null && c.GetComponent<ZNetView>() != null && c.GetComponent<ZNetView>().IsOwner() && ZNetScene.instance != null)
-                    ZNetScene.instance.Destroy(c.gameObject);
+                    { NetRelease.Children(c.gameObject); ZNetScene.instance.Destroy(c.gameObject); }
             fighters.Clear();
             gaveIn.Clear();
             pending.Clear();

@@ -45,6 +45,7 @@ namespace IslandsOfValheim
             player = Me;
             if (player == null) { note("no player"); yield break; }
             player.SetGodMode(true);
+            player.SetHealth(player.GetMaxHealth()); // (a saved character may come in hurt from an earlier run: the ring's "nearly beaten" ends a bout at once)
             Traverse.Create(player).Field("m_debugFly").SetValue(true);
             if (EnvMan.instance != null) { Traverse.Create(EnvMan.instance).Field("m_debugTimeOfDay").SetValue(true); Traverse.Create(EnvMan.instance).Field("m_debugTime").SetValue(0.5f); }
             List<string> before = new List<string>();
@@ -237,6 +238,7 @@ namespace IslandsOfValheim
             player = Me;
             if (player == null) { note("no player"); yield break; }
             player.SetGodMode(true);
+            player.SetHealth(player.GetMaxHealth()); // (a saved character may come in hurt from an earlier run: the ring's "nearly beaten" ends a bout at once)
             Traverse.Create(player).Field("m_debugFly").SetValue(true);
             if (EnvMan.instance != null) { Traverse.Create(EnvMan.instance).Field("m_debugTimeOfDay").SetValue(true); Traverse.Create(EnvMan.instance).Field("m_debugTime").SetValue(0.5f); }
             Check("part 1 done in this world", Story.Key(Story.FinalDone));
@@ -465,6 +467,7 @@ namespace IslandsOfValheim
             player = Me;
             if (player == null) { note("no player"); yield break; }
             player.SetGodMode(true);
+            player.SetHealth(player.GetMaxHealth()); // (a saved character may come in hurt from an earlier run: the ring's "nearly beaten" ends a bout at once)
             Fly(true);
             if (EnvMan.instance != null) { Traverse.Create(EnvMan.instance).Field("m_debugTimeOfDay").SetValue(true); Traverse.Create(EnvMan.instance).Field("m_debugTime").SetValue(0.5f); }
             Check("part 2 done in this world", Story.Key(ValhallaPeople.DoneKey));
@@ -775,6 +778,7 @@ namespace IslandsOfValheim
             Player player = Me;
             if (player == null) yield break;
             player.SetGodMode(true);
+            player.SetHealth(player.GetMaxHealth()); // (a saved character may come in hurt from an earlier run: the ring's "nearly beaten" ends a bout at once)
             Fly(true);
             yield return ToValhalla();
             yield return Wait(5f);
@@ -803,6 +807,7 @@ namespace IslandsOfValheim
             Player player = Me;
             if (player == null) yield break;
             player.SetGodMode(true);
+            player.SetHealth(player.GetMaxHealth()); // (a saved character may come in hurt from an earlier run: the ring's "nearly beaten" ends a bout at once)
             Fly(true);
             SpiritsIslet.Dev("reset", "", Console.instance);
             yield return Wait(2f);
@@ -1156,9 +1161,27 @@ namespace IslandsOfValheim
             if (gate == null) { Check("Valhalla's gate", false); yield break; }
             yield return Beside(gate.transform.position, 3f, gate.transform.forward);
             yield return Wait(5f);
+            Traverse gt = Traverse.Create(gate), gs = Traverse.Create(typeof(ValhallaGate));
+            Vector3 harbour;
+            bool known = ValhallaWhere.Harbour(out harbour);
+            note("  gate: open " + gt.Property("Open").GetValue() + ", teleporting " + Me.IsTeleporting() + ", since arrival " + (Time.time - gs.Field("arrivedAt").GetValue<float>()).ToString("F1") +
+                " s, arriving " + gs.Field("arriving").GetValue() + ", harbour known " + known + " " + harbour.ToString("F0"));
             gate.Enter(Me);
             yield return Wait(2f);
-            for (float t = 0f; (Me.IsTeleporting() || ValhallaSky.Here) && t < 60f; t += 1f) yield return Wait(1f);
+            for (float t = 0f; (Me.IsTeleporting() || ValhallaSky.Here) && t < 60f; t += 1f)
+            {
+                // (2.4.1: the way back got stuck; what the teleport waits on, every few seconds)
+                if (((int)t) % 3 == 0)
+                {
+                    Traverse p = Traverse.Create(Me);
+                    Vector3 target = p.Field("m_teleportTargetPos").GetValue<Vector3>();
+                    note("  t " + t.ToString("F0") + ": teleporting " + Me.IsTeleporting() + " timer " + p.Field("m_teleportTimer").GetValue<float>().ToString("F1") +
+                        " distant " + p.Field("m_distantTeleport").GetValue() + ", at " + Me.transform.position.ToString("F0") + ", target " + target.ToString("F0") +
+                        ", area ready " + ZNetScene.instance.IsAreaReady(target) + ", zone loaded " + ZoneSystem.instance.IsZoneLoaded(target) +
+                        ", reference " + ZNet.instance.GetReferencePosition().ToString("F0") + ", Valhalla here " + ValhallaSky.Here);
+                }
+                yield return Wait(1f);
+            }
             yield return Wait(4f);
             Check("back from Valhalla by its gate", !ValhallaSky.Here);
         }
@@ -1225,8 +1248,27 @@ namespace IslandsOfValheim
             player.TeleportTo(at, Quaternion.LookRotation(-dir), true);
             yield return Wait(1f);
             for (float t = 0f; player.IsTeleporting() && t < 20f; t += 0.5f) yield return Wait(0.5f);
+            if (player.IsTeleporting()) Unready(at);
             player.transform.rotation = Quaternion.LookRotation(-dir);
             yield return Wait(1.5f);
+        }
+
+        // (2.4.1) A teleport that never ends: the game waits until every object around the target is made
+        // (ZNetScene.IsAreaReady); which ones aren't, by name, place and owner.
+        static void Unready(Vector3 at)
+        {
+            List<ZDO> zdos = new List<ZDO>();
+            ZDOMan.instance.FindSectorObjects(ZoneSystem.GetZone(at), new SimulationDistance(1, 0, false), zdos, null);
+            int shown = 0;
+            foreach (ZDO zdo in zdos)
+            {
+                if (!Traverse.Create(ZNetScene.instance).Method("IsPrefabZDOValid", new[] { typeof(ZDO) }).GetValue<bool>(zdo)) continue;
+                if (ZNetScene.instance.FindInstance(zdo) != null) continue;
+                GameObject prefab = ZNetScene.instance.GetPrefab(zdo.GetPrefab());
+                note("  not made: " + (prefab != null ? prefab.name : "#" + zdo.GetPrefab()) + " at " + zdo.GetPosition().ToString("F1") + ", owner " + zdo.GetOwner() + ", id " + zdo.m_uid);
+                if (++shown >= 12) break;
+            }
+            note("  teleport stuck near " + at.ToString("F0") + ": " + shown + " objects not made, of " + zdos.Count);
         }
 
         // ---- doing ----

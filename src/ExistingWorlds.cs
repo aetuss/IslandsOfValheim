@@ -50,6 +50,8 @@ namespace IslandsOfValheim
             {
                 converted = true; // as soon as the world's locations are there, before anyone sails near
                 LargeToLand(ZoneSystem.instance);
+                // (counted after the pass instead, when this load still has islets to add)
+                if (!Plugin.PlaceInExistingWorlds.Value || ZoneSystem.instance.GetGlobalKey(DoneKey)) LogIslets();
             }
             if (started || !Plugin.PlaceInExistingWorlds.Value) return;
             ZoneSystem zones = ZoneSystem.instance;
@@ -71,6 +73,30 @@ namespace IslandsOfValheim
         }
 
         static bool converted;
+
+        // (2.4.1) How many islets the world has, in the log once it's loaded: on a dedicated server nobody can type
+        // iov_info, and a world generator that leaves little open sea (Riverheim, BiomeGenerator) shows here.
+        static void LogIslets()
+        {
+            try
+            {
+                List<string> parts = new List<string>();
+                int small = 0;
+                foreach (IsletTier tier in IsletTier.All)
+                {
+                    int count = Commands.Islets(tier).Count;
+                    small += count;
+                    parts.Add(tier.Name + " " + count);
+                }
+                int large = 0;
+                foreach (ZoneSystem.LocationInstance instance in ZoneSystem.instance.GetLocationList())
+                    if (instance.m_location != null && instance.m_location.m_prefabName.StartsWith("IoV_Large_")) large++;
+                int harbours = Commands.Harbours().Count;
+                Plugin.Log.LogInfo("Islets in this world: " + small + " small (" + string.Join(", ", parts.ToArray()) + "), " + large + " large, " +
+                    (harbours > 0 ? "the sea trader's harbour" : "no sea trader's harbour") + ".");
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning("Couldn't count the islets: " + e.Message); }
+        }
 
         // Islets of an older kind that the world has room for but nobody has come near yet become the new kind,
         // where they are: nothing is built there, so nothing is lost. Those already built stay as they are,
@@ -365,6 +391,7 @@ namespace IslandsOfValheim
                 : "added " + (registered + built) + " islets, " + built + " built now in sailed ocean and " + registered + " where nobody has sailed yet: " + string.Join(", ", report.ToArray()) + ".";
             if (short_ > 0) summary += " " + short_ + " didn't fit (no open sea left in their ring)" + (uniqueShort ? "; one of them is one of a kind, so it's tried again next time the world loads." : ".");
             Plugin.Log.LogInfo("Islets in existing worlds: " + summary);
+            LogIslets();
             if (context != null) context.AddString("Islets in existing worlds: " + summary);
         }
 

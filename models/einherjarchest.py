@@ -1,6 +1,6 @@
 # The Einherjar's Hauberk (Brokkr's goods, after Starkaðr: the user's concept, 2026-12-13): a shirt of steel scales
 # over mail, to the belt, and below it six tabs of scale edged in gilt to mid-thigh; a standing collar of red wool;
-# three steel lames on each shoulder, their edges gilt; mail sleeves to the elbow and steel vambraces on the forearms;
+# three steel lames on each shoulder, their edges gilt; mail sleeves past the elbow, under steel vambraces on the forearms;
 # a broad leather belt with a gilt wolf's head at its buckle and its end hanging; two gilt rings on the breast (where
 # the cape is pinned, when it's worn). Made on the game's skeleton as the Seafarer's vest is (_garment.py, _tailor.py),
 # painted (_paint.py); on the ground, folded with its belt round it.
@@ -9,7 +9,7 @@ import os, sys, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _iov import *
 from _garment import Body, Garment, ring_loft, lean_to
-from _tailor import Tailor
+from _tailor import Tailor, skirt
 from _gear import proof
 import bmesh
 from mathutils import Vector, Matrix
@@ -40,7 +40,7 @@ ring_loft(g, "Collar", [low, high, crown], t.from_spine)
 for k in range(6):
     centre = math.radians(30 + 60 * k)
     a0, a1 = centre - math.radians(28), centre + math.radians(28)
-    rows = [t.ring(y, 0.044 + (1.0 - y) * 0.24, start=a0, end=a1, count=4) for y in (1.00, 0.93, 0.86, 0.79)]
+    rows = skirt(t.ring, t.centre_z, (1.00, 0.93, 0.86, 0.79), lambda y: 0.044 + (1.0 - y) * 0.24, a0, a1, 4)
     ring_loft(g, "Tabs", rows, t.from_spine, closed=False)
     t.trim([r[0] for r in rows] + list(rows[-1]) + [r[-1] for r in reversed(rows)], "Gold", r=0.0075)
 
@@ -72,7 +72,9 @@ for arm, fore, hand, shoulder in (("LeftArm", "LeftForeArm", "LeftHand", "LeftSh
     def from_arm(m, a=a.copy(), b=b.copy()):
         d = (b - a).normalized()
         return a + d * (m - a).dot(d)
-    ring_loft(g, "Mail", [[around(tt, math.tau * k / 10, 0.022) for k in range(10)] for tt in (-0.20, 0.05, 0.35, 0.62, 0.80)], from_arm)
+    # (through the elbow and on under the vambrace, as the Raven's sleeves: ended at the elbow, the bare elbow showed
+    # and the icon, drawn without the body, had the vambraces float apart from the hauberk, the user's roadmap, 2.4.1)
+    ring_loft(g, "Mail", [[around(tt, math.tau * k / 10, 0.022) for k in range(10)] for tt in (-0.20, 0.05, 0.35, 0.62, 0.85, 1.02)], from_arm)
     # (the lames over each other from the top down, the lowest the smallest; their edges gilt)
     for (t0, t1, extra) in ((-0.38, -0.10, 0.064), (-0.20, 0.08, 0.056), (-0.02, 0.24, 0.048)):
         lame = [[around(tt, math.radians(-112 + 224 * k / 8), extra + 0.012 * (1 - abs(k - 4) / 4)) for k in range(9)] for tt in (t0, (t0 + t1) / 2, t1)]
@@ -93,6 +95,7 @@ for arm, fore, hand, shoulder in (("LeftArm", "LeftForeArm", "LeftHand", "LeftSh
     def from_fore(m, fa=fa.copy(), fb=fb.copy()):
         d = (fb - fa).normalized()
         return fa + d * (m - fa).dot(d)
+    ring_loft(g, "Mail", [[fore_around(tt, math.tau * k / 10, e) for k in range(10)] for tt, e in ((-0.08, 0.022), (0.12, 0.019), (0.32, 0.014))], from_fore)
     brace = [[fore_around(tt, math.tau * k / 10, e) for k in range(10)] for tt, e in ((0.24, 0.020), (0.30, 0.024), (0.55, 0.024), (0.80, 0.021), (0.86, 0.018))]
     ring_loft(g, "Vambrace", brace, from_fore)
     t.trim(brace[1] + [brace[1][0]], "Vambrace", r=0.006)  # (rolled steel, not gilt: the concept has none there, Fable's eighth review)

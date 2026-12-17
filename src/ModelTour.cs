@@ -33,6 +33,9 @@ namespace IslandsOfValheim
             new[] { "seafarer", SeafarerGear.Vest, SeafarerGear.Trousers, SeafarerGear.Hat, SeafarerGear.Cape },
             new[] { "einherjar", BrokkrGoods.EinherjarChest, BrokkrGoods.EinherjarLegs, BrokkrGoods.EinherjarHelm, BrokkrGoods.EinherjarCape },
             new[] { "raven", BrokkrGoods.RavenChest, BrokkrGoods.RavenLegs, BrokkrGoods.RavenHood, BrokkrGoods.RavenCape },
+            // (the game's own capes, to weigh ours against: on its iron, and on our hauberk)
+            new[] { "vanilla", "ArmorIronChest", "ArmorIronLegs", "HelmetIron", "CapeLinen" },
+            new[] { "vanillacape", BrokkrGoods.EinherjarChest, BrokkrGoods.EinherjarLegs, "CapeDeerHide" },
         };
 
         // (only: "-only:word1,word2": only our things whose names hold one of the words, and only the sets so named)
@@ -105,7 +108,44 @@ namespace IslandsOfValheim
             before = new List<ItemDrop.ItemData>(inventory.GetAllItems());
             List<ItemDrop.ItemData> wore = new List<ItemDrop.ItemData>(inventory.GetEquippedItems());
             note("the character at " + stood.ToString("F1") + ", " + before.Count + " things carried, " + wore.Count + " worn, " + inventory.GetEmptySlots() + " slots free");
+            // (the character in the sea, as iovtest wakes in iovada: nothing can be put on while swimming, and the first
+            // 2.4.1 tour wore nothing; taken to the nearest flat dry land first)
+            if (player.IsSwimming() || player.transform.position.y < ZoneSystem.instance.m_waterLevel + 0.5f)
+            {
+                Vector3 land;
+                if (DryLand(player.transform.position, out land))
+                {
+                    note("in the sea: taken to dry land at " + land.ToString("F1"));
+                    player.TeleportTo(land, player.transform.rotation, true);
+                    yield return Wait(1f);
+                    float waited = 0f;
+                    while (player.IsTeleporting() && waited < 30f) { yield return Wait(0.5f); waited += 0.5f; }
+                    yield return Wait(3f);
+                    note("now at " + player.transform.position.ToString("F1") + (player.IsSwimming() ? ", still swimming" : ", on its feet"));
+                    // (the tour's place is here now: its things laid down and the sets worn round it, not out at sea)
+                    stood = player.transform.position;
+                    turned = player.transform.rotation;
+                }
+                else note("in the sea, and no dry land found near");
+            }
             Day(0.5f);
+
+            // ("-capes": only the capes, put on and moved, and nothing else of the tour)
+            if (only.Contains("-capes"))
+            {
+                List<ItemDrop.ItemData> tried = new List<ItemDrop.ItemData>();
+                yield return Capes(player, inventory, tried);
+                foreach (ItemDrop.ItemData item in tried) { player.UnequipItem(item, false); Take(inventory, item); }
+                foreach (ItemDrop.ItemData item in wore) if (inventory.ContainsItem(item) && !player.IsItemEquiped(item)) player.EquipItem(item, false);
+                Traverse.Create(EnvMan.instance).Field("m_debugTimeOfDay").SetValue(false);
+                player.transform.SetPositionAndRotation(stood, turned);
+                GameCamera.instance.enabled = true;
+                HideHud(false);
+                yield return Wait(3f);
+                note("undone: " + inventory.GetAllItems().Count + " things carried (" + before.Count + " before), " + inventory.GetEquippedItems().Count + " worn (" + wore.Count + " before)");
+                Traverse.Create(Game.instance).Method("SavePlayerProfile", new object[] { false }).GetValue();
+                yield break;
+            }
 
             // 1) the icons, in the inventory: as many at a time as there's room for
             int shown = 0, page = 0;
@@ -242,6 +282,12 @@ namespace IslandsOfValheim
             // 3) each set worn in its turn (on the open ground where the things lay, not where the character stood: a
             // dock or a wall behind it hid the cape, the 2026-12-12 tour)
             List<ItemDrop.ItemData> mine = new List<ItemDrop.ItemData>();
+            // (a clear sky and no grass while the sets are worn: rain, dusk and tall grass hid the tabs between the legs,
+            // the third 2.4.1 tour; both undone at the end. The grass is only drawn, each client its own.)
+            if (EnvMan.instance != null) EnvMan.instance.SetForceEnvironment("Clear");
+            ClutterSystem clutter = ClutterSystem.instance;
+            bool clutterWas = clutter != null && clutter.enabled;
+            if (clutter != null) { clutter.ClearAll(); clutter.enabled = false; }
             Vector3 open = middle;
             player.transform.position = open;
             Rigidbody moved = player.GetComponent<Rigidbody>();
@@ -298,6 +344,36 @@ namespace IslandsOfValheim
                     yield return Look(p + "legs_back", body - pf * 3f - Vector3.up * 0.2f, body - Vector3.up * 0.5f, Zoom(1.1f, 3f));
                     yield return Look(p + "legs_side", body + pr * 3f - Vector3.up * 0.2f, body - Vector3.up * 0.5f, Zoom(1.1f, 3f));
                     yield return Look(p + "below", body + pf * 2.6f - Vector3.up * 0.95f, body - Vector3.up * 0.15f, Zoom(1.1f, 2.8f));
+                    // straight at the hips from in front and behind (as from 1.5 m: from 3 m, zoomed, the game hides the
+                    // character with the camera nearer), then mid-stride from in front: the walk's legs driven in place
+                    Vector3 hip = body - Vector3.up * 0.12f;
+                    yield return Look(p + "hip_front", hip + pf * 3f, hip, Zoom(1.25f, 3f));
+                    yield return Look(p + "hip_back", hip - pf * 3f, hip, Zoom(1.25f, 3f));
+                    // (walked for real, at a walk, the camera going along in front: the animator's speed alone left the
+                    // legs standing, the fourth 2.4.1 tour; its own controls held off meanwhile, then back where it was)
+                    PlayerController controls = player.GetComponent<PlayerController>();
+                    if (controls != null) controls.enabled = false;
+                    player.SetWalk(true);
+                    float own = cam.fieldOfView;
+                    cam.fieldOfView = Zoom(1.25f, 3f);
+                    float strode = Time.realtimeSinceStartup;
+                    float[] frames = { 0.9f, 1.15f, 1.4f };
+                    int frame = 0;
+                    while (frame < frames.Length)
+                    {
+                        player.SetMoveDir(pf);
+                        Vector3 h = player.transform.position + Vector3.up * 0.93f;
+                        cam.transform.SetPositionAndRotation(h + pf * 3f, Quaternion.LookRotation(-pf));
+                        if (Time.realtimeSinceStartup - strode >= frames[frame]) { Shoot(p + "hip_stride_" + (frame + 1)); frame++; }
+                        yield return null;
+                    }
+                    player.SetMoveDir(Vector3.zero);
+                    player.SetWalk(false);
+                    if (controls != null) controls.enabled = true;
+                    cam.fieldOfView = own;
+                    player.transform.position = open;
+                    if (moved != null) { moved.position = open; moved.velocity = Vector3.zero; }
+                    yield return Wait(1.5f);
                     // at 10 m and 30 m (Fable's: the silhouette is decided far off)
                     yield return Look(p + "far10", body + (pf + pr * 0.3f).normalized * 10f + Vector3.up * 1.0f, body, Zoom(2.4f, 10f));
                     yield return Look(p + "far30", body + (pf - pr * 0.3f).normalized * 30f + Vector3.up * 2.0f, body, Zoom(3.0f, 30f));
@@ -306,6 +382,9 @@ namespace IslandsOfValheim
                     yield return Look(p + "crouch_front", body + (pf + pr * 0.4f).normalized * 3f, body - Vector3.up * 0.3f, Zoom(1.6f, 3f));
                     yield return Look(p + "crouch_back", body - (pf + pr * 0.4f).normalized * 3f, body - Vector3.up * 0.3f, Zoom(1.6f, 3f));
                     yield return Look(p + "crouch_legs", body + (pf - pr * 0.5f).normalized * 3f - Vector3.up * 0.3f, body - Vector3.up * 0.55f, Zoom(1f, 3f));
+                    Vector3 low = body - Vector3.up * 0.45f;
+                    yield return Look(p + "hip_crouch_front", low + pf * 3f, low, Zoom(1.25f, 3f));
+                    yield return Look(p + "hip_crouch_back", low - pf * 3f, low, Zoom(1.25f, 3f));
                     Traverse.Create(player).Field("m_crouchToggled").SetValue(false);
                     yield return Wait(1f);
                     // the cape's cloth: from the side at rest, then swung (the character turned at once, the cloth
@@ -395,6 +474,8 @@ namespace IslandsOfValheim
             foreach (string key in ZoneSystem.instance.GetGlobalKeys())
                 if (!keys.Contains(key)) { note("the world's key " + key + " taken away again"); ZoneSystem.instance.RemoveGlobalKey(key); }
             Traverse.Create(EnvMan.instance).Field("m_debugTimeOfDay").SetValue(false);
+            if (EnvMan.instance != null) EnvMan.instance.SetForceEnvironment("");
+            if (clutter != null) { clutter.enabled = clutterWas; Traverse.Create(clutter).Field("m_forceRebuild").SetValue(true); }
             player.transform.SetPositionAndRotation(stood, turned);
             GameCamera.instance.enabled = true;
             HideHud(false);
@@ -404,6 +485,205 @@ namespace IslandsOfValheim
             note("undone: " + inventory.GetAllItems().Count + " things carried (" + before.Count + " before), " + inventory.GetEquippedItems().Count + " worn (" + wore.Count + " before)" + (left.Count > 0 ? "; left over: " + string.Join(", ", left.ToArray()) : ""));
             Traverse.Create(Game.instance).Method("SavePlayerProfile", new object[] { false }).GetValue();
         }
+
+        // each cape with what it is worn over (the game's last, to weigh ours against)
+        static readonly string[][] CapeSets =
+        {
+            new[] { "seafarer", SeafarerGear.Vest, SeafarerGear.Trousers, SeafarerGear.Cape },
+            new[] { "einherjar", BrokkrGoods.EinherjarChest, BrokkrGoods.EinherjarLegs, BrokkrGoods.EinherjarCape },
+            new[] { "raven", BrokkrGoods.RavenChest, BrokkrGoods.RavenLegs, BrokkrGoods.RavenCape },
+            new[] { "vanilla", "ArmorIronChest", "ArmorIronLegs", "CapeLinen" },
+        };
+
+        // The capes as a player has them: put on (shot as it comes on, from behind, then beside), taken off and put on
+        // again, then walked, run and turned while running, the camera going along. The 2.4.1 build's capes moved as
+        // two pieces and one hung a strip to the ground as it was first put on, the user saw, 2026-12-17.
+        static IEnumerator Capes(Player player, Inventory inventory, List<ItemDrop.ItemData> tried)
+        {
+            HideHud(true);
+            GameCamera.instance.enabled = false;
+            cam = Utils.GetMainCamera();
+            if (EnvMan.instance != null) EnvMan.instance.SetForceEnvironment("Clear");
+            ClutterSystem clutter = ClutterSystem.instance;
+            bool clutterWas = clutter != null && clutter.enabled;
+            if (clutter != null) { clutter.ClearAll(); clutter.enabled = false; }
+            Vector3 open = player.transform.position;
+            Quaternion facing = player.transform.rotation;
+            PlayerController controls = player.GetComponent<PlayerController>();
+            Rigidbody moved = player.GetComponent<Rigidbody>();
+            float own = cam.fieldOfView;
+            foreach (string[] set in CapeSets)
+            {
+                string p = "cape_" + set[0] + "_";
+                player.transform.SetPositionAndRotation(open, facing);
+                if (moved != null) { moved.position = open; moved.rotation = facing; moved.velocity = Vector3.zero; }
+                yield return Wait(1.5f);
+                Vector3 pf = player.transform.forward;
+                pf.y = 0f;
+                pf = pf.sqrMagnitude > 0.01f ? pf.normalized : Vector3.forward;
+                Vector3 pr = Vector3.Cross(Vector3.up, pf);
+                ItemDrop.ItemData cape = null;
+                List<ItemDrop.ItemData> under = new List<ItemDrop.ItemData>();
+                for (int i = 1; i < set.Length; i++)
+                {
+                    GameObject prefab = ObjectDB.instance.GetItemPrefab(set[i]);
+                    if (prefab == null) { note("no item " + set[i]); continue; }
+                    ItemDrop.ItemData item = Add(inventory, prefab);
+                    if (item == null) continue;
+                    tried.Add(item);
+                    if (i == set.Length - 1) cape = item;
+                    else { under.Add(item); player.EquipItem(item, false); }
+                }
+                if (cape == null) continue;
+                yield return Wait(1.5f);
+                for (int put = 1; put <= 2; put++)
+                {
+                    if (put == 2) { player.UnequipItem(cape, false); yield return Wait(1.5f); }
+                    Vector3 body = player.transform.position + Vector3.up * 0.95f;
+                    cam.fieldOfView = Zoom(2.3f, 3.2f);
+                    Vector3 from = body - pf * 3.2f + Vector3.up * 0.15f;
+                    cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(body - from));
+                    yield return null;
+                    note(set[set.Length - 1] + " put on (" + put + "): " + player.EquipItem(cape, false));
+                    float on = Time.realtimeSinceStartup;
+                    float[] at = { 0.05f, 0.2f, 0.45f, 0.9f, 1.6f };
+                    for (int k = 0; k < at.Length; k++)
+                    {
+                        while (Time.realtimeSinceStartup - on < at[k]) yield return null;
+                        Shoot(p + "on" + put + "_back_" + k);
+                    }
+                    from = body + pr * 3.2f + Vector3.up * 0.1f;
+                    cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(body - from));
+                    yield return Wait(0.4f);
+                    Shoot(p + "on" + put + "_side");
+                    yield return Wait(0.3f);
+                    Cloth(player, p + "on" + put);
+                }
+                // walked, run, and run then turned a quarter (the camera staying behind where it started)
+                yield return Move(player, controls, p + "walk", true, pf, pr, Vector3.zero);
+                player.transform.SetPositionAndRotation(open, facing);
+                if (moved != null) { moved.position = open; moved.rotation = facing; moved.velocity = Vector3.zero; }
+                yield return Wait(1.5f);
+                yield return Move(player, controls, p + "run", false, pf, pr, Vector3.zero);
+                player.transform.SetPositionAndRotation(open, facing);
+                if (moved != null) { moved.position = open; moved.rotation = facing; moved.velocity = Vector3.zero; }
+                yield return Wait(1.5f);
+                yield return Move(player, controls, p + "turn", false, pf, pr, pr);
+                yield return Wait(1f);
+                Cloth(player, p + "after");
+                player.UnequipItem(cape, false);
+                foreach (ItemDrop.ItemData item in under) player.UnequipItem(item, false);
+                yield return Wait(1f);
+            }
+            player.transform.SetPositionAndRotation(open, facing);
+            if (moved != null) { moved.position = open; moved.rotation = facing; moved.velocity = Vector3.zero; }
+            cam.fieldOfView = own;
+            if (EnvMan.instance != null) EnvMan.instance.SetForceEnvironment("");
+            if (clutter != null) { clutter.enabled = clutterWas; Traverse.Create(clutter).Field("m_forceRebuild").SetValue(true); }
+        }
+
+        // Moved for real, its own controls held off: frames from behind as it goes, then from beside (turn: it runs
+        // ahead a second, then turns towards turnTo, all seen from behind where it set off)
+        static IEnumerator Move(Player player, PlayerController controls, string name, bool walk, Vector3 pf, Vector3 pr, Vector3 turnTo)
+        {
+            if (controls != null) controls.enabled = false;
+            player.SetWalk(walk);
+            cam.fieldOfView = Zoom(2.3f, 3.4f);
+            bool turning = turnTo != Vector3.zero;
+            float[] at = turning ? new[] { 0.8f, 1.1f, 1.25f, 1.4f, 1.6f, 1.9f, 2.3f } : new[] { 0.7f, 1.0f, 1.3f, 1.6f, 2.0f, 2.4f };
+            float start = Time.realtimeSinceStartup;
+            int k = 0;
+            while (k < at.Length)
+            {
+                float t = Time.realtimeSinceStartup - start;
+                player.SetMoveDir(turning && t > 1.0f ? turnTo : pf);
+                Vector3 h = player.transform.position + Vector3.up * 0.95f;
+                bool beside = !turning && k >= at.Length - 2;
+                Vector3 from = beside ? h + pr * 3.4f + Vector3.up * 0.1f : h - pf * 3.4f + Vector3.up * 0.15f;
+                cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(h - from));
+                if (t >= at[k]) { Shoot(name + "_" + k + (beside ? "_side" : "_back")); k++; }
+                yield return null;
+            }
+            player.SetMoveDir(Vector3.zero);
+            player.SetWalk(false);
+            if (controls != null) controls.enabled = true;
+        }
+
+        // What the cape's cloth made of the cape (its own points, after it joined the mesh's near ones): how many, held
+        // and moving, its triangles, and in how many pieces they hang; every point and triangle into <name>_cloth.txt
+        static void Cloth(Player player, string name)
+        {
+            const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            foreach (SkinnedMeshRenderer r in player.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                foreach (Component c in r.GetComponents<Component>())
+                {
+                    if (c == null || c.GetType().Name != "MagicaCloth") continue;
+                    try
+                    {
+                        object process = c.GetType().GetProperty("Process", all).GetValue(c, null);
+                        object container = process != null ? process.GetType().GetProperty("ProxyMeshContainer", all).GetValue(process, null) : null;
+                        object vm = container != null ? container.GetType().GetField("shareVirtualMesh", all).GetValue(container) : null;
+                        if (vm == null) { note(name + " cloth on " + r.name + ": none built"); continue; }
+                        System.Array pos = Listed(vm, "localPositions", all), att = Listed(vm, "attributes", all), tri = Listed(vm, "triangles", all), lines = Listed(vm, "lines", all);
+                        int n = pos != null ? pos.Length : 0;
+                        int[] root = new int[n];
+                        bool[] used = new bool[n];
+                        for (int i = 0; i < n; i++) root[i] = i;
+                        System.Func<int, int> find = null;
+                        find = i => root[i] == i ? i : (root[i] = find(root[i]));
+                        System.Text.StringBuilder file = new System.Text.StringBuilder();
+                        int[] counts = new int[256];
+                        for (int i = 0; i < n; i++)
+                        {
+                            object v = pos.GetValue(i);
+                            float x = Comp(v, "x"), y = Comp(v, "y"), z = Comp(v, "z");
+                            byte a = att != null && i < att.Length ? (byte)att.GetValue(i).GetType().GetField("Value").GetValue(att.GetValue(i)) : (byte)0;
+                            counts[a]++;
+                            file.Append("v " + x.ToString("F5", System.Globalization.CultureInfo.InvariantCulture) + " " + y.ToString("F5", System.Globalization.CultureInfo.InvariantCulture) + " " + z.ToString("F5", System.Globalization.CultureInfo.InvariantCulture) + " " + a + "\n");
+                        }
+                        int tris = tri != null ? tri.Length : 0;
+                        for (int i = 0; i < tris; i++)
+                        {
+                            object t3 = tri.GetValue(i);
+                            int a = (int)Comp(t3, "x"), b = (int)Comp(t3, "y"), d = (int)Comp(t3, "z");
+                            file.Append("t " + a + " " + b + " " + d + "\n");
+                            if (a >= n || b >= n || d >= n) continue;
+                            used[a] = used[b] = used[d] = true;
+                            root[find(a)] = find(b);
+                            root[find(b)] = find(d);
+                        }
+                        int ln = lines != null ? lines.Length : 0;
+                        for (int i = 0; i < ln; i++)
+                        {
+                            object l2 = lines.GetValue(i);
+                            int a = (int)Comp(l2, "x"), b = (int)Comp(l2, "y");
+                            file.Append("l " + a + " " + b + "\n");
+                            if (a >= n || b >= n) continue;
+                            used[a] = used[b] = true;
+                            root[find(a)] = find(b);
+                        }
+                        HashSet<int> pieces = new HashSet<int>();
+                        int alone = 0;
+                        for (int i = 0; i < n; i++) { if (used[i]) pieces.Add(find(i)); else alone++; }
+                        string kinds = "";
+                        for (int a = 0; a < 256; a++) if (counts[a] > 0) kinds += " attr" + a + "=" + counts[a];
+                        note(name + " cloth on " + r.name + " (" + r.sharedMesh.name + ", " + r.sharedMesh.vertexCount + " mesh points): " + n + " cloth points," + kinds + "; " + tris + " triangles, " + ln + " lines; " + pieces.Count + " piece(s), " + alone + " point(s) on nothing");
+                        File.WriteAllText(Path.Combine(into, name + "_cloth.txt"), file.ToString());
+                    }
+                    catch (System.Exception e) { note(name + " cloth on " + r.name + ": couldn't read (" + e.GetType().Name + " " + e.Message + ")"); }
+                }
+        }
+
+        static System.Array Listed(object owner, string field, System.Reflection.BindingFlags all)
+        {
+            System.Reflection.FieldInfo f = owner.GetType().GetField(field, all);
+            object ex = f != null ? f.GetValue(owner) : null;
+            if (ex == null) return null;
+            System.Reflection.MethodInfo m = ex.GetType().GetMethod("ToArray", System.Type.EmptyTypes);
+            return m != null ? m.Invoke(ex, null) as System.Array : null;
+        }
+
+        static float Comp(object v, string field) { return System.Convert.ToSingle(v.GetType().GetField(field).GetValue(v)); }
 
         // One of it in the inventory: the character's own if it carries one (a new one would go onto that stack,
         // and taking it away again would take the character's), else a new one.
@@ -436,6 +716,33 @@ namespace IslandsOfValheim
         }
 
         static void Take(Inventory inventory, ItemDrop.ItemData item) { if (!before.Contains(item)) inventory.RemoveItem(item); }
+
+        // the nearest flat dry land to from (the world's own heights), a little above the sea, within 600 m
+        static bool DryLand(Vector3 from, out Vector3 land)
+        {
+            land = from;
+            WorldGenerator w = WorldGenerator.instance;
+            if (w == null) return false;
+            float water = ZoneSystem.instance.m_waterLevel;
+            for (float r = 8f; r <= 600f; r += 8f)
+                for (int k = 0; k < 24; k++)
+                {
+                    float a = k * Mathf.PI * 2f / 24f;
+                    Vector3 p = from + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r;
+                    float h = w.GetHeight(p.x, p.z);
+                    if (h < water + 2f || h > water + 30f) continue;
+                    bool flat = true;
+                    for (int j = 0; j < 4 && flat; j++)
+                    {
+                        float b = j * Mathf.PI / 2f;
+                        if (Mathf.Abs(w.GetHeight(p.x + Mathf.Cos(b) * 3f, p.z + Mathf.Sin(b) * 3f) - h) > 1.2f) flat = false;
+                    }
+                    if (!flat) continue;
+                    land = new Vector3(p.x, h + 0.5f, p.z);
+                    return true;
+                }
+            return false;
+        }
 
         static void Day(float time)
         {
