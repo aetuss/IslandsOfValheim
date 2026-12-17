@@ -3,8 +3,8 @@
 # The old compiler can't handle long paths, so it compiles from a short temp folder.
 param(
     [string]$Managed = "C:\Program Files (x86)\Steam\steamapps\common\Valheim\valheim_Data\Managed",
-    [string]$BepInExCore = "C:\Valheim Mod\valheim\profiles\mod 1\BepInEx\core",
-    [string]$Jotunn = "C:\Valheim Mod\valheim\profiles\mod 1\BepInEx\plugins\ValheimModding-Jotunn\Jotunn.dll",
+    [string]$BepInExCore = "C:\Valheim Mod\valheim\profiles\mod deneme\BepInEx\core",
+    [string]$Jotunn = "C:\Valheim Mod\valheim\profiles\mod deneme\BepInEx\plugins\ValheimModding-Jotunn\Jotunn.dll",
     # A development build: with the design work's test locations and their iov_goto commands (IOV_DEV).
     # Never upload one; its zip is named -dev.
     [switch]$Dev
