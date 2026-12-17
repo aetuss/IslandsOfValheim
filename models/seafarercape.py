@@ -29,7 +29,7 @@ def back_of(x, y):
 def point(r, c):
     t = r / ROWS                      # 0 at the collar, 1 at the hem
     u = c / COLS * 2.0 - 1.0          # -1 (the player's right) .. 1 (left)
-    width = 0.27 + 0.13 * t ** 0.8
+    width = 0.25 + 0.03 * t ** 0.8
     x = u * width
     # the collar line: highest behind the neck, down and forward over the shoulders
     y_top = TOP - 0.17 * u * u

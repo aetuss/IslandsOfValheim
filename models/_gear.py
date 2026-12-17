@@ -83,6 +83,10 @@ class LegSides:
 CAPE_TORSO = {0, 1, 2, 3, 4, 7, 26}
 
 class Cape:
+    # (as wide as the game's cape and hardly flaring: its cloth holds the top from the neck to the shoulder blades,
+    # 25 cm either side, and lets the rest hang to the calves as wide. Ours flared to 46 cm a side at the hem: the
+    # cloth gathered the spare width into folds that showed their inside, and stood off the back, the user saw,
+    # 2026-12-17; the game's measured from the rig dump, CapeLinen's selection)
     def __init__(self, body, top=1.72, hem=0.66, rows=10, cols=8, width=(0.27, 0.13), hem_of=None, puff=None, folds=0.018, clear=0.0):
         # hem_of(u): the hem's height across (u -1 the right .. 1 the left), for a ragged one; puff(t): how much further
         # off the back at t down it (a fur mantle's top standing out); clear: metres more off the back, for a cape worn
