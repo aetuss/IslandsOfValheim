@@ -33,6 +33,9 @@ namespace IslandsOfValheim
             new[] { "seafarer", SeafarerGear.Vest, SeafarerGear.Trousers, SeafarerGear.Hat, SeafarerGear.Cape },
             new[] { "einherjar", BrokkrGoods.EinherjarChest, BrokkrGoods.EinherjarLegs, BrokkrGoods.EinherjarHelm, BrokkrGoods.EinherjarCape },
             new[] { "raven", BrokkrGoods.RavenChest, BrokkrGoods.RavenLegs, BrokkrGoods.RavenHood, BrokkrGoods.RavenCape },
+            // (the game's own capes, to weigh ours against: on its iron, and on our hauberk)
+            new[] { "vanilla", "ArmorIronChest", "ArmorIronLegs", "HelmetIron", "CapeLinen" },
+            new[] { "vanillacape", BrokkrGoods.EinherjarChest, BrokkrGoods.EinherjarLegs, "CapeDeerHide" },
         };
 
         // (only: "-only:word1,word2": only our things whose names hold one of the words, and only the sets so named)
@@ -262,6 +265,12 @@ namespace IslandsOfValheim
             // 3) each set worn in its turn (on the open ground where the things lay, not where the character stood: a
             // dock or a wall behind it hid the cape, the 2026-12-12 tour)
             List<ItemDrop.ItemData> mine = new List<ItemDrop.ItemData>();
+            // (a clear sky and no grass while the sets are worn: rain, dusk and tall grass hid the tabs between the legs,
+            // the third 2.4.1 tour; both undone at the end. The grass is only drawn, each client its own.)
+            if (EnvMan.instance != null) EnvMan.instance.SetForceEnvironment("Clear");
+            ClutterSystem clutter = ClutterSystem.instance;
+            bool clutterWas = clutter != null && clutter.enabled;
+            if (clutter != null) { clutter.ClearAll(); clutter.enabled = false; }
             Vector3 open = middle;
             player.transform.position = open;
             Rigidbody moved = player.GetComponent<Rigidbody>();
@@ -318,6 +327,36 @@ namespace IslandsOfValheim
                     yield return Look(p + "legs_back", body - pf * 3f - Vector3.up * 0.2f, body - Vector3.up * 0.5f, Zoom(1.1f, 3f));
                     yield return Look(p + "legs_side", body + pr * 3f - Vector3.up * 0.2f, body - Vector3.up * 0.5f, Zoom(1.1f, 3f));
                     yield return Look(p + "below", body + pf * 2.6f - Vector3.up * 0.95f, body - Vector3.up * 0.15f, Zoom(1.1f, 2.8f));
+                    // straight at the hips from in front and behind (as from 1.5 m: from 3 m, zoomed, the game hides the
+                    // character with the camera nearer), then mid-stride from in front: the walk's legs driven in place
+                    Vector3 hip = body - Vector3.up * 0.12f;
+                    yield return Look(p + "hip_front", hip + pf * 3f, hip, Zoom(1.25f, 3f));
+                    yield return Look(p + "hip_back", hip - pf * 3f, hip, Zoom(1.25f, 3f));
+                    // (walked for real, at a walk, the camera going along in front: the animator's speed alone left the
+                    // legs standing, the fourth 2.4.1 tour; its own controls held off meanwhile, then back where it was)
+                    PlayerController controls = player.GetComponent<PlayerController>();
+                    if (controls != null) controls.enabled = false;
+                    player.SetWalk(true);
+                    float own = cam.fieldOfView;
+                    cam.fieldOfView = Zoom(1.25f, 3f);
+                    float strode = Time.realtimeSinceStartup;
+                    float[] frames = { 0.9f, 1.15f, 1.4f };
+                    int frame = 0;
+                    while (frame < frames.Length)
+                    {
+                        player.SetMoveDir(pf);
+                        Vector3 h = player.transform.position + Vector3.up * 0.93f;
+                        cam.transform.SetPositionAndRotation(h + pf * 3f, Quaternion.LookRotation(-pf));
+                        if (Time.realtimeSinceStartup - strode >= frames[frame]) { Shoot(p + "hip_stride_" + (frame + 1)); frame++; }
+                        yield return null;
+                    }
+                    player.SetMoveDir(Vector3.zero);
+                    player.SetWalk(false);
+                    if (controls != null) controls.enabled = true;
+                    cam.fieldOfView = own;
+                    player.transform.position = open;
+                    if (moved != null) { moved.position = open; moved.velocity = Vector3.zero; }
+                    yield return Wait(1.5f);
                     // at 10 m and 30 m (Fable's: the silhouette is decided far off)
                     yield return Look(p + "far10", body + (pf + pr * 0.3f).normalized * 10f + Vector3.up * 1.0f, body, Zoom(2.4f, 10f));
                     yield return Look(p + "far30", body + (pf - pr * 0.3f).normalized * 30f + Vector3.up * 2.0f, body, Zoom(3.0f, 30f));
@@ -326,6 +365,9 @@ namespace IslandsOfValheim
                     yield return Look(p + "crouch_front", body + (pf + pr * 0.4f).normalized * 3f, body - Vector3.up * 0.3f, Zoom(1.6f, 3f));
                     yield return Look(p + "crouch_back", body - (pf + pr * 0.4f).normalized * 3f, body - Vector3.up * 0.3f, Zoom(1.6f, 3f));
                     yield return Look(p + "crouch_legs", body + (pf - pr * 0.5f).normalized * 3f - Vector3.up * 0.3f, body - Vector3.up * 0.55f, Zoom(1f, 3f));
+                    Vector3 low = body - Vector3.up * 0.45f;
+                    yield return Look(p + "hip_crouch_front", low + pf * 3f, low, Zoom(1.25f, 3f));
+                    yield return Look(p + "hip_crouch_back", low - pf * 3f, low, Zoom(1.25f, 3f));
                     Traverse.Create(player).Field("m_crouchToggled").SetValue(false);
                     yield return Wait(1f);
                     // the cape's cloth: from the side at rest, then swung (the character turned at once, the cloth
@@ -415,6 +457,8 @@ namespace IslandsOfValheim
             foreach (string key in ZoneSystem.instance.GetGlobalKeys())
                 if (!keys.Contains(key)) { note("the world's key " + key + " taken away again"); ZoneSystem.instance.RemoveGlobalKey(key); }
             Traverse.Create(EnvMan.instance).Field("m_debugTimeOfDay").SetValue(false);
+            if (EnvMan.instance != null) EnvMan.instance.SetForceEnvironment("");
+            if (clutter != null) { clutter.enabled = clutterWas; Traverse.Create(clutter).Field("m_forceRebuild").SetValue(true); }
             player.transform.SetPositionAndRotation(stood, turned);
             GameCamera.instance.enabled = true;
             HideHud(false);
