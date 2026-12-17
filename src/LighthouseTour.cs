@@ -400,19 +400,36 @@ namespace IslandsOfValheim
             yield return State("day_unlit");
             if (landing < -999f) { Note("the opening: the floor not found, no pictures"); yield break; }
             float top = IsletLighthouses.LandingY;
-            float rise = (top - 0.55f) / 2.25f;   // one turn of the stair
-            float mid = landing + 160f + 100f;    // the opening's middle, round from the floor's far edge
-            yield return Shoot("up_0_from_the_floor", Local(Ring(0f, 0.15f, 1.7f), false), Local(Ring(0f, 0.45f, top + 3f), false));
-            float y;
-            if (GroundAt(Ring(mid, 1.45f, top - 1.29f - rise + 1.2f), out y))
-                yield return Shoot("up_1_turn_below_the_top", Local(Ring(mid, 1.45f, y + 1.7f), false), Local(Ring(mid, 0.3f, y + 9f), false));
-            else Note("  no stair a turn below the top at " + mid.ToString("F0"));
-            float half = landing + 160f + 170f;   // where the stair is some 0.9 m under the floor
-            if (GroundAt(Ring(half, 1.45f, top + 0.3f), out y))
-                yield return Shoot("up_2_halfway_through", Local(Ring(half, 1.45f, y + 1.7f), false), Local(Ring(half - 30f, 0.6f, top + 3.2f), false));
-            yield return Shoot("down_1_from_the_room", Local(Ring(landing + 70f, 1.5f, top + 1.7f), false), Local(Ring(landing + 250f, 0.4f, 0.6f), false));
+            PlayerController control = player.GetComponent<PlayerController>();
+            GameCamera gc = GameCamera.instance;
+            Traverse.Create(player).Field("m_debugFly").SetValue(false);
+            foreach (Renderer r in player.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = true;
+            // the player on the stair under the opening, then a turn lower, then on the floor; the game's camera, looking
+            // up (and down from the floor), as the user looked
+            float[] degs = { landing + 260f, landing + 260f, landing + 60f };
+            float[] heights = { top - 1.0f, top - 5.6f, top + 0.6f };
+            string[] names = { "look_1_up_under_the_opening", "look_2_up_a_turn_lower", "look_3_down_from_the_floor" };
+            for (int i = 0; i < 3; i++)
+            {
+                float y;
+                if (!GroundAt(Ring(degs[i], 1.45f, heights[i]), out y)) { Note("  no ground for " + names[i]); continue; }
+                yield return Go(Local(Ring(degs[i], 1.45f, y + 0.1f), false));
+                if (control != null) control.enabled = false;
+                if (gc != null) { gc.enabled = true; Traverse.Create(gc).Field("m_distance").SetValue(4f); }
+                Vector3 at = Ring(degs[i], 1.45f, 0f);
+                Vector3 inward = new Vector3(-at.x, 0f, -at.z).normalized;
+                Vector3 look = i < 2 ? inward * 0.35f + Vector3.up : (Ring(landing + 250f, 1.3f, 0f) - at).normalized + Vector3.down * 0.9f;
+                float from = Realtime;
+                while (Realtime - from < 2f) { player.SetLookDir(beacon.transform.TransformDirection(look.normalized), 0f); player.SetControls(Vector3.zero, false, false, false, false, false, false, false, false, false, false, false); yield return null; }
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, names[i] + ".png"));
+                yield return Wait(0.6f);
+                Note("  " + names[i] + " (standing at " + y.ToString("F1") + ", the camera " + CameraOut() + ")");
+            }
+            if (gc != null) gc.enabled = false;
+            foreach (Renderer r in player.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = false;
+            if (control != null) control.enabled = true;
+            Traverse.Create(player).Field("m_debugFly").SetValue(true);
         }
-
         // How far out from the tower's axis the game's camera is, and its height in the tower's space.
         static string CameraOut()
         {

@@ -308,7 +308,9 @@ for side in (-1, 1):
     stone.append(win_box(block((side * (DOOR_W / 2 + 0.20), WAY_Y, (PLINTH_TOP + DOOR_TOP) / 2), (0.40, WAY_D, DOOR_TOP - PLINTH_TOP), 0.0, 0.004), STONE_WIN, S()))  # (to the inside wall's cut edge; what you bump into, the Col, stops short of the room)
 stone.append(win_box(block((0.0, WAY_Y, DOOR_TOP + 0.14), (DOOR_W + 0.60, WAY_D, 0.28), 0.0, 0.004), STONE_WIN, S()))  # (no wider than the lintel: its ends stood out over it as dark blades)
 # a course standing out where the tower ends, under the corbels; the corbels in two steps; the core up to the gallery
-stone.append(win_cyl(lathe([(SHAFT_R1 - 0.02, SHAFT_TOP - 0.30), (SHAFT_R1 + 0.17, SHAFT_TOP - 0.25), (SHAFT_R1 + 0.20, SHAFT_TOP), (SHAFT_R1 - 0.1, SHAFT_TOP)], SEG, wobble=by_hand), SHAFT_R1, STONE_WIN, S(), cell=(4 * math.tau * SHAFT_R1 / SEG, 1.0), z0=SHAFT_TOP - 0.5))
+# (the course a closed ring, no caps: with caps its ends were two stone discs right across the stair, 9.7 and 10 m up,
+# drawn but not solid, the "closed place you go through" the user saw from the first, 2026-12-18)
+stone.append(win_cyl(lathe([(SHAFT_R1 - 0.02, SHAFT_TOP - 0.30), (SHAFT_R1 + 0.17, SHAFT_TOP - 0.25), (SHAFT_R1 + 0.20, SHAFT_TOP), (SHAFT_R1 - 0.1, SHAFT_TOP), (SHAFT_R1 - 0.02, SHAFT_TOP - 0.30)], SEG, wobble=by_hand, caps=False), SHAFT_R1, STONE_WIN, S(), cell=(4 * math.tau * SHAFT_R1 / SEG, 1.0), z0=SHAFT_TOP - 0.5))
 for i in range(16):
     a = math.tau * (i + 0.5) / 16
     stone.append(win_box(radial(SHAFT_R1 + 0.22, SHAFT_TOP + 0.19, (0.87, 0.49, 0.38), a, 0.01), STONE_WIN, S()))
@@ -374,7 +376,7 @@ def stair_z(a):
 for k in range(1, STEPS + 1):
     a0 = STAIR_START + (k - 1) * STEP_ANGLE
     top = PLINTH_TOP + k * STEP_RISE
-    flag.append(mx(plain(sector(WELL_R, R_IN + 0.06, a0 - 0.01, a0 + STEP_ANGLE + 0.03, top - STEP_T, top, 2))))  # (the game's stone floor's flags: its sharp picture)
+    inner.append(mx(win_box(sector(WELL_R, R_IN + 0.06, a0 - 0.01, a0 + STEP_ANGLE + 0.03, top - STEP_T, top, 2), STONE_IN_WIN, S())))  # (the inside's stone: the game's floor flags, their dark joints, read on the steps as torn black holes, the user's try, 2026-12-18)
 RAIL_STAIR = WELL_R + 0.07
 rail_pts = []
 for k in range(1, STEPS + 1):

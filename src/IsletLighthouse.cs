@@ -226,6 +226,13 @@ namespace IslandsOfValheim
                 m.mainTextureOffset = new Vector2(look.Place.z, look.Place.w);
             }
             if (m.HasProperty("_Color")) m.SetColor("_Color", m.GetColor("_Color") * look.Tint);
+            // (no holes cut where the picture's alpha is low: the stone floor's flags are cut at their worn edges, and on
+            // the steps they showed as torn holes, the user's try, 2026-12-18)
+            if (role == "Flag" || role == "Inner")
+            {
+                if (m.HasProperty("_Cutoff")) m.SetFloat("_Cutoff", 0f);
+                m.DisableKeyword("_ALPHATEST_ON");
+            }
             borrowed[key] = m;
             Plugin.Debug("Lighthouse " + role + ": " + from.name + " (" + from.shader.name + ") from " + look.Piece + ", its picture at " + m.GetVector("_MainTex_ST").ToString("F3"));
             return m;
