@@ -110,13 +110,13 @@ namespace IslandsOfValheim
             List<Renderer> near = new List<Renderer>(), far = new List<Renderer>(), glowing = new List<Renderer>(), farGlowing = new List<Renderer>();
             // what you walk on and bump into: the model's Col part, never drawn (models/lighthouse.py; kept readable by
             // models/unity/IoVBuild.cs, or the game couldn't collide with it)
-            Vector3 hinge = Vector3.zero;
+            Vector3 hinge = Vector3.zero, brazierAt = Vector3.zero;
             bool hasHinge = false, hasCol = false;
             foreach (MeshRenderer r in made.GetComponentsInChildren<MeshRenderer>(true))
             {
                 string part = r.gameObject.name;
                 MeshFilter filter = r.GetComponent<MeshFilter>();
-                if (part == "Col" || part == "Hinge")
+                if (part == "Col" || part == "Hinge" || part == "BrazierMark")
                 {
                     if (part == "Col" && filter != null && filter.sharedMesh != null && filter.sharedMesh.isReadable)
                     {
@@ -125,8 +125,9 @@ namespace IslandsOfValheim
                     }
                     Bounds b;
                     if (part == "Hinge" && Models.PartBounds(go.transform, made.transform, "Hinge", out b)) { hinge = b.center; hasHinge = true; }
+                    if (part == "BrazierMark" && Models.PartBounds(go.transform, made.transform, "BrazierMark", out b)) brazierAt = new Vector3(b.center.x, 0f, b.center.z); // (on the floor at the side: the well's middle is open, 2026-12-18)
                     Object.DestroyImmediate(r);
-                    if (part == "Hinge" && filter != null) Object.DestroyImmediate(filter);
+                    if (part != "Col" && filter != null) Object.DestroyImmediate(filter);
                     continue;
                 }
                 bool isFar = part.StartsWith("Far");
@@ -146,13 +147,13 @@ namespace IslandsOfValheim
             lod.SetLODs(new[] { new LOD(0.25f, near.ToArray()), new LOD(0.003f, far.ToArray()) }); // (the far look, with its glowing window band, from some 50 m: the near look's windows are open, lit only by the fire)
             lod.RecalculateBounds();
 
-            Fire(lit.transform);
+            Fire(lit.transform, brazierAt);
             lit.AddComponent<LighthouseFlicker>(); // (it finds the Glow and FarGlow parts itself)
 
             if (!hasCol) Plugin.Log.LogWarning("Lighthouse: its collider mesh isn't readable; nothing to walk on (rebuild the bundle)");
             if (hasHinge) Door(go, made.transform, hinge);
             else Plugin.Log.LogWarning("Lighthouse: no hinge marker; its door won't open");
-            Brazier(go);
+            Brazier(go, brazierAt);
             go.AddComponent<IsletBeacon>();
             PrefabManager.Instance.AddPrefab(new CustomPrefab(go, false));
             Plugin.Log.LogInfo("Lighthouse " + go.name + ": " + near.Count + " near parts, " + far.Count + " far, " + glowing.Count + " glowing, collider " + hasCol + ", hinge " + hasHinge);
@@ -261,19 +262,19 @@ namespace IslandsOfValheim
 
         // The game's brazier flames on the bowl, and a light to carry its glow over the gallery and the roof (no shadows;
         // the game's light-lod dims it with distance, as its fires'). Lit from inside: the windows show it.
-        static void Fire(Transform lit)
+        static void Fire(Transform lit, Vector3 at)
         {
             // the game's brazier's: its glowing coals, its flames and their flare (the soft glow round a fire that
             // shows it from afar: bigger here, a lighthouse's), and its crackle
             GameObject brazier = PrefabManager.Instance.GetPrefab("piece_brazierfloor01");
             Fireplace fire = brazier != null ? brazier.GetComponent<Fireplace>() : null;
             Transform high = fire != null && fire.m_enabledObjectHigh != null ? fire.m_enabledObjectHigh.transform : null;
-            Part(fire != null ? fire.m_enabledObject : null, lit, "IoV_LighthouseCoals", BowlTop);
+            Part(fire != null ? fire.m_enabledObject : null, lit, "IoV_LighthouseCoals", at, BowlTop);
             // (the brazier's flames as the game burns them, blue at their foot; its older, plain ones only if those are gone:
             // they washed out as badly against the lit room, the tour's side by side with the game's brazier, 2026-12-17)
             Transform flameSource = high != null ? (high.Find("fx_Brazier_flames") ?? high.Find("Particles")) : null;
-            GameObject flames = Part(flameSource != null ? flameSource.gameObject : null, lit, "IoV_LighthouseFlames", FlamesY); // (up over the bowl's rim, to show over the sill)
-            Part(high != null && high.Find("sfx_fire_loop") != null ? high.Find("sfx_fire_loop").gameObject : null, lit, "IoV_LighthouseCrackle", BowlTop + 0.6f);
+            GameObject flames = Part(flameSource != null ? flameSource.gameObject : null, lit, "IoV_LighthouseFlames", at, FlamesY); // (up over the bowl's rim, to show over the sill)
+            Part(high != null && high.Find("sfx_fire_loop") != null ? high.Find("sfx_fire_loop").gameObject : null, lit, "IoV_LighthouseCrackle", at, BowlTop + 0.6f);
             if (flames != null)
                 foreach (ParticleSystem p in flames.GetComponentsInChildren<ParticleSystem>(true))
                 {
@@ -288,7 +289,7 @@ namespace IslandsOfValheim
             if (flames == null) Plugin.Log.LogWarning("Lighthouse: no brazier flames found; its lantern room only glows");
             GameObject glow = new GameObject("IoV_LighthouseGlow");
             glow.transform.SetParent(lit, false);
-            glow.transform.localPosition = new Vector3(0f, RoomMiddle, 0f);
+            glow.transform.localPosition = new Vector3(at.x * 0.5f, RoomMiddle, at.z * 0.5f); // (between the fire and the room's middle)
             Light light = glow.AddComponent<Light>();
             light.type = LightType.Point;
             // (mid-window, wide: the soffit, the rafter ends and the rail catch its orange, so it reads lit from the ground,
@@ -310,13 +311,13 @@ namespace IslandsOfValheim
         internal static float FlameLife = 1f;
 
         // A copy of a part of the game's fire, at that height in the lantern room, on.
-        static GameObject Part(GameObject from, Transform lit, string name, float y)
+        static GameObject Part(GameObject from, Transform lit, string name, Vector3 at, float y)
         {
             if (from == null) return null;
             GameObject part = Object.Instantiate(from, lit, false);
             part.name = name;
             part.SetActive(true);
-            part.transform.localPosition = new Vector3(0f, y, 0f);
+            part.transform.localPosition = new Vector3(at.x, y, at.z);
             part.transform.localRotation = Quaternion.identity;
             foreach (Light l in part.GetComponentsInChildren<Light>(true)) l.shadows = LightShadows.None;
             return part;
@@ -356,12 +357,12 @@ namespace IslandsOfValheim
         internal static EffectList doorOpen, doorClose;
 
         // Where it's lit: the brazier on its stand in the lantern room's middle (you climb the stair to it).
-        static void Brazier(GameObject go)
+        static void Brazier(GameObject go, Vector3 at)
         {
             GameObject bowl = new GameObject("IoV_LighthouseBrazier");
             bowl.layer = LayerMask.NameToLayer("piece");
             bowl.transform.SetParent(go.transform, false);
-            bowl.transform.localPosition = new Vector3(0f, BowlZ + 0.12f, 0f);
+            bowl.transform.localPosition = new Vector3(at.x, BowlZ + 0.12f, at.z);
             SphereCollider reach = bowl.AddComponent<SphereCollider>();
             reach.radius = 0.45f;
             reach.isTrigger = true; // (to hover and use only: solid, it caught the climber's head under it, 2026-12-17)

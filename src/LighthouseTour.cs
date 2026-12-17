@@ -166,6 +166,7 @@ namespace IslandsOfValheim
             yield return Wait(3f);
             if (beacon != null) yield return Inside();
             if (beacon != null) yield return Climb();
+            if (beacon != null) yield return Opening();
             if (beacon != null) yield return Walls();
             if (beacon != null) yield return Light();
 
@@ -234,10 +235,10 @@ namespace IslandsOfValheim
             int n = 0;
             for (int i = 0; i < 360; i += 5)
             {
-                Vector3 o = Local(Ring(i, 0.5f, IsletLighthouses.LandingY + 0.5f), false);
-                Vector3 d = (Local(Ring(i, 1f, IsletLighthouses.LandingY + 0.5f), false) - o).normalized;
+                Vector3 o = Local(Ring(i, 1.25f, IsletLighthouses.LandingY + 0.5f), false); // (out past the rail along the floor's edge)
+                Vector3 d = (Local(Ring(i, 2f, IsletLighthouses.LandingY + 0.5f), false) - o).normalized;
                 RaycastHit hit;
-                if (Physics.Raycast(o, d, out hit, 4f, mask) && hit.distance + 0.5f > 3f) { sum += i; n++; }
+                if (Physics.Raycast(o, d, out hit, 4f, mask) && hit.distance + 1.25f > 3f) { sum += i; n++; }
             }
             return n > 0 ? sum / n : -1000f;
         }
@@ -342,8 +343,11 @@ namespace IslandsOfValheim
             yield return Wait(0.6f);
             Vector3 end = beacon.transform.InverseTransformPoint(player.transform.position);
             Note("the climb: " + (arrived ? "UP in the lantern room" : "NOT up") + " after " + (Realtime - started).ToString("F0") + " s, " + jumps + " jumps, at height " + end.y.ToString("F2") + ", " + new Vector2(end.x, end.z).magnitude.ToString("F2") + " m out (on the stair never nearer the well than " + closest.ToString("F2") + " m)");
-            // looking round the room, the brazier in the middle
-            player.SetLookDir(beacon.transform.TransformDirection(new Vector3(-end.x, 0f, -end.z).normalized), 0f);
+            // looking round the room, to the brazier
+            LighthouseBrazier fireAt = beacon.GetComponentInChildren<LighthouseBrazier>(true);
+            Vector3 toFire = fireAt != null ? fireAt.transform.position - player.transform.position : beacon.transform.TransformDirection(new Vector3(-end.x, 0f, -end.z));
+            toFire.y = 0f;
+            player.SetLookDir(toFire.normalized, 0f);
             yield return Wait(1.2f);
             ScreenCapture.CaptureScreenshot(Path.Combine(dir, "tp_5_lantern_room.png"));
             yield return Wait(0.6f);
@@ -386,6 +390,27 @@ namespace IslandsOfValheim
             foreach (Renderer r in player.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = false;
             if (control != null) control.enabled = true;
             Traverse.Create(player).Field("m_debugFly").SetValue(true);
+        }
+
+        // The way up into the lantern room seen as the user saw it (2026-12-18: "closed, but you go up and down through
+        // it"): from the ground floor straight up the well, from the stair a turn below the top looking up, halfway up
+        // through the floor's opening looking up, and from the room down the well.
+        static IEnumerator Opening()
+        {
+            yield return State("day_unlit");
+            if (landing < -999f) { Note("the opening: the floor not found, no pictures"); yield break; }
+            float top = IsletLighthouses.LandingY;
+            float rise = (top - 0.55f) / 2.25f;   // one turn of the stair
+            float mid = landing + 160f + 100f;    // the opening's middle, round from the floor's far edge
+            yield return Shoot("up_0_from_the_floor", Local(Ring(0f, 0.15f, 1.7f), false), Local(Ring(0f, 0.45f, top + 3f), false));
+            float y;
+            if (GroundAt(Ring(mid, 1.45f, top - 1.29f - rise + 1.2f), out y))
+                yield return Shoot("up_1_turn_below_the_top", Local(Ring(mid, 1.45f, y + 1.7f), false), Local(Ring(mid, 0.3f, y + 9f), false));
+            else Note("  no stair a turn below the top at " + mid.ToString("F0"));
+            float half = landing + 160f + 170f;   // where the stair is some 0.9 m under the floor
+            if (GroundAt(Ring(half, 1.45f, top + 0.3f), out y))
+                yield return Shoot("up_2_halfway_through", Local(Ring(half, 1.45f, y + 1.7f), false), Local(Ring(half - 30f, 0.6f, top + 3.2f), false));
+            yield return Shoot("down_1_from_the_room", Local(Ring(landing + 70f, 1.5f, top + 1.7f), false), Local(Ring(landing + 250f, 0.4f, 0.6f), false));
         }
 
         // How far out from the tower's axis the game's camera is, and its height in the tower's space.

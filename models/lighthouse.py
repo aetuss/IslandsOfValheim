@@ -380,29 +380,28 @@ rail_pts = []
 for k in range(1, STEPS + 1):
     a = STAIR_START + (k - 0.5) * STEP_ANGLE
     top = PLINTH_TOP + k * STEP_RISE
-    if top + 1.0 > DECK_Z1 - FLOOR_T - 0.05:  # (up under the floor's edge the floor's own rail takes over)
-        break
-    if k % 2 == 1:
+    if k % 2 == 1:  # (all the way up: it runs on into the floor's rail round the well)
         timber.append(mx(grain(radial(RAIL_STAIR, top + 0.47, (0.08, 0.08, 0.94), a, 0.004))))
     rail_pts.append((RAIL_STAIR * math.cos(a), RAIL_STAIR * math.sin(a), top + 0.95))
 timber.append(mx(grain_round(tube(rail_pts, 0.04, 5), RAIL_STAIR)))
 
-# the lantern room's floor: planks over the well and round to the gallery's doorway, on joists; the stair comes up
-# through the rest of it (OPENING back from STAIR_TOP), a rail round that opening
+# the lantern room's floor: planks from the well's edge to the wall, from where the stair comes up round to past
+# the gallery's doorway, on joists; the well open all the way up, the stair coming up through the rest (OPENING back
+# from STAIR_TOP); a rail along the floor's edge (2026-12-18: a disc of planks over the well, with the stair's turn
+# overhead, made the top a closed ceiling you went up through, the user's try)
 FLOOR_A0, FLOOR_A1 = STAIR_TOP, STAIR_TOP + math.tau - OPENING   # the floor's part out to the wall
-timber.append(grain(lathe([(0.0, DECK_Z1 - 0.10), (WELL_R, DECK_Z1 - 0.10), (WELL_R, DECK_Z1), (0.0, DECK_Z1)], SEG)))
 for i in range(8):
     a0 = FLOOR_A0 + (FLOOR_A1 - FLOOR_A0) * i / 8
     timber.append(mx(grain(sector(WELL_R - 0.01, R_IN + 0.04, a0 + 0.004, a0 + (FLOOR_A1 - FLOOR_A0) / 8 - 0.004, DECK_Z1 - 0.10 + rnd.uniform(-0.004, 0.0), DECK_Z1, 3))))
-for i in range(3):  # the joists under it, from the wall to the middle
-    timber.append(mx(grain(radial(R_IN / 2 + 0.05, DECK_Z1 - 0.10 - 0.06, (R_IN + 0.1, 0.14, 0.12), FLOOR_A0 + (FLOOR_A1 - FLOOR_A0) * (i + 0.5) / 3, 0.004))))
-timber.append(mx(grain(radial(R_IN / 2 + 0.05, DECK_Z1 - 0.10 - 0.06, (R_IN + 0.1, 0.16, 0.12), FLOOR_A1 - 0.03, 0.004))))   # under the opening's far edge
-timber.append(mx(grain(sector(WELL_R - 0.12, WELL_R, FLOOR_A1, STAIR_TOP + math.tau, DECK_Z1 - FLOOR_T, DECK_Z1 - 0.10, 10))))  # the trimmer round its inner edge
+for i in range(3):  # the joists under it, from the wall to the well's edge
+    timber.append(mx(grain(radial((WELL_R + R_IN) / 2 + 0.05, DECK_Z1 - 0.10 - 0.06, (R_IN - WELL_R + 0.1, 0.14, 0.12), FLOOR_A0 + (FLOOR_A1 - FLOOR_A0) * (i + 0.5) / 3, 0.004))))
+timber.append(mx(grain(radial((WELL_R + R_IN) / 2 + 0.05, DECK_Z1 - 0.10 - 0.06, (R_IN - WELL_R + 0.1, 0.16, 0.12), FLOOR_A1 - 0.03, 0.004))))   # under the opening's far edge
+timber.append(mx(grain(sector(WELL_R, WELL_R + 0.12, FLOOR_A0, FLOOR_A1, DECK_Z1 - FLOOR_T, DECK_Z1 - 0.10, 8))))  # the trimmer along its edge over the well
 floor_rail = []
-n = 9
+n = 7
 for i in range(n + 1):
-    a = FLOOR_A1 + (STAIR_TOP + math.tau - FLOOR_A1) * i / n
-    r = WELL_R - 0.06
+    a = FLOOR_A0 + (FLOOR_A1 - FLOOR_A0) * i / n
+    r = WELL_R + 0.07
     if i < n:
         timber.append(mx(grain(radial(r, DECK_Z1 + 0.47, (0.08, 0.08, 0.94), a, 0.004))))
     floor_rail.append((r * math.cos(a), r * math.sin(a), DECK_Z1 + 0.95))
@@ -441,14 +440,21 @@ ceil = bmesh.new()
 ceil.faces.new([ceil.verts.new(((LANT_IN - 0.01) * math.cos(math.tau * i / SEG), (LANT_IN - 0.01) * math.sin(math.tau * i / SEG), HEAD_Z1 - 0.005)) for i in reversed(range(SEG))])
 soot.append(facing(plain(ceil), lambda f: f.normal.z < 0))  # (its face down: from the landing it showed the roof's underside, smeared)
 # (the glow is the far look's only, FarGlow)
-# the brazier: an iron bowl on a stone stand in the room's middle, over the well
-inner.append(win_cyl(lathe([(0.0, DECK_Z1 - 0.01), (0.40, DECK_Z1 - 0.01), (0.40, DECK_Z1 + 0.10), (0.29, DECK_Z1 + 0.16), (0.27, BOWL_Z - 0.08), (0.33, BOWL_Z - 0.03), (0.33, BOWL_Z), (0.0, BOWL_Z)], 12), 0.3, STONE_IN_WIN, S(), cell=(math.tau * 0.3 / 3, 0.6), z0=DECK_Z1))
-iron.append(lathe([(0.0, BOWL_Z - 0.01), (0.20, BOWL_Z - 0.01), (0.31, BOWL_Z + 0.11), (0.35, BOWL_Z + 0.18), (0.38, BOWL_Z + 0.19), (0.38, BOWL_Z + 0.22), (0.30, BOWL_Z + 0.21), (0.24, BOWL_Z + 0.12), (0.0, BOWL_Z + 0.09)], 10, caps=False))
+# the brazier: an iron bowl on a stone stand on the floor, past the gallery's doorway (the well's middle open now);
+# a marker where it is, for the mod (its fire, its reach)
+BRAZ_A, BRAZ_R = STAIR_TOP + math.radians(130.0), 1.36
+BRAZ = Vector((BRAZ_R * math.cos(BRAZ_A), BRAZ_R * math.sin(BRAZ_A), 0.0))
+def at_brazier(bm):
+    bmesh.ops.translate(bm, verts=bm.verts[:], vec=BRAZ)
+    return mx(bm)
+STAND = [(0.0, DECK_Z1 - 0.01), (0.40, DECK_Z1 - 0.01), (0.40, DECK_Z1 + 0.10), (0.29, DECK_Z1 + 0.16), (0.27, BOWL_Z - 0.08), (0.33, BOWL_Z - 0.03), (0.33, BOWL_Z), (0.0, BOWL_Z)]
+inner.append(at_brazier(win_cyl(lathe(STAND, 12), 0.3, STONE_IN_WIN, S(), cell=(math.tau * 0.3 / 3, 0.6), z0=DECK_Z1)))
+iron.append(at_brazier(lathe([(0.0, BOWL_Z - 0.01), (0.20, BOWL_Z - 0.01), (0.31, BOWL_Z + 0.11), (0.35, BOWL_Z + 0.18), (0.38, BOWL_Z + 0.19), (0.38, BOWL_Z + 0.22), (0.30, BOWL_Z + 0.21), (0.24, BOWL_Z + 0.12), (0.0, BOWL_Z + 0.09)], 10, caps=False)))
 for k in range(7):  # cold coals in it (the game's glowing ones lie on them, lit)
     a = math.tau * k / 7 + 0.3
     rr = 0.06 + 0.14 * (k % 3) / 2
-    soot.append(block((rr * math.cos(a), rr * math.sin(a), BOWL_Z + 0.12 + 0.02 * (k % 2)), (0.11, 0.09, 0.07), a, 0.015))
-
+    soot.append(at_brazier(block((rr * math.cos(a), rr * math.sin(a), BOWL_Z + 0.12 + 0.02 * (k % 2)), (0.11, 0.09, 0.07), a, 0.015)))
+braz_mark = [at_brazier(box((0.0, 0.0, 1.0), (0.03, 0.03, 0.03)))]  # (low: the mod reads only where it is round, and skips a part more than 10 m from the foot)
 # the roof: a cone of shingles in courses (each course's lower edge standing out over the one below), a little flare
 # at the eave; under it a soffit, and rafter ends
 def roof_line(t):
@@ -517,13 +523,12 @@ for i in range(POSTS):
 col.append(ring(LANT_IN, LANT_R, HEAD_Z0, EAVE_Z, SEG))
 col.append(lathe([(0.0, HEAD_Z1), (LANT_IN, HEAD_Z1), (EAVE_R, EAVE_Z - 0.05), (0.0, APEX_Z)], 20, caps=False))  # the ceiling and the roof
 # the lantern room's floor: over the well, and out to the wall from where the stair comes up to the opening's far edge
-col.append(lathe([(0.0, DECK_Z1 - FLOOR_T), (WELL_R, DECK_Z1 - FLOOR_T), (WELL_R, DECK_Z1), (0.0, DECK_Z1)], SEG))
 col.append(mx(sector(WELL_R - 0.02, R_IN + 0.02, FLOOR_A0 + math.radians(1.0), FLOOR_A1, DECK_Z1 - FLOOR_T, DECK_Z1, 10)))  # (the slope runs on under its start)
-col.append(lathe([(0.0, DECK_Z1 - 0.01), (0.40, DECK_Z1 - 0.01), (0.40, BOWL_Z), (0.0, BOWL_Z)], 12))  # the brazier's stand
-for i in range(12):  # the rail round the opening, and across its far edge
-    a0 = FLOOR_A1 + (STAIR_TOP + math.tau - FLOOR_A1) * i / 12
-    a1 = FLOOR_A1 + (STAIR_TOP + math.tau - FLOOR_A1) * (i + 1) / 12
-    col.append(mx(sector(WELL_R - 0.10, WELL_R - 0.02, a0 - 0.01, a1 + 0.01, DECK_Z1 - 0.01, DECK_Z1 + 1.0, 2)))
+col.append(at_brazier(lathe([(0.0, DECK_Z1 - 0.01), (0.40, DECK_Z1 - 0.01), (0.40, BOWL_Z), (0.0, BOWL_Z)], 12)))  # the brazier's stand
+for i in range(10):  # the rail along the floor's edge over the well, and across its far edge
+    a0 = FLOOR_A0 + (FLOOR_A1 - FLOOR_A0) * i / 10
+    a1 = FLOOR_A0 + (FLOOR_A1 - FLOOR_A0) * (i + 1) / 10
+    col.append(mx(sector(WELL_R + 0.03, WELL_R + 0.11, a0 - 0.01, a1 + 0.01, DECK_Z1 - 0.01, DECK_Z1 + 1.0, 2)))
 col.append(mx(radial((WELL_R + R_IN) / 2, DECK_Z1 + 0.5, (R_IN - WELL_R + 0.06, 0.10, 1.0), FLOOR_A1 - 0.04)))
 # the stair as a smooth slope (the game walks a slope better than steps): from a little under the floor to the room's
 ramp = bmesh.new()
@@ -555,8 +560,6 @@ col.append(facing(edge, lambda f: not out_from_axis(f)))
 # the stair's rail on the well's side, a block a step
 for k in range(1, STEPS + 1):
     a = STAIR_START + (k - 0.5) * STEP_ANGLE
-    if PLINTH_TOP + k * STEP_RISE + 1.0 > DECK_Z1 - FLOOR_T - 0.05:
-        break
     col.append(mx(radial(RAIL_STAIR, stair_z(a) + 0.5, (0.08, STEP_ANGLE * RAIL_STAIR + 0.03, 1.0), a)))
 for (zt, y0, y1) in STEPS_OUT:
     col.append(box((0.0, (y0 + y1) / 2, (zt + FOUND) / 2), (DOOR_W + 0.55, abs(y1 - y0), zt - FOUND)))
@@ -572,7 +575,7 @@ ROOF_LOOK = ((0.30, 0.24, 0.18), 0.90, 0.0)
 GLOW_COL = (1.0, 0.55, 0.22)
 parts = [("Stone", stone, STONE_LOOK, None), ("Inner", inner, STONE_LOOK, None), ("Flag", flag, STONE_LOOK, None), ("Timber", timber, WOOD, None), ("Door", door, DARK_WOOD, None), ("DoorIron", door_iron, DARK_IRON, None),
          ("Roof", roof, ROOF_LOOK, None), ("Iron", iron, DARK_IRON, None), ("Bronze", bronze, DARK_BRONZE, None), ("Soot", soot, SOOT_LOOK, None),
-         ("Slit", slit, SLIT_LOOK, None), ("Glow", glow, ((0.95, 0.62, 0.30), 0.9, 0.0), GLOW_COL), ("Hinge", hinge, DARK_IRON, None), ("Col", col, SLIT_LOOK, None),
+         ("Slit", slit, SLIT_LOOK, None), ("Glow", glow, ((0.95, 0.62, 0.30), 0.9, 0.0), GLOW_COL), ("Hinge", hinge, DARK_IRON, None), ("BrazierMark", braz_mark, DARK_IRON, None), ("Col", col, SLIT_LOOK, None),
          ("FarStone", far_stone, STONE_LOOK, None), ("FarTimber", far_timber, WOOD, None), ("FarRoof", far_roof, ROOF_LOOK, None),
          ("FarSoot", far_soot, SOOT_LOOK, None), ("FarGlow", far_glow, ((0.95, 0.62, 0.30), 0.9, 0.0), GLOW_COL)]
 for name, bms, look, glow_col in parts:
