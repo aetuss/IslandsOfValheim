@@ -9,6 +9,7 @@
 - The Einherjar, Raven and Seafarer chest pieces: the front and back tabs hang straight now, instead of folding in between the legs.
 - The Einherjar Hauberk's mail now runs through the elbow, and its icon shows the whole sleeve.
 - The Einherjar, Raven and Seafarer capes are as wide as the game's own capes. They hang straight down the back instead of standing off it in dark folds.
+- Fixed: depending on how you stood when you put a cape on, part of it could be left out of its cloth, so its back moved as two pieces or a strip hung down to the ground. The whole cape moves as one now.
 - The fight music is loaded from the mod's own files.
 - Compatibility notes for ValheimRAFT, Seasons, Dive In and ServerSideMap on the mod page.
 - Existing worlds and characters keep working: nothing is renamed. 2.4.0 and 2.4.1 can't play together, so the server and every player update together.
