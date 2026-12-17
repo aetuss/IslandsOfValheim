@@ -228,10 +228,23 @@ namespace IslandsOfValheim
             if (m.HasProperty("_Color")) m.SetColor("_Color", m.GetColor("_Color") * look.Tint);
             // (no holes cut where the picture's alpha is low: the stone floor's flags are cut at their worn edges, and on
             // the steps they showed as torn holes, the user's try, 2026-12-18)
-            if (role == "Flag" || role == "Inner")
+            if (role == "Flag" || role == "Inner" || role == "Stone")
             {
                 if (m.HasProperty("_Cutoff")) m.SetFloat("_Cutoff", 0f);
                 m.DisableKeyword("_ALPHATEST_ON");
+            }
+            // the inside on our own masonry picture (models/_masonry.py, in the bundle as lighthouse_tex): 512 px a metre,
+            // smooth, opaque; its own flatness for the game's stone's bumps (2026-12-18: the game's 128 px stone was
+            // coarse blocks close by, and holes where its alpha was low)
+            Texture2D own = role == "Inner" ? Models.Texture(Model + "_tex") : null;
+            if (own != null)
+            {
+                m.mainTexture = own;
+                m.mainTextureScale = new Vector2(0.5f, 0.5f);
+                m.mainTextureOffset = Vector2.zero;
+                if (m.HasProperty("_BumpMap")) m.SetTexture("_BumpMap", Texture2D.normalTexture);
+                m.DisableKeyword("_NORMALMAP");
+                m.DisableKeyword("_PARALLAXMAP");
             }
             borrowed[key] = m;
             Plugin.Debug("Lighthouse " + role + ": " + from.name + " (" + from.shader.name + ") from " + look.Piece + ", its picture at " + m.GetVector("_MainTex_ST").ToString("F3"));
@@ -519,6 +532,8 @@ namespace IslandsOfValheim
         }
 
         internal static Dictionary<string, Look> LooksOf(string model) { return Looks(model); }
+
+        internal static Texture2D Texture(string name) { return Bundle != null ? Bundle.LoadAsset<Texture2D>(name) : null; }
 
         // One part's bounds (its mesh's), in root's space.
         internal static bool PartBounds(Transform root, Transform made, string part, out Bounds bounds)

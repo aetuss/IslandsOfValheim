@@ -406,19 +406,19 @@ namespace IslandsOfValheim
             foreach (Renderer r in player.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = true;
             // the player on the stair under the opening, then a turn lower, then on the floor; the game's camera, looking
             // up (and down from the floor), as the user looked
-            float[] degs = { landing + 260f, landing + 260f, landing + 60f };
-            float[] heights = { top - 1.0f, top - 5.6f, top + 0.6f };
-            string[] names = { "look_1_up_under_the_opening", "look_2_up_a_turn_lower", "look_3_down_from_the_floor" };
-            for (int i = 0; i < 3; i++)
+            float[] degs = { landing + 260f, landing + 260f, landing + 60f, 90f };
+            float[] heights = { top - 1.0f, top - 5.6f, top + 0.6f, 1.0f };
+            string[] names = { "look_1_up_under_the_opening", "look_2_up_a_turn_lower", "look_3_down_from_the_floor", "look_4_floor_by_the_door" };
+            for (int i = 0; i < 4; i++)
             {
                 float y;
-                if (!GroundAt(Ring(degs[i], 1.45f, heights[i]), out y)) { Note("  no ground for " + names[i]); continue; }
-                yield return Go(Local(Ring(degs[i], 1.45f, y + 0.1f), false));
+                if (!GroundAt(Ring(degs[i], i == 3 ? 0.9f : 1.45f, heights[i]), out y)) { Note("  no ground for " + names[i]); continue; }
+                yield return Go(Local(Ring(degs[i], i == 3 ? 0.9f : 1.45f, y + 0.1f), false));
                 if (control != null) control.enabled = false;
                 if (gc != null) { gc.enabled = true; Traverse.Create(gc).Field("m_distance").SetValue(4f); }
                 Vector3 at = Ring(degs[i], 1.45f, 0f);
                 Vector3 inward = new Vector3(-at.x, 0f, -at.z).normalized;
-                Vector3 look = i < 2 ? inward * 0.35f + Vector3.up : (Ring(landing + 250f, 1.3f, 0f) - at).normalized + Vector3.down * 0.9f;
+                Vector3 look = i < 2 ? inward * 0.35f + Vector3.up : i == 2 ? (Ring(landing + 250f, 1.3f, 0f) - at).normalized + Vector3.down * 0.9f : (Ring(90f, 2.4f, 0f) - Ring(90f, 0.9f, 0f)).normalized + Vector3.down * 0.7f;
                 float from = Realtime;
                 while (Realtime - from < 2f) { player.SetLookDir(beacon.transform.TransformDirection(look.normalized), 0f); player.SetControls(Vector3.zero, false, false, false, false, false, false, false, false, false, false, false); yield return null; }
                 ScreenCapture.CaptureScreenshot(Path.Combine(dir, names[i] + ".png"));

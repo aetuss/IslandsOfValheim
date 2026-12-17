@@ -203,6 +203,15 @@ def uv_up(bm, z0, z1):
             l[lay].uv = (a / math.tau, (l.vert.co.z - z0) / (z1 - z0))
     return bm
 
+def round_metres(bm, tiles=6):
+    # the inside wall on our own masonry picture (2 m to it, seamless): round in metres, but a whole number of
+    # pictures round the wall so it meets itself without a seam; up in metres
+    lay = _uv_layer(bm)
+    for f in bm.faces:
+        for l, a in zip(f.loops, _angles(f)):
+            l[lay].uv = (a / math.tau * tiles * 2.0, l.vert.co.z)
+    return bm
+
 def plain(bm):
     # a part in our own plain colour: its unwrapping doesn't matter
     lay = _uv_layer(bm)
@@ -299,14 +308,15 @@ zi = [z for k, z in enumerate(zi) if k == 0 or z - zi[k - 1] > 0.12]
 inside = cut(lathe([(R_IN, z) for z in zi], SEG, caps=False), lambda c: in_door(c, DOOR_W / 2 + 0.12))
 # (the inside its own part at twice the stone's density: close by on the stair the game's low pictures were blocks,
 # 2026-12-18)
-inner.append(win_cyl(inward(inside), R_IN, STONE_IN_WIN, S(), cell=(4 * math.tau * R_IN / SEG, 2 * COURSE)))
+inner.append(round_metres(inward(inside)))
 flags = facing(lathe([(R_IN + 0.02, PLINTH_TOP + 0.003), (0.0, PLINTH_TOP + 0.003)], SEG, caps=False), lambda f: f.normal.z > 0)
-flag.append(plain(flags))  # (the game's stone floor's flags, its own sharp picture: plain metres)
+inner.append(plain(flags))
 # the door's way through the wall: its sides and head, stones from the outside face to the inside
-WAY_Y, WAY_D = -(R_IN + SHAFT_R0) / 2, SHAFT_R0 - R_IN + 0.15
+WAY_Y0, WAY_Y1 = -(SHAFT_R0 + 0.075), -(R_IN - 0.25)   # (in to the inside wall's face and past it: they stopped short of it, and through the gap you saw out, the user's try, 2026-12-18)
+WAY_Y, WAY_D = (WAY_Y0 + WAY_Y1) / 2, WAY_Y1 - WAY_Y0
 for side in (-1, 1):
-    stone.append(win_box(block((side * (DOOR_W / 2 + 0.20), WAY_Y, (PLINTH_TOP + DOOR_TOP) / 2), (0.40, WAY_D, DOOR_TOP - PLINTH_TOP), 0.0, 0.004), STONE_WIN, S()))  # (to the inside wall's cut edge; what you bump into, the Col, stops short of the room)
-stone.append(win_box(block((0.0, WAY_Y, DOOR_TOP + 0.14), (DOOR_W + 0.60, WAY_D, 0.28), 0.0, 0.004), STONE_WIN, S()))  # (no wider than the lintel: its ends stood out over it as dark blades)
+    inner.append(plain(block((side * (DOOR_W / 2 + 0.20), WAY_Y, (PLINTH_TOP + DOOR_TOP) / 2), (0.40, WAY_D, DOOR_TOP - PLINTH_TOP), 0.0, 0.004)))  # (to the inside wall's cut edge; what you bump into, the Col, stops short of the room)
+inner.append(plain(block((0.0, WAY_Y, DOOR_TOP + 0.14), (DOOR_W + 0.60, WAY_D, 0.28), 0.0, 0.004)))  # (no wider than the lintel: its ends stood out over it as dark blades)
 # a course standing out where the tower ends, under the corbels; the corbels in two steps; the core up to the gallery
 # (the course a closed ring, no caps: with caps its ends were two stone discs right across the stair, 9.7 and 10 m up,
 # drawn but not solid, the "closed place you go through" the user saw from the first, 2026-12-18)
@@ -376,7 +386,7 @@ def stair_z(a):
 for k in range(1, STEPS + 1):
     a0 = STAIR_START + (k - 1) * STEP_ANGLE
     top = PLINTH_TOP + k * STEP_RISE
-    inner.append(mx(win_box(sector(WELL_R, R_IN + 0.06, a0 - 0.01, a0 + STEP_ANGLE + 0.03, top - STEP_T, top, 2), STONE_IN_WIN, S())))  # (the inside's stone: the game's floor flags, their dark joints, read on the steps as torn black holes, the user's try, 2026-12-18)
+    inner.append(mx(plain(sector(WELL_R, R_IN + 0.06, a0 - 0.01, a0 + STEP_ANGLE + 0.03, top - STEP_T, top, 2))))  # (the inside's stone: the game's floor flags, their dark joints, read on the steps as torn black holes, the user's try, 2026-12-18)
 RAIL_STAIR = WELL_R + 0.07
 rail_pts = []
 for k in range(1, STEPS + 1):
@@ -452,7 +462,7 @@ def at_brazier(bm):
     bmesh.ops.translate(bm, verts=bm.verts[:], vec=BRAZ)
     return mx(bm)
 STAND = [(0.0, DECK_Z1 - 0.01), (0.40, DECK_Z1 - 0.01), (0.40, DECK_Z1 + 0.10), (0.29, DECK_Z1 + 0.16), (0.27, BOWL_Z - 0.08), (0.33, BOWL_Z - 0.03), (0.33, BOWL_Z), (0.0, BOWL_Z)]
-inner.append(at_brazier(win_cyl(lathe(STAND, 12), 0.3, STONE_IN_WIN, S(), cell=(math.tau * 0.3 / 3, 0.6), z0=DECK_Z1)))
+inner.append(at_brazier(plain(lathe(STAND, 12))))
 iron.append(at_brazier(lathe([(0.0, BOWL_Z - 0.01), (0.20, BOWL_Z - 0.01), (0.31, BOWL_Z + 0.11), (0.35, BOWL_Z + 0.18), (0.38, BOWL_Z + 0.19), (0.38, BOWL_Z + 0.22), (0.30, BOWL_Z + 0.21), (0.24, BOWL_Z + 0.12), (0.0, BOWL_Z + 0.09)], 10, caps=False)))
 for k in range(7):  # cold coals in it (the game's glowing ones lie on them, lit)
     a = math.tau * k / 7 + 0.3
@@ -597,5 +607,8 @@ for name, bms, look, glow_col in parts:
 
 near = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in scene().objects if o.type == "MESH" and not o.name.startswith("Far") and o.name != "Col")
 print("IoV lighthouse near triangles:", near)
+# the inside's own masonry picture (models/_masonry.py; the mod draws the Inner part with it)
+from _masonry import masonry
+masonry(os.path.join(out, "lighthouse_tex.png"))
 export(out, "lighthouse", icon_from=(0.55, -0.80, 0.25), icon_roll=0.0, painted=True)
 pictures(out, "lighthouse", (0.0, 0.0, 5.5), 12.0)
