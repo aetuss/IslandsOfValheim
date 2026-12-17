@@ -158,6 +158,7 @@ namespace IslandsOfValheim
             }
 
             }
+            else { yield return State("day_unlit"); yield return Shoot("out_1_day", Around(38f, 30f, 7f), Base(8.5f)); }
             // in by the door, up the stair (the player walking it), the brazier lit as a player lights it
             yield return Go(Hover());
             by = Realtime + 60f;
@@ -181,8 +182,7 @@ namespace IslandsOfValheim
 
         // ---- inside ----
 
-        // The door opened (as a player opens it), then the inside pictured: from the doorway up the well, the stair
-        // overhead, the landing and the brazier, out through the gallery's doorway, the gallery.
+        // The door opened as a player opens it (the climb starts outside it).
         static IEnumerator Inside()
         {
             yield return State("day_unlit");
@@ -192,49 +192,16 @@ namespace IslandsOfValheim
             if (v != null && v.IsValid()) { if (!v.IsOwner()) v.ClaimOwnership(); v.GetZDO().Set(LighthouseDoor.OpenKey, false); }
             yield return Wait(1.5f);
             Note("the door shut: hover '" + door.GetHoverText().Replace("\n", " | ") + "', turned " + door.transform.localEulerAngles.y.ToString("F0"));
-            yield return Shoot("in_0_door_shut", Around(6f, 5.5f, 1.8f), Base(1.7f));
             bool used = door.Interact(player, false, false);
             yield return Wait(2.5f);
-            Note("the door used: " + used + ", open " + (v != null && v.GetZDO().GetBool(LighthouseDoor.OpenKey, false)) + ", turned " + door.transform.localEulerAngles.y.ToString("F0") + ", hover '" + door.GetHoverText().Replace("\n", " | ") + "'");
-            yield return Shoot("in_1_door_open", Around(6f, 5.5f, 1.8f), Base(1.7f));
+            Note("the door used: " + used + ", open " + (v != null && v.GetZDO().GetBool(LighthouseDoor.OpenKey, false)) + ", turned " + door.transform.localEulerAngles.y.ToString("F0"));
             landing = FindLanding();
-            Note("the landing: " + (landing > -999f ? "round " + landing.ToString("F0") + " degrees (the tower's own space)" : "NOT FOUND"));
-            yield return Shoot("in_2_doorway_up", Local(new Vector3(0f, 2.2f, 1.25f), false), Local(new Vector3(0f, 5.5f, -0.4f), false));
-            yield return Shoot("in_3_well_up", Local(new Vector3(0.0f, 1.4f, 0.55f), false), Local(new Vector3(0f, 9f, -0.1f), false));
-            yield return Shoot("in_4_stair", Local(Ring(landing + 160f, 0.95f, 4.4f), false), Local(new Vector3(0f, 6.3f, 0f), false));
-            if (landing > -999f)
-            {
-                yield return Shoot("in_5_landing", Local(Ring(landing + 180f, 1.15f, IsletLighthouses.LandingY + 1.7f), false), Local(Ring(landing + 45f, 0.5f, IsletLighthouses.LandingY + 0.6f), false));
-                yield return Shoot("in_6_landing_down", Local(Ring(landing + 45f, 0.8f, IsletLighthouses.LandingY + 1.6f), false), Local(Ring(landing + 250f, 0.6f, IsletLighthouses.LandingY - 2.6f), false));
-                yield return Shoot("in_7_to_gallery", Local(Ring(landing + 45f, 0.55f, IsletLighthouses.LandingY + 1.6f), false), Local(Ring(landing + 45f, 4f, IsletLighthouses.LandingY + 1.0f), false));
-                yield return Shoot("in_8_gallery", Local(Ring(landing + 75f, 2.15f, IsletLighthouses.LandingY + 1.6f), false), Local(Ring(landing + 20f, 2.1f, IsletLighthouses.LandingY + 1.2f), false));
-                yield return State("night_lit");
-                yield return Shoot("in_9_landing_lit_night", Local(Ring(landing + 180f, 1.15f, IsletLighthouses.LandingY + 1.7f), false), Local(Ring(landing + 45f, 0.5f, IsletLighthouses.LandingY + 0.6f), false));
-                yield return Shoot("in_10_well_lit_night", Local(new Vector3(0.0f, 1.4f, 0.55f), false), Local(new Vector3(0f, 9f, -0.1f), false));
-                // the game's own brazier burning beside it, close, for its flames' look in the same light
-                GameObject brazier = ZNetScene.instance.GetPrefab("piece_brazierfloor01");
-                Fireplace fire = brazier != null ? brazier.GetComponent<Fireplace>() : null;
-                if (fire != null)
-                {
-                    Vector3 spot = Local(new Vector3(3.6f, 0f, 1.5f));
-                    List<GameObject> burning = new List<GameObject>();
-                    foreach (GameObject part in new[] { fire.m_enabledObject, fire.m_enabledObjectHigh })
-                        if (part != null)
-                        {
-                            GameObject copy = Object.Instantiate(part, spot + Vector3.up * 0.7f, Quaternion.identity);
-                            copy.SetActive(true);
-                            foreach (ZSFX s in copy.GetComponentsInChildren<ZSFX>(true)) Object.Destroy(s.gameObject);
-                            burning.Add(copy);
-                        }
-                    yield return Wait(2f);
-                    yield return Shoot("in_11_vanilla_brazier_night", spot + new Vector3(0f, 1.7f, 0f) + (Local(Vector3.zero, false) - spot).normalized * 1.3f, spot + Vector3.up * 0.8f);
-                    foreach (GameObject g in burning) Object.Destroy(g);
-                }
-                SetLit(false);
-            }
+            bay = FindBay();
+            Note("the floor where the stair comes up: " + (landing > -999f ? "from " + landing.ToString("F0") + " degrees" : "NOT FOUND") + "; the gallery's doorway: " + (bay > -999f ? "at " + bay.ToString("F0") + " degrees" : "NOT FOUND") + " (the tower's own space)");
         }
 
-        static float landing = -1000f; // the landing's first edge, degrees round the tower's axis in its own space
+        static float landing = -1000f; // where the lantern room's floor starts, out from the well, degrees round the tower's axis in its own space
+        static float bay = -1000f;     // the middle of the lantern room's doorway onto the gallery
 
         // A point round the tower's axis (its own space): degrees, radius, height.
         static Vector3 Ring(float degrees, float r, float y)
@@ -243,7 +210,7 @@ namespace IslandsOfValheim
             return new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r);
         }
 
-        // Where the landing is: the run of angles where, at 0.9 m out, the ground is the landing's height.
+        // Where the floor is: the run of angles where, 1.45 m out, the ground is the floor's height.
         static float FindLanding()
         {
             float first = -1000f, best = -1000f;
@@ -251,11 +218,28 @@ namespace IslandsOfValheim
             for (int i = 0; i < 720; i += 5)
             {
                 float y;
-                bool on = GroundAt(Ring(i, 0.9f, IsletLighthouses.LandingY + 1.2f), out y) && Mathf.Abs(y - IsletLighthouses.LandingY) < 0.12f;
+                bool on = GroundAt(Ring(i, 1.45f, IsletLighthouses.LandingY + 1.2f), out y) && Mathf.Abs(y - IsletLighthouses.LandingY) < 0.12f;
                 if (on) { if (run == 0) first = i; run++; if (run > bestRun) { bestRun = run; best = first; } }
                 else run = 0;
             }
             return bestRun >= 6 ? best % 360f : -1000f;
+        }
+
+        // The doorway onto the gallery: the run of angles where a ray out from the room, at knee height, goes past the
+        // sill wall (2 m) to the gallery's rail.
+        static float FindBay()
+        {
+            int mask = LayerMask.GetMask("Default", "static_solid", "terrain", "piece");
+            float sum = 0f;
+            int n = 0;
+            for (int i = 0; i < 360; i += 5)
+            {
+                Vector3 o = Local(Ring(i, 0.5f, IsletLighthouses.LandingY + 0.5f), false);
+                Vector3 d = (Local(Ring(i, 1f, IsletLighthouses.LandingY + 0.5f), false) - o).normalized;
+                RaycastHit hit;
+                if (Physics.Raycast(o, d, out hit, 4f, mask) && hit.distance + 0.5f > 3f) { sum += i; n++; }
+            }
+            return n > 0 ? sum / n : -1000f;
         }
 
         // The ground under a point of the tower's own space, in its own space's height.
@@ -270,28 +254,33 @@ namespace IslandsOfValheim
             return true;
         }
 
-        // The player walks in by the door and up the stair as a player would (the game's own movement, steered round
-        // the newel toward the higher ground), to the landing.
+        // The player walks in by the door, up the stair as a player would (the game's own movement, steered round the
+        // well toward the higher ground), up through the floor's opening, and out through the doorway onto the gallery;
+        // the game's own camera behind, pictured on the way (2026-12-18: the first was cramped, the gallery out of reach).
         static IEnumerator Climb()
         {
             yield return State("day_unlit");
             CapsuleCollider capsule = player.GetComponent<CapsuleCollider>();
             Note("the player: capsule " + (capsule != null ? capsule.radius.ToString("F2") + " x " + capsule.height.ToString("F2") : "?") + ", slides from " + Traverse.Create(player).Field("m_minSlideDegreesPlayer").GetValue<float>().ToString("F0") + " degrees");
             PlayerController control = player.GetComponent<PlayerController>();
+            GameCamera gc = GameCamera.instance;
             Traverse.Create(player).Field("m_debugFly").SetValue(false);
-            Vector3 startLocal = new Vector3(0f, 0.75f, 2.6f); // out on the threshold step, before the open door
-            yield return Go(beacon.transform.TransformPoint(startLocal));
+            yield return Go(beacon.transform.TransformPoint(new Vector3(0f, 0.8f, IsletLighthouses.PlinthR + 0.25f))); // out on the threshold step, before the open door
             yield return Wait(2f);
             if (control != null) control.enabled = false;
             foreach (Renderer r in player.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = true;
+            if (gc != null) { gc.enabled = true; Traverse.Create(gc).Field("m_distance").SetValue(4f); }
             float started = Realtime, lastNote = 0f, sign = 0f;
             float topY = IsletLighthouses.LandingY - 0.15f;
             bool arrived = false;
-            int stage = 0; // 0: in through the door to the middle; 1: round and up
+            int stage = 0; // 0: in through the door; 1: round and up
             Vector3 lastPos = Vector3.zero;
             float lastMoved = Realtime;
-            int jumps = 0;
-            while (Realtime - started < 60f)
+            int jumps = 0, shot = 0;
+            float[] shotAt = { 3f, 6f, 9f, IsletLighthouses.LandingY - 1.4f };
+            string[] shotName = { "tp_1_stair_low", "tp_2_stair_mid", "tp_3_stair_high", "tp_4_up_through_the_opening" };
+            float closest = 9f;
+            while (Realtime - started < 90f)
             {
                 Vector3 p = beacon.transform.InverseTransformPoint(player.transform.position);
                 float r = new Vector2(p.x, p.z).magnitude;
@@ -299,8 +288,8 @@ namespace IslandsOfValheim
                 Vector3 want = Vector3.forward;
                 if (stage == 0)
                 {
-                    want = new Vector3(0f, 0f, 0.75f) - new Vector3(p.x, 0f, p.z); // to just inside the door
-                    if (want.magnitude < 0.25f || (p.z < 0.9f && r < 1.0f)) stage = 1;
+                    want = new Vector3(0f, 0f, 1.5f) - new Vector3(p.x, 0f, p.z); // to just inside the door
+                    if (want.magnitude < 0.3f || (p.z < 1.7f && r < 1.9f)) stage = 1;
                 }
                 if (stage == 1)
                 {
@@ -308,55 +297,104 @@ namespace IslandsOfValheim
                     {
                         float ya, yb;
                         // (either side of the door, 60 degrees round: the stair's start is on one side, 30 degrees from it)
-                        bool ha = GroundAt(Ring(90f + 60f, 0.8f, 1.6f), out ya);
-                        bool hb = GroundAt(Ring(90f - 60f, 0.8f, 1.6f), out yb);
+                        bool ha = GroundAt(Ring(90f + 60f, 1.45f, 1.8f), out ya);
+                        bool hb = GroundAt(Ring(90f - 60f, 1.45f, 1.8f), out yb);
                         sign = (ha ? ya : -9f) >= (hb ? yb : -9f) ? 1f : -1f;
                         Note("  the stair goes " + (sign > 0 ? "anticlockwise" : "clockwise") + " in its own space (ground " + ya.ToString("F2") + " / " + yb.ToString("F2") + ")");
                     }
                     Vector3 tangent = new Vector3(-Mathf.Sin(ang), 0f, Mathf.Cos(ang)) * sign;
                     Vector3 outward = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang));
-                    want = tangent + outward * Mathf.Clamp((0.85f - r) * 4f, -0.8f, 0.8f);
+                    want = tangent + outward * Mathf.Clamp((1.45f - r) * 3f, -0.8f, 0.8f);
+                    if (p.y > 1.5f) closest = Mathf.Min(closest, r);
                 }
                 else want = want.normalized;
                 Vector3 dirWorld = beacon.transform.TransformDirection(want.normalized);
                 dirWorld.y = 0f;
                 player.SetLookDir(dirWorld.normalized, 0f);
-                // (a jump only after 4 s without getting anywhere, and counted: a player shouldn't have to)
                 bool jump = false;
                 if ((p - lastPos).magnitude > 0.3f) { lastPos = p; lastMoved = Realtime; }
                 else if (Realtime - lastMoved > 4f) { jump = true; jumps++; lastMoved = Realtime; }
                 player.SetControls(Vector3.forward, false, false, false, false, false, false, jump, false, false, false, false);
-                if (Realtime - lastNote > 2.5f)
+                if (shot < shotAt.Length && p.y > shotAt[shot])
+                {
+                    ScreenCapture.CaptureScreenshot(Path.Combine(dir, shotName[shot] + ".png"));
+                    Note("  " + shotName[shot] + " (height " + p.y.ToString("F1") + ", " + r.ToString("F2") + " m out, the camera " + CameraOut() + ")");
+                    shot++;
+                }
+                if (Realtime - lastNote > 3f)
                 {
                     lastNote = Realtime;
                     Rigidbody body = player.GetComponent<Rigidbody>();
-                    Vector3 look = Traverse.Create(player).Field("m_lookDir").GetValue<Vector3>();
-                    Vector3 move = Traverse.Create(player).Field("m_moveDir").GetValue<Vector3>();
                     Note("  climbing " + (Realtime - started).ToString("F0") + " s: height " + p.y.ToString("F2") + ", " + r.ToString("F2") + " m out, round " + (ang * Mathf.Rad2Deg).ToString("F0") + ", on the ground " + player.IsOnGround() +
-                         ", speed " + (body != null ? body.linearVelocity.magnitude.ToString("F2") : "?") + ", wanted " + dirWorld.normalized.ToString("F2") + " look " + look.ToString("F2") + " move " + move.ToString("F2") + ", ground slope " + Traverse.Create(player).Method("GetSlopeAngle").GetValue<float>().ToString("F0") + ", jumps " + jumps);
+                         ", speed " + (body != null ? body.linearVelocity.magnitude.ToString("F2") : "?") + ", slope " + Traverse.Create(player).Method("GetSlopeAngle").GetValue<float>().ToString("F0") + ", the camera " + CameraOut() + ", jumps " + jumps);
                 }
                 if (p.y > topY) { arrived = true; break; }
                 yield return null;
             }
-            // a step on, onto the landing
+            // a step on, onto the floor
             float more = Realtime;
-            while (arrived && Realtime - more < 1.2f)
+            while (arrived && Realtime - more < 0.8f)
             {
                 player.SetControls(Vector3.forward, false, false, false, false, false, false, false, false, false, false, false);
                 yield return null;
             }
             player.SetControls(Vector3.zero, false, false, false, false, false, false, false, false, false, false, false);
-            yield return Wait(1f);
+            yield return Wait(0.6f);
             Vector3 end = beacon.transform.InverseTransformPoint(player.transform.position);
-            Note("the climb: " + (arrived ? "UP on the landing" : "NOT up") + " after " + (Realtime - started).ToString("F0") + " s, " + jumps + " jumps, at height " + end.y.ToString("F2") + ", " + new Vector2(end.x, end.z).magnitude.ToString("F2") + " m out");
-            // the player up there, pictured from across the well
-            Vector3 across = new Vector3(-end.x, 0f, -end.z).normalized * 1.2f;
-            across.y = IsletLighthouses.LandingY + 1.9f;
-            Vector3 eye = beacon.transform.TransformPoint(across);
-            yield return Shoot("climb_on_landing", eye, player.transform.position + Vector3.up * 1.2f);
+            Note("the climb: " + (arrived ? "UP in the lantern room" : "NOT up") + " after " + (Realtime - started).ToString("F0") + " s, " + jumps + " jumps, at height " + end.y.ToString("F2") + ", " + new Vector2(end.x, end.z).magnitude.ToString("F2") + " m out (on the stair never nearer the well than " + closest.ToString("F2") + " m)");
+            // looking round the room, the brazier in the middle
+            player.SetLookDir(beacon.transform.TransformDirection(new Vector3(-end.x, 0f, -end.z).normalized), 0f);
+            yield return Wait(1.2f);
+            ScreenCapture.CaptureScreenshot(Path.Combine(dir, "tp_5_lantern_room.png"));
+            yield return Wait(0.6f);
+            Note("  tp_5_lantern_room (the camera " + CameraOut() + ")");
+            // out through the doorway onto the gallery
+            bool outside = false;
+            if (arrived && bay > -999f)
+            {
+                float from = Realtime;
+                int leg = 0;
+                lastMoved = Realtime; lastPos = Vector3.zero;
+                while (Realtime - from < 25f)
+                {
+                    Vector3 p = beacon.transform.InverseTransformPoint(player.transform.position);
+                    Vector3 target = leg == 0 ? Ring(bay, 1.25f, p.y) : Ring(bay, 3.0f, p.y);
+                    Vector3 to = target - p; to.y = 0f;
+                    if (leg == 0 && to.magnitude < 0.35f) leg = 1;
+                    float r = new Vector2(p.x, p.z).magnitude;
+                    if (leg == 1 && r > 2.75f) { outside = Mathf.Abs(p.y - IsletLighthouses.LandingY) < 0.3f; break; }
+                    player.SetLookDir(beacon.transform.TransformDirection(to.normalized), 0f);
+                    bool jump = false;
+                    if ((p - lastPos).magnitude > 0.3f) { lastPos = p; lastMoved = Realtime; }
+                    else if (Realtime - lastMoved > 4f) { jump = true; jumps++; lastMoved = Realtime; }
+                    player.SetControls(Vector3.forward, false, false, false, false, false, false, jump, false, false, false, false);
+                    yield return null;
+                }
+                player.SetControls(Vector3.zero, false, false, false, false, false, false, false, false, false, false, false);
+                yield return Wait(0.8f);
+                Vector3 g = beacon.transform.InverseTransformPoint(player.transform.position);
+                Note("the gallery: " + (outside ? "OUT on it" : "NOT out") + " after " + (Realtime - from).ToString("F0") + " s, at " + new Vector2(g.x, g.z).magnitude.ToString("F2") + " m out, height " + g.y.ToString("F2") + ", jumps " + jumps);
+                // looking along the gallery, the lantern room's wall on one side, the rail and the sea on the other
+                float ga = Mathf.Atan2(g.z, g.x);
+                player.SetLookDir(beacon.transform.TransformDirection(new Vector3(-Mathf.Sin(ga), 0f, Mathf.Cos(ga))), 0f);
+                yield return Wait(1.2f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "tp_6_gallery.png"));
+                yield return Wait(0.6f);
+                Note("  tp_6_gallery");
+            }
+            if (gc != null) gc.enabled = false;
             foreach (Renderer r in player.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = false;
             if (control != null) control.enabled = true;
             Traverse.Create(player).Field("m_debugFly").SetValue(true);
+        }
+
+        // How far out from the tower's axis the game's camera is, and its height in the tower's space.
+        static string CameraOut()
+        {
+            Camera cam = Utils.GetMainCamera();
+            if (cam == null) return "?";
+            Vector3 c = beacon.transform.InverseTransformPoint(cam.transform.position);
+            return new Vector2(c.x, c.z).magnitude.ToString("F2") + " m out at " + c.y.ToString("F1");
         }
 
         // ---- what stops you and the camera (the user's try, 2026-12-17: through the wall from the stair, the camera
@@ -368,36 +406,35 @@ namespace IslandsOfValheim
             GameCamera gc = GameCamera.instance;
             int camMask = gc != null ? Traverse.Create(gc).Field("m_blockCameraMask").GetValue<LayerMask>().value : 0;
             if (camMask == 0) camMask = LayerMask.GetMask("Default", "static_solid", "Default_small", "piece", "terrain", "vehicle");
-            float width = gc != null ? Traverse.Create(gc).Field("m_raycastWidth").GetValue<float>() : 0.35f;
-            Note("the walls: the camera's mask " + camMask + ", its width " + width.ToString("F2"));
-            // out from the newel, all round and up: the inside wall must stop a ray (the door's way left out)
+            // out from the well's middle, all round and up: the inside wall must stop a ray (the door's way left out)
             int outTold = 0, outMissed = 0;
             float farthest = 0f;
-            foreach (float h in new[] { 1.2f, 2.5f, 4f, 5.5f, 7f })
+            foreach (float h in new[] { 1.2f, 3f, 5f, 7f, 9f, 10.5f })
                 for (int deg = 0; deg < 360; deg += 30)
                 {
-                    if (h < 2.9f && Mathf.Abs(Mathf.DeltaAngle(deg, 90f)) < 40f) continue;
-                    Vector3 o = Local(Ring(deg, 0.35f, h), false);
+                    if (h < 3f && Mathf.Abs(Mathf.DeltaAngle(deg, 90f)) < 40f) continue;
+                    Vector3 o = Local(Ring(deg, 0.1f, h), false);
                     Vector3 d = (Local(Ring(deg, 1f, h), false) - o).normalized;
                     RaycastHit hit;
                     outTold++;
-                    if (Physics.SphereCast(o, Mathf.Min(width, 0.2f), d, out hit, 3f, camMask)) farthest = Mathf.Max(farthest, 0.35f + hit.distance);
+                    if (Physics.Raycast(o, d, out hit, 4f, camMask)) farthest = Mathf.Max(farthest, 0.1f + hit.distance);
                     else { outMissed++; if (outMissed <= 4) Note("  OUT through the wall at " + deg + " degrees, " + h.ToString("F1") + " m up"); }
                 }
-            Note("the inside wall: " + (outTold - outMissed) + " of " + outTold + " rays out stopped, the farthest " + farthest.ToString("F2") + " m from the axis (the wall at " + 1.32f.ToString("F2") + ")");
-            // up from under the stair: the turn above must stop a ray (no ceiling to go through)
+            Note("the inside wall: " + (outTold - outMissed) + " of " + outTold + " rays out stopped, the farthest " + farthest.ToString("F2") + " m from the axis (the wall at " + IsletLighthouses.InsideR.ToString("F2") + ")");
+            // up from over the stair: the turn above (or the floor) must stop a ray
             int upTold = 0, upMissed = 0;
-            foreach (float h in new[] { 1.5f, 2.5f, 3.5f, 4.5f })
+            foreach (float h in new[] { 1.5f, 3f, 4.5f, 6f })
                 for (int deg = 0; deg < 360; deg += 30)
                 {
+                    float y;
+                    if (!GroundAt(Ring(deg, 1.45f, h), out y)) continue;
                     upTold++;
-                    if (!Physics.Raycast(Local(Ring(deg, 0.8f, h), false), Vector3.up, 3.2f, camMask)) { upMissed++; if (upMissed <= 4) Note("  UP through the stair at " + deg + " degrees, " + h.ToString("F1") + " m up"); }
+                    if (!Physics.Raycast(Local(Ring(deg, 1.45f, y + 0.3f), false), Vector3.up, 5.5f, camMask)) { upMissed++; if (upMissed <= 4) Note("  UP through the stair at " + deg + " degrees, " + y.ToString("F1") + " m up"); }
                 }
-            Note("the stair overhead: " + (upTold - upMissed) + " of " + upTold + " rays up stopped");
-            // out across the gallery: the rail must stop a ray
+            Note("over the stair: " + (upTold - upMissed) + " of " + upTold + " rays up stopped");
             int railMissed = 0;
             for (int deg = 0; deg < 360; deg += 30)
-                if (!Physics.Raycast(Local(Ring(deg, 2.2f, IsletLighthouses.LandingY + 0.5f), false), (Local(Ring(deg, 3f, IsletLighthouses.LandingY + 0.5f), false) - Local(Ring(deg, 2.2f, IsletLighthouses.LandingY + 0.5f), false)).normalized, 0.8f, camMask)) railMissed++;
+                if (!Physics.Raycast(Local(Ring(deg, 2.9f, IsletLighthouses.LandingY + 0.5f), false), (Local(Ring(deg, 4f, IsletLighthouses.LandingY + 0.5f), false) - Local(Ring(deg, 2.9f, IsletLighthouses.LandingY + 0.5f), false)).normalized, 1f, camMask)) railMissed++;
             Note("the gallery's rail: " + (12 - railMissed) + " of 12 rays out stopped");
 
             // the player on the stair, pushing into the wall, the game's own camera behind
@@ -409,14 +446,13 @@ namespace IslandsOfValheim
             foreach (float deg in new[] { 200f, 20f, 290f, 110f })
             {
                 k++;
-                float h = 1.0f + k * 1.5f, y;
-                if (!GroundAt(Ring(deg, 0.8f, h), out y)) { Note("  no stair under " + deg + " degrees at " + h.ToString("F1")); continue; }
-                yield return Go(Local(Ring(deg, 0.8f, y + 0.15f), false));
+                float h = 1.0f + k * 2.2f, y;
+                if (!GroundAt(Ring(deg, 1.45f, h), out y)) { Note("  no stair under " + deg + " degrees at " + h.ToString("F1")); continue; }
+                yield return Go(Local(Ring(deg, 1.45f, y + 0.15f), false));
                 if (control != null) control.enabled = false;
                 if (gc != null) { gc.enabled = true; Traverse.Create(gc).Field("m_distance").SetValue(4f); }
                 yield return Wait(1f);
                 float maxR = 0f, maxCam = 0f;
-                // into the wall for 2.5 s, then facing in (the camera behind is then out toward the wall) for 1.5 s
                 for (int phase = 0; phase < 2; phase++)
                 {
                     float from = Realtime;
@@ -431,25 +467,22 @@ namespace IslandsOfValheim
                         if (cam != null)
                         {
                             Vector3 cl = beacon.transform.InverseTransformPoint(cam.transform.position);
-                            if (cl.y < IsletLighthouses.LandingY) maxCam = Mathf.Max(maxCam, new Vector2(cl.x, cl.z).magnitude);
+                            if (cl.y < IsletLighthouses.LandingY - 0.3f) maxCam = Mathf.Max(maxCam, new Vector2(cl.x, cl.z).magnitude);
                         }
                         yield return null;
                     }
                 }
-                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "wall_cam_" + k + ".png"));
-                yield return Wait(0.8f);
                 worstPlayer = Mathf.Max(worstPlayer, maxR);
                 worstCam = Mathf.Max(worstCam, maxCam);
                 Note("  on the stair at " + deg + " degrees, " + y.ToString("F1") + " m up: pushed into the wall the player got " + maxR.ToString("F2") + " m out, the camera " + maxCam.ToString("F2") + " m out");
             }
-            Note("the walls held: the player at most " + worstPlayer.ToString("F2") + " m out (the wall 1.32, the player's half-width 0.49), the camera at most " + worstCam.ToString("F2") + " m out" + (worstPlayer < 1.0f && worstCam < 1.32f ? " - OK" : " - NOT OK"));
+            Note("the walls held: the player at most " + worstPlayer.ToString("F2") + " m out (the wall " + IsletLighthouses.InsideR.ToString("F2") + ", the player's half-width 0.49), the camera at most " + worstCam.ToString("F2") + " m out" + (worstPlayer < IsletLighthouses.InsideR - 0.44f && worstCam < IsletLighthouses.InsideR + 0.01f ? " - OK" : " - NOT OK"));
             player.SetControls(Vector3.zero, false, false, false, false, false, false, false, false, false, false, false);
             if (gc != null) gc.enabled = false;
             foreach (Renderer r in player.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = false;
             if (control != null) control.enabled = true;
             Traverse.Create(player).Field("m_debugFly").SetValue(true);
         }
-
         // ---- lighting it ----
 
         static IEnumerator Light()
@@ -745,7 +778,7 @@ namespace IslandsOfValheim
             // door, where its steps are
             float lo = 99f, hi = -99f;
             int seen = 0;
-            foreach (float r in new[] { 2.6f, 3.2f })
+            foreach (float r in new[] { IsletLighthouses.PlinthR + 0.2f, IsletLighthouses.PlinthR + 0.8f })
                 for (int a = 0; a < 360; a += 30)
                 {
                     if (Mathf.Abs(Mathf.DeltaAngle(a, 90f)) < 31f) continue;
@@ -755,7 +788,7 @@ namespace IslandsOfValheim
                     hi = Mathf.Max(hi, y);
                     seen++;
                 }
-            Note("  the ground round it (" + seen + " points, 2.6 and 3.2 m out): " + lo.ToString("F2") + " to " + hi.ToString("F2") + " m against its ground line; its foundation goes " + IsletLighthouses.Foundation.ToString("F1") + " m down");
+            Note("  the ground round it (" + seen + " points, 0.2 and 0.8 m past the plinth): " + lo.ToString("F2") + " to " + hi.ToString("F2") + " m against its ground line; its foundation goes " + IsletLighthouses.Foundation.ToString("F1") + " m down");
         }
 
         // A game's piece as a still look only (its mesh and materials: no net object, nothing left in the world).

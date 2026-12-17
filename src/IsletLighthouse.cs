@@ -38,7 +38,7 @@ namespace IslandsOfValheim
 
         internal class Palette
         {
-            internal Look Stone, Timber, Door, Roof;
+            internal Look Stone, Inner, Flag, Timber, Door, Roof;
         }
 
         static readonly Dictionary<string, Palette> palettes = new Dictionary<string, Palette>
@@ -47,6 +47,11 @@ namespace IslandsOfValheim
             // planks, the wooden door's; the dark wood's picture, its dark half, for the shingles (5.1 m to it)
             { "Meadows", new Palette {
                 Stone = new Look("stone_wall_4x2", new Vector4(1f / 5.3f, 1f / 5.3f, 0.004f, 0.012f)),
+                // (inside, close by: the same stone at twice the density (the model's inside window half the size), and
+                // the steps and floors the game's stone floor's flags, its own sharper picture, 2 m to it; the game's low
+                // pictures were blocks on the stair, 2026-12-18)
+                Inner = new Look("stone_wall_4x2", new Vector4(2f / 5.3f, 2f / 5.3f, 0.004f, 0.012f)),
+                Flag = new Look("stone_floor_2x2", new Vector4(0.5f, 0.5f, 0f, 0f)),
                 Timber = new Look("wood_pole2"),
                 Door = new Look("wood_door") { Tint = new Color(0.72f, 0.64f, 0.56f) }, // (the plain door too orange and clean beside the stone, Fable's review)
                 Roof = new Look("darkwood_roof", new Vector4(1f / 5.08f, 1f / 5.08f, 0.02f, 0f)) } },
@@ -57,7 +62,8 @@ namespace IslandsOfValheim
         // floats (the user's wish, 2026-12-17).
         internal const float Foundation = 1.8f;
 
-        internal const float BowlZ = 8.33f, BowlTop = 8.45f, FlamesY = 8.55f, RoomMiddle = 9.15f, EaveY = 10.09f, ApexY = 12.32f, LandingY = 7.88f;
+        internal const float BowlZ = 11.63f, BowlTop = 11.75f, FlamesY = 11.85f, RoomMiddle = 12.55f, EaveY = 14.01f, ApexY = 17.09f, LandingY = 11.03f;
+        internal const float PlinthR = 3.40f, InsideR = 2.00f, WellR = 0.85f; // (2026-12-18: the tower 1.45 times the first's size; the stair round the wall about an open well)
 
         internal static string Name(IsletTier tier) { return "IoV_Lighthouse_" + tier.Name; }
 
@@ -182,6 +188,8 @@ namespace IslandsOfValheim
             switch (role)
             {
                 case "Stone": source = palette.Stone; break;
+                case "Inner": source = palette.Inner; break;
+                case "Flag": source = palette.Flag; break;
                 case "Timber": source = palette.Timber; break;
                 case "Door": source = palette.Door; break;
                 case "Roof": source = palette.Roof; break;
@@ -347,7 +355,7 @@ namespace IslandsOfValheim
         // the game's wooden door's sounds
         internal static EffectList doorOpen, doorClose;
 
-        // Where it's lit: the brazier on the newel's top, in the lantern room (you climb the stair to it).
+        // Where it's lit: the brazier on its stand in the lantern room's middle (you climb the stair to it).
         static void Brazier(GameObject go)
         {
             GameObject bowl = new GameObject("IoV_LighthouseBrazier");
@@ -544,9 +552,9 @@ namespace IslandsOfValheim
             locationName = LighthouseTestName;
             SetVariant(0);
             // a level pad for it, a little wider than its plinth: the ground raised (never dug) to the plateau's highest
-            // within 3.4 m of the middle, eased into the plateau over 2 m (the user's wish: it stands on flat ground)
+            // within 4.6 m of the middle, eased into the plateau over 2 m (the user's wish: it stands on flat ground)
             riseAt = Vector2.zero;
-            riseRadius = 3.4f;
+            riseRadius = IsletLighthouses.PlinthR + 1.2f; // (its steps out of the door too)
             riseFade = 2f;
             riseTo = PlateauHeight + 0.12f;
             root = ZoneManager.Instance.CreateLocationContainer(locationName);
@@ -558,7 +566,7 @@ namespace IslandsOfValheim
             PlacePlants();
             // in the middle, its foundation 1.8 m in the ground (At leaves a piece placed this low where it is); nothing
             // else stands within 8 m of it (the rocks are on the slopes and the shore, the bushes past the plateau's edge)
-            At(IsletLighthouses.Name(meadows), new Vector3(0f, GroundMin(0f, 0f, 2.4f) - IsletLighthouses.Foundation, 0f), new Vector3(0f, 180f, 0f), false); // (its door to the noon sun, for the pictures)
+            At(IsletLighthouses.Name(meadows), new Vector3(0f, GroundMin(0f, 0f, IsletLighthouses.PlinthR) - IsletLighthouses.Foundation, 0f), new Vector3(0f, 180f, 0f), false); // (its door to the noon sun, for the pictures)
             riseRadius = 0f; // (none for the next islet built)
             riseFade = 3f;
             root.AddComponent<Location>().m_applyRandomDamage = false;
