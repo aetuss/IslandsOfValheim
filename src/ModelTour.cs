@@ -130,6 +130,23 @@ namespace IslandsOfValheim
             }
             Day(0.5f);
 
+            // ("-capes": only the capes, put on and moved, and nothing else of the tour)
+            if (only.Contains("-capes"))
+            {
+                List<ItemDrop.ItemData> tried = new List<ItemDrop.ItemData>();
+                yield return Capes(player, inventory, tried);
+                foreach (ItemDrop.ItemData item in tried) { player.UnequipItem(item, false); Take(inventory, item); }
+                foreach (ItemDrop.ItemData item in wore) if (inventory.ContainsItem(item) && !player.IsItemEquiped(item)) player.EquipItem(item, false);
+                Traverse.Create(EnvMan.instance).Field("m_debugTimeOfDay").SetValue(false);
+                player.transform.SetPositionAndRotation(stood, turned);
+                GameCamera.instance.enabled = true;
+                HideHud(false);
+                yield return Wait(3f);
+                note("undone: " + inventory.GetAllItems().Count + " things carried (" + before.Count + " before), " + inventory.GetEquippedItems().Count + " worn (" + wore.Count + " before)");
+                Traverse.Create(Game.instance).Method("SavePlayerProfile", new object[] { false }).GetValue();
+                yield break;
+            }
+
             // 1) the icons, in the inventory: as many at a time as there's room for
             int shown = 0, page = 0;
             while (shown < ours.Length)
@@ -468,6 +485,205 @@ namespace IslandsOfValheim
             note("undone: " + inventory.GetAllItems().Count + " things carried (" + before.Count + " before), " + inventory.GetEquippedItems().Count + " worn (" + wore.Count + " before)" + (left.Count > 0 ? "; left over: " + string.Join(", ", left.ToArray()) : ""));
             Traverse.Create(Game.instance).Method("SavePlayerProfile", new object[] { false }).GetValue();
         }
+
+        // each cape with what it is worn over (the game's last, to weigh ours against)
+        static readonly string[][] CapeSets =
+        {
+            new[] { "seafarer", SeafarerGear.Vest, SeafarerGear.Trousers, SeafarerGear.Cape },
+            new[] { "einherjar", BrokkrGoods.EinherjarChest, BrokkrGoods.EinherjarLegs, BrokkrGoods.EinherjarCape },
+            new[] { "raven", BrokkrGoods.RavenChest, BrokkrGoods.RavenLegs, BrokkrGoods.RavenCape },
+            new[] { "vanilla", "ArmorIronChest", "ArmorIronLegs", "CapeLinen" },
+        };
+
+        // The capes as a player has them: put on (shot as it comes on, from behind, then beside), taken off and put on
+        // again, then walked, run and turned while running, the camera going along. The 2.4.1 build's capes moved as
+        // two pieces and one hung a strip to the ground as it was first put on, the user saw, 2026-12-17.
+        static IEnumerator Capes(Player player, Inventory inventory, List<ItemDrop.ItemData> tried)
+        {
+            HideHud(true);
+            GameCamera.instance.enabled = false;
+            cam = Utils.GetMainCamera();
+            if (EnvMan.instance != null) EnvMan.instance.SetForceEnvironment("Clear");
+            ClutterSystem clutter = ClutterSystem.instance;
+            bool clutterWas = clutter != null && clutter.enabled;
+            if (clutter != null) { clutter.ClearAll(); clutter.enabled = false; }
+            Vector3 open = player.transform.position;
+            Quaternion facing = player.transform.rotation;
+            PlayerController controls = player.GetComponent<PlayerController>();
+            Rigidbody moved = player.GetComponent<Rigidbody>();
+            float own = cam.fieldOfView;
+            foreach (string[] set in CapeSets)
+            {
+                string p = "cape_" + set[0] + "_";
+                player.transform.SetPositionAndRotation(open, facing);
+                if (moved != null) { moved.position = open; moved.rotation = facing; moved.velocity = Vector3.zero; }
+                yield return Wait(1.5f);
+                Vector3 pf = player.transform.forward;
+                pf.y = 0f;
+                pf = pf.sqrMagnitude > 0.01f ? pf.normalized : Vector3.forward;
+                Vector3 pr = Vector3.Cross(Vector3.up, pf);
+                ItemDrop.ItemData cape = null;
+                List<ItemDrop.ItemData> under = new List<ItemDrop.ItemData>();
+                for (int i = 1; i < set.Length; i++)
+                {
+                    GameObject prefab = ObjectDB.instance.GetItemPrefab(set[i]);
+                    if (prefab == null) { note("no item " + set[i]); continue; }
+                    ItemDrop.ItemData item = Add(inventory, prefab);
+                    if (item == null) continue;
+                    tried.Add(item);
+                    if (i == set.Length - 1) cape = item;
+                    else { under.Add(item); player.EquipItem(item, false); }
+                }
+                if (cape == null) continue;
+                yield return Wait(1.5f);
+                for (int put = 1; put <= 2; put++)
+                {
+                    if (put == 2) { player.UnequipItem(cape, false); yield return Wait(1.5f); }
+                    Vector3 body = player.transform.position + Vector3.up * 0.95f;
+                    cam.fieldOfView = Zoom(2.3f, 3.2f);
+                    Vector3 from = body - pf * 3.2f + Vector3.up * 0.15f;
+                    cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(body - from));
+                    yield return null;
+                    note(set[set.Length - 1] + " put on (" + put + "): " + player.EquipItem(cape, false));
+                    float on = Time.realtimeSinceStartup;
+                    float[] at = { 0.05f, 0.2f, 0.45f, 0.9f, 1.6f };
+                    for (int k = 0; k < at.Length; k++)
+                    {
+                        while (Time.realtimeSinceStartup - on < at[k]) yield return null;
+                        Shoot(p + "on" + put + "_back_" + k);
+                    }
+                    from = body + pr * 3.2f + Vector3.up * 0.1f;
+                    cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(body - from));
+                    yield return Wait(0.4f);
+                    Shoot(p + "on" + put + "_side");
+                    yield return Wait(0.3f);
+                    Cloth(player, p + "on" + put);
+                }
+                // walked, run, and run then turned a quarter (the camera staying behind where it started)
+                yield return Move(player, controls, p + "walk", true, pf, pr, Vector3.zero);
+                player.transform.SetPositionAndRotation(open, facing);
+                if (moved != null) { moved.position = open; moved.rotation = facing; moved.velocity = Vector3.zero; }
+                yield return Wait(1.5f);
+                yield return Move(player, controls, p + "run", false, pf, pr, Vector3.zero);
+                player.transform.SetPositionAndRotation(open, facing);
+                if (moved != null) { moved.position = open; moved.rotation = facing; moved.velocity = Vector3.zero; }
+                yield return Wait(1.5f);
+                yield return Move(player, controls, p + "turn", false, pf, pr, pr);
+                yield return Wait(1f);
+                Cloth(player, p + "after");
+                player.UnequipItem(cape, false);
+                foreach (ItemDrop.ItemData item in under) player.UnequipItem(item, false);
+                yield return Wait(1f);
+            }
+            player.transform.SetPositionAndRotation(open, facing);
+            if (moved != null) { moved.position = open; moved.rotation = facing; moved.velocity = Vector3.zero; }
+            cam.fieldOfView = own;
+            if (EnvMan.instance != null) EnvMan.instance.SetForceEnvironment("");
+            if (clutter != null) { clutter.enabled = clutterWas; Traverse.Create(clutter).Field("m_forceRebuild").SetValue(true); }
+        }
+
+        // Moved for real, its own controls held off: frames from behind as it goes, then from beside (turn: it runs
+        // ahead a second, then turns towards turnTo, all seen from behind where it set off)
+        static IEnumerator Move(Player player, PlayerController controls, string name, bool walk, Vector3 pf, Vector3 pr, Vector3 turnTo)
+        {
+            if (controls != null) controls.enabled = false;
+            player.SetWalk(walk);
+            cam.fieldOfView = Zoom(2.3f, 3.4f);
+            bool turning = turnTo != Vector3.zero;
+            float[] at = turning ? new[] { 0.8f, 1.1f, 1.25f, 1.4f, 1.6f, 1.9f, 2.3f } : new[] { 0.7f, 1.0f, 1.3f, 1.6f, 2.0f, 2.4f };
+            float start = Time.realtimeSinceStartup;
+            int k = 0;
+            while (k < at.Length)
+            {
+                float t = Time.realtimeSinceStartup - start;
+                player.SetMoveDir(turning && t > 1.0f ? turnTo : pf);
+                Vector3 h = player.transform.position + Vector3.up * 0.95f;
+                bool beside = !turning && k >= at.Length - 2;
+                Vector3 from = beside ? h + pr * 3.4f + Vector3.up * 0.1f : h - pf * 3.4f + Vector3.up * 0.15f;
+                cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(h - from));
+                if (t >= at[k]) { Shoot(name + "_" + k + (beside ? "_side" : "_back")); k++; }
+                yield return null;
+            }
+            player.SetMoveDir(Vector3.zero);
+            player.SetWalk(false);
+            if (controls != null) controls.enabled = true;
+        }
+
+        // What the cape's cloth made of the cape (its own points, after it joined the mesh's near ones): how many, held
+        // and moving, its triangles, and in how many pieces they hang; every point and triangle into <name>_cloth.txt
+        static void Cloth(Player player, string name)
+        {
+            const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            foreach (SkinnedMeshRenderer r in player.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                foreach (Component c in r.GetComponents<Component>())
+                {
+                    if (c == null || c.GetType().Name != "MagicaCloth") continue;
+                    try
+                    {
+                        object process = c.GetType().GetProperty("Process", all).GetValue(c, null);
+                        object container = process != null ? process.GetType().GetProperty("ProxyMeshContainer", all).GetValue(process, null) : null;
+                        object vm = container != null ? container.GetType().GetField("shareVirtualMesh", all).GetValue(container) : null;
+                        if (vm == null) { note(name + " cloth on " + r.name + ": none built"); continue; }
+                        System.Array pos = Listed(vm, "localPositions", all), att = Listed(vm, "attributes", all), tri = Listed(vm, "triangles", all), lines = Listed(vm, "lines", all);
+                        int n = pos != null ? pos.Length : 0;
+                        int[] root = new int[n];
+                        bool[] used = new bool[n];
+                        for (int i = 0; i < n; i++) root[i] = i;
+                        System.Func<int, int> find = null;
+                        find = i => root[i] == i ? i : (root[i] = find(root[i]));
+                        System.Text.StringBuilder file = new System.Text.StringBuilder();
+                        int[] counts = new int[256];
+                        for (int i = 0; i < n; i++)
+                        {
+                            object v = pos.GetValue(i);
+                            float x = Comp(v, "x"), y = Comp(v, "y"), z = Comp(v, "z");
+                            byte a = att != null && i < att.Length ? (byte)att.GetValue(i).GetType().GetField("Value").GetValue(att.GetValue(i)) : (byte)0;
+                            counts[a]++;
+                            file.Append("v " + x.ToString("F5", System.Globalization.CultureInfo.InvariantCulture) + " " + y.ToString("F5", System.Globalization.CultureInfo.InvariantCulture) + " " + z.ToString("F5", System.Globalization.CultureInfo.InvariantCulture) + " " + a + "\n");
+                        }
+                        int tris = tri != null ? tri.Length : 0;
+                        for (int i = 0; i < tris; i++)
+                        {
+                            object t3 = tri.GetValue(i);
+                            int a = (int)Comp(t3, "x"), b = (int)Comp(t3, "y"), d = (int)Comp(t3, "z");
+                            file.Append("t " + a + " " + b + " " + d + "\n");
+                            if (a >= n || b >= n || d >= n) continue;
+                            used[a] = used[b] = used[d] = true;
+                            root[find(a)] = find(b);
+                            root[find(b)] = find(d);
+                        }
+                        int ln = lines != null ? lines.Length : 0;
+                        for (int i = 0; i < ln; i++)
+                        {
+                            object l2 = lines.GetValue(i);
+                            int a = (int)Comp(l2, "x"), b = (int)Comp(l2, "y");
+                            file.Append("l " + a + " " + b + "\n");
+                            if (a >= n || b >= n) continue;
+                            used[a] = used[b] = true;
+                            root[find(a)] = find(b);
+                        }
+                        HashSet<int> pieces = new HashSet<int>();
+                        int alone = 0;
+                        for (int i = 0; i < n; i++) { if (used[i]) pieces.Add(find(i)); else alone++; }
+                        string kinds = "";
+                        for (int a = 0; a < 256; a++) if (counts[a] > 0) kinds += " attr" + a + "=" + counts[a];
+                        note(name + " cloth on " + r.name + " (" + r.sharedMesh.name + ", " + r.sharedMesh.vertexCount + " mesh points): " + n + " cloth points," + kinds + "; " + tris + " triangles, " + ln + " lines; " + pieces.Count + " piece(s), " + alone + " point(s) on nothing");
+                        File.WriteAllText(Path.Combine(into, name + "_cloth.txt"), file.ToString());
+                    }
+                    catch (System.Exception e) { note(name + " cloth on " + r.name + ": couldn't read (" + e.GetType().Name + " " + e.Message + ")"); }
+                }
+        }
+
+        static System.Array Listed(object owner, string field, System.Reflection.BindingFlags all)
+        {
+            System.Reflection.FieldInfo f = owner.GetType().GetField(field, all);
+            object ex = f != null ? f.GetValue(owner) : null;
+            if (ex == null) return null;
+            System.Reflection.MethodInfo m = ex.GetType().GetMethod("ToArray", System.Type.EmptyTypes);
+            return m != null ? m.Invoke(ex, null) as System.Array : null;
+        }
+
+        static float Comp(object v, string field) { return System.Convert.ToSingle(v.GetType().GetField(field).GetValue(v)); }
 
         // One of it in the inventory: the character's own if it carries one (a new one would go onto that stack,
         // and taking it away again would take the character's), else a new one.

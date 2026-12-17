@@ -19,7 +19,7 @@ def ragged(u):
     # the hem's points: every other column's corner hangs lower, the middle lowest
     c = round((u + 1.0) / 2.0 * COLS)
     return HEM + (0.0 if c % 2 == 0 else 0.085) + 0.05 * abs(u) ** 2
-cape = Cape(body, top=TOP, hem=HEM, rows=14, cols=COLS, width=(0.25, 0.04), hem_of=ragged, folds=0.022, clear=0.025)
+cape = Cape(body, top=TOP, hem=HEM, rows=10, cols=COLS, width=(0.25, 0.04), hem_of=ragged, folds=0.022, clear=0.025)
 cape.lay(g, "Wool")
 looks = {"Wool": material("IoV_RavenCloakWool", (0.16, 0.16, 0.18), 0.92),  # (a taupe tarpaulin in the sun at 0.25, Fable's eighth review)
          "Cord": material("IoV_RavenCloakCord", (0.36, 0.32, 0.28), 1.0)}

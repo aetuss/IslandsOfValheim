@@ -15,7 +15,7 @@ body = Body()
 g = Garment()
 TOP, HEM = 1.72, 0.56  # (to mid-calf: longer, its hem corner jutted out like a shelf and folded into a hole, Fable's eighth review)
 FUR = 0.20   # the mantle's share of the cloak from its top (painted on the cloth: nothing stiff on the cloth)
-cape = Cape(body, top=TOP, hem=HEM, rows=14, cols=10, width=(0.25, 0.03), folds=0.012, clear=0.025,
+cape = Cape(body, top=TOP, hem=HEM, rows=10, cols=10, width=(0.25, 0.03), folds=0.012, clear=0.025,
             puff=lambda t: 0.022 * max(0.0, 1.0 - t / FUR) ** 0.7)   # (the fur standing out a little at the top)
 cape.lay(g, "Wool")
 looks = {"Wool": material("IoV_EinherjarCloakWool", (0.34, 0.11, 0.12), 0.92),  # (towards wine: orange in the sun, Fable's eighth review)
