@@ -168,6 +168,7 @@ namespace IslandsOfValheim
             if (beacon != null) yield return Climb();
             if (beacon != null) yield return Opening();
             if (beacon != null) yield return Walls();
+            if (beacon != null) yield return CloseUps();
             if (beacon != null) yield return Light();
 
             // back
@@ -439,6 +440,32 @@ namespace IslandsOfValheim
                 while (Realtime - from < 2f) { player.SetLookDir(beacon.transform.TransformDirection(look.normalized), 0f); player.SetControls(Vector3.zero, false, false, false, false, false, false, false, false, false, false, false); yield return null; }
                 ScreenCapture.CaptureScreenshot(Path.Combine(dir, names[i] + suffix + ".png"));
                 yield return Wait(0.6f);
+                if (i == 0)
+                {
+                    // (the same, the player hidden: is what shows by the wall the player's own, 2026-12-18's check)
+                    List<Renderer> body = new List<Renderer>();
+                    foreach (Renderer r in player.GetComponentsInChildren<Renderer>(true)) if (r != null && r.enabled) { r.enabled = false; body.Add(r); }
+                    yield return Wait(0.3f);
+                    ScreenCapture.CaptureScreenshot(Path.Combine(dir, names[i] + suffix + "_noplayer.png"));
+                    yield return Wait(0.6f);
+                    foreach (Renderer r in body) r.enabled = true;
+                    if (suffix == "")
+                    {
+                        // whatever is drawn inside the shaft up there, but the lighthouse's own: what showed by the wall
+                        List<string> found = new List<string>();
+                        foreach (Renderer r in Object.FindObjectsOfType<Renderer>())
+                        {
+                            if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                            Vector3 c = beacon.transform.InverseTransformPoint(r.bounds.center);
+                            if (new Vector2(c.x, c.z).magnitude > 2.3f || c.y < 7f || c.y > 11.5f) continue;
+                            Transform root = r.transform;
+                            while (root.parent != null) root = root.parent;
+                            found.Add(r.GetType().Name + " " + r.name + " of " + root.name + (r.sharedMaterial != null ? " [" + r.sharedMaterial.name + "]" : "") + " at " + c.ToString("F2") + " size " + r.bounds.size.ToString("F2"));
+                        }
+                        Note("  drawn in the shaft 7 to 11.5 m up: " + found.Count);
+                        foreach (string s in found) Note("    " + s);
+                    }
+                }
                 Note("  " + names[i] + suffix + " (standing at " + y.ToString("F1") + ", the camera " + CameraOut() + ")");
             }
             if (gc != null) gc.enabled = false;
@@ -541,6 +568,40 @@ namespace IslandsOfValheim
             if (control != null) control.enabled = true;
             Traverse.Create(player).Field("m_debugFly").SetValue(true);
         }
+        // ---- close by: the wood and the roof at about a metre (2026-12-18's check: the game's wood pictures were coarse
+        // blocks there), the door shut, by day ----
+
+        static IEnumerator CloseUps()
+        {
+            yield return State("day_unlit");
+            float top = IsletLighthouses.LandingY;
+            float deg = landing > -999f ? landing - 160f : 0f, y;
+            // the stair's handrail and its posts, from the stair a little above
+            if (GroundAt(Ring(deg, 1.45f, 8f), out y))
+                yield return Shoot("cu_1_handrail", Local(Ring(deg - 14f, 1.55f, y + 1.55f), false), Local(Ring(deg, 0.93f, y + 0.85f), false));
+            // the gallery's rail and posts, from the gallery
+            if (bay > -999f)
+            {
+                yield return Shoot("cu_2_gallery_rail", Local(Ring(bay + 18f, 2.75f, top + 1.45f), false), Local(Ring(bay + 30f, 3.65f, top + 0.6f), false));
+                // a post of the lantern room's doorway and the head beam, from inside
+                yield return Shoot("cu_3_lantern_post", Local(Ring(bay - 40f, 1.2f, top + 1.6f), false), Local(Ring(bay - 22.5f, 2.1f, top + 1.7f), false));
+                // the roof's eave and shingles, from the gallery looking up and along
+                yield return Shoot("cu_6_roof_from_gallery", Local(Ring(bay + 60f, 3.55f, top + 1.7f), false), Local(Ring(bay + 85f, 2.6f, IsletLighthouses.EaveY + 0.5f), false));
+                // the soffit boards over the lantern room
+                yield return Shoot("cu_7_ceiling", Local(Ring(bay + 180f, 0.6f, top + 1.5f), false), Local(Ring(bay + 120f, 1.4f, IsletLighthouses.EaveY), false));
+            }
+            // the lantern room's floor, looking down at it
+            if (landing > -999f)
+                yield return Shoot("cu_4_lantern_floor", Local(Ring(landing + 55f, 1.45f, top + 1.15f), false), Local(Ring(landing + 75f, 1.45f, top), false));
+            // the door, shut, from outside
+            ZNetView v = beacon.GetComponent<ZNetView>();
+            if (v != null && v.IsValid()) { if (!v.IsOwner()) v.ClaimOwnership(); v.GetZDO().Set(LighthouseDoor.OpenKey, false); }
+            yield return Wait(1.5f);
+            yield return Shoot("cu_5_door", Local(new Vector3(0.35f, 1.65f, IsletLighthouses.PlinthR + 0.6f), false), Local(new Vector3(0f, 1.45f, 2.7f), false));
+            if (v != null && v.IsValid()) v.GetZDO().Set(LighthouseDoor.OpenKey, true);
+            yield return Wait(1f);
+        }
+
         // ---- lighting it ----
 
         static IEnumerator Light()
@@ -632,6 +693,12 @@ namespace IslandsOfValheim
                 yield return State("night_lit");
                 ScreenCapture.CaptureScreenshot(Path.Combine(dir, "zz_3_at_the_brazier_lit_night.png"));
                 yield return Wait(0.6f);
+                // the fire itself, close, by night and by day (our own: no blue foot, no blocks)
+                Vector3 bowlAt = door.transform.position;
+                Vector3 eye = Local(Ring(bAng + 38f, 1.55f, IsletLighthouses.LandingY + 1.45f), false);
+                yield return Shoot("zz_4_fire_close_night", eye, bowlAt + Vector3.up * 0.25f);
+                yield return State("day_lit");
+                yield return Shoot("zz_5_fire_close_day", eye, bowlAt + Vector3.up * 0.25f);
                 Note("  zz_1..3 at the brazier; creatures near now " + Creatures());
             }
             if (gc != null) gc.enabled = false;

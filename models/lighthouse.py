@@ -312,11 +312,16 @@ inner.append(round_metres(inward(inside)))
 flags = facing(lathe([(R_IN + 0.02, PLINTH_TOP + 0.003), (0.0, PLINTH_TOP + 0.003)], SEG, caps=False), lambda f: f.normal.z > 0)
 inner.append(plain(flags))
 # the door's way through the wall: its sides and head, stones from the outside face to the inside
-WAY_Y0, WAY_Y1 = -(SHAFT_R0 + 0.075), -(R_IN - 0.25)   # (in to the inside wall's face and past it: they stopped short of it, and through the gap you saw out, the user's try, 2026-12-18)
+# (in to the inside wall's face, where its cut edge is, 22.5 degrees either side of the door's way: they stopped short
+# of it and you saw out through the gap, the user's try; then 0.25 m past it, a frame standing out of the wall whose
+# courses didn't run on, the check of 2026-12-18. Now flush: the jambs end at the wall's cut edge, the head is a piece
+# of the round wall's own curve; all on the inside's masonry in metres, its courses level with the wall's)
+DOOR_CUT = math.radians(22.5)
+WAY_Y0, WAY_Y1 = -(SHAFT_R0 + 0.075), -R_IN * math.cos(DOOR_CUT)
 WAY_Y, WAY_D = (WAY_Y0 + WAY_Y1) / 2, WAY_Y1 - WAY_Y0
 for side in (-1, 1):
-    inner.append(plain(block((side * (DOOR_W / 2 + 0.20), WAY_Y, (PLINTH_TOP + DOOR_TOP) / 2), (0.40, WAY_D, DOOR_TOP - PLINTH_TOP), 0.0, 0.004)))  # (to the inside wall's cut edge; what you bump into, the Col, stops short of the room)
-inner.append(plain(block((0.0, WAY_Y, DOOR_TOP + 0.14), (DOOR_W + 0.60, WAY_D, 0.28), 0.0, 0.004)))  # (no wider than the lintel: its ends stood out over it as dark blades)
+    inner.append(plain(block((side * (DOOR_W / 2 + 0.20), WAY_Y, (PLINTH_TOP + DOOR_TOP) / 2), (0.40, WAY_D, DOOR_TOP - PLINTH_TOP), 0.0, 0.0)))  # (what you bump into, the Col, stops short of the room)
+inner.append(plain(sector(R_IN, SHAFT_R0 + 0.075, -math.pi / 2 - DOOR_CUT, -math.pi / 2 + DOOR_CUT, DOOR_TOP, DOOR_TOP + 0.28, 6)))
 # a course standing out where the tower ends, under the corbels; the corbels in two steps; the core up to the gallery
 # (the course a closed ring, no caps: with caps its ends were two stone discs right across the stair, 9.7 and 10 m up,
 # drawn but not solid, the "closed place you go through" the user saw from the first, 2026-12-18)
@@ -325,7 +330,7 @@ for i in range(16):
     a = math.tau * (i + 0.5) / 16
     stone.append(win_box(radial(SHAFT_R1 + 0.22, SHAFT_TOP + 0.19, (0.87, 0.49, 0.38), a, 0.01), STONE_WIN, S()))
     stone.append(win_box(radial(SHAFT_R1 + 0.55, SHAFT_TOP + 0.62, (1.38, 0.55, 0.46), a, 0.01), STONE_WIN, S()))
-stone.append(win_cyl(ring(R_IN + 0.02, SHAFT_R1 + 0.02, SHAFT_TOP, DECK_Z0, SEG), SHAFT_R1, STONE_WIN, S(), cell=(4 * math.tau * SHAFT_R1 / SEG, 1.0), z0=SHAFT_TOP))
+stone.append(win_cyl(ring(R_IN + 0.15, SHAFT_R1 + 0.02, SHAFT_TOP, DECK_Z0, SEG), SHAFT_R1, STONE_WIN, S(), cell=(4 * math.tau * SHAFT_R1 / SEG, 1.0), z0=SHAFT_TOP))  # (its inside face well behind the inside wall's: 2 cm apart they flickered, the game's stone showing through it in points, seen from the stair, the check of 2026-12-18)
 
 # the door at its foot: heavy jamb stones and a lintel standing out of the round wall, steps up to it
 front = -shaft_r(1.4)
@@ -450,7 +455,7 @@ sill_in = bmesh.new()
 _cols = []
 for i in range(15):  # (the stone's own fourteen facets, each a centimetre in front: finer, its middles fell behind the stone's flat faces, unseen)
     a = GALLERY_BAY + BAY + (math.tau - 2 * BAY) * i / 14
-    _cols.append((sill_in.verts.new(((LANT_IN - 0.01) * math.cos(a), (LANT_IN - 0.01) * math.sin(a), DECK_Z1)),
+    _cols.append((sill_in.verts.new(((LANT_IN - 0.01) * math.cos(a), (LANT_IN - 0.01) * math.sin(a), DECK_Z0)),  # (down to the inside wall's top: from DECK_Z1 a slit of sky showed under it, seen from the stair, the user's try, 2026-12-18)
                   sill_in.verts.new(((LANT_IN - 0.01) * math.cos(a), (LANT_IN - 0.01) * math.sin(a), SILL_Z - 0.10))))
 for (b0, t0), (b1, t1) in zip(_cols, _cols[1:]):
     sill_in.faces.new((b0, b1, t1, t0))
@@ -478,22 +483,33 @@ def at_brazier(bm):
 STAND = [(0.0, DECK_Z1 - 0.01), (0.40, DECK_Z1 - 0.01), (0.40, DECK_Z1 + 0.10), (0.29, DECK_Z1 + 0.16), (0.27, BOWL_Z - 0.08), (0.33, BOWL_Z - 0.03), (0.33, BOWL_Z), (0.0, BOWL_Z)]
 inner.append(at_brazier(plain(lathe(STAND, 12))))
 iron.append(at_brazier(lathe([(0.0, BOWL_Z - 0.01), (0.20, BOWL_Z - 0.01), (0.31, BOWL_Z + 0.11), (0.35, BOWL_Z + 0.18), (0.38, BOWL_Z + 0.19), (0.38, BOWL_Z + 0.22), (0.30, BOWL_Z + 0.21), (0.24, BOWL_Z + 0.12), (0.0, BOWL_Z + 0.09)], 10, caps=False)))
-for k in range(7):  # cold coals in it (the game's glowing ones lie on them, lit)
-    a = math.tau * k / 7 + 0.3
-    rr = 0.06 + 0.14 * (k % 3) / 2
-    soot.append(at_brazier(block((rr * math.cos(a), rr * math.sin(a), BOWL_Z + 0.12 + 0.02 * (k % 2)), (0.11, 0.09, 0.07), a, 0.015)))
+# our own fire basket (2026-12-18, the check: the game's brazier flames were a blocky pink and blue blob): iron bars
+# rising from the bowl's rim, flaring out and curling in, a ring round them; the coals in it, cold, and their glowing
+# twins (Embers: the mod shows them only while it burns)
+embers = []
+BARS = 10
+for k in range(BARS):
+    a = math.tau * k / BARS
+    pts = [(rr * math.cos(a), rr * math.sin(a), z) for rr, z in ((0.36, BOWL_Z + 0.17), (0.42, BOWL_Z + 0.34), (0.43, BOWL_Z + 0.48), (0.39, BOWL_Z + 0.58), (0.33, BOWL_Z + 0.60))]
+    iron.append(at_brazier(tube(pts, 0.016, 4)))
+iron.append(at_brazier(tube([(0.43 * math.cos(math.tau * i / 20), 0.43 * math.sin(math.tau * i / 20), BOWL_Z + 0.46) for i in range(20)], 0.014, 4, closed=True)))
+for k in range(9):
+    a = math.tau * k / 9 + 0.3
+    rr = 0.05 + 0.15 * (k % 3) / 2
+    c = (rr * math.cos(a), rr * math.sin(a), BOWL_Z + 0.12 + 0.025 * (k % 2))
+    soot.append(at_brazier(block(c, (0.11, 0.09, 0.07), a, 0.015)))
+    embers.append(at_brazier(block(c, (0.118, 0.098, 0.076), a, 0.015)))
 braz_mark = [at_brazier(box((0.0, 0.0, 1.0), (0.03, 0.03, 0.03)))]  # (low: the mod reads only where it is round, and skips a part more than 10 m from the foot)
 # the sconces: where the mod hangs the game's wall torch, always burning (the inside was a dim blue climb, 2026-12-18):
-# five on the inside wall, 2.4 m over the stair under each, every 130 degrees of it (the last under the wall's top),
-# and one on the lantern room's post past where the stair comes up. A small box at each, where it meets the wall; the
-# mod reads its points (all of them: this part's bounds would be skipped, high)
+# six on the inside wall, 2.4 m over the stair under each (the last kept under the wall's top). A small box at each,
+# where it meets the wall; the mod reads its points (all of them: this part's bounds would be skipped, high)
+# (2026-12-18, the check: the sixth no longer up on the lantern room's doorway post, where an unlit tower showed its
+# flame out at sea; all six inside the shaft, the last just past the floor's edge, under the opening, below the
+# shaft's top)
 sconce_mark = []
-for f in (0.10, 0.26, 0.42, 0.58, 0.72):
+for f in (0.08, 0.22, 0.36, 0.50, 0.63, 0.775):
     a = STAIR_START + f * TURNS * math.tau
-    sconce_mark.append(mx(box(((R_IN - 0.01) * math.cos(a), (R_IN - 0.01) * math.sin(a), stair_z(a) + 2.4), (0.03, 0.03, 0.03))))
-_post = min((math.tau * (i + 0.5) / POSTS for i in range(POSTS)), key=lambda p: abs(((p - (STAIR_TOP + math.radians(55.0))) + math.pi) % math.tau - math.pi))
-_post_r = (LANT_R + LANT_IN) / 2 - 0.11 - 0.01   # (the post's inside face)
-sconce_mark.append(mx(box((_post_r * math.cos(_post), _post_r * math.sin(_post), DECK_Z1 + 1.85), (0.03, 0.03, 0.03))))
+    sconce_mark.append(mx(box(((R_IN - 0.01) * math.cos(a), (R_IN - 0.01) * math.sin(a), min(stair_z(a) + 2.4, DECK_Z0 - 0.30)), (0.03, 0.03, 0.03))))
 # the roof: a cone of shingles in courses (each course's lower edge standing out over the one below), a little flare
 # at the eave; under it a soffit, and rafter ends
 def roof_line(t):
@@ -501,7 +517,16 @@ def roof_line(t):
     z = EAVE_Z + (APEX_Z - EAVE_Z) * (t ** 1.08)
     return r, z
 COURSES = 6
-prof = [(0.0, EAVE_Z - 0.05), (EAVE_R - 0.15, EAVE_Z - 0.07), (EAVE_R + 0.02, EAVE_Z - 0.10)]
+# (the soffit boards under it, our timber: seen from the lantern room it was the shingles' picture, coarse blocks, the
+# check of 2026-12-18)
+soffit = lathe([(0.0, EAVE_Z - 0.05), (EAVE_R - 0.15, EAVE_Z - 0.07), (EAVE_R + 0.02, EAVE_Z - 0.10)], 20, caps=False)
+soffit = facing(soffit, lambda f: f.normal.z < 0)
+_lay = _uv_layer(soffit)
+for f in soffit.faces:
+    for l in f.loops:
+        l[_lay].uv = (l.vert.co.x, l.vert.co.y)  # (boards all one way across it)
+timber.append(soffit)
+prof = [(EAVE_R + 0.02, EAVE_Z - 0.10)]
 for k in range(COURSES):
     t0, t1 = k / COURSES * 0.92, (k + 1) / COURSES * 0.92
     r0, z0 = roof_line(t0)
@@ -511,7 +536,29 @@ for k in range(COURSES):
     prof.append((r1 + 0.01, z1 - 0.02))
 rt, zt = roof_line(0.92)
 prof += [(rt * 0.6, zt + 0.08), (0.05, APEX_Z - 0.02), (0.0, APEX_Z)]
-roof.append(win_cone(lathe(prof, 20, caps=False), APEX_Z, ROOF_WIN, S()))
+# our own shingles' picture (lighthouse_shingle_tex: rows of 0.25 m): v up the slope, each course of the roof three rows,
+# a course's foot on a row's foot, the rows level all round; u across in metres, each face placed round by its middle
+_r0, _z0 = roof_line(0.0)
+_r1, _z1 = roof_line(0.92 / COURSES)
+_COURSE_L = math.hypot(_r1 - _r0, _z1 - _z0)
+_D0 = math.hypot(_r0 + 0.07, APEX_Z - (_z0 - 0.07 * 0.6))   # the first course's foot, from the apex
+def roof_rows(bm):
+    lay = _uv_layer(bm)
+    down = Vector((0.0, 0.0, -1.0))
+    bm.normal_update()
+    for f in bm.faces:
+        n = f.normal
+        c = f.calc_center_median()
+        g = down - n * down.dot(n)
+        g = g.normalized() if g.length > 1e-6 else Vector((1.0, 0.0, 0.0))
+        across = n.cross(g).normalized()
+        u0 = math.atan2(c.y, c.x) * math.hypot(c.x, c.y)
+        for l in f.loops:
+            co = l.vert.co
+            d = math.hypot(math.hypot(co.x, co.y), APEX_Z - co.z)
+            l[lay].uv = (u0 + (co - c).dot(across), (_D0 - d) * 0.75 / _COURSE_L)
+    return bm
+roof.append(roof_rows(lathe(prof, 20, caps=False)))
 for i in range(20):
     a = math.tau * (i + 0.25) / 20
     timber.append(grain(radial(EAVE_R - 0.30, EAVE_Z - 0.17, (0.65, 0.12, 0.14), a, 0.005)))
@@ -540,7 +587,7 @@ far_timber = [grain(lathe([(0.0, DECK_Z0 - 0.05), (DECK_R, DECK_Z0 - 0.05), (DEC
               grain_round(ring(LANT_IN, LANT_R + 0.05, HEAD_Z0, HEAD_Z1, 10), LANT_R)]
 far_soot = [plain(lathe([(0.0, SILL_Z), (LANT_R - 0.06, SILL_Z), (LANT_R - 0.06, HEAD_Z0), (0.0, HEAD_Z0)], 10))]
 far_glow = [uv_up(lathe([(LANT_R - 0.04, SILL_Z + 0.02), (LANT_R - 0.04, HEAD_Z0 - 0.02)], 10, caps=False), SILL_Z, HEAD_Z0)]
-far_roof = [win_cone(lathe([(0.0, EAVE_Z - 0.05), (EAVE_R + 0.03, EAVE_Z - 0.08), roof_line(0.33), roof_line(0.66), (0.0, APEX_Z)], 10, caps=False), APEX_Z, ROOF_WIN, S())]
+far_roof = [roof_rows(lathe([(0.0, EAVE_Z - 0.05), (EAVE_R + 0.03, EAVE_Z - 0.08), roof_line(0.33), roof_line(0.66), (0.0, APEX_Z)], 10, caps=False))]
 
 # ================= what you walk on and bump into (Col: never drawn) =================
 col = []
@@ -614,7 +661,7 @@ ROOF_LOOK = ((0.30, 0.24, 0.18), 0.90, 0.0)
 GLOW_COL = (1.0, 0.55, 0.22)
 parts = [("Stone", stone, STONE_LOOK, None), ("Inner", inner, STONE_LOOK, None), ("Flag", flag, STONE_LOOK, None), ("Timber", timber, WOOD, None), ("Door", door, DARK_WOOD, None), ("DoorIron", door_iron, DARK_IRON, None),
          ("Roof", roof, ROOF_LOOK, None), ("Iron", iron, DARK_IRON, None), ("Bronze", bronze, DARK_BRONZE, None), ("Soot", soot, SOOT_LOOK, None),
-         ("Slit", slit, SLIT_LOOK, None), ("Glow", glow, ((0.95, 0.62, 0.30), 0.9, 0.0), GLOW_COL), ("Hinge", hinge, DARK_IRON, None), ("BrazierMark", braz_mark, DARK_IRON, None), ("SconceMarks", sconce_mark, DARK_IRON, None), ("Col", col, SLIT_LOOK, None),
+         ("Slit", slit, SLIT_LOOK, None), ("Glow", glow, ((0.95, 0.62, 0.30), 0.9, 0.0), GLOW_COL), ("Hinge", hinge, DARK_IRON, None), ("BrazierMark", braz_mark, DARK_IRON, None), ("SconceMarks", sconce_mark, DARK_IRON, None), ("Embers", embers, ((0.55, 0.16, 0.04), 0.4, 0.0), (1.0, 0.38, 0.08)), ("Col", col, SLIT_LOOK, None),
          ("FarStone", far_stone, STONE_LOOK, None), ("FarTimber", far_timber, WOOD, None), ("FarRoof", far_roof, ROOF_LOOK, None),
          ("FarSoot", far_soot, SOOT_LOOK, None), ("FarGlow", far_glow, ((0.95, 0.62, 0.30), 0.9, 0.0), GLOW_COL)]
 for name, bms, look, glow_col in parts:
@@ -635,5 +682,9 @@ print("IoV lighthouse near triangles:", near)
 # the inside's own masonry picture (models/_masonry.py; the mod draws the Inner part with it)
 from _masonry import masonry
 masonry(os.path.join(out, "lighthouse_tex.png"))
+# and its own wood and shingles (models/_woodpics.py; the mod draws Timber and Door, and Roof, with them)
+from _woodpics import wood, shingles
+wood(os.path.join(out, "lighthouse_wood_tex.png"))
+shingles(os.path.join(out, "lighthouse_shingle_tex.png"))
 export(out, "lighthouse", icon_from=(0.55, -0.80, 0.25), icon_roll=0.0, painted=True)
 pictures(out, "lighthouse", (0.0, 0.0, 5.5), 12.0)

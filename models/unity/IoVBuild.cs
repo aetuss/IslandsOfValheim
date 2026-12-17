@@ -39,9 +39,10 @@ public static class IoVBuild
                 texture.mipmapEnabled = true;
                 texture.wrapMode = TextureWrapMode.Clamp;
                 texture.filterMode = FilterMode.Point; // (pixel by pixel, as the game's own pictures)
-                if (path.EndsWith("lighthouse_tex.png"))
+                if (Path.GetFileName(path).StartsWith("lighthouse_"))
                 {
-                    // (the lighthouse's inside masonry: tiled over its walls and steps, smooth close by, no square pixels at 1 m)
+                    // (the lighthouse's own pictures, its inside masonry, its wood and shingles: tiled over its parts,
+                    // smooth close by, no square pixels at 1 m)
                     texture.wrapMode = TextureWrapMode.Repeat;
                     texture.filterMode = FilterMode.Trilinear;
                     texture.anisoLevel = 4;

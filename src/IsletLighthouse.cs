@@ -32,6 +32,9 @@ namespace IslandsOfValheim
             internal Vector4 Place;
             internal bool Own;
             internal Color Tint = Color.white; // (times the material's own colour)
+            // our own picture in the bundle for it instead of the piece's (512 px a metre, tiled: models/_masonry.py,
+            // models/_woodpics.py), its unwrapping in plain metres; the piece's material otherwise, its shader and shine
+            internal string Picture;
             internal Look(string piece, Vector4 place) { Piece = piece; Place = place; }
             internal Look(string piece) { Piece = piece; Own = true; }
         }
@@ -50,11 +53,13 @@ namespace IslandsOfValheim
                 // (inside, close by: the same stone at twice the density (the model's inside window half the size), and
                 // the steps and floors the game's stone floor's flags, its own sharper picture, 2 m to it; the game's low
                 // pictures were blocks on the stair, 2026-12-18)
-                Inner = new Look("stone_wall_4x2", new Vector4(2f / 5.3f, 2f / 5.3f, 0.004f, 0.012f)),
+                Inner = new Look("stone_wall_4x2", new Vector4(2f / 5.3f, 2f / 5.3f, 0.004f, 0.012f)) { Picture = Model + "_tex" },
                 Flag = new Look("stone_floor_2x2", new Vector4(0.5f, 0.5f, 0f, 0f)),
-                Timber = new Look("wood_pole2"),
-                Door = new Look("wood_door") { Tint = new Color(0.72f, 0.64f, 0.56f) }, // (the plain door too orange and clean beside the stone, Fable's review)
-                Roof = new Look("darkwood_roof", new Vector4(1f / 5.08f, 1f / 5.08f, 0.02f, 0f)) } },
+                // (the wood and the shingles on our own pictures too, coloured as the game's: its 128 px planks and
+                // shingles were coarse blocks on the rails, posts, floor, door and roof close by, the check of 2026-12-18)
+                Timber = new Look("wood_pole2") { Picture = Model + "_wood_tex" },
+                Door = new Look("wood_door") { Tint = new Color(0.72f, 0.64f, 0.56f), Picture = Model + "_wood_tex" }, // (the plain door too orange and clean beside the stone, Fable's review)
+                Roof = new Look("darkwood_roof", new Vector4(1f / 5.08f, 1f / 5.08f, 0.02f, 0f)) { Picture = Model + "_shingle_tex" } } },
         };
 
         // The lantern room's measures in the prefab's space (y up, the door at +z): from models/lighthouse.py.
@@ -136,12 +141,13 @@ namespace IslandsOfValheim
                 string role = isFar ? part.Substring(3) : part;
                 Material m = role == "Glow" ? glow : MaterialFor(role, palette, looks, part);
                 r.sharedMaterial = m;
-                r.shadowCastingMode = role == "Glow" || role == "Soot" ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
+                r.shadowCastingMode = role == "Glow" || role == "Soot" || role == "Embers" ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
                 if (role == "Glow")
                 {
                     r.transform.SetParent(lit.transform, true);
                     (isFar ? farGlowing : glowing).Add(r);
                 }
+                if (role == "Embers") r.transform.SetParent(lit.transform, true); // (the coals aglow, only while it burns)
                 (isFar ? far : near).Add(r);
             }
             Sconces(go, sconces, near);
@@ -231,15 +237,16 @@ namespace IslandsOfValheim
             if (m.HasProperty("_Color")) m.SetColor("_Color", m.GetColor("_Color") * look.Tint);
             // (no holes cut where the picture's alpha is low: the stone floor's flags are cut at their worn edges, and on
             // the steps they showed as torn holes, the user's try, 2026-12-18)
-            if (role == "Flag" || role == "Inner" || role == "Stone")
+            if (role == "Flag" || role == "Inner" || role == "Stone" || look.Picture != null)
             {
                 if (m.HasProperty("_Cutoff")) m.SetFloat("_Cutoff", 0f);
                 m.DisableKeyword("_ALPHATEST_ON");
             }
-            // the inside on our own masonry picture (models/_masonry.py, in the bundle as lighthouse_tex): 512 px a metre,
-            // smooth, opaque; its own flatness for the game's stone's bumps (2026-12-18: the game's 128 px stone was
-            // coarse blocks close by, and holes where its alpha was low)
-            Texture2D own = role == "Inner" ? Models.Texture(Model + "_tex") : null;
+            // on our own picture (the inside's masonry, the wood, the shingles): 512 px a metre over 2 m, tiled, smooth,
+            // opaque; its own flatness for the game's bumps, which were drawn for its own picture (2026-12-18: the
+            // game's 128 px pictures were coarse blocks close by, and holes where their alpha was low)
+            Texture2D own = look.Picture != null ? Models.Texture(look.Picture) : null;
+            if (look.Picture != null && own == null) Plugin.Log.LogWarning("Lighthouse: no " + look.Picture + " in the bundle; its " + role.ToLowerInvariant() + " on the game's picture");
             if (own != null)
             {
                 m.mainTexture = own;
@@ -287,29 +294,15 @@ namespace IslandsOfValheim
         // the game's light-lod dims it with distance, as its fires'). Lit from inside: the windows show it.
         static void Fire(Transform lit, Vector3 at)
         {
-            // the game's brazier's: its glowing coals, its flames and their flare (the soft glow round a fire that
-            // shows it from afar: bigger here, a lighthouse's), and its crackle
+            // our own fire (2026-12-18, the check: the game's brazier flames, drawn through its gradient map from a low
+            // flipbook, were a blocky pink and blue blob by night, the first thing a player sees on lighting it): soft
+            // warm flames in the basket, sparks, a smoke column from the roof's top seen from afar; the coals aglow are
+            // the model's Embers. Only the game's crackle is borrowed.
+            LighthouseFire.Make(lit, new Vector3(at.x, BowlTop, at.z), new Vector3(0f, ApexY + 0.35f, 0f));
             GameObject brazier = PrefabManager.Instance.GetPrefab("piece_brazierfloor01");
             Fireplace fire = brazier != null ? brazier.GetComponent<Fireplace>() : null;
             Transform high = fire != null && fire.m_enabledObjectHigh != null ? fire.m_enabledObjectHigh.transform : null;
-            Part(fire != null ? fire.m_enabledObject : null, lit, "IoV_LighthouseCoals", at, BowlTop);
-            // (the brazier's flames as the game burns them, blue at their foot; its older, plain ones only if those are gone:
-            // they washed out as badly against the lit room, the tour's side by side with the game's brazier, 2026-12-17)
-            Transform flameSource = high != null ? (high.Find("fx_Brazier_flames") ?? high.Find("Particles")) : null;
-            GameObject flames = Part(flameSource != null ? flameSource.gameObject : null, lit, "IoV_LighthouseFlames", at, FlamesY); // (up over the bowl's rim, to show over the sill)
             Part(high != null && high.Find("sfx_fire_loop") != null ? high.Find("sfx_fire_loop").gameObject : null, lit, "IoV_LighthouseCrackle", at, BowlTop + 0.6f);
-            if (flames != null)
-                foreach (ParticleSystem p in flames.GetComponentsInChildren<ParticleSystem>(true))
-                {
-                    ParticleSystem.MainModule main = p.main;
-                    if (p.name == "flare") p.gameObject.SetActive(false); // (its flare is hidden in the room anyway; the far glow is the far look's, LighthouseFlicker)
-                    else
-                    {
-                        p.gameObject.SetActive(true); // (the older ones are off in the game's brazier)
-                        main.startLifetimeMultiplier *= FlameLife;
-                    }
-                }
-            if (flames == null) Plugin.Log.LogWarning("Lighthouse: no brazier flames found; its lantern room only glows");
             GameObject glow = new GameObject("IoV_LighthouseGlow");
             glow.transform.SetParent(lit, false);
             glow.transform.localPosition = new Vector3(at.x * 0.5f, RoomMiddle, at.z * 0.5f); // (between the fire and the room's middle)
@@ -352,8 +345,9 @@ namespace IslandsOfValheim
         // Light inside: the game's wall torch (its iron and torch, its flame, its light) at each marker on the inside wall,
         // facing the tower's axis, always burning and wanting no fuel (2026-12-18: the climb was a dim blue). Its look
         // only: no piece, no warmth to rest by, no collider to catch the player or the camera; a soft light that stops
-        // short of the outside (its walls lit from inside only face in). The one up in the lantern room without its flare,
-        // so the tower doesn't look lit out at sea when it isn't.
+        // short of the outside (its walls lit from inside only face in). All inside the shaft (one up in the lantern room
+        // showed its flame out at sea on an unlit tower, the check of 2026-12-18); the topmost, under the floor's opening,
+        // without its flare.
         static void Sconces(GameObject go, List<Vector3> marks, List<Renderer> near)
         {
             if (marks.Count == 0) { Plugin.Log.LogWarning("Lighthouse: no sconce markers; its inside unlit"); return; }
@@ -366,7 +360,7 @@ namespace IslandsOfValheim
             int n = 0;
             foreach (Vector3 at in marks)
             {
-                bool high = at.y > LandingY;
+                bool high = at.y > 10f; // (the last, under the floor's opening: its flare would show up in the lantern room)
                 Vector3 inward = new Vector3(-at.x, 0f, -at.z).normalized;
                 GameObject holder = new GameObject("IoV_LighthouseSconce" + n++);
                 holder.transform.SetParent(go.transform, false);
@@ -407,9 +401,6 @@ namespace IslandsOfValheim
         }
 
         internal static float SconceRange = 7.5f, SconceIntensity = 1.4f; // (6.5 and 1.3 left the stair between two of them a dim purple by night)
-
-        // How long the lantern room's flames live, of the brazier's (so they stay in the room).
-        internal static float FlameLife = 1f;
 
         // A copy of a part of the game's fire, at that height in the lantern room, on.
         static GameObject Part(GameObject from, Transform lit, string name, Vector3 at, float y)
