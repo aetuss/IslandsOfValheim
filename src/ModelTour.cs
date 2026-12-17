@@ -105,6 +105,26 @@ namespace IslandsOfValheim
             before = new List<ItemDrop.ItemData>(inventory.GetAllItems());
             List<ItemDrop.ItemData> wore = new List<ItemDrop.ItemData>(inventory.GetEquippedItems());
             note("the character at " + stood.ToString("F1") + ", " + before.Count + " things carried, " + wore.Count + " worn, " + inventory.GetEmptySlots() + " slots free");
+            // (the character in the sea, as iovtest wakes in iovada: nothing can be put on while swimming, and the first
+            // 2.4.1 tour wore nothing; taken to the nearest flat dry land first)
+            if (player.IsSwimming() || player.transform.position.y < ZoneSystem.instance.m_waterLevel + 0.5f)
+            {
+                Vector3 land;
+                if (DryLand(player.transform.position, out land))
+                {
+                    note("in the sea: taken to dry land at " + land.ToString("F1"));
+                    player.TeleportTo(land, player.transform.rotation, true);
+                    yield return Wait(1f);
+                    float waited = 0f;
+                    while (player.IsTeleporting() && waited < 30f) { yield return Wait(0.5f); waited += 0.5f; }
+                    yield return Wait(3f);
+                    note("now at " + player.transform.position.ToString("F1") + (player.IsSwimming() ? ", still swimming" : ", on its feet"));
+                    // (the tour's place is here now: its things laid down and the sets worn round it, not out at sea)
+                    stood = player.transform.position;
+                    turned = player.transform.rotation;
+                }
+                else note("in the sea, and no dry land found near");
+            }
             Day(0.5f);
 
             // 1) the icons, in the inventory: as many at a time as there's room for
@@ -436,6 +456,33 @@ namespace IslandsOfValheim
         }
 
         static void Take(Inventory inventory, ItemDrop.ItemData item) { if (!before.Contains(item)) inventory.RemoveItem(item); }
+
+        // the nearest flat dry land to from (the world's own heights), a little above the sea, within 600 m
+        static bool DryLand(Vector3 from, out Vector3 land)
+        {
+            land = from;
+            WorldGenerator w = WorldGenerator.instance;
+            if (w == null) return false;
+            float water = ZoneSystem.instance.m_waterLevel;
+            for (float r = 8f; r <= 600f; r += 8f)
+                for (int k = 0; k < 24; k++)
+                {
+                    float a = k * Mathf.PI * 2f / 24f;
+                    Vector3 p = from + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r;
+                    float h = w.GetHeight(p.x, p.z);
+                    if (h < water + 2f || h > water + 30f) continue;
+                    bool flat = true;
+                    for (int j = 0; j < 4 && flat; j++)
+                    {
+                        float b = j * Mathf.PI / 2f;
+                        if (Mathf.Abs(w.GetHeight(p.x + Mathf.Cos(b) * 3f, p.z + Mathf.Sin(b) * 3f) - h) > 1.2f) flat = false;
+                    }
+                    if (!flat) continue;
+                    land = new Vector3(p.x, h + 0.5f, p.z);
+                    return true;
+                }
+            return false;
+        }
 
         static void Day(float time)
         {
