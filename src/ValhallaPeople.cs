@@ -63,7 +63,7 @@ namespace IslandsOfValheim
             making = null;
             // (a farewell left in the middle: she goes with it)
             if (farewellOf != null && farewellOf.GetComponent<ZNetView>() != null && farewellOf.GetComponent<ZNetView>().IsOwner() && ZNetScene.instance != null)
-                ZNetScene.instance.Destroy(farewellOf.gameObject);
+                { NetRelease.Children(farewellOf.gameObject); ZNetScene.instance.Destroy(farewellOf.gameObject); }
             farewellOf = null;
             witnesses.Clear();
             byTheTale.Clear();
@@ -628,7 +628,7 @@ namespace IslandsOfValheim
                 BossKit.Effect("vfx_odin_despawn", her.transform.position);
             }
             yield return new WaitForSeconds(1.3f);
-            if (her != null && her.GetComponent<ZNetView>() != null && her.GetComponent<ZNetView>().IsOwner()) ZNetScene.instance.Destroy(her.gameObject);
+            if (her != null && her.GetComponent<ZNetView>() != null && her.GetComponent<ZNetView>().IsOwner()) { NetRelease.Children(her.gameObject); ZNetScene.instance.Destroy(her.gameObject); }
             farewellOf = null;
             yield return new WaitForSeconds(3f);
             Witnesses(false);

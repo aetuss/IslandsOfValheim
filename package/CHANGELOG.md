@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.4.1
+
+- Fixed: when a bout in Valhalla's ring ended while one of its fighters was mid-swing, coming back to Valhalla through its gate later in the same session could hang in the teleport.
+- Dedicated servers load much faster and keep a clean log. A server has no screen, so the mod wrote a warning for every part of the game's structures it couldn't draw, thousands of lines that slowed the loading. It now skips that check on a server.
+- The log now says how many islets the world has, per kind, once it's loaded. On a dedicated server, where nobody can type `iov_info`, this shows whether a world generator left room for them.
+- With Star Level System: our bosses take its stars and boss modifiers unless `StarLevelSystemBosses` (F1, the server's) is off. Either way they keep their own loot, only their piece of the tale, and are never doubled by its spawn rules. The adds in their fights take its stars but none of its modifiers. Valhalla's duellists are always left alone. Our islets are kept from its Location Reset.
+- The Einherjar, Raven and Seafarer chest pieces: the front and back tabs hang straight now, instead of folding in between the legs.
+- The Einherjar Hauberk's mail now runs through the elbow, and its icon shows the whole sleeve.
+- The Einherjar, Raven and Seafarer capes are as wide as the game's own capes. They hang straight down the back instead of standing off it in dark folds.
+- The fight music is loaded from the mod's own files.
+- Compatibility notes for ValheimRAFT, Seasons, Dive In and ServerSideMap on the mod page.
+- Existing worlds and characters keep working: nothing is renamed. 2.4.0 and 2.4.1 can't play together, so the server and every player update together.
+
 ## 2.4.0
 
 - New look: the mod's items now have models of their own instead of recoloured game items. That covers the Seafarer set, worn and on the ground, the tale's fragments, maps and goods, the sea chart, Hermóðr's and Valhalla's goods, and their icons.

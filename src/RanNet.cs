@@ -993,6 +993,7 @@ namespace IslandsOfValheim
             ZNetView view = go.GetComponent<ZNetView>();
             if (view == null || !view.IsValid()) return;
             view.ClaimOwnership();
+            NetRelease.Children(go);
             ZNetScene.instance.Destroy(go);
         }
     }

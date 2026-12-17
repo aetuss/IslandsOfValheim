@@ -959,7 +959,7 @@ namespace IslandsOfValheim
             {
                 if (Vector3.Distance(old.transform.position, p) > 25f || old.nview == null || !old.nview.IsValid()) continue;
                 old.nview.ClaimOwnership();
-                ZNetScene.instance.Destroy(old.gameObject);
+                { NetRelease.Children(old.gameObject); ZNetScene.instance.Destroy(old.gameObject); }
                 removed++;
             }
 

@@ -698,7 +698,7 @@ namespace IslandsOfValheim
             }
             Kolga.SetPool(down);
             Story.Set(Kolga.DoneKey);
-            if (nview != null && nview.IsValid() && nview.IsOwner() && ZNetScene.instance != null) ZNetScene.instance.Destroy(gameObject);
+            if (nview != null && nview.IsValid() && nview.IsOwner() && ZNetScene.instance != null) { NetRelease.Children(gameObject); ZNetScene.instance.Destroy(gameObject); }
         }
 
         // (should she die all the same: she has drawn back)

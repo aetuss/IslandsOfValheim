@@ -50,7 +50,8 @@ namespace IslandsOfValheim
             {
                 converted = true; // as soon as the world's locations are there, before anyone sails near
                 LargeToLand(ZoneSystem.instance);
-                LogIslets();
+                // (counted after the pass instead, when this load still has islets to add)
+                if (!Plugin.PlaceInExistingWorlds.Value || ZoneSystem.instance.GetGlobalKey(DoneKey)) LogIslets();
             }
             if (started || !Plugin.PlaceInExistingWorlds.Value) return;
             ZoneSystem zones = ZoneSystem.instance;
@@ -390,6 +391,7 @@ namespace IslandsOfValheim
                 : "added " + (registered + built) + " islets, " + built + " built now in sailed ocean and " + registered + " where nobody has sailed yet: " + string.Join(", ", report.ToArray()) + ".";
             if (short_ > 0) summary += " " + short_ + " didn't fit (no open sea left in their ring)" + (uniqueShort ? "; one of them is one of a kind, so it's tried again next time the world loads." : ".");
             Plugin.Log.LogInfo("Islets in existing worlds: " + summary);
+            LogIslets();
             if (context != null) context.AddString("Islets in existing worlds: " + summary);
         }
 

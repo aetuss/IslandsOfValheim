@@ -318,6 +318,7 @@ namespace IslandsOfValheim
             ZNetView nview = go != null ? go.GetComponent<ZNetView>() : null;
             if (nview == null || !nview.IsValid() || ZNetScene.instance == null) return;
             if (!nview.IsOwner()) nview.ClaimOwnership();
+            NetRelease.Children(go);
             ZNetScene.instance.Destroy(go);
         }
 

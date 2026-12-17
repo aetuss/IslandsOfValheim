@@ -81,8 +81,7 @@ namespace IslandsOfValheim
                 if (exclude != null && Yes(exclude.Invoke(null, new object[] { Plugin.Guid, new Func<Character, int>(Features) }))) reached++;
                 if (keepObject != null && Yes(keepObject.Invoke(null, new object[] { Plugin.Guid, new Func<ZDO, bool>(KeepObject) }))) reached++;
                 if (keepArea != null && Yes(keepArea.Invoke(null, new object[] { Plugin.Guid, new Func<Vector3, int, bool>(KeepArea) }))) reached++;
-                Plugin.Log.LogInfo("Star Level System found (" + reached + " of 3 hooks): our bosses " + (bosses == null || bosses.Value ? "take its stars" : "left as they are") +
-                    ", Valhalla's duellists left alone, our islets kept from its resets");
+                Plugin.Log.LogInfo("Star Level System found (" + reached + " of 3 hooks): our bosses as StarLevelSystemBosses says, Valhalla's duellists left alone, our islets kept from its resets");
             }
             catch (Exception e) { Plugin.Log.LogWarning("Star Level System couldn't be reached: " + (e.InnerException ?? e).Message); }
         }
