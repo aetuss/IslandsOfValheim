@@ -1,3 +1,4 @@
+using HarmonyLib;
 using UnityEngine;
 
 namespace IslandsOfValheim
@@ -14,7 +15,25 @@ namespace IslandsOfValheim
         {
             if (go == null) return;
             foreach (ZNetView child in go.GetComponentsInChildren<ZNetView>(true))
-                if (child != null && child.gameObject != go) child.transform.SetParent(null, true);
+                if (child != null && child.gameObject != go && child.IsValid()) child.transform.SetParent(null, true);
+        }
+
+        // Another player's client takes ours away through the world's record (ZNetScene.OnZDODestroyed, a plain
+        // Destroy): the sound swung there hangs on it the same way. Only our own characters (Fable's review).
+        [HarmonyPatch(typeof(ZNetScene), "OnZDODestroyed")]
+        static class TakenAwayPatch
+        {
+            static void Prefix(ZNetScene __instance, ZDO zdo)
+            {
+                try
+                {
+                    ZNetView view = zdo != null ? __instance.FindInstance(zdo) : null;
+                    if (view == null || view.GetComponent<Character>() == null) return;
+                    if (!Utils.GetPrefabName(view.gameObject).StartsWith("IoV_")) return;
+                    Children(view.gameObject);
+                }
+                catch (System.Exception) { }
+            }
         }
     }
 }

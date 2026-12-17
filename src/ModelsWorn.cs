@@ -214,7 +214,9 @@ namespace IslandsOfValheim
             if (clear == null) { Plugin.Log.LogWarning(prefab + ": its cape cloth's kept setup can't be cleared; it keeps the game's"); return false; }
             clear.Invoke(init, null);
             enabled.SetValue(pre, false);
-            Surrounded(data2, all, prefab);
+            // (a game update changing the cloth's selection costs only this, not our cape: Fable's review)
+            try { Surrounded(data2, all, prefab); }
+            catch (System.Exception e) { Plugin.Log.LogWarning(prefab + ": its cape cloth's selection couldn't be widened: " + (e.InnerException ?? e).Message); }
             cape.sharedMesh = mesh;
             Transform[] bodyBones = body.bones;
             Transform[] bones = new Transform[bodyBones.Length];
@@ -301,6 +303,7 @@ namespace IslandsOfValheim
                 if ((kind & 1) != 0) { held.Add(v); holding = kind; } // (Flag_Fixed)
                 else if (kind == 2) moving = kind; // (Flag_Move alone)
             }
+            if (at.Count == 0) { Plugin.Log.LogWarning(prefab + ": its cape cloth's selection has no points to keep; left as it is"); return; }
             if (moving == 0) moving = 2;
             if (holding == 0) holding = 1;
             // (round all of the game's points, 35 cm beyond them every way: its capes' spaces differ, the linen's
