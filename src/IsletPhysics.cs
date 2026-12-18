@@ -24,7 +24,25 @@ namespace IslandsOfValheim
         // (a new world: those looked at before are gone; and never more than so many kept in a long game)
         internal static void Reset() { onIslet.Clear(); elsewhere.Clear(); waiting.Clear(); }
 
+#if IOV_DEV
+        // (development only: the stutter tour's measure of what this costs, and its switch to leave it out)
+        internal static long Ticks;
+        internal static int Calls, Rays;
+        internal static bool Off;
+
         static bool Prefix(StaticPhysics __instance)
+        {
+            if (Off) return true;
+            Calls++;
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            try { return Check(__instance); }
+            finally { Ticks += System.Diagnostics.Stopwatch.GetTimestamp() - start; }
+        }
+
+        static bool Check(StaticPhysics __instance)
+#else
+        static bool Prefix(StaticPhysics __instance)
+#endif
         {
             int id = __instance.GetInstanceID();
             if (onIslet.Contains(id)) return false;
@@ -34,6 +52,9 @@ namespace IslandsOfValheim
             Vector3 p = __instance.transform.position;
             bool any = false, islet = false;
             float highest = float.MinValue;
+#if IOV_DEV
+            Rays++;
+#endif
             foreach (RaycastHit hit in Physics.RaycastAll(p + Vector3.up * 30f, Vector3.down, 80f, mask, QueryTriggerInteraction.Ignore))
             {
                 if (hit.collider == null) continue;
