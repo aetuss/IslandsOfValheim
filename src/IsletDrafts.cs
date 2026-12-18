@@ -337,6 +337,10 @@ namespace IslandsOfValheim
             // anyway. Checking every part left them all switched off and wrote a warning for each, thousands of lines
             // that made the server's loading much slower (a player's report). Nothing to fix there.
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+#if IOV_DEV
+            // (the stutter hunt, 2026-12-18: left out when this file is there)
+            if (System.IO.File.Exists(System.IO.Path.Combine(BepInEx.Paths.ConfigPath, "IoV_noshaderfix.txt"))) return;
+#endif
             int swapped = 0, off = 0;
             foreach (Renderer r in group.GetComponentsInChildren<Renderer>(true))
             {

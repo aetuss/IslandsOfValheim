@@ -103,6 +103,8 @@ namespace IslandsOfValheim
         static void Step(string what, System.Action make)
         {
 #if IOV_DEV
+            string skipFile = System.IO.Path.Combine(BepInEx.Paths.ConfigPath, "IoV_skip.txt");
+            if (System.IO.File.Exists(skipFile) && System.Array.IndexOf(System.IO.File.ReadAllLines(skipFile), what) >= 0) { Log.LogWarning("Stutter hunt: skipped " + what); return; }
             long memBefore = System.GC.GetTotalMemory(true);
 #endif
             System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
@@ -195,6 +197,9 @@ namespace IslandsOfValheim
         void OnVanillaLocations()
         {
             ZoneManager.OnVanillaLocationsAvailable -= OnVanillaLocations;
+#if IOV_DEV
+            if (System.IO.File.Exists(System.IO.Path.Combine(BepInEx.Paths.ConfigPath, "IoV_noplaces.txt"))) { Log.LogWarning("Stutter hunt: no places registered"); return; }
+#endif
             foreach (IsletTier tier in IsletTier.All)
                 for (int variant = 0; variant < IsletBuilder.Variants * 2; variant++)
                 {
