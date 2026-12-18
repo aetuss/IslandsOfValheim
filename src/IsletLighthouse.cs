@@ -277,13 +277,11 @@ namespace IslandsOfValheim
 
         static void StairLight()
         {
-            // (two a level, on either side of the pillar: one in its middle left the pillar itself dark)
-            foreach (float side in new[] { -1f, 1f })
-            {
-                Warm("IoV_LighthouseLightLow", new Vector3(side * 1.0f, Floor + 1.9f, 0f), 5.5f, 1.4f);
-                Warm("IoV_LighthouseStairLight", new Vector3(0f, 5f, side * 1.0f), 5.5f, 1.3f);
-                Warm("IoV_LighthouseLightHigh", new Vector3(side * 1.0f, Deck - 1.2f, 0f), 5f, 1.2f);
-            }
+            // (one a level, off the pillar's middle, each on another side so the pillar gets light all round: one in
+            // its middle left the pillar dark; seven lights cost about 0.5 ms a frame, the measure of 2026-12-19)
+            Warm("IoV_LighthouseLightLow", new Vector3(1.0f, Floor + 1.9f, 0f), 6.5f, 1.6f);
+            Warm("IoV_LighthouseStairLight", new Vector3(-1.0f, 5f, 0f), 6.5f, 1.5f);
+            Warm("IoV_LighthouseLightHigh", new Vector3(0f, Deck - 1.2f, 1.0f), 6f, 1.4f);
             Warm("IoV_LighthouseLightDeck", new Vector3(0f, Deck + 2.2f, 0f), 5.5f, 1.2f);
         }
 
