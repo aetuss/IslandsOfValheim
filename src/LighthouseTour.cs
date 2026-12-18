@@ -17,7 +17,7 @@ namespace IslandsOfValheim
     {
         static System.Action<string> say;
         static string dir;
-        internal static bool insideOnly;
+        internal static bool insideOnly, perfOnly;
         static float lastWord;
         static bool over;
         const float Silence = 120f;
@@ -103,9 +103,10 @@ namespace IslandsOfValheim
             Note("the lighthouse at " + beacon.transform.position.ToString("F1") + ", turned " + beacon.transform.eulerAngles.y.ToString("F0"));
             SetLit(false);
 
-            Openings();
+            if (perfOnly) yield return Perf();
+            else Openings();
 
-            if (!insideOnly)
+            if (!insideOnly && !perfOnly)
             {
                 string[] states = { "day_unlit", "day_lit", "night_lit", "night_unlit" };
                 foreach (string state in states)
@@ -142,9 +143,9 @@ namespace IslandsOfValheim
                 while ((beacon = Find()) == null && Realtime < by) yield return Wait(1f);
                 yield return Wait(3f);
             }
-            if (beacon != null) yield return InsidePictures();
-            if (beacon != null) yield return Climb();
-            if (beacon != null) yield return Light();
+            if (beacon != null && !perfOnly) yield return InsidePictures();
+            if (beacon != null && !perfOnly) yield return Climb();
+            if (beacon != null && !perfOnly) yield return Light();
 
             SetTime(-1f);
             ShowPlayer(true);
@@ -315,6 +316,108 @@ namespace IslandsOfValheim
             if (control != null) control.enabled = true;
             Traverse.Create(player).Field("m_debugFly").SetValue(true);
             ShowPlayer(false);
+        }
+
+        // ---- the frame times on the islet (AutoTour's "lighthouse_perf"; the user felt stutter there, 2026-12-19): as a
+        // player, standing, walking round the tower and up and down its stair, every frame's time kept; the same again with
+        // the warm lights off, and with the whole lighthouse hidden, so what it costs shows by the difference ----
+
+        static IEnumerator Perf()
+        {
+            yield return State("day_unlit");
+            PlayerController control = player.GetComponent<PlayerController>();
+            GameCamera gc = GameCamera.instance;
+            Traverse.Create(player).Field("m_debugFly").SetValue(false);
+            ShowPlayer(true);
+            if (gc != null) { gc.enabled = true; Traverse.Create(gc).Field("m_distance").SetValue(4f); }
+            List<Vector3> round = new List<Vector3>();
+            for (int r = 0; r < 2; r++) for (int k = 0; k < 12; k++) round.Add(Pol(k * 30f, 6.2f, 0f));
+            List<Vector3> up = new List<Vector3> { new Vector3(0f, 0f, 3.4f), new Vector3(0f, 0f, 1.25f) };
+            for (int k = 1; k <= IsletLighthouses.Steps; k++) up.Add(IsletLighthouses.StairPoint(k, 1.05f));
+            up.Add(IsletLighthouses.StairPoint(IsletLighthouses.Steps, 2.2f));
+            List<Vector3> down = new List<Vector3> { IsletLighthouses.StairPoint(IsletLighthouses.Steps, 1.05f) };
+            for (int k = IsletLighthouses.Steps - 1; k >= 1; k--) down.Add(IsletLighthouses.StairPoint(k, 1.05f));
+            down.Add(new Vector3(0f, 0f, 1.25f)); down.Add(new Vector3(0f, 0f, 3.6f)); down.Add(new Vector3(0f, 0f, 6.2f));
+            Light[] warm = beacon.GetComponentsInChildren<Light>(true);
+            string[] cases = { "as built", "warm lights off", "no lighthouse" };
+            foreach (string c in cases)
+            {
+                foreach (Light l in warm) if (l != null && l.name.StartsWith("IoV_Lighthouse")) l.enabled = c == "as built";
+                bool hide = c == "no lighthouse";
+                foreach (Renderer r in beacon.GetComponentsInChildren<Renderer>(true)) r.enabled = !hide;
+                foreach (Collider k in beacon.GetComponentsInChildren<Collider>(true)) k.enabled = !hide;
+                foreach (Light l in warm) if (hide && l != null) l.enabled = false;
+                if (control != null) control.enabled = true;
+                yield return Go(L(0f, 0.6f, 6.2f));
+                yield return Wait(4f);
+                if (control != null) control.enabled = false;
+                yield return Sample(c + ": standing", null, 8f);
+                yield return Sample(c + ": walking round", round, 70f);
+                if (!hide)
+                {
+                    yield return Sample(c + ": up the stair", up, 60f);
+                    yield return Sample(c + ": down the stair", down, 60f);
+                }
+            }
+            foreach (Light l in warm) if (l != null) l.enabled = true;
+            foreach (Renderer r in beacon.GetComponentsInChildren<Renderer>(true)) r.enabled = true;
+            foreach (Collider k in beacon.GetComponentsInChildren<Collider>(true)) k.enabled = true;
+            player.SetControls(Vector3.zero, false, false, false, false, false, false, false, false, false, false, false);
+            if (gc != null) gc.enabled = false;
+            if (control != null) control.enabled = true;
+            Traverse.Create(player).Field("m_debugFly").SetValue(true);
+            ShowPlayer(false);
+        }
+
+        // Walks the path (the tower's space, heights ignored) as a player, or stands looking at the tower; every frame's
+        // time kept; a summary and the worst frames noted.
+        static IEnumerator Sample(string label, List<Vector3> path, float maxSec)
+        {
+            List<float> times = new List<float>();
+            List<string> spikes = new List<string>();
+            int gc0 = System.GC.CollectionCount(0), gc1 = System.GC.CollectionCount(1), gc2 = System.GC.CollectionCount(2);
+            float started = Realtime, lastMoved = Realtime;
+            Vector3 lastPos = Vector3.zero;
+            int i = 0, jumps = 0;
+            yield return null;
+            while (Realtime - started < maxSec)
+            {
+                float dt = Time.unscaledDeltaTime;
+                times.Add(dt);
+                Vector3 p = beacon.transform.InverseTransformPoint(player.transform.position);
+                if (dt > 0.040f && spikes.Count < 12) spikes.Add((dt * 1000f).ToString("F0") + " ms at " + (Realtime - started).ToString("F1") + " s, " + p.ToString("F1"));
+                if (path == null)
+                {
+                    player.SetLookDir((beacon.transform.position + Vector3.up * 6f - player.transform.position).normalized, 0f);
+                    player.SetControls(Vector3.zero, false, false, false, false, false, false, false, false, false, false, false);
+                }
+                else
+                {
+                    Vector3 to = path[i] - new Vector3(p.x, 0f, p.z);
+                    to.y = 0f;
+                    if (to.magnitude < 0.5f) { i++; if (i >= path.Count) break; yield return null; continue; }
+                    player.SetLookDir(beacon.transform.TransformDirection(to.normalized), 0f);
+                    bool jump = false;
+                    if ((p - lastPos).magnitude > 0.25f) { lastPos = p; lastMoved = Realtime; }
+                    else if (Realtime - lastMoved > 4f) { jump = true; jumps++; lastMoved = Realtime; }
+                    player.SetControls(Vector3.forward, false, false, false, false, false, false, jump, false, false, false, false);
+                }
+                yield return null;
+            }
+            player.SetControls(Vector3.zero, false, false, false, false, false, false, false, false, false, false, false);
+            if (times.Count == 0) { Note("frames " + label + ": none"); yield break; }
+            List<float> sorted = new List<float>(times);
+            sorted.Sort();
+            float sum = 0f;
+            foreach (float t in times) sum += t;
+            int over33 = 0, over50 = 0;
+            foreach (float t in times) { if (t > 0.0333f) over33++; if (t > 0.050f) over50++; }
+            System.Func<float, string> ms = t => (t * 1000f).ToString("F1");
+            Note("frames " + label + ": " + times.Count + " in " + sum.ToString("F1") + " s" + (path != null ? " (waypoint " + i + " of " + path.Count + ", jumps " + jumps + ")" : "") +
+                 "; mean " + ms(sum / times.Count) + " ms (" + (times.Count / sum).ToString("F0") + " fps), median " + ms(sorted[sorted.Count / 2]) +
+                 ", 99% " + ms(sorted[(int)(sorted.Count * 0.99f)]) + ", worst " + ms(sorted[sorted.Count - 1]) +
+                 "; over 33 ms " + over33 + ", over 50 ms " + over50 + "; collections " + (System.GC.CollectionCount(0) - gc0) + "/" + (System.GC.CollectionCount(1) - gc1) + "/" + (System.GC.CollectionCount(2) - gc2));
+            foreach (string s in spikes) Note("  spike " + s);
         }
 
         // ---- lighting it, as a player: on the deck by the brazier, looking at it, the game's own hover and use ----
