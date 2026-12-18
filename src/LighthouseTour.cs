@@ -593,6 +593,23 @@ namespace IslandsOfValheim
             // the lantern room's floor, looking down at it
             if (landing > -999f)
                 yield return Shoot("cu_4_lantern_floor", Local(Ring(landing + 55f, 1.45f, top + 1.15f), false), Local(Ring(landing + 75f, 1.45f, top), false));
+            // the user's five angles (2026-12-18): straight up from the stair's middle; a window from 1 m outside and from
+            // inside; the lantern room's level from the stair under the opening; under the gallery from outside, 3 m off.
+            // (the tower's own angles are the model's plus 180 degrees: its first sconce, its floor, its doorway agree)
+            if (GroundAt(Ring(landing > -999f ? landing - 400f : 0f, 1.45f, 6.5f), out y))
+                yield return Shoot("u1_up_from_the_stair", Local(Ring(landing - 400f, 1.45f, y + 1.7f), false), Local(Ring(landing - 400f, 1.1f, y + 9f), false));
+            foreach (float[] w in new[] { new[] { 39.375f, 7.05f, 1f }, new[] { 219.375f, 4.55f, 2f } })
+            {
+                yield return Shoot("u2_window" + w[2] + "_outside_1m", Local(Ring(w[0] + 6f, 3.5f, w[1] + 0.15f), false), Local(Ring(w[0], 2.3f, w[1]), false));
+                yield return Shoot("u3_window" + w[2] + "_inside", Local(Ring(w[0] - 28f, 1.25f, w[1] + 0.2f), false), Local(Ring(w[0], 2.2f, w[1]), false));
+            }
+            if (landing > -999f)
+            {
+                yield return Shoot("u4_lantern_level_from_the_stair", Local(Ring(landing - 110f, 1.45f, top - 0.9f), false), Local(Ring(landing - 55f, 2f, top + 0.15f), false));
+                yield return Shoot("u4b_lantern_level_across", Local(Ring(landing + 40f, 1.2f, top + 1.2f), false), Local(Ring(landing - 120f, 2f, top - 0.1f), false));
+            }
+            for (int k = 0; k < 2; k++)
+                yield return Shoot("u5_under_the_gallery_" + (k + 1), Local(Ring(150f + 120f * k, 5.9f, IsletLighthouses.LandingY - 1.6f), false), Local(Ring(150f + 120f * k + 8f, 2.9f, IsletLighthouses.LandingY - 0.3f), false));
             // the door, shut, from outside
             ZNetView v = beacon.GetComponent<ZNetView>();
             if (v != null && v.IsValid()) { if (!v.IsOwner()) v.ClaimOwnership(); v.GetZDO().Set(LighthouseDoor.OpenKey, false); }
@@ -963,15 +980,22 @@ namespace IslandsOfValheim
 
         static void Describe()
         {
-            int tris = 0;
+            int tris = 0, vanilla = 0, parts = 0;
             foreach (Renderer r in beacon.GetComponentsInChildren<Renderer>(true))
             {
                 MeshFilter f = r.GetComponent<MeshFilter>();
                 Material m = r.sharedMaterial;
                 if (f != null && f.sharedMesh != null && f.sharedMesh.isReadable) tris += f.sharedMesh.triangles.Length / 3;
-                Note("  " + r.GetType().Name + " " + r.name + ": " + (r.enabled && r.gameObject.activeInHierarchy ? "on" : "off") + ", " + (m != null ? m.name + " (" + m.shader.name + ") scale " + m.mainTextureScale.ToString("F2") : "no material") +
-                    ", bounds " + r.bounds.min.ToString("F1") + ".." + r.bounds.max.ToString("F1"));
+                // every part's picture: ours (lighthouse_*, or the fire's own soft ones, made in code, unnamed), a plain
+                // colour, or the game's (2026-12-18, the user's rule: none of the game's)
+                Texture t = m != null && m.HasProperty("_MainTex") ? m.mainTexture : null;
+                bool ours = t == null || t.name.StartsWith("lighthouse_") || t.name == "";
+                parts++;
+                if (!ours) vanilla++;
+                Note("  " + r.GetType().Name + " " + r.name + ": " + (r.enabled && r.gameObject.activeInHierarchy ? "on" : "off") + ", " + (m != null ? m.name + " (" + m.shader.name + ") picture " + (t != null ? (t.name == "" ? "(ours, made in code)" : t.name) + " " + t.width + "x" + t.height : "none, a plain colour") + " scale " + m.mainTextureScale.ToString("F2") : "no material") +
+                    (ours ? "" : " - THE GAME'S PICTURE") + ", bounds " + r.bounds.min.ToString("F1") + ".." + r.bounds.max.ToString("F1"));
             }
+            Note("  its parts' pictures: " + parts + " drawn parts, " + vanilla + " on a picture of the game's" + (vanilla == 0 ? " - OK" : " - NOT OK"));
             LODGroup lod = beacon.GetComponent<LODGroup>();
             Note("  its LOD group: " + (lod != null ? lod.lodCount + " levels, size " + lod.size.ToString("F1") : "none") + "; lights " + beacon.GetComponentsInChildren<Light>(true).Length +
                  ", particle systems " + beacon.GetComponentsInChildren<ParticleSystem>(true).Length + ", colliders " + beacon.GetComponentsInChildren<Collider>(true).Length);

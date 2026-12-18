@@ -45,7 +45,7 @@ public static class IoVBuild
                     // smooth close by, no square pixels at 1 m)
                     texture.wrapMode = TextureWrapMode.Repeat;
                     texture.filterMode = FilterMode.Trilinear;
-                    texture.anisoLevel = 4;
+                    texture.anisoLevel = 9; // (4 left the stair's undersides blurred, looked at slant from below, the user's try)
                 }
                 texture.alphaSource = TextureImporterAlphaSource.None;
                 texture.isReadable = false;

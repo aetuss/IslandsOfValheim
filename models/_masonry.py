@@ -4,6 +4,65 @@
 # and torn black holes (the user's tries, 2026-12-18). Coloured to sit with the game's grey Meadows stone outside.
 import numpy as np
 
+def rubble(path, size=1024, cells=9, seed=31, mean=(0.523, 0.505, 0.473)):
+    # the outside's dry stone (lighthouse_stone_tex.png): rounded field stones of mixed size packed close, dark gaps
+    # between, each stone domed (lighter in its middle) and its own tone; 1024 px for 2 x 2 m, seamless, opaque; its mean
+    # the game's grey Meadows stone's (the part of its picture the tower used), so from afar it reads as approved, sharp
+    # close by (2026-12-18, the user: the outside stone pixelated up close)
+    import bpy
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float64)
+    step = size / cells
+    pts = []
+    for i in range(cells):
+        for j in range(cells):
+            pts.append(((i + rng.uniform(0.15, 0.85)) * step, (j + rng.uniform(0.15, 0.85)) * step))
+    f1 = np.full((size, size), 1e9)
+    f2 = np.full((size, size), 1e9)
+    sid = np.zeros((size, size), dtype=int)
+    for k, (px, py) in enumerate(pts):
+        dx = np.abs(xx - px)
+        dy = np.abs(yy - py)
+        dx = np.minimum(dx, size - dx)
+        dy = np.minimum(dy, size - dy)
+        d = np.sqrt(dx * dx + dy * dy * 1.25)   # (a little wider than tall, as laid stones are)
+        closer = d < f1
+        f2 = np.where(closer, f1, np.minimum(f2, d))
+        sid = np.where(closer, k, sid)
+        f1 = np.where(closer, d, f1)
+    edge = f2 - f1
+    n = size // 32
+    g = rng.random((n + 1, n + 1)); g[-1, :] = g[0, :]; g[:, -1] = g[:, 0]
+    fy, fx = (yy / 32) % n, (xx / 32) % n
+    y0, x0 = fy.astype(int), fx.astype(int)
+    ty, tx = fy - y0, fx - x0
+    mid = (g[y0, x0] * (1 - tx) + g[y0, x0 + 1] * tx) * (1 - ty) + (g[y0 + 1, x0] * (1 - tx) + g[y0 + 1, x0 + 1] * tx) * ty
+    m = size // 8
+    h = rng.random((m + 1, m + 1)); h[-1, :] = h[0, :]; h[:, -1] = h[0:, 0]
+    fy8, fx8 = (yy / 8) % m, (xx / 8) % m
+    a0, b0 = fy8.astype(int), fx8.astype(int)
+    sy, sx = fy8 - a0, fx8 - b0
+    blot = (h[a0, b0] * (1 - sx) + h[a0, b0 + 1] * sx) * (1 - sy) + (h[a0 + 1, b0] * (1 - sx) + h[a0 + 1, b0 + 1] * sx) * sy
+    fine = rng.random((size, size))
+    fine = (fine + np.roll(fine, 1, 0) + np.roll(fine, 1, 1) + np.roll(np.roll(fine, 1, 0), 1, 1)) / 4
+    tone = rng.uniform(0.78, 1.20, len(pts))[sid]
+    warm = rng.uniform(-0.04, 0.04, len(pts))[sid]
+    rough = edge + 9.0 * (blot - 0.5) + 6.0 * (mid - 0.5)   # (the stones' edges uneven, the gaps wider and narrower)
+    dome = np.clip(rough / (step * 0.42), 0.0, 1.0) ** 0.6
+    v = tone * (0.50 + 0.50 * dome) * (0.74 + 0.30 * mid + 0.22 * (blot - 0.5) + 0.16 * (fine - 0.5))
+    gap = np.clip((rough - 3.0) / 5.0, 0.0, 1.0)
+    v = v * (0.38 + 0.62 * gap)
+    col = np.stack([v * (1 + warm), v, v * (1 - warm)], axis=-1)
+    col = col * (np.array(mean) / col.reshape(-1, 3).mean(axis=0))[None, None, :]
+    rgba = np.concatenate([np.clip(col, 0.0, 1.0), np.ones((size, size, 1))], axis=-1)
+    img = bpy.data.images.new("lighthouse_stone_tex", size, size, alpha=True)
+    img.pixels.foreach_set(rgba[::-1].astype(np.float32).ravel())
+    img.filepath_raw = path
+    img.file_format = "PNG"
+    img.save()
+    return path
+
+
 def masonry(path, size=1024, courses=8, seed=7):
     import bpy
     rng = np.random.default_rng(seed)

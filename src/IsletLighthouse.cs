@@ -49,7 +49,9 @@ namespace IslandsOfValheim
             // the grey stone of the game's stone walls (5.3 m to its picture, its lower left 0.72 x 0.39); the pole's
             // planks, the wooden door's; the dark wood's picture, its dark half, for the shingles (5.1 m to it)
             { "Meadows", new Palette {
-                Stone = new Look("stone_wall_4x2", new Vector4(1f / 5.3f, 1f / 5.3f, 0.004f, 0.012f)),
+                // (the outside too on our own dry stone, coloured as the game's: its 128 px stone was coarse blocks up
+                // close on the tower, the window frames and the corbels, the user's try, 2026-12-18)
+                Stone = new Look("stone_wall_4x2", new Vector4(1f / 5.3f, 1f / 5.3f, 0.004f, 0.012f)) { Picture = Model + "_stone_tex" },
                 // (inside, close by: the same stone at twice the density (the model's inside window half the size), and
                 // the steps and floors the game's stone floor's flags, its own sharper picture, 2 m to it; the game's low
                 // pictures were blocks on the stair, 2026-12-18)
@@ -342,60 +344,45 @@ namespace IslandsOfValheim
             return marks;
         }
 
-        // Light inside: the game's wall torch (its iron and torch, its flame, its light) at each marker on the inside wall,
-        // facing the tower's axis, always burning and wanting no fuel (2026-12-18: the climb was a dim blue). Its look
-        // only: no piece, no warmth to rest by, no collider to catch the player or the camera; a soft light that stops
-        // short of the outside (its walls lit from inside only face in). All inside the shaft (one up in the lantern room
-        // showed its flame out at sea on an unlit tower, the check of 2026-12-18); the topmost, under the floor's opening,
-        // without its flare.
+        // Light inside: a small flame of our own and a light at each of the model's sconces (its torch in its iron ring),
+        // always burning and wanting no fuel (2026-12-18: the climb was a dim blue). No warmth to rest by, no collider to
+        // catch the player or the camera; a soft light that stops short of the outside (its walls lit from inside only
+        // face in). All inside the shaft (one up in the lantern room showed its flame out at sea on an unlit tower).
         static void Sconces(GameObject go, List<Vector3> marks, List<Renderer> near)
         {
             if (marks.Count == 0) { Plugin.Log.LogWarning("Lighthouse: no sconce markers; its inside unlit"); return; }
+            // (the sconce itself is the model's, its iron and wooden torch; here only its flame, its light and, one in
+            // two, the game's torch crackle: nothing of the game's to see on the lighthouse, the user's rule, 2026-12-18)
             GameObject torch = PrefabManager.Instance.GetPrefab("piece_walltorch");
-            Fireplace fire = torch != null ? torch.GetComponent<Fireplace>() : null;
-            Transform body = torch != null ? torch.transform.Find("New") : null;
-            if (fire == null || fire.m_enabledObject == null || body == null) { Plugin.Log.LogWarning("Lighthouse: no wall torch in the game to borrow; its inside unlit"); return; }
-            MeshFilter bodyMesh = body.GetComponent<MeshFilter>();
-            MeshRenderer bodyLook = body.GetComponent<MeshRenderer>();
+            Fireplace gameTorch = torch != null ? torch.GetComponent<Fireplace>() : null;
+            Transform crackle = gameTorch != null && gameTorch.m_enabledObject != null ? gameTorch.m_enabledObject.transform.Find("sfx_fire_loop") : null;
             int n = 0;
             foreach (Vector3 at in marks)
             {
-                bool high = at.y > 10f; // (the last, under the floor's opening: its flare would show up in the lantern room)
                 Vector3 inward = new Vector3(-at.x, 0f, -at.z).normalized;
                 GameObject holder = new GameObject("IoV_LighthouseSconce" + n++);
                 holder.transform.SetParent(go.transform, false);
-                holder.transform.localPosition = at;
-                holder.transform.localRotation = Quaternion.LookRotation(inward) * Quaternion.Euler(0f, -90f, 0f); // (the torch leans out along its +x)
-                if (bodyMesh != null && bodyLook != null)
-                {
-                    GameObject look = new GameObject("New");
-                    look.layer = go.layer;
-                    look.transform.SetParent(holder.transform, false);
-                    look.transform.localPosition = body.localPosition;
-                    look.transform.localRotation = body.localRotation;
-                    look.transform.localScale = body.localScale;
-                    look.AddComponent<MeshFilter>().sharedMesh = bodyMesh.sharedMesh;
-                    MeshRenderer r = look.AddComponent<MeshRenderer>();
-                    r.sharedMaterials = bodyLook.sharedMaterials;
-                    near.Add(r);
-                }
-                GameObject flame = Object.Instantiate(fire.m_enabledObject, holder.transform, false);
-                flame.name = "IoV_SconceFlame";
-                flame.SetActive(true);
-                foreach (EffectArea warmth in flame.GetComponentsInChildren<EffectArea>(true)) Object.DestroyImmediate(warmth.gameObject);
-                foreach (Collider c in flame.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
-                foreach (Light l in flame.GetComponentsInChildren<Light>(true))
-                {
-                    l.shadows = LightShadows.None;
-                    l.range = high ? SconceRange * 0.8f : SconceRange;
-                    l.intensity = SconceIntensity;
-                }
-                if (high)
-                    foreach (ParticleSystem p in flame.GetComponentsInChildren<ParticleSystem>(true))
-                        if (p.name == "flare") p.gameObject.SetActive(false);
+                holder.transform.localPosition = at + inward * 0.205f + Vector3.up * 0.39f; // (over the torch's head: models/lighthouse.py)
+                LighthouseFire.Sconce(holder.transform);
+                Light l = holder.AddComponent<Light>();
+                l.type = LightType.Point;
+                l.shadows = LightShadows.None;
+                l.range = SconceRange;
+                l.intensity = SconceIntensity;
+                l.color = new Color(1f, 0.62f, 0.40f);
+                LightLod lod = holder.AddComponent<LightLod>();
+                lod.m_lightDistance = 40f;
+                lod.m_shadowLod = false;
+                LightFlicker flicker = holder.AddComponent<LightFlicker>();
+                flicker.m_flickerIntensity = 0.1f;
+                flicker.m_flickerSpeed = 8f;
+                flicker.m_movement = 0.02f;
                 // (one crackle in two: six at once was a bonfire)
-                if (n % 2 == 0)
-                    foreach (ZSFX sound in flame.GetComponentsInChildren<ZSFX>(true)) Object.DestroyImmediate(sound.gameObject);
+                if (crackle != null && n % 2 == 1)
+                {
+                    GameObject sound = Object.Instantiate(crackle.gameObject, holder.transform, false);
+                    sound.SetActive(true);
+                }
             }
             Plugin.Debug("Lighthouse: " + marks.Count + " sconces, at " + string.Join(" ", marks.ConvertAll(m => m.ToString("F1")).ToArray()));
         }

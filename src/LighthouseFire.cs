@@ -59,6 +59,14 @@ namespace IslandsOfValheim
             return p;
         }
 
+        // A sconce's torch flame: the same, small, always burning (not on IoV_Flames).
+        internal static void Sconce(Transform at)
+        {
+            Materials();
+            Flames(at, "IoV_SconceFlame", 22f, new Vector2(0.35f, 0.55f), new Vector2(0.07f, 0.13f), new Vector2(0.25f, 0.45f), 0.035f, false);
+            Flames(at, "IoV_SconceCore", 14f, new Vector2(0.22f, 0.35f), new Vector2(0.05f, 0.09f), new Vector2(0.2f, 0.35f), 0.02f, true);
+        }
+
         // ---- the systems ----
 
         static ParticleSystem NewSystem(Transform parent, string name, Material material, int max)
