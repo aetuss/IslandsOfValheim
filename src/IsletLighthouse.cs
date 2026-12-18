@@ -6,34 +6,31 @@ using UnityEngine;
 
 namespace IslandsOfValheim
 {
-    // The old lighthouse (the islet rework, 2026-12-16): a round stone tower with a closed lantern room on top, our own
-    // model (models/lighthouse.py). It is a beacon like the old brazier on its pillar (IsletBeacons): pay the land's
-    // fuel at its door and it burns for good, for everyone, the same lit state in its ZDO, the same pins, fog and wave.
-    // Lit, the brazier in its lantern room burns and the room glows through its windows; unlit, the windows are dark.
+    // The lighthouse (the islet rework; made again simple, 2026-12-19: the user wants no showpiece, only that it reads
+    // as a lighthouse, the player goes in and out easily and can light it). Our model (models/lighthouse.py): a round
+    // stone tower on a plinth with an open arched doorway; inside, a stone stair winding up round a middle pillar to
+    // the deck; on top an open lantern, a stone parapet, eight timber posts, a ceiling and a conical roof. The fire is
+    // the game's own floor brazier on the pillar's head, seen between the posts from afar. It is a beacon like the old
+    // brazier on its pillar (IsletBeacons): pay the land's fuel at its brazier and it burns for good, for everyone.
     //
-    // One shape for every land: its stone, timber and roof are drawn with the game's own building materials, so a
-    // land's lighthouse is a palette (Palette below), not a model. Only the Meadows' is made for now; the islets get it
-    // when their rework does (until then only the development build places one, on its test islet).
+    // Every stone part of the model is one closed solid (the earlier model's seams came of many open sheets meeting);
+    // the model's script checks it before it is built (models/lighthouse.py, its audit). Nothing in it to break or
+    // take apart; the prefab's root is networked (the lit state, IsletBeacon).
     static class IsletLighthouses
     {
         internal const string Model = "lighthouse";
 
-        // A land's look: for its stone, its timber (beams, posts, the gallery), its door and its roof, a game's piece
-        // whose material draws it, and where on that material's picture our unwrapping goes (its texture's scale and
-        // offset, x y scale, z w offset). The game's building pictures are atlases: the Meadows stone is only the lower
-        // left of its picture, the rest blank (the first try tiled it all and the tower came out in white blocks,
-        // 2026-12-16). Our model's stone is unwrapped in metres within windows of 3.75 x 2 m and its roof within 1.9 x 5 m
-        // (models/lighthouse.py), so a palette maps those windows onto the part of its picture it uses, at the game's
-        // own density (the game's piece measured by the lighthouse tour's probe). Its timber and door are plain metres,
-        // the grain along u: Own keeps the piece's own scale (its planks as the game has them).
+        // A land's look: for its stone, floors, timber and roof, a game's piece whose material draws it, and where on
+        // that material's picture our unwrapping goes (its texture's scale and offset, x y scale, z w offset). The
+        // game's building pictures are atlases: the Meadows stone is only the lower left of its picture, so the model's
+        // outside stone is unwrapped in metres within windows of 3.75 x 2 m, and the palette maps those windows onto the
+        // part of the picture it uses. Picture: our own tiled picture in the bundle instead (plain metres, 2 m to it).
         internal class Look
         {
             internal string Piece;
             internal Vector4 Place;
             internal bool Own;
-            internal Color Tint = Color.white; // (times the material's own colour)
-            // our own picture in the bundle for it instead of the piece's (512 px a metre, tiled: models/_masonry.py,
-            // models/_woodpics.py), its unwrapping in plain metres; the piece's material otherwise, its shader and shine
+            internal Color Tint = Color.white;
             internal string Picture;
             internal Look(string piece, Vector4 place) { Piece = piece; Place = place; }
             internal Look(string piece) { Piece = piece; Own = true; }
@@ -41,36 +38,28 @@ namespace IslandsOfValheim
 
         internal class Palette
         {
-            internal Look Stone, Inner, Flag, Timber, Door, Roof;
+            internal Look Stone, Inner, Flag, Timber, Roof;
         }
 
         static readonly Dictionary<string, Palette> palettes = new Dictionary<string, Palette>
         {
-            // the grey stone of the game's stone walls (5.3 m to its picture, its lower left 0.72 x 0.39); the pole's
-            // planks, the wooden door's; the dark wood's picture, its dark half, for the shingles (5.1 m to it)
             { "Meadows", new Palette {
-                // (the outside on the game's own stone, as the user approved it: our own dry stone (a4be735) came out beige
-                // and coarse-jointed, another tower; the check of 2026-12-18)
+                // (the outside on the game's own grey stone, as the user approved it on the first lighthouse)
                 Stone = new Look("stone_wall_4x2", new Vector4(1f / 5.3f, 1f / 5.3f, 0.004f, 0.012f)),
-                // (inside, close by: the same stone at twice the density (the model's inside window half the size), and
-                // the steps and floors the game's stone floor's flags, its own sharper picture, 2 m to it; the game's low
-                // pictures were blocks on the stair, 2026-12-18)
-                Inner = new Look("stone_wall_4x2", new Vector4(2f / 5.3f, 2f / 5.3f, 0.004f, 0.012f)) { Picture = Model + "_tex" },
-                Flag = new Look("stone_floor_2x2", new Vector4(0.5f, 0.5f, 0f, 0f)),
-                // (the wood and the shingles on our own pictures too, coloured as the game's: its 128 px planks and
-                // shingles were coarse blocks on the rails, posts, floor, door and roof close by, the check of 2026-12-18)
+                Inner = new Look("stone_wall_4x2", new Vector4(0.5f, 0.5f, 0f, 0f)) { Picture = Model + "_tex" },
+                // (the floors on our masonry too, a little darker: the game's stone floor's picture is cut into black
+                // holes where its alpha is low, on the treads and the deck, the in-game check of 2026-12-19)
+                Flag = new Look("stone_wall_4x2", new Vector4(0.5f, 0.5f, 0f, 0f)) { Picture = Model + "_tex", Tint = new Color(0.85f, 0.85f, 0.85f) },
                 Timber = new Look("wood_pole2") { Picture = Model + "_wood_tex" },
-                Door = new Look("wood_door") { Tint = new Color(0.72f, 0.64f, 0.56f), Picture = Model + "_wood_tex" }, // (the plain door too orange and clean beside the stone, Fable's review)
                 Roof = new Look("darkwood_roof", new Vector4(1f / 5.08f, 1f / 5.08f, 0.02f, 0f)) { Picture = Model + "_shingle_tex" } } },
         };
 
-        // The lantern room's measures in the prefab's space (y up, the door at +z): from models/lighthouse.py.
-        // How deep its foundation goes under the ground line (models/lighthouse.py's FOUND): on a slight slope it never
-        // floats (the user's wish, 2026-12-17).
-        internal const float Foundation = 1.8f;
-
-        internal const float BowlZ = 11.63f, BowlTop = 11.75f, FlamesY = 11.85f, RoomMiddle = 12.55f, EaveY = 14.01f, ApexY = 17.09f, LandingY = 11.03f;
-        internal const float PlinthR = 3.40f, InsideR = 2.00f, WellR = 0.85f; // (2026-12-18: the tower 1.45 times the first's size; the stair round the wall about an open well)
+        // The measures in the prefab's space (y up, the doorway at +z): models/lighthouse.py's.
+        internal const float Foundation = 1.5f;   // its foot under the ground line (FOUND)
+        internal const float Floor = 0.25f;       // the floor inside and the doorway's sill
+        internal const float PlinthR = 2.9f, InsideR = 1.65f, PillarR = 0.4f;
+        internal const float Deck = 9f, Parapet = 10f, Ceiling = 11.95f, Apex = 15.21f;
+        internal const float DoorHalf = 0.65f, DoorTop = 2.5f;
 
         internal static string Name(IsletTier tier) { return "IoV_Lighthouse_" + tier.Name; }
 
@@ -84,9 +73,11 @@ namespace IslandsOfValheim
                 if (!palettes.TryGetValue(tier.Name, out palette)) continue;
                 // (whatever goes wrong, the rest of the mod still loads; this land has no lighthouse)
                 try { Make(tier, palette); }
-                catch (System.Exception e) { Plugin.Log.LogWarning("The " + tier.Name + " lighthouse couldn't be made: " + e.Message); }
+                catch (System.Exception e) { Plugin.Log.LogWarning("The " + tier.Name + " lighthouse couldn't be made: " + e); }
             }
         }
+
+        static Transform parent;
 
         static void Make(IsletTier tier, Palette palette)
         {
@@ -101,99 +92,90 @@ namespace IslandsOfValheim
             view.m_distant = true; // (seen from afar, like the trees: islets load from afar since 2.4.0)
             int solid = LayerMask.NameToLayer("static_solid");
             go.layer = solid;
+            parent = go.transform;
 
             GameObject made = Object.Instantiate(model, go.transform, false);
             made.name = "IoV_Model_" + Model;
             Stand(go.transform, made.transform);
             foreach (Transform t in made.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = solid;
 
-            // the lit things together, on only while it burns (IsletBeacon turns IoV_Flames on and off)
-            GameObject lit = new GameObject(IsletBeacons.FlamesName);
-            lit.transform.SetParent(go.transform, false);
-            lit.SetActive(false);
-
             Dictionary<string, Models.Look> looks = Models.LooksOf(Model);
-            Material glow = GlowMaterial();
-            List<Renderer> near = new List<Renderer>(), far = new List<Renderer>(), glowing = new List<Renderer>(), farGlowing = new List<Renderer>();
-            // what you walk on and bump into: the model's Col part, never drawn (models/lighthouse.py; kept readable by
-            // models/unity/IoVBuild.cs, or the game couldn't collide with it)
-            Vector3 hinge = Vector3.zero, brazierAt = Vector3.zero;
-            bool hasHinge = false, hasCol = false;
-            List<Vector3> sconces = new List<Vector3>();
+            List<Renderer> near = new List<Renderer>(), far = new List<Renderer>();
+            // the model's marks (where the brazier and the torches go, two points on the stair), each its foot's middle
+            Dictionary<string, Vector3> marks = new Dictionary<string, Vector3>();
+            foreach (MeshRenderer r in made.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                Bounds b;
+                if (r.gameObject.name.Contains("Mark") && Models.PartBounds(go.transform, made.transform, r.gameObject.name, out b))
+                    marks[r.gameObject.name] = new Vector3(b.center.x, b.min.y, b.center.z);
+            }
+            Vector3 brazierAt;
+            if (!marks.TryGetValue("BrazierMark", out brazierAt)) brazierAt = new Vector3(0f, Deck + 0.4f, 0f);
+            marks.TryGetValue("StairMarkA", out StairA);
+            marks.TryGetValue("StairMarkB", out StairB);
+            bool hasCol = false;
             foreach (MeshRenderer r in made.GetComponentsInChildren<MeshRenderer>(true))
             {
                 string part = r.gameObject.name;
                 MeshFilter filter = r.GetComponent<MeshFilter>();
-                if (part == "Col" || part == "Hinge" || part == "BrazierMark" || part == "SconceMarks")
+                if (part == "Col" || part.Contains("Mark"))
                 {
-                    if (part == "SconceMarks" && filter != null && filter.sharedMesh != null && filter.sharedMesh.isReadable) sconces = Marks(go.transform, r.transform, filter.sharedMesh);
+                    // what you walk on and bump into: the model's Col part, never drawn (closed solids; kept readable
+                    // by models/unity/IoVBuild.cs, or the game couldn't collide with it)
                     if (part == "Col" && filter != null && filter.sharedMesh != null && filter.sharedMesh.isReadable)
                     {
                         r.gameObject.AddComponent<MeshCollider>().sharedMesh = filter.sharedMesh;
                         hasCol = true;
                     }
-                    Bounds b;
-                    if (part == "Hinge" && Models.PartBounds(go.transform, made.transform, "Hinge", out b)) { hinge = b.center; hasHinge = true; }
-                    if (part == "BrazierMark" && Models.PartBounds(go.transform, made.transform, "BrazierMark", out b)) brazierAt = new Vector3(b.center.x, 0f, b.center.z); // (on the floor at the side: the well's middle is open, 2026-12-18)
                     Object.DestroyImmediate(r);
                     if (part != "Col" && filter != null) Object.DestroyImmediate(filter);
                     continue;
                 }
                 bool isFar = part.StartsWith("Far");
                 string role = isFar ? part.Substring(3) : part;
-                Material m = role == "Glow" ? glow : MaterialFor(role, palette, looks, part);
-                r.sharedMaterial = m;
-                r.shadowCastingMode = role == "Glow" || role == "Soot" || role == "Embers" ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
-                if (role == "Glow")
-                {
-                    r.transform.SetParent(lit.transform, true);
-                    (isFar ? farGlowing : glowing).Add(r);
-                }
-                if (role == "Embers") r.transform.SetParent(lit.transform, true); // (the coals aglow, only while it burns)
+                r.sharedMaterial = MaterialFor(role, palette, looks, part);
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 (isFar ? far : near).Add(r);
             }
-            Sconces(go, sconces, near);
             // near, then a few hundred triangles out to about 3 km (a light on the sea at night)
             LODGroup lod = go.AddComponent<LODGroup>();
-            lod.SetLODs(new[] { new LOD(0.25f, near.ToArray()), new LOD(0.003f, far.ToArray()) }); // (the far look, with its glowing window band, from some 50 m: the near look's windows are open, lit only by the fire)
+            lod.SetLODs(new[] { new LOD(0.12f, near.ToArray()), new LOD(0.003f, far.ToArray()) });
             lod.RecalculateBounds();
-
-            Fire(lit.transform, brazierAt);
-            lit.AddComponent<LighthouseFlicker>(); // (it finds the Glow and FarGlow parts itself)
-
             if (!hasCol) Plugin.Log.LogWarning("Lighthouse: its collider mesh isn't readable; nothing to walk on (rebuild the bundle)");
-            if (hasHinge) Door(go, made.transform, hinge);
-            else Plugin.Log.LogWarning("Lighthouse: no hinge marker; its door won't open");
+
             Brazier(go, brazierAt);
+            Vector3 torch;
+            if (marks.TryGetValue("TorchMarkA", out torch)) Standing(torch);
+            if (marks.TryGetValue("TorchMarkB", out torch)) Standing(torch);
+            StairLight();
             go.AddComponent<IsletBeacon>();
             PrefabManager.Instance.AddPrefab(new CustomPrefab(go, false));
-            Plugin.Log.LogInfo("Lighthouse " + go.name + ": " + near.Count + " near parts, " + far.Count + " far, " + glowing.Count + " glowing, collider " + hasCol + ", hinge " + hasHinge);
+            Plugin.Log.LogInfo("Lighthouse " + go.name + ": " + near.Count + " near parts, " + far.Count + " far, collider " + hasCol + ", the brazier at " + brazierAt.ToString("F2"));
         }
 
-        // The model stood up: its foot's middle at the prefab's origin (the ground; its foundation goes 0.6 m under it),
-        // turned so its door faces +z (whatever the axes the bundle brought it in).
+        // The model stood up: its foot's middle at the prefab's origin (the ground; its foundation under it), turned so
+        // its doorway faces +z (whatever the axes the bundle brought it in).
         static void Stand(Transform root, Transform made)
         {
             Bounds all, door;
             if (!Models.PartBounds(root, made, "FarStone", out all)) return;
             made.localPosition -= new Vector3(all.center.x, all.min.y + Foundation, all.center.z);
-            if (Models.PartBounds(root, made, "Door", out door))
+            if (Models.PartBounds(root, made, "DoorMark", out door))
             {
-                float angle = Mathf.Atan2(door.center.x, door.center.z) * Mathf.Rad2Deg; // the door's way, from +z
+                float angle = Mathf.Atan2(door.center.x, door.center.z) * Mathf.Rad2Deg; // the doorway's way, from +z
                 made.RotateAround(root.position, Vector3.up, -angle);
             }
             Models.PartBounds(root, made, "FarStone", out all);
-            Models.PartBounds(root, made, "Door", out door);
-            Plugin.Debug("Lighthouse stood: the tower " + all.min.ToString("F2") + ".." + all.max.ToString("F2") + ", its door at " + door.center.ToString("F2"));
+            Models.PartBounds(root, made, "DoorMark", out door);
+            Plugin.Debug("Lighthouse stood: the tower " + all.min.ToString("F2") + ".." + all.max.ToString("F2") + ", its doorway at " + door.center.ToString("F2"));
         }
 
         // ---- materials ----
 
         static readonly Dictionary<string, Material> borrowed = new Dictionary<string, Material>();
 
-        // A part's material: the land's building material for stone, timber, door and roof (a copy, its picture's scale
-        // set to our unwrapping), else our own plain colour on the game's Standard shader. The plain one too if the
-        // game's piece isn't there.
+        // A part's material: the land's building material (a copy, its picture's scale set to our unwrapping), else our
+        // own plain colour on the game's Standard shader.
         static Material MaterialFor(string role, Palette palette, Dictionary<string, Models.Look> looks, string part)
         {
             Look source = null;
@@ -203,7 +185,6 @@ namespace IslandsOfValheim
                 case "Inner": source = palette.Inner; break;
                 case "Flag": source = palette.Flag; break;
                 case "Timber": source = palette.Timber; break;
-                case "Door": source = palette.Door; break;
                 case "Roof": source = palette.Roof; break;
             }
             Material m = source != null ? Borrow(source, role) : null;
@@ -237,16 +218,12 @@ namespace IslandsOfValheim
                 m.mainTextureOffset = new Vector2(look.Place.z, look.Place.w);
             }
             if (m.HasProperty("_Color")) m.SetColor("_Color", m.GetColor("_Color") * look.Tint);
-            // (no holes cut where the picture's alpha is low: the stone floor's flags are cut at their worn edges, and on
-            // the steps they showed as torn holes, the user's try, 2026-12-18)
-            if (role == "Flag" || role == "Inner" || role == "Stone" || look.Picture != null)
-            {
-                if (m.HasProperty("_Cutoff")) m.SetFloat("_Cutoff", 0f);
-                m.DisableKeyword("_ALPHATEST_ON");
-            }
-            // on our own picture (the inside's masonry, the wood, the shingles): 512 px a metre over 2 m, tiled, smooth,
-            // opaque; its own flatness for the game's bumps, which were drawn for its own picture (2026-12-18: the
-            // game's 128 px pictures were coarse blocks close by, and holes where their alpha was low)
+            // (no holes cut where the picture's alpha is low: the stone floor's flags are cut at their worn edges, and
+            // on the steps they showed as torn holes, 2026-12-18)
+            if (m.HasProperty("_Cutoff")) m.SetFloat("_Cutoff", 0f);
+            m.DisableKeyword("_ALPHATEST_ON");
+            // on our own picture (the inside's masonry, the wood, the shingles): 2 m to it, tiled, its own flatness for
+            // the game's bumps, which were drawn for the game's picture
             Texture2D own = look.Picture != null ? Models.Texture(look.Picture) : null;
             if (look.Picture != null && own == null) Plugin.Log.LogWarning("Lighthouse: no " + look.Picture + " in the bundle; its " + role.ToLowerInvariant() + " on the game's picture");
             if (own != null)
@@ -263,256 +240,132 @@ namespace IslandsOfValheim
             return m;
         }
 
-        // The lit room's inside: warm light, brightest low down by the fire and fading up to the ceiling (its v runs up
-        // the room). Its colour LighthouseFlicker sets each frame.
-        static Material glowMaterial;
-        static Material GlowMaterial()
+        // ---- the game's floor brazier on the pillar's head; lit, it burns (IsletBeacon turns IoV_Flames on and off) ----
+
+        static void Brazier(GameObject root, Vector3 at)
         {
-            if (glowMaterial != null) return glowMaterial;
-            Texture2D ramp = new Texture2D(2, 32, TextureFormat.RGBA32, false);
-            ramp.wrapMode = TextureWrapMode.Clamp;
-            for (int y = 0; y < 32; y++)
+            GameObject prefab = PrefabManager.Instance.GetPrefab("piece_brazierfloor01");
+            if (prefab == null) { Plugin.Log.LogWarning("Lighthouse: no piece_brazierfloor01 in the game"); return; }
+            GameObject go = Object.Instantiate(prefab, parent, false);
+            go.name = "IoV_LighthouseBrazierStand";
+            Fireplace fire = go.GetComponent<Fireplace>();
+            if (fire != null)
             {
-                // (v 0 the room's floor, 0.25 the bowl, 0.88 the head beam: full by the fire, a quarter up at the beam and
-                // redder, so the windows aren't an even cream card, Fable's review)
-                float t = y / 31f;
-                float k = Mathf.Lerp(1f, 0.22f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 0.9f, t)));
-                Color c = new Color(k, k * Mathf.Lerp(1f, 0.7f, t), k * Mathf.Lerp(1f, 0.55f, t));
-                ramp.SetPixel(0, y, c);
-                ramp.SetPixel(1, y, c);
-            }
-            ramp.Apply(false, true);
-            Models.Look look = new Models.Look { Colour = new Color(0.35f, 0.22f, 0.12f), Gloss = 0.05f, Glow = LighthouseFlicker.Warm };
-            glowMaterial = Models.PlainMaterial("IoV_Lighthouse_Glow", look);
-            if (glowMaterial.HasProperty("_EmissionMap")) glowMaterial.SetTexture("_EmissionMap", ramp);
-            glowMaterial.EnableKeyword("_EMISSION");
-            glowMaterial.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-            return glowMaterial;
-        }
-
-        // ---- fire, solidity, the door ----
-
-        // The game's brazier flames on the bowl, and a light to carry its glow over the gallery and the roof (no shadows;
-        // the game's light-lod dims it with distance, as its fires'). Lit from inside: the windows show it.
-        static void Fire(Transform lit, Vector3 at)
-        {
-            // our own fire (2026-12-18, the check: the game's brazier flames, drawn through its gradient map from a low
-            // flipbook, were a blocky pink and blue blob by night, the first thing a player sees on lighting it): soft
-            // warm flames in the basket, sparks, a smoke column from the roof's top seen from afar; the coals aglow are
-            // the model's Embers. Only the game's crackle is borrowed.
-            LighthouseFire.Make(lit, new Vector3(at.x, BowlTop, at.z), new Vector3(0f, ApexY + 0.35f, 0f));
-            GameObject brazier = PrefabManager.Instance.GetPrefab("piece_brazierfloor01");
-            Fireplace fire = brazier != null ? brazier.GetComponent<Fireplace>() : null;
-            Transform high = fire != null && fire.m_enabledObjectHigh != null ? fire.m_enabledObjectHigh.transform : null;
-            Part(high != null && high.Find("sfx_fire_loop") != null ? high.Find("sfx_fire_loop").gameObject : null, lit, "IoV_LighthouseCrackle", at, BowlTop + 0.6f);
-            GameObject glow = new GameObject("IoV_LighthouseGlow");
-            glow.transform.SetParent(lit, false);
-            glow.transform.localPosition = new Vector3(at.x * 0.5f, RoomMiddle, at.z * 0.5f); // (between the fire and the room's middle)
-            Light light = glow.AddComponent<Light>();
-            light.type = LightType.Point;
-            // (mid-window, wide: the soffit, the rafter ends and the rail catch its orange, so it reads lit from the ground,
-            // Fable's review)
-            light.range = 22f;
-            light.intensity = 1.8f; // (2.2 washed the flames out against the walls, seen from the landing)
-            light.color = new Color(1f, 0.55f, 0.25f);
-            light.shadows = LightShadows.None;
-            LightLod lod = glow.AddComponent<LightLod>();
-            lod.m_lightDistance = 120f;
-            lod.m_shadowLod = false;
-            LightFlicker flicker = glow.AddComponent<LightFlicker>();
-            flicker.m_flickerIntensity = 0.12f;
-            flicker.m_flickerSpeed = 6f;
-            flicker.m_movement = 0.05f;
-        }
-
-        // The marker boxes' middles (the model's SconceMarks: one small box at each), in the prefab's space: the part's
-        // points gathered into lumps (its bounds alone can't tell them apart, and a part this high is skipped by them).
-        static List<Vector3> Marks(Transform root, Transform part, Mesh mesh)
-        {
-            List<Vector3> sums = new List<Vector3>();
-            List<int> counts = new List<int>();
-            foreach (Vector3 v in mesh.vertices)
-            {
-                Vector3 p = root.InverseTransformPoint(part.TransformPoint(v));
-                int i = 0;
-                while (i < sums.Count && (sums[i] / counts[i] - p).sqrMagnitude > 0.25f * 0.25f) i++;
-                if (i == sums.Count) { sums.Add(p); counts.Add(1); }
-                else { sums[i] += p; counts[i]++; }
-            }
-            List<Vector3> marks = new List<Vector3>();
-            for (int i = 0; i < sums.Count; i++) marks.Add(sums[i] / counts[i]);
-            return marks;
-        }
-
-        // Light inside: a small flame of our own and a light at each of the model's sconces (its torch in its iron ring),
-        // always burning and wanting no fuel (2026-12-18: the climb was a dim blue). No warmth to rest by, no collider to
-        // catch the player or the camera; a soft light that stops short of the outside (its walls lit from inside only
-        // face in). All inside the shaft (one up in the lantern room showed its flame out at sea on an unlit tower).
-        static void Sconces(GameObject go, List<Vector3> marks, List<Renderer> near)
-        {
-            if (marks.Count == 0) { Plugin.Log.LogWarning("Lighthouse: no sconce markers; its inside unlit"); return; }
-            // (the sconce itself is the model's, its iron and wooden torch; here only its flame, its light and, one in
-            // two, the game's torch crackle: nothing of the game's to see on the lighthouse, the user's rule, 2026-12-18)
-            GameObject torch = PrefabManager.Instance.GetPrefab("piece_walltorch");
-            Fireplace gameTorch = torch != null ? torch.GetComponent<Fireplace>() : null;
-            Transform crackle = gameTorch != null && gameTorch.m_enabledObject != null ? gameTorch.m_enabledObject.transform.Find("sfx_fire_loop") : null;
-            int n = 0;
-            foreach (Vector3 at in marks)
-            {
-                Vector3 inward = new Vector3(-at.x, 0f, -at.z).normalized;
-                GameObject holder = new GameObject("IoV_LighthouseSconce" + n++);
-                holder.transform.SetParent(go.transform, false);
-                holder.transform.localPosition = at + inward * 0.205f + Vector3.up * 0.39f; // (over the torch's head: models/lighthouse.py)
-                LighthouseFire.Sconce(holder.transform);
-                Light l = holder.AddComponent<Light>();
-                l.type = LightType.Point;
-                l.shadows = LightShadows.None;
-                l.range = SconceRange;
-                l.intensity = SconceIntensity;
-                l.color = new Color(1f, 0.62f, 0.40f);
-                LightLod lod = holder.AddComponent<LightLod>();
-                lod.m_lightDistance = 40f;
-                lod.m_shadowLod = false;
-                LightFlicker flicker = holder.AddComponent<LightFlicker>();
-                flicker.m_flickerIntensity = 0.1f;
-                flicker.m_flickerSpeed = 8f;
-                flicker.m_movement = 0.02f;
-                // (one crackle in two: six at once was a bonfire)
-                if (crackle != null && n % 2 == 1)
+                foreach (GameObject state in new[] { fire.m_enabledObjectLow, fire.m_enabledObjectHigh, fire.m_halfObject, fire.m_emptyObject })
+                    if (state != null && state != fire.m_enabledObject) state.SetActive(false);
+                if (fire.m_enabledObject != null)
                 {
-                    GameObject sound = Object.Instantiate(crackle.gameObject, holder.transform, false);
-                    sound.SetActive(true);
+                    fire.m_enabledObject.name = IsletBeacons.FlamesName;
+                    fire.m_enabledObject.SetActive(false);
+                    IsletBeacons.AddGlow(fire.m_enabledObject);
                 }
+                if (fire.m_playerBaseObject != null) Object.DestroyImmediate(fire.m_playerBaseObject);
             }
-            Plugin.Debug("Lighthouse: " + marks.Count + " sconces, at " + string.Join(" ", marks.ConvertAll(m => m.ToString("F1")).ToArray()));
-        }
-
-        internal static float SconceRange = 7.5f, SconceIntensity = 1.4f; // (6.5 and 1.3 left the stair between two of them a dim purple by night)
-
-        // A copy of a part of the game's fire, at that height in the lantern room, on.
-        static GameObject Part(GameObject from, Transform lit, string name, Vector3 at, float y)
-        {
-            if (from == null) return null;
-            GameObject part = Object.Instantiate(from, lit, false);
-            part.name = name;
-            part.SetActive(true);
-            part.transform.localPosition = new Vector3(at.x, y, at.z);
-            part.transform.localRotation = Quaternion.identity;
-            foreach (Light l in part.GetComponentsInChildren<Light>(true)) l.shadows = LightShadows.None;
-            return part;
-        }
-
-        // The door: its planks and iron swing on the model's hinge (inward, the way away from the tower's middle being
-        // wrong), a box to bump into and use on it; open or shut in the lighthouse's ZDO, for everyone (LighthouseDoor).
-        static void Door(GameObject go, Transform made, Vector3 hinge)
-        {
-            Bounds leaf;
-            if (!Models.PartBounds(go.transform, made, "Door", out leaf)) return;
-            GameObject pivot = new GameObject("IoV_LighthouseDoor");
-            pivot.layer = LayerMask.NameToLayer("piece");
-            pivot.transform.SetParent(go.transform, false);
-            pivot.transform.localPosition = new Vector3(hinge.x, 0f, hinge.z);
-            foreach (MeshRenderer r in made.GetComponentsInChildren<MeshRenderer>(true))
-                if (r.name == "Door" || r.name == "DoorIron") r.transform.SetParent(pivot.transform, true);
-            BoxCollider box = pivot.AddComponent<BoxCollider>();
-            box.center = leaf.center - pivot.transform.localPosition;
-            box.size = new Vector3(Mathf.Max(leaf.size.x, 0.12f), leaf.size.y, Mathf.Max(leaf.size.z, 0.12f));
-            LighthouseDoor door = pivot.AddComponent<LighthouseDoor>();
-            // inward: the way that brings its free edge nearer the tower's middle
-            Vector3 edge = new Vector3(leaf.center.x - hinge.x, 0f, leaf.center.z - hinge.z);
-            Vector3 plus = Quaternion.Euler(0f, 88f, 0f) * edge + new Vector3(hinge.x, 0f, hinge.z);
-            Vector3 minus = Quaternion.Euler(0f, -88f, 0f) * edge + new Vector3(hinge.x, 0f, hinge.z);
-            door.m_openAngle = plus.sqrMagnitude < minus.sqrMagnitude ? 88f : -88f;
-            if (doorOpen == null)
-            {
-                GameObject wooden = PrefabManager.Instance.GetPrefab("wood_door");
-                global::Door vanilla = wooden != null ? wooden.GetComponent<global::Door>() : null;
-                if (vanilla != null) { doorOpen = vanilla.m_openEffects; doorClose = vanilla.m_closeEffects; }
-            }
-            Plugin.Debug("Lighthouse door: hinge at " + hinge.ToString("F2") + ", the leaf " + leaf.center.ToString("F2") + " " + leaf.size.ToString("F2") + ", opens " + door.m_openAngle);
-        }
-
-        // the game's wooden door's sounds
-        internal static EffectList doorOpen, doorClose;
-
-        // Where it's lit: the brazier on its stand in the lantern room's middle (you climb the stair to it).
-        static void Brazier(GameObject go, Vector3 at)
-        {
+            Strip(go);
+            Bounds b = Bounds(go);
+            go.transform.localPosition = new Vector3(at.x - b.center.x, at.y - b.min.y, at.z - b.center.z);
             GameObject bowl = new GameObject("IoV_LighthouseBrazier");
             bowl.layer = LayerMask.NameToLayer("piece");
-            bowl.transform.SetParent(go.transform, false);
-            bowl.transform.localPosition = new Vector3(at.x, BowlZ + 0.12f, at.z);
+            bowl.transform.SetParent(root.transform, false);
+            bowl.transform.localPosition = new Vector3(at.x, at.y + b.size.y * 0.6f, at.z);
             SphereCollider reach = bowl.AddComponent<SphereCollider>();
-            reach.radius = 0.45f;
-            reach.isTrigger = true; // (to hover and use only, the game's hover ray meets triggers (the tour, aiming at it as a player does, 2026-12-18); solid, it caught the climber's head when it stood over the well, 2026-12-17)
+            reach.radius = 0.6f;
+            reach.isTrigger = true;
             bowl.AddComponent<LighthouseBrazier>();
         }
-    }
 
-    // The lighthouse's door: opens and shuts for everyone (its state in the lighthouse's ZDO, set by its owner).
-    class LighthouseDoor : MonoBehaviour, Hoverable, Interactable
-    {
-        internal const string OpenKey = "IoV_LighthouseDoorOpen", SetRpc = "IoV_LighthouseDoorSet";
-        public float m_openAngle = 88f; // (public: a copy of the prefab carries it)
-        ZNetView nview;
-        float angle;
-        bool shown, ready;
+        // ---- light inside: standing torches where the model marks them (on the ground floor left of the doorway, out of
+        // the stair's way; on the deck against the parapet), and a warm light half way up (the stair has no room for a
+        // torch) ----
 
-        void Start()
+        static void StairLight()
         {
-            nview = GetComponentInParent<ZNetView>();
-            if (nview == null || !nview.IsValid()) return;
-            nview.Register<bool>(SetRpc, RPC_Set);
-            shown = Open;
-            angle = shown ? m_openAngle : 0f;
-            transform.localRotation = Quaternion.Euler(0f, angle, 0f);
-            ready = true;
+            GameObject mid = new GameObject("IoV_LighthouseStairLight");
+            mid.transform.SetParent(parent, false);
+            mid.transform.localPosition = new Vector3(0f, 5f, 0f);
+            Light light = mid.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = new Color(1f, 0.62f, 0.32f);
+            light.range = 6.5f;
+            light.intensity = 1.1f;
+            light.shadows = LightShadows.None;
         }
 
-        bool Open { get { return nview != null && nview.IsValid() && nview.GetZDO().GetBool(OpenKey, false); } }
+        // The stair, for the tour: two points the model marks (on its first tread and its fourth, 1 m out from the
+        // middle) give its way round; then any step's middle (k from 1, its tread's middle, 1 m out).
+        internal static Vector3 StairA, StairB;
+        internal const int Steps = 34;
+        internal const float StepRise = (Deck - Floor) / Steps;
 
-        void Update()
+        internal static Vector3 StairPoint(float k, float radius = 1f)
         {
-            if (!ready || nview == null || !nview.IsValid()) return;
-            bool open = Open;
-            if (open != shown)
+            float a0 = Mathf.Atan2(StairA.z, StairA.x), a1 = Mathf.Atan2(StairB.z, StairB.x);
+            float d = Mathf.DeltaAngle(a0 * Mathf.Rad2Deg, a1 * Mathf.Rad2Deg) * Mathf.Deg2Rad / 3f; // a step's turn, its sign the way round
+            float a = a0 + d * (k - 1f);
+            return new Vector3(radius * Mathf.Cos(a), Floor + k * StepRise, radius * Mathf.Sin(a));
+        }
+
+        static void Standing(Vector3 at)
+        {
+            GameObject prefab = PrefabManager.Instance.GetPrefab("piece_groundtorch_wood");
+            if (prefab == null) { Plugin.Log.LogWarning("Lighthouse: no piece_groundtorch_wood in the game"); return; }
+            GameObject go = Object.Instantiate(prefab, parent, false);
+            go.name = prefab.name;
+            Fireplace fire = go.GetComponent<Fireplace>();
+            if (fire != null)
             {
-                shown = open;
-                EffectList sound = open ? IsletLighthouses.doorOpen : IsletLighthouses.doorClose;
-                if (sound != null) sound.Create(transform.position, transform.rotation);
+                foreach (GameObject state in new[] { fire.m_enabledObjectLow, fire.m_enabledObjectHigh, fire.m_halfObject, fire.m_emptyObject })
+                    if (state != null && state != fire.m_enabledObject) state.SetActive(false);
+                if (fire.m_enabledObject != null) fire.m_enabledObject.SetActive(true);
+                if (fire.m_playerBaseObject != null) Object.DestroyImmediate(fire.m_playerBaseObject);
             }
-            float want = open ? m_openAngle : 0f;
-            if (Mathf.Abs(want - angle) < 0.01f) return;
-            angle = Mathf.MoveTowards(angle, want, 160f * Time.deltaTime);
-            transform.localRotation = Quaternion.Euler(0f, angle, 0f);
+            Strip(go);
+            Bounds b = Bounds(go);
+            go.transform.localPosition = new Vector3(at.x, at.y - b.min.y, at.z);
         }
 
-        // On the owner: open or shut it.
-        void RPC_Set(long sender, bool open)
+        // ---- the game's pieces as static copies: their scripts off, nothing to break or take ----
+
+        static void Strip(GameObject go)
         {
-            if (nview.IsOwner()) nview.GetZDO().Set(OpenKey, open);
+            for (int pass = 0; pass < 4; pass++)
+            {
+                MonoBehaviour[] scripts = go.GetComponentsInChildren<MonoBehaviour>(true);
+                int gone = 0;
+                for (int i = scripts.Length - 1; i >= 0; i--)
+                {
+                    if (scripts[i] is LightLod) continue;
+                    Object.DestroyImmediate(scripts[i]);
+                    gone++;
+                }
+                if (gone == 0) break;
+            }
+            foreach (Rigidbody body in go.GetComponentsInChildren<Rigidbody>(true)) Object.DestroyImmediate(body);
         }
 
-        public bool Interact(Humanoid user, bool hold, bool alt)
+        // Its drawn parts' bounds, relative to its own position, in the prefab's axes (unturned pieces only).
+        static Bounds Bounds(GameObject go)
         {
-            if (hold || !ready || !(user is Player)) return false;
-            nview.InvokeRPC(SetRpc, !Open);
-            return true;
+            Bounds b = new Bounds();
+            bool any = false;
+            foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!(r is MeshRenderer) || !r.gameObject.activeSelf) continue;
+                MeshFilter f = r.GetComponent<MeshFilter>();
+                if (f == null || f.sharedMesh == null) continue;
+                Bounds m = f.sharedMesh.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 c = m.center + Vector3.Scale(m.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                    Vector3 p = parent.InverseTransformPoint(f.transform.TransformPoint(c)) - go.transform.localPosition;
+                    if (!any) { b = new Bounds(p, Vector3.zero); any = true; } else b.Encapsulate(p);
+                }
+            }
+            return b;
         }
-
-        public bool UseItem(Humanoid user, ItemDrop.ItemData item) { return false; }
-
-        public string GetHoverText()
-        {
-            return Localization.instance.Localize("$iov_lighthouse\n[<color=yellow><b>$KEY_Use</b></color>] " + (Open ? "$piece_door_close" : "$piece_door_open"));
-        }
-
-        public string GetHoverName() { return Texts.Get("iov_lighthouse"); }
-
-        public float GetHoverOffset() { return 0f; }
     }
 
-    // The brazier in the lantern room: hovering it and lighting it are the beacon's (on the prefab's root).
+    // The brazier on the pillar's head: hovering it and lighting it are the beacon's (on the prefab's root).
     class LighthouseBrazier : MonoBehaviour, Hoverable, Interactable
     {
         IsletBeacon beacon;
@@ -536,53 +389,9 @@ namespace IslandsOfValheim
 
         public bool UseItem(Humanoid user, ItemDrop.ItemData item) { return false; }
     }
-    // The lit lantern room's glow, flickering with the fire (only while it burns: it's on IoV_Flames).
-    class LighthouseFlicker : MonoBehaviour
-    {
-        internal static readonly Color Warm = new Color(1f, 0.42f, 0.12f) * 1.3f; // (2.6 bloomed to white, Fable's review: the point light lights the room, this is a fill)
-        // (the far look's window band far brighter: the bloom makes it a point of light out at sea, as the game's fires
-        // are; a glow sprite of our own never drew in the tours, 2026-12-16)
-        internal static float FarBoost = 8f;
-        internal static readonly Color FarWarm = new Color(1f, 0.62f, 0.28f) * 1.3f;
-        internal Renderer[] renderers, far; // (found again in Awake: a copy of the prefab doesn't carry these)
-        MaterialPropertyBlock block, farBlock;
-        static readonly int Emission = Shader.PropertyToID("_EmissionColor");
-        float seed;
 
-        void Awake()
-        {
-            block = new MaterialPropertyBlock();
-            farBlock = new MaterialPropertyBlock();
-            seed = Random.Range(0f, 100f);
-            List<Renderer> near = new List<Renderer>(), away = new List<Renderer>();
-            foreach (MeshRenderer r in GetComponentsInChildren<MeshRenderer>(true))
-                if (r.name == "Glow") near.Add(r);
-                else if (r.name == "FarGlow") away.Add(r);
-            renderers = near.ToArray();
-            far = away.ToArray();
-        }
-
-        void Update()
-        {
-            float t = Time.time * 2.2f + seed;
-            float k = 0.86f + 0.10f * Mathf.PerlinNoise(t, 0.3f) + 0.06f * Mathf.PerlinNoise(t * 3.1f, 1.7f);
-            // (brighter and yellower with distance, whichever look is drawn: the game's own lod bias keeps the near look
-            // out past 150 m, where the windows were a dim red speck beside a campfire, the tour saw)
-            Camera cam = Utils.GetMainCamera();
-            float d = cam != null ? Vector3.Distance(cam.transform.position, transform.position) : 0f;
-            float away = Mathf.Clamp01((d - 40f) / 110f);
-            Color c = Color.Lerp(Warm, FarWarm, away) * Mathf.Lerp(1f, FarBoost, away) * k;
-            block.SetColor(Emission, c);
-            farBlock.SetColor(Emission, c);
-            foreach (Renderer r in renderers)
-                if (r != null && r.isVisible) r.SetPropertyBlock(block);
-            foreach (Renderer r in far)
-                if (r != null && r.isVisible) r.SetPropertyBlock(farBlock);
-        }
-    }
-
-    // The models' side of it: one of our models from the bundle as it is (for a thing that's ours through and through,
-    // not a game's thing dressed: the lighthouse), its parts' looks, their bounds, a plain material.
+    // The models' side of it: one of our models from the bundle as it is (a thing of ours through and through: the
+    // lighthouse), its parts' looks, their bounds, a plain material.
     static partial class Models
     {
         internal static GameObject Placed(string model)
@@ -633,10 +442,10 @@ namespace IslandsOfValheim
             tier = meadows;
             locationName = LighthouseTestName;
             SetVariant(0);
-            // a level pad for it, a little wider than its plinth: the ground raised (never dug) to the plateau's highest
-            // within 4.6 m of the middle, eased into the plateau over 2 m (the user's wish: it stands on flat ground)
+            // a level pad for it, wider than the plinth: the ground raised (never dug) to the plateau's highest, eased
+            // into the plateau over 2 m (the user's wish: it stands on flat ground)
             riseAt = Vector2.zero;
-            riseRadius = IsletLighthouses.PlinthR + 1.2f; // (its steps out of the door too)
+            riseRadius = IsletLighthouses.PlinthR + 1.5f;
             riseFade = 2f;
             riseTo = PlateauHeight + 0.12f;
             root = ZoneManager.Instance.CreateLocationContainer(locationName);
@@ -646,9 +455,10 @@ namespace IslandsOfValheim
             BuildGround();
             PlaceRocks();
             PlacePlants();
-            // in the middle, its foundation 1.8 m in the ground (At leaves a piece placed this low where it is); nothing
-            // else stands within 8 m of it (the rocks are on the slopes and the shore, the bushes past the plateau's edge)
-            At(IsletLighthouses.Name(meadows), new Vector3(0f, GroundMin(0f, 0f, IsletLighthouses.PlinthR) - IsletLighthouses.Foundation, 0f), new Vector3(0f, 180f, 0f), false); // (its door to the noon sun, for the pictures)
+            // in the middle, its ground line at the pad's height (its foundation in the ground); its doorway north
+            Transform lighthouse = At(IsletLighthouses.Name(meadows), new Vector3(0f, riseTo, 0f), new Vector3(0f, 0f, 0f), true).transform;
+            lighthouse.localPosition = new Vector3(0f, riseTo, 0f);
+            ClearPlants(Vector2.zero, IsletLighthouses.PlinthR + 1.5f);
             riseRadius = 0f; // (none for the next islet built)
             riseFade = 3f;
             root.AddComponent<Location>().m_applyRandomDamage = false;

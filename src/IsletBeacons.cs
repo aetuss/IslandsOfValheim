@@ -105,7 +105,7 @@ namespace IslandsOfValheim
         }
 
         // A light strong enough to carry over the water, in the colour of the brazier's own.
-        static void AddGlow(GameObject flames)
+        internal static void AddGlow(GameObject flames)
         {
             Light own = flames.GetComponentInChildren<Light>(true);
             GameObject glow = new GameObject("IoV_BeaconGlow");
