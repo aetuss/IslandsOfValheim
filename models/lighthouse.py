@@ -120,7 +120,7 @@ def win_box(bm, win, seed):
             l[lay].uv = (ou + (p[0] - u0) * su, ov + (p[1] - v0) * sv)
     return bm
 
-def win_cyl(bm, radius, win, seed, cell=(1.9, 3 * COURSE), z0=PLINTH_TOP):
+def cyl_metres(bm, radius):
     # (2026-12-18: every surface on our own pictures, which tile: round the up axis in plain metres, a whole number of
     # 2 m pictures round so it meets itself without a seam, up in metres; flat tops and bottoms in metres too. The
     # windowed patches below were for the game's atlases)
@@ -135,7 +135,7 @@ def win_cyl(bm, radius, win, seed, cell=(1.9, 3 * COURSE), z0=PLINTH_TOP):
                 l[lay].uv = (a / math.tau * round_m, l.vert.co.z)
     return bm
 
-def win_cyl_patches(bm, radius, win, seed, cell=(1.9, 3 * COURSE), z0=PLINTH_TOP):
+def win_cyl(bm, radius, win, seed, cell=(1.9, 3 * COURSE), z0=PLINTH_TOP):
     # round the up axis, in cells (cell metres round and up), each cell a patch of the window; flat tops and bottoms
     # each face its own patch
     lay = _uv_layer(bm)
@@ -313,13 +313,17 @@ stone, timber, door, door_iron, roof, iron, bronze, soot, slit, glow, hinge, inn
 # the plinth, a step in to the tower, the tower: hollow, a door's hole through its foot
 plinth = lathe([(PLINTH_R + 0.05, FOUND), (PLINTH_R + 0.03, (FOUND + PLINTH_TOP) / 2), (PLINTH_R, PLINTH_TOP - 0.12), (PLINTH_R - 0.10, PLINTH_TOP), (shaft_r(PLINTH_TOP) + 0.02, PLINTH_TOP)], SEG, wobble=by_hand)
 stone.append(win_cyl(plinth, PLINTH_R, STONE_WIN, S(), cell=(3 * math.tau * PLINTH_R / SEG, 1.3), z0=FOUND))
-zs = sorted(set([PLINTH_TOP, DOOR_TOP, SHAFT_TOP] + [PLINTH_TOP + COURSE * i for i in range(1, 40) if PLINTH_TOP + COURSE * i < SHAFT_TOP - 0.05]))
-zs = [z for k, z in enumerate(zs) if k == 0 or z - zs[k - 1] > 0.12]
 # two real windows through the wall (2026-12-18, the user: black slits that showed nothing): each one of the wall's 32
-# faces, a course pair high, over the stair where it looks out at eye height; deep stone reveals from the outside face
-# to the inside one, a sill stone; too narrow to climb through, and the collider closed across them (Col is uncut)
+# faces wide, over the stair where it looks out at eye height; deep stone reveals from the outside face to the inside
+# one; too narrow to climb through, and the collider closed across them (Col is uncut)
 WINDOWS = ((math.radians(219.375), 6.55), (math.radians(39.375), 4.05))   # (its middle's angle, its foot)
 WIN_HALF, WIN_H = math.radians(11.25 / 2), 1.00
+# (both walls get rings exactly at each window's foot and head, so the hole cut out of them is exactly the window and
+# the reveals meet its edges: cut on the courses' rows, the holes were a course taller than the reveals and their
+# edges stood off them, crooked, light through the gaps, the check of 2026-12-18)
+WIN_ZS = [z for _, z0 in WINDOWS for z in (z0, z0 + WIN_H)]
+zs = sorted(set([PLINTH_TOP, DOOR_TOP, SHAFT_TOP] + WIN_ZS + [PLINTH_TOP + COURSE * i for i in range(1, 40) if PLINTH_TOP + COURSE * i < SHAFT_TOP - 0.05]))
+zs = [z for k, z in enumerate(zs) if k == 0 or z in WIN_ZS or (z - zs[k - 1] > 0.12 and not any(0 < w - z < 0.12 for w in WIN_ZS))]
 def in_window(c):
     a = math.atan2(c.y, c.x)
     return any(abs(((a - wa + math.pi) % math.tau) - math.pi) < WIN_HALF * 0.9 and z0 < c.z < z0 + WIN_H for wa, z0 in WINDOWS)
@@ -330,8 +334,8 @@ stone.append(win_cyl(shaft, (SHAFT_R0 + SHAFT_R1) / 2, STONE_WIN, S(), cell=(4 *
 # gallery's doorway: a lining of its own over the sill left a slit of sky at its foot, and the gallery's timber ring
 # behind it showed through in broken pieces)
 SILL_IN_TOP = SILL_Z - 0.10
-zi = sorted(set([PLINTH_TOP, DOOR_TOP, DECK_Z0, DECK_Z1, SILL_IN_TOP] + [PLINTH_TOP + COURSE * i for i in range(1, 40) if PLINTH_TOP + COURSE * i < DECK_Z0 - 0.05]))
-zi = [z for k, z in enumerate(zi) if k == 0 or z - zi[k - 1] > 0.12 or z in (DECK_Z1, SILL_IN_TOP)]
+zi = sorted(set([PLINTH_TOP, DOOR_TOP, DECK_Z0, DECK_Z1, SILL_IN_TOP] + WIN_ZS + [PLINTH_TOP + COURSE * i for i in range(1, 40) if PLINTH_TOP + COURSE * i < DECK_Z0 - 0.05]))
+zi = [z for k, z in enumerate(zi) if k == 0 or z in (DECK_Z1, SILL_IN_TOP) or z in WIN_ZS or (z - zi[k - 1] > 0.12 and not any(0 < w - z < 0.12 for w in WIN_ZS))]
 inside = cut(lathe([(R_IN, z) for z in zi], SEG, caps=False), lambda c: in_door(c, DOOR_W / 2 + 0.12) or in_window(c) or (c.z > DECK_Z1 and in_bay(c, 99.0)))
 # (the inside its own part at twice the stone's density: close by on the stair the game's low pictures were blocks,
 # 2026-12-18)
@@ -355,8 +359,8 @@ for wa, z0 in WINDOWS:
     quad((pin(a0, z1), pout(a0, z1), pout(a1, z1), pin(a1, z1)))     # the head's underside
     mid = (pin(wa, (z0 + z1) / 2) + pout(wa, (z0 + z1) / 2)) / 2
     inner.append(plain(facing(rev, lambda f: f.normal.dot(mid - f.calc_center_median()) > 0)))
-    ro = shaft_r(z0)
-    stone.append(win_box(radial(ro - 0.02, z0 - 0.065, (0.20, 2 * ro * math.sin(WIN_HALF) + 0.16, 0.12), wa, 0.0), STONE_WIN, S()))  # (its top a hair under the reveal's sill; 8 cm out)
+    # (no sill stone or lintel stuck on the outside: flat slabs on the tapering round wall, they stood off it, tilted and
+    # floating, the check of 2026-12-18; the opening's own reveals are its frame)
 flags = facing(lathe([(R_IN + 0.02, PLINTH_TOP + 0.003), (0.0, PLINTH_TOP + 0.003)], SEG, caps=False), lambda f: f.normal.z > 0)
 inner.append(plain(flags))
 # the door's way through the wall: its sides and head, stones from the outside face to the inside
@@ -410,13 +414,6 @@ handle = [(-0.30 + 0.085 * math.sin(math.tau * i / 8), door_y - 0.11, 1.35 - 0.0
 door_iron.append(tube(handle, 0.022, 5, closed=True))
 hinge.append(box((DOOR_W / 2 - 0.02, door_y, PLINTH_TOP + 1.0), (0.03, 0.03, 0.03)))  # (on the side away from the stair's foot: open, the door lies along the wall there, not into the first step)
 
-# the two windows' lintels outside (the sill stone is with the reveals); clear of the opening itself
-# (no jamb stones: flat slabs on the round wall, they read pasted on up close, the check of 2026-12-18; a lintel only,
-# barely standing out)
-for (a, z0) in WINDOWS:
-    z1 = z0 + WIN_H
-    half = shaft_r(z1) * math.sin(WIN_HALF)
-    stone.append(win_box(radial(shaft_r(z1) - 0.06, z1 + 0.11, (0.24, 2 * half + 0.36, 0.22), a, 0.006), STONE_WIN, S()))
 
 # the stair: stone steps winding up round the wall, set into it, about an open well; a timber rail on the well's side
 def mx(bm):
@@ -454,7 +451,9 @@ timber.append(mx(grain_round(tube(rail_pts, 0.04, 5), RAIL_STAIR)))
 FLOOR_A0, FLOOR_A1 = STAIR_TOP, STAIR_TOP + math.tau - OPENING   # the floor's part out to the wall
 for i in range(8):
     a0 = FLOOR_A0 + (FLOOR_A1 - FLOOR_A0) * i / 8
-    timber.append(mx(grain(sector(WELL_R - 0.01, R_IN - 0.015, a0, a0 + (FLOOR_A1 - FLOOR_A0) / 8, DECK_Z1 - 0.10 + rnd.uniform(-0.004, 0.0), DECK_Z1, 3))))
+    # (out past the wall's face, into the hollow behind it: ending short of it, its straight-edged pieces left
+    # triangles of light against the round wall, seen from the stair, the check of 2026-12-18)
+    timber.append(mx(grain(sector(WELL_R - 0.01, R_IN + 0.06, a0, a0 + (FLOOR_A1 - FLOOR_A0) / 8, DECK_Z1 - 0.10 + rnd.uniform(-0.004, 0.0), DECK_Z1, 4))))
 for i in range(3):  # the joists under it, from the wall to the well's edge
     timber.append(mx(grain(radial((WELL_R + R_IN) / 2 + 0.05, DECK_Z1 - 0.10 - 0.06, (R_IN - WELL_R + 0.1, 0.14, 0.12), FLOOR_A0 + (FLOOR_A1 - FLOOR_A0) * (i + 0.5) / 3, 0.004))))
 timber.append(mx(grain(radial((WELL_R + R_IN) / 2 + 0.05, DECK_Z1 - 0.10 - 0.06, (R_IN - WELL_R + 0.1, 0.16, 0.12), FLOOR_A1 - 0.03, 0.004))))   # under the opening's far edge
@@ -493,16 +492,24 @@ for z, rr in ((DECK_Z1 + RAIL_H, 0.055), (DECK_Z1 + RAIL_H * 0.5, 0.040)):
 BAY = math.radians(22.5)
 # (its inside face is the inside wall's, which runs on up to under the sill's cap: one surface, no seam, no slit; the
 # stone's own inside face taken away, a hair behind it, it flickered through)
-_sill = sector(LANT_IN, LANT_R, GALLERY_BAY + BAY, GALLERY_BAY + math.tau - BAY, DECK_Z1, SILL_Z - 0.06, 16)
+# (from 5 cm behind the inside wall's face: its sixteen straight sides from the wall's own radius cut 3 cm in front of
+# the round wall between their corners, and their underside showed there as a dark slit, seen from the stair, the
+# check of 2026-12-18)
+_sill = sector(LANT_IN + 0.05, LANT_R, GALLERY_BAY + BAY, GALLERY_BAY + math.tau - BAY, DECK_Z1, SILL_Z - 0.06, 32)
 _sill.normal_update()
 bmesh.ops.delete(_sill, geom=[f for f in _sill.faces if f.normal.x * f.calc_center_median().x + f.normal.y * f.calc_center_median().y < -0.5 * f.calc_center_median().xy.length], context="FACES")
 stone.append(win_cyl(_sill, LANT_R, STONE_WIN, S(), cell=(4 * math.tau * LANT_R / 16, 1.0), z0=DECK_Z1))
-timber.append(grain_round(sector(LANT_IN - 0.04, LANT_R + 0.07, GALLERY_BAY + BAY, GALLERY_BAY + math.tau - BAY, SILL_Z - 0.10, SILL_Z, 16), LANT_R))
+timber.append(grain_round(sector(LANT_IN - 0.04, LANT_R + 0.07, GALLERY_BAY + BAY, GALLERY_BAY + math.tau - BAY, SILL_Z - 0.10, SILL_Z, 32), LANT_R))  # (32 sides: an even ledge on the wall, not one in and out by 3 cm)
 timber.append(grain(sector(LANT_IN - 0.04, LANT_R + 0.05, GALLERY_BAY - BAY, GALLERY_BAY + BAY, DECK_Z1, DECK_Z1 + 0.04, 4)))  # the doorway's threshold (over where the floor meets the wall there)
 for i in range(POSTS):
     a = math.tau * (i + 0.5) / POSTS
-    timber.append(grain(radial((LANT_R + LANT_IN) / 2, (DECK_Z1 + HEAD_Z0) / 2 if abs(((a - GALLERY_BAY + math.pi) % math.tau) - math.pi) < BAY + 0.01 else (SILL_Z + HEAD_Z0) / 2,
-                               (0.22, 0.17, HEAD_Z0 - DECK_Z1 if abs(((a - GALLERY_BAY + math.pi) % math.tau) - math.pi) < BAY + 0.01 else HEAD_Z0 - SILL_Z), a, 0.006)))
+    if abs(((a - GALLERY_BAY + math.pi) % math.tau) - math.pi) < BAY + 0.01:
+        # the doorway's two posts stand on the inside wall's cut edge, in front of it: just behind it, the edge showed a
+        # dark slit and the post's foot poked out past the stone, seen from the stair (the check of 2026-12-18)
+        r0 = LANT_IN - 0.05
+        timber.append(grain(radial((LANT_R + r0) / 2, (DECK_Z1 + HEAD_Z0) / 2, (LANT_R - r0, 0.17, HEAD_Z0 - DECK_Z1), a, 0.0)))
+    else:
+        timber.append(grain(radial((LANT_R + LANT_IN) / 2, (SILL_Z + HEAD_Z0) / 2, (0.22, 0.17, HEAD_Z0 - SILL_Z), a, 0.006)))
 timber.append(grain_round(ring(LANT_IN - 0.04, LANT_R + 0.06, HEAD_Z0, HEAD_Z1, 16), LANT_R))
 # its inside: soot-dark walls and ceiling (seen through the windows); the glow just inside them, lit (not over the
 # doorway)
@@ -519,7 +526,7 @@ def at_brazier(bm):
     bmesh.ops.translate(bm, verts=bm.verts[:], vec=BRAZ)
     return mx(bm)
 STAND = [(0.0, DECK_Z1 - 0.01), (0.40, DECK_Z1 - 0.01), (0.40, DECK_Z1 + 0.10), (0.29, DECK_Z1 + 0.16), (0.27, BOWL_Z - 0.08), (0.33, BOWL_Z - 0.03), (0.33, BOWL_Z), (0.0, BOWL_Z)]
-inner.append(at_brazier(win_cyl(lathe(STAND, 12), 0.33, STONE_WIN, S())))  # (round in metres: boxed, it read coarser than the walls, the user's try)
+inner.append(at_brazier(cyl_metres(lathe(STAND, 12), 0.33)))  # (round in metres: boxed, it read coarser than the walls, the user's try)
 iron.append(at_brazier(lathe([(0.0, BOWL_Z - 0.01), (0.20, BOWL_Z - 0.01), (0.31, BOWL_Z + 0.11), (0.35, BOWL_Z + 0.18), (0.38, BOWL_Z + 0.19), (0.38, BOWL_Z + 0.22), (0.30, BOWL_Z + 0.21), (0.24, BOWL_Z + 0.12), (0.0, BOWL_Z + 0.09)], 10, caps=False)))
 # our own fire basket (2026-12-18, the check: the game's brazier flames were a blocky pink and blue blob): iron bars
 # rising from the bowl's rim, flaring out and curling in, a ring round them; the coals in it, cold, and their glowing

@@ -49,9 +49,9 @@ namespace IslandsOfValheim
             // the grey stone of the game's stone walls (5.3 m to its picture, its lower left 0.72 x 0.39); the pole's
             // planks, the wooden door's; the dark wood's picture, its dark half, for the shingles (5.1 m to it)
             { "Meadows", new Palette {
-                // (the outside too on our own dry stone, coloured as the game's: its 128 px stone was coarse blocks up
-                // close on the tower, the window frames and the corbels, the user's try, 2026-12-18)
-                Stone = new Look("stone_wall_4x2", new Vector4(1f / 5.3f, 1f / 5.3f, 0.004f, 0.012f)) { Picture = Model + "_stone_tex" },
+                // (the outside on the game's own stone, as the user approved it: our own dry stone (a4be735) came out beige
+                // and coarse-jointed, another tower; the check of 2026-12-18)
+                Stone = new Look("stone_wall_4x2", new Vector4(1f / 5.3f, 1f / 5.3f, 0.004f, 0.012f)),
                 // (inside, close by: the same stone at twice the density (the model's inside window half the size), and
                 // the steps and floors the game's stone floor's flags, its own sharper picture, 2 m to it; the game's low
                 // pictures were blocks on the stair, 2026-12-18)
