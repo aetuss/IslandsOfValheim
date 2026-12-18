@@ -11,8 +11,8 @@
 #   - no windows;
 #   - checked here before the game (audit, below): each solid closed, whatever is set in really inside what holds
 #     it, no two surfaces lying on each other, the stair clear over the doorway and over your head.
-# Parts: Stone (outside, the game's stone through the land's palette, in windows of STONE_WIN metres), Inner (inside
-# walls, the pillar, risers: our own masonry picture, plain metres), Flag (floors, treads, the deck), Timber, Roof;
+# Parts: Stone (outside), Inner (inside walls, the pillar, risers), Flag (floors): all on our own masonry picture
+# (the user's choice, 2026-12-19), plain metres, Flag (floors, treads, the deck), Timber, Roof;
 # Col (what you walk on and bump into: closed solids, the stair a smooth slope); Far* (the far look); BrazierMark
 # (where the fire goes), DoorMark (the doorway's middle; the mod turns it to face +z).
 # Made standing: z up, metres, the middle of its foot at 0, the ground at z 0, the doorway facing -y.
@@ -56,8 +56,8 @@ BANDS = (3.20, 6.10)
 
 STONE_WIN = (3.75, 2.00)          # the window the palette maps onto the game's stone (IsletLighthouse.cs)
 ROOF_WIN = (1.90, 5.00)
-R_U = 2.40                        # the outside's unwrapping round at one radius: no seams inside a cell
-CELL = (1.9, 1.5)
+OUT_ROUND = 16.0                  # the outside round, in metres of our 2 m masonry picture (its circumference at 2.55 m; whole pictures, no seam)
+STEP_OUT = (1.70, 0.45, 0.125)    # the step before the doorway: its width, how far it stands out from the plinth, its top
 
 def shaft_r(z):
     t = max(0.0, min(1.0, (z - FLOOR) / (CORBEL_Z - FLOOR)))
@@ -130,7 +130,7 @@ def drop(ob):
 def tower_profile():
     p = [(0.0, FOUND), (PLINTH_R, FOUND), (PLINTH_R, FLOOR), (R0, FLOOR)]
     # up the shaft every metre (its slight curve), and two bands of stone standing 8 cm out
-    marks = [FLOOR + 1.0 * k for k in range(1, 8) if all(abs(FLOOR + 1.0 * k - b) > 0.3 for b in BANDS)]
+    marks = [FLOOR + 0.5 * k for k in range(1, 16) if all(abs(FLOOR + 0.5 * k - b) > 0.3 for b in BANDS)]
     for z in sorted(marks + list(BANDS)):
         if z >= CORBEL_Z - 0.3:
             break
@@ -142,8 +142,29 @@ def tower_profile():
     for t in (0.25, 0.5, 0.75):  # the corbel: a flare out to the deck
         a = t * math.pi / 2
         p.append((R1 + (DECK_R - R1) * (1 - math.cos(a)), CORBEL_Z + (TOP - 0.22 - CORBEL_Z) * math.sin(a)))
-    p += [(DECK_R, TOP - 0.22), (DECK_R, PARA_Z), (PARA_IN, PARA_Z), (PARA_IN, TOP), (R_IN, TOP), (R_IN, FLOOR), (0.0, FLOOR)]
+    p += [(DECK_R, TOP - 0.22), (DECK_R, PARA_Z), (PARA_IN, PARA_Z), (PARA_IN, TOP), (R_IN, TOP)]
+    # the inside wall in rings every half metre (one face from the floor to the deck was a sliver 9 m long: the game lit
+    # and drew such slivers in broken strips, the in-game checks of 2026-12-19)
+    p += [(R_IN, TOP - 0.5 * k) for k in range(1, int((TOP - FLOOR) / 0.5))] + [(R_IN, FLOOR), (0.0, FLOOR)]
     return p
+
+_PROF = tower_profile()
+_PROF_S = [0.0]
+for (r0_, z0_), (r1_, z1_) in zip(_PROF, _PROF[1:]):
+    _PROF_S.append(_PROF_S[-1] + math.hypot(r1_ - r0_, z1_ - z0_))
+
+def prof_s(r, z):
+    # how far along the tower's outline (from its foot's middle, out and up) the point nearest (r, z) is: the
+    # outside's pictures run up this, unbroken over the bands and the corbel
+    best, best_d = 0.0, 1e9
+    for k, ((r0, z0), (r1, z1)) in enumerate(zip(_PROF, _PROF[1:])):
+        dr, dz = r1 - r0, z1 - z0
+        L2 = dr * dr + dz * dz
+        t = 0.0 if L2 < 1e-12 else max(0.0, min(1.0, ((r - r0) * dr + (z - z0) * dz) / L2))
+        d = math.hypot(r0 + t * dr - r, z0 + t * dz - z)
+        if d < best_d:
+            best, best_d = _PROF_S[k] + t * math.sqrt(L2), d
+    return best
 
 def step_top(k):
     return FLOOR + k * RISE
@@ -168,7 +189,7 @@ def door_cutters():
 
 def stone_core():
     return [solid_ob("tower", lathe(tower_profile(), SEG, caps=False)),
-            solid_ob("pillar", lathe([(0.0, FLOOR - 0.10), (PILLAR_R, FLOOR - 0.10), (PILLAR_R, TOP + 0.10), (CAP_R, TOP + 0.28), (CAP_R, CAP_Z), (0.0, CAP_Z)], SEG, caps=False))]
+            solid_ob("pillar", lathe([(0.0, FLOOR - 0.10), (PILLAR_R, FLOOR - 0.10)] + [(PILLAR_R, FLOOR + 0.5 * k) for k in range(1, int((TOP - FLOOR) / 0.5) + 1)] + [(PILLAR_R, TOP + 0.10), (CAP_R, TOP + 0.28), (CAP_R, CAP_Z), (0.0, CAP_Z)], SEG, caps=False))]
 
 # ================= the stone: one solid =================
 tower, pillar = stone_core()
@@ -176,7 +197,8 @@ steps = []
 for k in range(1, STEPS + 1):
     a0, a1 = START + (k - 1) * SA, START + k * SA
     steps.append(solid_ob("step%d" % k, sector_solid(ST_IN, ST_OUT, a0 - math.radians(1.5), a1, step_top(k) - THICK, step_top(k), 3)))
-boolean(tower, [pillar] + steps, "UNION")
+doorstep = solid_ob("doorstep", box((0.0, -(PLINTH_R + STEP_OUT[1] / 2 - 0.125), (STEP_OUT[2] - 0.60) / 2), (STEP_OUT[0], STEP_OUT[1] + 0.25, STEP_OUT[2] + 0.60)))  # (the user's wish, 2026-12-19: a step up to the plinth)
+boolean(tower, [pillar, doorstep] + steps, "UNION")
 boolean(tower, door_cutters(), "DIFFERENCE")
 stone = tower
 
@@ -344,7 +366,7 @@ def stone_parts(ob):
         # first in-game check, 2026-12-19; those are on our own masonry)
         if rc <= R_IN + 0.08:
             kind[f] = "Flag" if up else "Inner"
-        elif up and ((c.z > TOP - 0.01 and rc < PARA_IN + 0.01) or (abs(c.z - FLOOR) < 0.01 and in_door)):
+        elif up and ((c.z > TOP - 0.01 and rc < PARA_IN + 0.01) or (abs(c.z - FLOOR) < 0.01 and in_door) or (abs(c.z - STEP_OUT[2]) < 0.01 and abs(c.x) < STEP_OUT[0] / 2 + 0.01)):
             kind[f] = "Flag"
         elif c.z > TOP - 0.01 and (up or radial(f) < 0.3):
             kind[f] = "Inner"  # the parapet's top and inside
@@ -352,7 +374,6 @@ def stone_parts(ob):
             kind[f] = "Inner"  # the doorway's sides and arch
         else:
             kind[f] = "Stone"
-    cells = {}
     for k, f in enumerate(bm.faces):
         kd = kind[f]
         if kd == "Flag" or (kd == "Inner" and abs(f.normal.z) > 0.7):
@@ -368,29 +389,30 @@ def stone_parts(ob):
             else:
                 for l in f.loops:
                     l[uv].uv = _box_uv(f.normal, l.vert.co)
-        else:  # Stone: in windows of the game's stone
-            if abs(f.normal.z) > 0.7:
-                patch_face(f, uv, 31, k, STONE_WIN, [(l.vert.co.x, l.vert.co.y) for l in f.loops])
-            elif abs(radial(f)) > 0.5:
-                us = [a * R_U for a in _angles(f)]
-                zs = [l.vert.co.z for l in f.loops]
-                cu, cz = sum(us) / len(us), sum(zs) / len(zs)
-                j = math.floor((cz - FOUND) / CELL[1])
-                shift = CELL[0] / 2 if j % 2 else 0.0
-                i = math.floor((cu - shift) / CELL[0])
-                pts = [(u - shift - i * CELL[0], z - (FOUND + j * CELL[1])) for u, z in zip(us, zs)]
-                cells.setdefault((i, j), []).append((f, pts))
-            else:  # the doorway's sides and arch
-                patch_face(f, uv, 47, k, STONE_WIN, [_box_uv(f.normal, l.vert.co) for l in f.loops])
-    for (i, j), faces in cells.items():
-        lo_u = min(min(p[0] for p in pts) for f, pts in faces)
-        lo_v = min(min(p[1] for p in pts) for f, pts in faces)
-        hi_u = max(max(p[0] for p in pts) for f, pts in faces)
-        hi_v = max(max(p[1] for p in pts) for f, pts in faces)
-        ou, ov = _patch(17, i, j, hi_u - lo_u, hi_v - lo_v, STONE_WIN)
-        for f, pts in faces:
-            for l, p in zip(f.loops, pts):
-                l[uv].uv = (ou + p[0] - lo_u, ov + p[1] - lo_v)
+        else:  # Stone: the outside, on our masonry as the inside (the user's choice, 2026-12-19)
+            if abs(f.normal.z) > 0.7 or abs(radial(f)) > 0.3:
+                # round the outside, one count of 2 m pictures for all of it; up along the tower's outline (over the
+                # corbel and the bands too: by height, the corbel met its own flat underside in a seam, the audit)
+                for l, a in zip(f.loops, _angles(f)):
+                    l[uv].uv = (a / math.tau * OUT_ROUND, prof_s(math.hypot(l.vert.co.x, l.vert.co.y), l.vert.co.z))
+            else:
+                for l in f.loops:
+                    l[uv].uv = _box_uv(f.normal, l.vert.co)
+    # the doorway's sides and arch: one strip from the sill up the right side, over the arch and down the left side
+    spring = FLOOR + DOOR_SIDE
+    for f in bm.faces:
+        if kind[f] != "Inner":
+            continue
+        c = f.calc_center_median()
+        if not (abs(c.x) < DOOR_W / 2 + 0.01 and c.y < -(R_IN - 0.05) and c.z < spring + DOOR_W / 2 + 0.01) or f.normal.z > 0.7 or abs(radial(f)) > 0.5:  # (not the round inside wall by it)
+            continue
+        for l in f.loops:
+            x, y, z = l.vert.co
+            if z <= spring + 1e-4:
+                p = (z - FLOOR) if (x > 0 if abs(x) > 1e-3 else c.x > 0) else DOOR_SIDE + math.pi * DOOR_W / 2 + (spring - z)
+            else:
+                p = DOOR_SIDE + math.atan2(z - spring, x) * DOOR_W / 2
+            l[uv].uv = (y, p)
     names = ("Stone", "Inner", "Flag")
     print("IoV stone faces:", {n: sum(1 for f in bm.faces if kind[f] == n) for n in names})
     order = [names.index(kind[f]) for f in bm.faces]
@@ -436,6 +458,30 @@ def roof_uv(ob):
     return bm
 
 near = stone_parts(stone)
+# no seams in the pictures: across an edge where a surface runs on smoothly (its two faces within 30 degrees), its
+# two faces must meet with the same place on the picture (or a whole 2 m picture apart: it tiles)
+for name in ("Stone", "Inner", "Flag"):
+    bm = near[name]
+    bm.normal_update()
+    uvl = bm.loops.layers.uv.get("UVMap")
+    seams = []
+    for e in bm.edges:
+        if len(e.link_faces) != 2:
+            continue
+        f, g = e.link_faces
+        if f.normal.dot(g.normal) < math.cos(math.radians(30.0)) or min(v.co.z for v in e.verts) < -0.05:
+            continue  # (a crease; or under the ground, never seen)
+        for v in e.verts:
+            a = next(l[uvl].uv for l in f.loops if l.vert == v)
+            b = next(l[uvl].uv for l in g.loops if l.vert == v)
+            d = [abs(a[i] - b[i]) % 2.0 for i in (0, 1)]
+            if any(min(x, 2.0 - x) > 0.01 for x in d):
+                seams.append(tuple(round(c, 2) for c in v.co))
+                break
+    print("IoV audit: picture seams in the", name, len(seams), seams[:8])
+    if seams:
+        problems.append("%d picture seams in the %s" % (len(seams), name))
+print("IoV audit problems:", len(problems))
 near["Timber"] = timber_uv(timber)
 near["Roof"] = roof_uv(roof)
 drop(stone); drop(timber); drop(roof)
@@ -444,7 +490,7 @@ drop(stone); drop(timber); drop(roof)
 tower, pillar = stone_core()
 boolean(tower, [pillar], "UNION")
 boolean(tower, door_cutters(), "DIFFERENCE")
-col = [to_bm(tower)]
+col = [to_bm(tower), box((0.0, -(PLINTH_R + STEP_OUT[1] / 2 - 0.125), (STEP_OUT[2] - 0.60) / 2), (STEP_OUT[0], STEP_OUT[1] + 0.25, STEP_OUT[2] + 0.60))]
 drop(tower)
 a_s, a_e = START - 0.5 * SA - 0.06, END - 0.5 * SA
 ramp = sector_solid(PILLAR_R - 0.03, R_IN + 0.03, a_s, a_e, lambda a: ramp_z(a) - 0.35, ramp_z, 160)  # (its underside too: the camera stops under it)
@@ -463,7 +509,8 @@ far_stone = lathe(far_prof, FS, caps=False)
 u = lay(far_stone)
 for f in far_stone.faces:
     f.normal_update()
-    patch_face(f, u, 61, f.index, STONE_WIN, [(a * R_U, l.vert.co.z) for l, a in zip(f.loops, _angles(f))] if abs(f.normal.z) < 0.7 else [(l.vert.co.x, l.vert.co.y) for l in f.loops])
+    for l, a in zip(f.loops, _angles(f)):
+        l[u].uv = (a / math.tau * OUT_ROUND, l.vert.co.z) if abs(f.normal.z) < 0.7 else (l.vert.co.x, l.vert.co.y)
 far_timber = [lathe([(0.0, CEIL_Z), (CEIL_R, CEIL_Z), (CEIL_R, EAVE_Z + 0.06), (0.0, EAVE_Z + 0.06)], FS, caps=False)]
 for i in range(POSTS):
     a = math.tau * (i + 0.5) / POSTS
@@ -486,10 +533,7 @@ brazier_mark = box((0.0, 0.0, CAP_Z + 0.01), (0.04, 0.04, 0.02))
 door_mark = box((0.0, -(R0 + 0.02), FLOOR + 1.0), (0.04, 0.04, 0.04))
 def mark_at(a, r, z):
     return box((r * math.cos(a), r * math.sin(a), z + 0.02), (0.04, 0.04, 0.04))
-# where the mod puts its torches (the ground floor left of the doorway, out of the stair's way; the deck against
-# the parapet) and two points on the stair (its first tread, its fourth) by which it finds the stair's way round
-torch_a = mark_at(math.radians(-125.0), 1.20, FLOOR)
-torch_b = mark_at(math.radians(20.0), 2.60, TOP)
+# two points on the stair (its first tread, its fourth) by which the mod finds the stair's way round
 stair_a = mark_at(START + 0.5 * SA, 1.0, step_top(1))
 stair_b = mark_at(START + 3.5 * SA, 1.0, step_top(4))
 
@@ -501,7 +545,7 @@ MARK = ((0.17, 0.16, 0.15), 0.70, 0.0)
 parts = [("Stone", near["Stone"], STONE_LOOK), ("Inner", near["Inner"], INNER_LOOK), ("Flag", near["Flag"], FLAG_LOOK),
          ("Timber", near["Timber"], WOOD), ("Roof", near["Roof"], ROOF_LOOK), ("Col", merge(col), MARK),
          ("FarStone", far_stone, STONE_LOOK), ("FarTimber", far_timber, WOOD), ("FarRoof", far_roof, ROOF_LOOK),
-         ("BrazierMark", brazier_mark, MARK), ("DoorMark", door_mark, MARK), ("TorchMarkA", torch_a, MARK), ("TorchMarkB", torch_b, MARK),
+         ("BrazierMark", brazier_mark, MARK), ("DoorMark", door_mark, MARK),
          ("StairMarkA", stair_a, MARK), ("StairMarkB", stair_b, MARK)]
 for name, bm, look in parts:
     if not bm.loops.layers.uv.get("UVMap"):
@@ -561,6 +605,44 @@ def shots():
     for o in hidden:
         o.hide_render = False
 
+# The round surfaces shaded truly round: each corner's normal straight out from (or in to) the tower's axis, the rest
+# flat. (The boolean leaves the pillar and the walls in long slivers; their averaged normals lit the pillar in vertical
+# bands in the game, the check of 2026-12-19.) Done after export's own smoothing, before it writes the file.
+import _iov
+_smooth = _iov.smooth_shading
+def _smooth_then_round(objects=None, angle=45.0):
+    # every face made triangles here, as Blender draws them: Unity's own cutting of the boolean's long many-cornered
+    # faces left the pillar's masonry in slanting broken strips in the game (Blender's picture of the same file was
+    # whole), the checks of 2026-12-19
+    for ob in scene().objects:
+        if ob.type != "MESH":
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method="BEAUTY", ngon_method="BEAUTY")
+        bm.to_mesh(ob.data)
+        bm.free()
+        ob.data.update()
+    _smooth(objects, angle)
+    for ob in scene().objects:
+        if ob.type != "MESH" or ob.name not in ("Stone", "Inner", "FarStone"):
+            continue
+        me = ob.data
+        normals = []
+        for p in me.polygons:
+            n, c = p.normal, p.center
+            rc = math.hypot(c.x, c.y)
+            r = (n.x * c.x + n.y * c.y) / rc if rc > 1e-4 else 0.0
+            for li in p.loop_indices:
+                v = me.vertices[me.loops[li].vertex_index].co
+                rv = math.hypot(v.x, v.y)
+                if abs(n.z) < 0.7 and abs(r) > 0.5 and rv > 1e-4:
+                    h = math.copysign(math.sqrt(max(0.0, 1.0 - n.z * n.z)), r)
+                    normals.append((v.x / rv * h, v.y / rv * h, n.z))
+                else:
+                    normals.append(tuple(n))
+        me.normals_split_custom_set(normals)
+_iov.smooth_shading = _smooth_then_round
 export(out, "lighthouse", icon_from=(0.55, -0.80, 0.25), icon_roll=0.0, painted=True)
 shots()
 print("IoV model done:", out)

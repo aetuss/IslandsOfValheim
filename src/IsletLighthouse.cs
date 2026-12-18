@@ -44,8 +44,9 @@ namespace IslandsOfValheim
         static readonly Dictionary<string, Palette> palettes = new Dictionary<string, Palette>
         {
             { "Meadows", new Palette {
-                // (the outside on the game's own grey stone, as the user approved it on the first lighthouse)
-                Stone = new Look("stone_wall_4x2", new Vector4(1f / 5.3f, 1f / 5.3f, 0.004f, 0.012f)),
+                // (the outside on our masonry too, as the inside: the user's choice, 2026-12-19, "the wall inside by the
+                // torch looks nicer"; the game's stone outside was dark, blotchy and coarse beside it)
+                Stone = new Look("stone_wall_4x2", new Vector4(0.5f, 0.5f, 0f, 0f)) { Picture = Model + "_tex" },
                 Inner = new Look("stone_wall_4x2", new Vector4(0.5f, 0.5f, 0f, 0f)) { Picture = Model + "_tex" },
                 // (the floors on our masonry too, a little darker: the game's stone floor's picture is cut into black
                 // holes where its alpha is low, on the treads and the deck, the in-game check of 2026-12-19)
@@ -144,10 +145,7 @@ namespace IslandsOfValheim
             if (!hasCol) Plugin.Log.LogWarning("Lighthouse: its collider mesh isn't readable; nothing to walk on (rebuild the bundle)");
 
             Brazier(go, brazierAt);
-            Vector3 torch;
-            if (marks.TryGetValue("TorchMarkA", out torch)) Standing(torch);
-            if (marks.TryGetValue("TorchMarkB", out torch)) Standing(torch);
-            StairLight();
+            StairLight(); // (no torches: the user's wish, 2026-12-19; only this warm light, unseen, half way up)
             go.AddComponent<IsletBeacon>();
             PrefabManager.Instance.AddPrefab(new CustomPrefab(go, false));
             Plugin.Log.LogInfo("Lighthouse " + go.name + ": " + near.Count + " near parts, " + far.Count + " far, collider " + hasCol + ", the brazier at " + brazierAt.ToString("F2"));
@@ -274,20 +272,31 @@ namespace IslandsOfValheim
             bowl.AddComponent<LighthouseBrazier>();
         }
 
-        // ---- light inside: standing torches where the model marks them (on the ground floor left of the doorway, out of
-        // the stair's way; on the deck against the parapet), and a warm light half way up (the stair has no room for a
-        // torch) ----
+        // ---- light inside: warm lights up the tower and on the deck, no torch to see (the torches taken away, the
+        // user's wish, 2026-12-19; but the warm look by the torch was the one they liked, so its light stays) ----
 
         static void StairLight()
         {
-            GameObject mid = new GameObject("IoV_LighthouseStairLight");
-            mid.transform.SetParent(parent, false);
-            mid.transform.localPosition = new Vector3(0f, 5f, 0f);
-            Light light = mid.AddComponent<Light>();
+            // (two a level, on either side of the pillar: one in its middle left the pillar itself dark)
+            foreach (float side in new[] { -1f, 1f })
+            {
+                Warm("IoV_LighthouseLightLow", new Vector3(side * 1.0f, Floor + 1.9f, 0f), 5.5f, 1.4f);
+                Warm("IoV_LighthouseStairLight", new Vector3(0f, 5f, side * 1.0f), 5.5f, 1.3f);
+                Warm("IoV_LighthouseLightHigh", new Vector3(side * 1.0f, Deck - 1.2f, 0f), 5f, 1.2f);
+            }
+            Warm("IoV_LighthouseLightDeck", new Vector3(0f, Deck + 2.2f, 0f), 5.5f, 1.2f);
+        }
+
+        static void Warm(string name, Vector3 at, float range, float intensity)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = at;
+            Light light = go.AddComponent<Light>();
             light.type = LightType.Point;
             light.color = new Color(1f, 0.62f, 0.32f);
-            light.range = 6.5f;
-            light.intensity = 1.1f;
+            light.range = range;
+            light.intensity = intensity;
             light.shadows = LightShadows.None;
         }
 
@@ -303,25 +312,6 @@ namespace IslandsOfValheim
             float d = Mathf.DeltaAngle(a0 * Mathf.Rad2Deg, a1 * Mathf.Rad2Deg) * Mathf.Deg2Rad / 3f; // a step's turn, its sign the way round
             float a = a0 + d * (k - 1f);
             return new Vector3(radius * Mathf.Cos(a), Floor + k * StepRise, radius * Mathf.Sin(a));
-        }
-
-        static void Standing(Vector3 at)
-        {
-            GameObject prefab = PrefabManager.Instance.GetPrefab("piece_groundtorch_wood");
-            if (prefab == null) { Plugin.Log.LogWarning("Lighthouse: no piece_groundtorch_wood in the game"); return; }
-            GameObject go = Object.Instantiate(prefab, parent, false);
-            go.name = prefab.name;
-            Fireplace fire = go.GetComponent<Fireplace>();
-            if (fire != null)
-            {
-                foreach (GameObject state in new[] { fire.m_enabledObjectLow, fire.m_enabledObjectHigh, fire.m_halfObject, fire.m_emptyObject })
-                    if (state != null && state != fire.m_enabledObject) state.SetActive(false);
-                if (fire.m_enabledObject != null) fire.m_enabledObject.SetActive(true);
-                if (fire.m_playerBaseObject != null) Object.DestroyImmediate(fire.m_playerBaseObject);
-            }
-            Strip(go);
-            Bounds b = Bounds(go);
-            go.transform.localPosition = new Vector3(at.x, at.y - b.min.y, at.z);
         }
 
         // ---- the game's pieces as static copies: their scripts off, nothing to break or take ----
