@@ -145,7 +145,8 @@ namespace IslandsOfValheim
             if (!hasCol) Plugin.Log.LogWarning("Lighthouse: its collider mesh isn't readable; nothing to walk on (rebuild the bundle)");
 
             Brazier(go, brazierAt);
-            StairLight(); // (no torches: the user's wish, 2026-12-19; only this warm light, unseen, half way up)
+            // (no light of its own but the brazier's, lit: no torches and no unseen lights, the user's wish of 2026-12-19,
+            // "the player comes to the islet, lights it and goes")
             go.AddComponent<IsletBeacon>();
             PrefabManager.Instance.AddPrefab(new CustomPrefab(go, false));
             Plugin.Log.LogInfo("Lighthouse " + go.name + ": " + near.Count + " near parts, " + far.Count + " far, collider " + hasCol + ", the brazier at " + brazierAt.ToString("F2"));
@@ -270,32 +271,6 @@ namespace IslandsOfValheim
             reach.radius = 0.6f;
             reach.isTrigger = true;
             bowl.AddComponent<LighthouseBrazier>();
-        }
-
-        // ---- light inside: warm lights up the tower and on the deck, no torch to see (the torches taken away, the
-        // user's wish, 2026-12-19; but the warm look by the torch was the one they liked, so its light stays) ----
-
-        static void StairLight()
-        {
-            // (one a level, off the pillar's middle, each on another side so the pillar gets light all round: one in
-            // its middle left the pillar dark; seven lights cost about 0.5 ms a frame, the measure of 2026-12-19)
-            Warm("IoV_LighthouseLightLow", new Vector3(1.0f, Floor + 1.9f, 0f), 6.5f, 1.6f);
-            Warm("IoV_LighthouseStairLight", new Vector3(-1.0f, 5f, 0f), 6.5f, 1.5f);
-            Warm("IoV_LighthouseLightHigh", new Vector3(0f, Deck - 1.2f, 1.0f), 6f, 1.4f);
-            Warm("IoV_LighthouseLightDeck", new Vector3(0f, Deck + 2.2f, 0f), 5.5f, 1.2f);
-        }
-
-        static void Warm(string name, Vector3 at, float range, float intensity)
-        {
-            GameObject go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = at;
-            Light light = go.AddComponent<Light>();
-            light.type = LightType.Point;
-            light.color = new Color(1f, 0.62f, 0.32f);
-            light.range = range;
-            light.intensity = intensity;
-            light.shadows = LightShadows.None;
         }
 
         // The stair, for the tour: two points the model marks (on its first tread and its fourth, 1 m out from the
