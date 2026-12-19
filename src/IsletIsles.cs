@@ -29,6 +29,7 @@ namespace IslandsOfValheim
         // its shape (as the old islets' variants: IsletBuilder.Height)
         internal float Radius = 20f, Plateau = 9.5f, Height = 3f, StretchX = 1f, StretchZ = 1f, CliffDeg = 200f, CoveDeg = float.NaN, HillDeg = float.NaN;
         internal int Count = 1;   // islets of it in a world at 100% (before the amount setting)
+        internal bool Ready;      // placed by world generation (a design still being made is placed by hand only)
         internal float Reach { get { return Radius * Mathf.Max(StretchX, StretchZ) + 8f; } } // how far its shore reaches: spacing
 
         // built at registration
@@ -71,17 +72,31 @@ namespace IslandsOfValheim
             IsletTier meadows = null;
             foreach (IsletTier t in IsletTier.All) if (t.Name == "Meadows") meadows = t;
             if (meadows == null) return;
-            Isles.Add(new IsleDesign { Tier = meadows, Number = 1, Radius = 20f, Plateau = 9.5f, Height = 3f, CliffDeg = 206f });
+            Isles.Add(new IsleDesign { Tier = meadows, Number = 1, Radius = 20f, Plateau = 9.5f, Height = 3f, CliffDeg = 206f }); // (the system's test design: not Ready)
         }
 
-        // Every design's location: its baked ground and its builder, nothing else. Quantity 0 while the pilot is
-        // only placed by hand (TerrainIsletTest.Place, iov_goto); the amount setting comes with the system's step 1.
+        // How many islets a world gets, in percent of the designs' own counts (the server's; read when a world is made).
+        internal static BepInEx.Configuration.ConfigEntry<int> IsletAmount;
+
+        internal static int QuantityOf(IsleDesign d)
+        {
+            if (!d.Ready) return 0;
+            int amount = IsletAmount != null ? IsletAmount.Value : 100;
+            if (amount <= 0) return 0;
+            return Mathf.Max(1, Mathf.RoundToInt(d.Count * amount / 100f));
+        }
+
+        // Every design's location: its baked ground and its builder, nothing else.
         internal static void RegisterIsles()
         {
             DefineIsles();
+            if (IsletAmount == null)
+                IsletAmount = Plugin.Instance.Config.Bind("1 - World generation", "IsletAmount", 100,
+                    new BepInEx.Configuration.ConfigDescription("How many islets a new world gets, in percent: 100 is each design as often as it is meant to be, 0 none, 300 three times as many. Only for ocean nobody has visited yet. The server's setting.",
+                        new BepInEx.Configuration.AcceptableValueRange<int>(0, 300), new ConfigurationManagerAttributes { IsAdminOnly = true }));
             foreach (IsleDesign d in Isles)
             {
-                try { RegisterIsle(d, 0); }
+                try { RegisterIsle(d, QuantityOf(d)); }
                 catch (System.Exception e) { Plugin.Log.LogWarning("Isle " + d.Name + " couldn't be made: " + e); }
             }
         }
@@ -116,7 +131,7 @@ namespace IslandsOfValheim
             root.AddComponent<IsleBuilder>().Design = d.Name;
             Location location = root.AddComponent<Location>();
             location.m_applyRandomDamage = false;
-            location.m_exteriorRadius = d.Reach;
+            location.m_exteriorRadius = Mathf.Max(d.Reach, 28f);
             location.m_noBuild = false; // building is free on every islet (its core is kept apart: step 1)
 
             LocationConfig config = new LocationConfig();
@@ -127,7 +142,7 @@ namespace IslandsOfValheim
             config.SnapToWater = true;
             config.RandomRotation = true;
             config.ClearArea = true; // (the game's own vegetation kept off it: the design is all of it; on real terrain the coast's rocks came up on its shore, the test of 2026-12-20)
-            config.ExteriorRadius = d.Reach;
+            config.ExteriorRadius = Mathf.Max(d.Reach, 28f); // (the game puts a location 32 m less this from its zone's middle: 28 keeps an islet's middle within 4 m of it, so walking round it rarely crosses a zone's border)
             config.MinAltitude = -1000f;
             config.MaxAltitude = -6f;
             config.MinTerrainDelta = 0f;

@@ -22,7 +22,7 @@ namespace IslandsOfValheim
             if (group == Story.AshIslet && p.z > 0f) { __result = true; return; }
             if (Story.IsHidden(group) && p.z <= 0f) { __result = true; return; }
             if (group == RanNet.Graveyard && p.z <= 0f) { __result = true; return; } // (the Deep North's waters: no burning sea)
-            if (group == IsletBuilder.Group || group == "IoV_Large")
+            if (group == IsletBuilder.Group || group == "IoV_Large" || group == IsletBuilder.IsleGroup)
             {
                 if (mappedFor != __instance) Map(__instance);
                 IsletTier tier;
@@ -30,12 +30,16 @@ namespace IslandsOfValheim
             }
             // Each kind only keeps its distance from its own group; ours also keep apart from one another,
             // or a small islet could come up on a large one's shore.
-            if (NearOurs(__instance, p, group == "IoV_Large")) __result = true;
+            if (NearOurs(__instance, p, group == "IoV_Large", group == IsletBuilder.IsleGroup ? ReachOf(assetID) : 0f)) __result = true;
         }
 
         const float Apart = 130f, ApartLarge = 230f;
 
-        static bool NearOurs(ZoneSystem zones, Vector3 p, bool large)
+        static readonly Dictionary<AssetID, float> isleReach = new Dictionary<AssetID, float>();
+        static float ReachOf(AssetID id) { float r; return isleReach.TryGetValue(id, out r) ? r : 46f; }
+
+        // (3.0.0's isles: two keep apart by both their reaches and 60 m of sea; an old islet's reach as it was)
+        static bool NearOurs(ZoneSystem zones, Vector3 p, bool large, float isleReach)
         {
             Vector2s zone = ZoneSystem.GetZone(p);
             for (int dx = -4; dx <= 4; dx++)
@@ -46,6 +50,12 @@ namespace IslandsOfValheim
                     string name = other.m_location.m_prefabName;
                     if (name == null || !name.StartsWith("IoV_")) continue;
                     float keep = large || name.StartsWith(IsletBuilder.LargePrefix) ? ApartLarge : Apart;
+                    if (isleReach > 0f)
+                    {
+                        IsleDesign other2 = IsletBuilder.IsleNamed(name);
+                        float theirs = other2 != null ? other2.Reach : name.StartsWith(IsletBuilder.LargePrefix) ? 138f : 46f;
+                        keep = isleReach + theirs + 60f;
+                    }
                     if (new Vector2(other.m_position.x - p.x, other.m_position.z - p.z).sqrMagnitude < keep * keep) return true;
                 }
             return false;
@@ -56,9 +66,16 @@ namespace IslandsOfValheim
         {
             mappedFor = zones;
             sided.Clear();
+            isleReach.Clear();
             foreach (ZoneSystem.ZoneLocation location in zones.m_locations)
             {
                 if (location == null || location.m_prefabName == null) continue;
+                IsleDesign isle = IsletBuilder.IsleNamed(location.m_prefabName);
+                if (isle != null)
+                {
+                    isleReach[location.m_prefab.m_assetID] = isle.Reach;
+                    if (isle.Tier.Side != IsletTier.Half.Any) sided[location.m_prefab.m_assetID] = isle.Tier;
+                }
                 foreach (IsletTier tier in IsletTier.All)
                     if (tier.Side != IsletTier.Half.Any && (location.m_prefabName.StartsWith(tier.LocationPrefix) || IsletBuilder.IsLargeOf(location.m_prefabName, tier)))
                         sided[location.m_prefab.m_assetID] = tier;
