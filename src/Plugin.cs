@@ -18,7 +18,7 @@ namespace IslandsOfValheim
     {
         public const string Guid = "IslandsOfValheim";
         public const string ModName = "IslandsOfValheim";
-        public const string Version = "2.4.1";
+        public const string Version = "2.4.2";
 
         internal static ConfigEntry<string> GroundStyle;
         internal static ConfigEntry<int> SeaTraderIslets;
@@ -73,6 +73,9 @@ namespace IslandsOfValheim
                     new AcceptableValueRange<float>(0.25f, 4f), adminOnly));
             LootMultiplier.SettingChanged += (s, e) => IsletPrefabs.ApplyLootMultiplier();
 
+#if IOV_DEV
+            Log.LogInfo("Memory: managed at IoV's start " + (System.GC.GetTotalMemory(true) / 1048576) + " MB");
+#endif
             Texts.LoadOwn();
             gameObject.AddComponent<RestlessSea>();
             gameObject.AddComponent<SeaBoonsTicker>(); // kept waters (2.2.1)
@@ -99,9 +102,19 @@ namespace IslandsOfValheim
 
         static void Step(string what, System.Action make)
         {
+#if IOV_DEV
+            string skipFile = System.IO.Path.Combine(BepInEx.Paths.ConfigPath, "IoV_skip.txt");
+            if (System.IO.File.Exists(skipFile) && System.Array.IndexOf(System.IO.File.ReadAllLines(skipFile), what) >= 0) { Log.LogWarning("Stutter hunt: skipped " + what); return; }
+            long memBefore = System.GC.GetTotalMemory(true);
+#endif
             System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
             try { make(); }
             catch (System.Exception e) { Log.LogError("Couldn't make " + what + ": " + e); }
+#if IOV_DEV
+            // (development only, 2026-12-18: the memory each step keeps, after a full collection: the stutter hunt)
+            long kept = System.GC.GetTotalMemory(true) - memBefore;
+            if (kept > 2L * 1024 * 1024) Log.LogInfo("Memory: " + what + " keeps " + (kept / 1048576) + " MB (managed now " + (System.GC.GetTotalMemory(false) / 1048576) + " MB)");
+#endif
             double had;
             took.TryGetValue(what, out had);
             took[what] = had + watch.Elapsed.TotalSeconds;
@@ -176,12 +189,18 @@ namespace IslandsOfValheim
 #if IOV_DEV
             Step("the game's skeletons, written out", RigDump.Run); // (DebugLog only: for making our own armour and bosses; development builds only)
 #endif
+#if IOV_DEV
+            Log.LogInfo("Memory: managed after items and creatures " + (System.GC.GetTotalMemory(true) / 1048576) + " MB");
+#endif
             Took("Items and creatures");
         }
 
         void OnVanillaLocations()
         {
             ZoneManager.OnVanillaLocationsAvailable -= OnVanillaLocations;
+#if IOV_DEV
+            if (System.IO.File.Exists(System.IO.Path.Combine(BepInEx.Paths.ConfigPath, "IoV_noplaces.txt"))) { Log.LogWarning("Stutter hunt: no places registered"); return; }
+#endif
             foreach (IsletTier tier in IsletTier.All)
                 for (int variant = 0; variant < IsletBuilder.Variants * 2; variant++)
                 {
@@ -205,6 +224,9 @@ namespace IslandsOfValheim
             Step("the terrain test islet", TerrainIsletTest.Register); // research prototype (branch iov-terrain-test)
 #endif
             IsletBuilder.ForgetVanillaTemplates(); // (the first copies of the game's structures, done with)
+#if IOV_DEV
+            Log.LogInfo("Memory: managed after places " + (System.GC.GetTotalMemory(true) / 1048576) + " MB");
+#endif
             Took("Places");
         }
 

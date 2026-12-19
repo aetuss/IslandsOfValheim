@@ -417,7 +417,7 @@ namespace IslandsOfValheim
                     {
                         // (no Starkaðr: his oath comes at the same quarter of health and killed the foe, the tour)
                         if (ZoneSystem.instance.GetGlobalKey(ValhallaDuel.WonKey)) ZoneSystem.instance.RemoveGlobalKey(ValhallaDuel.WonKey);
-                        GameObject grey = ZNetScene.instance.GetPrefab("Greydwarf");
+                        GameObject grey = ZNetScene.instance.GetPrefab("Troll"); // (one the ravens can't kill in six seconds: to see it lose the player, 2.4.2)
                         if (grey != null) foe = Object.Instantiate(grey, open + pf * 9f + Vector3.up * 0.5f, Quaternion.LookRotation(-pf));
                         yield return Wait(1f);
                         player.SetHealth(player.GetMaxHealth() * 0.2f);

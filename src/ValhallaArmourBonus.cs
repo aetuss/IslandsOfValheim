@@ -338,7 +338,7 @@ namespace IslandsOfValheim
                 return;
             }
             if (kind != 2) return;
-            if (player != ZDOID.None) hidden[player] = Time.time + Lost;
+            if (player != ZDOID.None) { hidden[player] = Time.time + Lost; Hook(); }
             if (!CanDraw || Far(at)) return;
             // (each client's own, not networked: one caw for everyone, not one from every client)
             RanPrice.LocalFx("sfx_raven_kaw", at + Vector3.up * 2f);
@@ -359,6 +359,53 @@ namespace IslandsOfValheim
         const float Lost = 6.5f; // (the last blow at 5.85 s, a little room past it)
         static readonly Dictionary<ZDOID, float> hidden = new Dictionary<ZDOID, float>();
         static readonly List<ZDOID> over = new List<ZDOID>();
+
+        // The hooks on the creatures' senses only while someone is hidden (2.4.2): left in for good, they kept the
+        // game's senses from another mod's faster version (Valheim AVX's ai-sense, a player's benchmark of 2026-12-19),
+        // where they do nothing but in the six seconds of the ravens. Put in when a player is hidden (on every client,
+        // by the routed call), taken out once no one is.
+        static Harmony senses;
+#if IOV_DEV
+        static int calls, lost, saw; // (development only: the 2.4.2 check that the hooks work while in)
+#endif
+        static bool hooked;
+
+        static void Hook()
+        {
+            if (hooked) return;
+            try
+            {
+                if (senses == null) senses = new Harmony(Plugin.Guid + ".RavenHidden");
+                senses.Patch(AccessTools.Method(typeof(BaseAI), "CanSenseTarget", new[] { typeof(Transform), typeof(Vector3), typeof(float), typeof(float), typeof(float), typeof(bool), typeof(bool), typeof(Character), typeof(bool), typeof(bool) }), postfix: new HarmonyMethod(typeof(LostSense), "Postfix"));
+                senses.Patch(AccessTools.Method(typeof(BaseAI), "CanSeeTarget", new[] { typeof(Transform), typeof(Vector3), typeof(float), typeof(float), typeof(bool), typeof(bool), typeof(Character) }), postfix: new HarmonyMethod(typeof(LostSight), "Postfix"));
+                senses.Patch(AccessTools.Method(typeof(BaseAI), "CanHearTarget", new[] { typeof(Transform), typeof(float), typeof(Character) }), postfix: new HarmonyMethod(typeof(LostHearing), "Postfix"));
+                senses.Patch(AccessTools.Method(typeof(BaseAI), "FindEnemy"), postfix: new HarmonyMethod(typeof(LostHunt), "Postfix"));
+                senses.Patch(AccessTools.Method(typeof(MonsterAI), "UpdateAI"), prefix: new HarmonyMethod(typeof(LetGo), "Prefix"));
+                hooked = true;
+                Plugin.Debug("The ravens' hiding: the creatures' senses hooked");
+                Plugin.Instance.StartCoroutine(UnhookWhenNoneHidden());
+            }
+            catch (System.Exception e)
+            {
+                Plugin.Log.LogWarning("The ravens' hiding couldn't hook the creatures' senses (another mod in the way?): " + (e.InnerException ?? e).Message);
+                if (senses != null) senses.UnpatchSelf();
+            }
+        }
+
+        static IEnumerator UnhookWhenNoneHidden()
+        {
+            do yield return new WaitForSeconds(1f); while (Any());
+            if (senses != null) senses.UnpatchSelf();
+            hooked = false;
+            Plugin.Debug("The ravens' hiding: no one hidden, the creatures' senses let go"
+#if IOV_DEV
+                + " (while hooked: " + calls + " senses asked, " + saw + " sensed the player or another, " + lost + " of those told no)"
+#endif
+                );
+#if IOV_DEV
+            calls = lost = saw = 0;
+#endif
+        }
 
         static bool Any()
         {
@@ -383,37 +430,45 @@ namespace IslandsOfValheim
             Character c = me != null ? me.GetComponent<Character>() : null;
             return c == null || c.IsBoss() || c.GetComponent<EinherjarFighter>() != null || c.IsPlayer();
         }
-
-        [HarmonyPatch(typeof(BaseAI), "CanSenseTarget", new[] { typeof(Transform), typeof(Vector3), typeof(float), typeof(float), typeof(float), typeof(bool), typeof(bool), typeof(Character), typeof(bool), typeof(bool) })]
         static class LostSense
         {
             static void Postfix(Transform me, Character target, ref bool __result)
             {
+#if IOV_DEV
+                calls++;
+                if (__result) saw++;
+                if (__result && Any() && Hidden(target) && !Immune(me)) lost++;
+#endif
                 if (__result && Any() && Hidden(target) && !Immune(me)) __result = false;
             }
         }
-
-        [HarmonyPatch(typeof(BaseAI), "CanSeeTarget", new[] { typeof(Transform), typeof(Vector3), typeof(float), typeof(float), typeof(bool), typeof(bool), typeof(Character) })]
         static class LostSight
         {
             static void Postfix(Transform me, Character target, ref bool __result)
             {
+#if IOV_DEV
+                calls++;
+                if (__result) saw++;
+                if (__result && Any() && Hidden(target) && !Immune(me)) lost++;
+#endif
                 if (__result && Any() && Hidden(target) && !Immune(me)) __result = false;
             }
         }
-
-        [HarmonyPatch(typeof(BaseAI), "CanHearTarget", new[] { typeof(Transform), typeof(float), typeof(Character) })]
         static class LostHearing
         {
             static void Postfix(Transform me, Character target, ref bool __result)
             {
+#if IOV_DEV
+                calls++;
+                if (__result) saw++;
+                if (__result && Any() && Hidden(target) && !Immune(me)) lost++;
+#endif
                 if (__result && Any() && Hidden(target) && !Immune(me)) __result = false;
             }
         }
 
         // a creature that hunts the player (a raid's) finds the nearest one without sensing them: not a hidden one
         // (Fable's follow-up review)
-        [HarmonyPatch(typeof(BaseAI), "FindEnemy")]
         static class LostHunt
         {
             static void Postfix(BaseAI __instance, ref Character __result)
@@ -425,7 +480,6 @@ namespace IslandsOfValheim
         static readonly System.Reflection.FieldInfo targetOf = AccessTools.Field(typeof(MonsterAI), "m_targetCreature"); // (the old compiler has no ref returns: no FieldRef)
 
         // and a creature already after them lets them go (it may find them again once the ravens are gone)
-        [HarmonyPatch(typeof(MonsterAI), "UpdateAI")]
         static class LetGo
         {
             static void Prefix(MonsterAI __instance)

@@ -199,6 +199,7 @@ namespace IslandsOfValheim
             if (only == "lighthouse" || only == "lighthouse_inside" || only == "lighthouse_perf") { LighthouseTour.insideOnly = only == "lighthouse_inside"; LighthouseTour.perfOnly = only == "lighthouse_perf"; yield return LighthouseTour.Run(dir, Note); Note("done"); Quit(); yield break; }
             if (only.StartsWith("inventory")) { yield return IsletInventoryTour.Run(dir, Note, only, 3000f); Note("done"); Quit(); yield break; }
             if (only == "loadtime") { Note("done"); Quit(); yield break; } // (only the times above: menu, world)
+            if (only.StartsWith("stutter")) { yield return StutterTour.Run(dir, Note, only); Note("done"); Quit(); yield break; }
             if (only == "music") { yield return MusicTour.Run(Note); Note("done"); Quit(); yield break; }
             if (only == "navprobe") { yield return StoryRun.NavProbe(dir, Note); Note("done"); Quit(); yield break; }
             Player player = Player.m_localPlayer;
