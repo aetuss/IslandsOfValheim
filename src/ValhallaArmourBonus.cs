@@ -373,31 +373,46 @@ namespace IslandsOfValheim
         static void Hook()
         {
             if (hooked) return;
+            System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
+            if (senses == null) senses = new Harmony(Plugin.Guid + ".RavenHidden");
+            // (each on its own, as the mod's other patches: one another mod gets in the way of leaves the rest working,
+            // Fable's review of 2.4.2)
+            int put = 0;
+            put += Put(AccessTools.Method(typeof(BaseAI), "CanSenseTarget", new[] { typeof(Transform), typeof(Vector3), typeof(float), typeof(float), typeof(float), typeof(bool), typeof(bool), typeof(Character), typeof(bool), typeof(bool) }), typeof(LostSense), "Postfix", false);
+            put += Put(AccessTools.Method(typeof(BaseAI), "CanSeeTarget", new[] { typeof(Transform), typeof(Vector3), typeof(float), typeof(float), typeof(bool), typeof(bool), typeof(Character) }), typeof(LostSight), "Postfix", false);
+            put += Put(AccessTools.Method(typeof(BaseAI), "CanHearTarget", new[] { typeof(Transform), typeof(float), typeof(Character) }), typeof(LostHearing), "Postfix", false);
+            put += Put(AccessTools.Method(typeof(BaseAI), "FindEnemy"), typeof(LostHunt), "Postfix", false);
+            put += Put(AccessTools.Method(typeof(MonsterAI), "UpdateAI"), typeof(LetGo), "Prefix", true);
+            if (put == 0) return; // (none went in: tried again the next time someone is hidden)
+            hooked = true;
+            Plugin.Debug("The ravens' hiding: the creatures' senses hooked (" + put + " of 5, in " + took.Elapsed.TotalMilliseconds.ToString("F1") + " ms)");
+            try { Plugin.Instance.StartCoroutine(UnhookWhenNoneHidden()); }
+            catch (System.Exception e) { Plugin.Log.LogWarning("The ravens' hiding: " + e.Message); Unhook(); }
+        }
+
+        static int Put(System.Reflection.MethodInfo original, System.Type patch, string name, bool prefix)
+        {
             try
             {
-                if (senses == null) senses = new Harmony(Plugin.Guid + ".RavenHidden");
-                senses.Patch(AccessTools.Method(typeof(BaseAI), "CanSenseTarget", new[] { typeof(Transform), typeof(Vector3), typeof(float), typeof(float), typeof(float), typeof(bool), typeof(bool), typeof(Character), typeof(bool), typeof(bool) }), postfix: new HarmonyMethod(typeof(LostSense), "Postfix"));
-                senses.Patch(AccessTools.Method(typeof(BaseAI), "CanSeeTarget", new[] { typeof(Transform), typeof(Vector3), typeof(float), typeof(float), typeof(bool), typeof(bool), typeof(Character) }), postfix: new HarmonyMethod(typeof(LostSight), "Postfix"));
-                senses.Patch(AccessTools.Method(typeof(BaseAI), "CanHearTarget", new[] { typeof(Transform), typeof(float), typeof(Character) }), postfix: new HarmonyMethod(typeof(LostHearing), "Postfix"));
-                senses.Patch(AccessTools.Method(typeof(BaseAI), "FindEnemy"), postfix: new HarmonyMethod(typeof(LostHunt), "Postfix"));
-                senses.Patch(AccessTools.Method(typeof(MonsterAI), "UpdateAI"), prefix: new HarmonyMethod(typeof(LetGo), "Prefix"));
-                hooked = true;
-                Plugin.Debug("The ravens' hiding: the creatures' senses hooked");
-                Plugin.Instance.StartCoroutine(UnhookWhenNoneHidden());
+                if (original == null) throw new System.MissingMethodException(patch.Name);
+                HarmonyMethod m = new HarmonyMethod(patch, name);
+                if (prefix) senses.Patch(original, prefix: m); else senses.Patch(original, postfix: m);
+                return 1;
             }
             catch (System.Exception e)
             {
-                Plugin.Log.LogWarning("The ravens' hiding couldn't hook the creatures' senses (another mod in the way?): " + (e.InnerException ?? e).Message);
-                if (senses != null) senses.UnpatchSelf();
+                Plugin.Log.LogWarning("The ravens' hiding couldn't hook " + (original != null ? original.Name : patch.Name) + " (another mod in the way?): " + (e.InnerException ?? e).Message);
+                return 0;
             }
         }
 
-        static IEnumerator UnhookWhenNoneHidden()
+        static void Unhook()
         {
-            do yield return new WaitForSeconds(1f); while (Any());
-            if (senses != null) senses.UnpatchSelf();
-            hooked = false;
-            Plugin.Debug("The ravens' hiding: no one hidden, the creatures' senses let go"
+            System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
+            try { if (senses != null) senses.UnpatchSelf(); }
+            catch (System.Exception e) { Plugin.Log.LogWarning("The ravens' hiding couldn't let the creatures' senses go: " + e.Message); }
+            finally { hooked = false; }
+            Plugin.Debug("The ravens' hiding: no one hidden, the creatures' senses let go (in " + took.Elapsed.TotalMilliseconds.ToString("F1") + " ms)"
 #if IOV_DEV
                 + " (while hooked: " + calls + " senses asked, " + saw + " sensed the player or another, " + lost + " of those told no)"
 #endif
@@ -407,6 +422,11 @@ namespace IslandsOfValheim
 #endif
         }
 
+        static IEnumerator UnhookWhenNoneHidden()
+        {
+            do yield return new WaitForSeconds(1f); while (Any());
+            Unhook();
+        }
         static bool Any()
         {
             if (hidden.Count == 0) return false;

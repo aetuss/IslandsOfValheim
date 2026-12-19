@@ -58,9 +58,12 @@ namespace IslandsOfValheim
 #endif
             // (into a kept buffer: RaycastAll made a new array for every thing checked, garbage on every zone loaded, 2.4.2)
             int n = Physics.RaycastNonAlloc(p + Vector3.up * 30f, Vector3.down, hits, 80f, mask, QueryTriggerInteraction.Ignore);
+            // (a full buffer may have left our ground out: then all of them, as before; Fable's review of 2.4.2)
+            RaycastHit[] all = n < hits.Length ? hits : Physics.RaycastAll(p + Vector3.up * 30f, Vector3.down, 80f, mask, QueryTriggerInteraction.Ignore);
+            if (all != hits) n = all.Length;
             for (int i = 0; i < n; i++)
             {
-                RaycastHit hit = hits[i];
+                RaycastHit hit = all[i];
                 if (hit.collider == null) continue;
                 any = true;
                 highest = Mathf.Max(highest, hit.point.y);
