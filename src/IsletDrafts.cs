@@ -40,6 +40,11 @@ namespace IslandsOfValheim
         {
             Assembly assembly = typeof(IsletBuilder).Assembly;
             Stream stream = assembly.GetManifestResourceStream("IoV.Drafts." + id + ".json");
+#if IOV_DEV
+            // (development only: the folder on disk first, so a design changes with a restart and no build)
+            string disk = DevDrafts.FileOf(id);
+            if (disk != null) { if (stream != null) stream.Dispose(); stream = File.OpenRead(disk); Plugin.Debug("Draft " + id + " from disk: " + disk); }
+#endif
             if (stream == null) return null;
             List<DraftEntry> list = new List<DraftEntry>();
             using (StreamReader reader = new StreamReader(stream, Encoding.UTF8))
