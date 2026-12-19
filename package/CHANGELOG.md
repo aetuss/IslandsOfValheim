@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.2
+
+- Lighter alongside performance mods. The Raven set's bonus (creatures losing you for six seconds while the ravens strike) now hooks into the creatures' senses only during those six seconds, instead of all game long. Performance mods such as Valheim AVX can now speed up creature sensing with Islands of Valheim installed.
+- Islets: the check that keeps things on an islet from falling to the sea floor no longer creates garbage for every object in a newly loaded area.
+- Existing worlds and characters keep working: nothing is renamed. 2.4.1 and 2.4.2 can't play together, so the server and every player update together.
+
 ## 2.4.1
 
 - Fixed: when a bout in Valhalla's ring ended while one of its fighters was mid-swing, coming back to Valhalla through its gate later in the same session could hang in the teleport.

@@ -19,6 +19,7 @@ namespace IslandsOfValheim
         static readonly HashSet<int> onIslet = new HashSet<int>(), elsewhere = new HashSet<int>();
         static readonly Dictionary<int, float> waiting = new Dictionary<int, float>();
         static readonly Collider[] around = new Collider[1024];
+        static readonly RaycastHit[] hits = new RaycastHit[256]; // (far more than any column of an islet holds: a full buffer could miss our ground)
         static int mask, solidMask;
 
         // (a new world: those looked at before are gone; and never more than so many kept in a long game)
@@ -55,8 +56,11 @@ namespace IslandsOfValheim
 #if IOV_DEV
             Rays++;
 #endif
-            foreach (RaycastHit hit in Physics.RaycastAll(p + Vector3.up * 30f, Vector3.down, 80f, mask, QueryTriggerInteraction.Ignore))
+            // (into a kept buffer: RaycastAll made a new array for every thing checked, garbage on every zone loaded, 2.4.2)
+            int n = Physics.RaycastNonAlloc(p + Vector3.up * 30f, Vector3.down, hits, 80f, mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
             {
+                RaycastHit hit = hits[i];
                 if (hit.collider == null) continue;
                 any = true;
                 highest = Mathf.Max(highest, hit.point.y);
