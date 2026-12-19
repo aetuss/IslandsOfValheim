@@ -116,6 +116,301 @@ namespace IslandsOfValheim
             yield return new WaitForSecondsRealtime(2f);
         }
 
+        // The tour's pictures of an isle ("isle <location> [turn] [name:x:z ...]"): placed, then seen all round from 30 m and
+        // 12 m, from above, from the sea at 60 m and 150 m, by day and by night, and close up at the named places (x, z in
+        // its own space).
+        internal static System.Collections.IEnumerator IsleTour(string dir, System.Action<string> note, string only)
+        {
+            string[] w = only.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
+            string location = w.Length > 1 ? w[1] : "IoV_Isle_Meadows_1";
+            float turn = 0f;
+            if (w.Length > 2) float.TryParse(w[2], NumberStyles.Float, CultureInfo.InvariantCulture, out turn);
+            Player me = Player.m_localPlayer;
+            if (me == null) { note("no player"); yield break; }
+            Vector3 spot;
+            string problem;
+            if (!TerrainIsletTest.Place(location, 50f, 300f, turn, out spot, out problem)) { note("not placed: " + problem); yield break; }
+            me.SetGodMode(true);
+            me.SetGhostMode(true);
+            Traverse.Create(me).Field("m_debugFly").SetValue(true);
+            me.TeleportTo(spot + Vector3.up * 30f, me.transform.rotation, true);
+            IsleBuilder builder = null;
+            float by = Time.realtimeSinceStartup + 90f;
+            while (builder == null && Time.realtimeSinceStartup < by)
+            {
+                yield return new WaitForSecondsRealtime(1f);
+                foreach (IsleBuilder b in Object.FindObjectsByType<IsleBuilder>(FindObjectsSortMode.None))
+                    if (Utils.DistanceXZ(b.transform.position, spot) < 1f) builder = b;
+            }
+            if (builder == null) { note("the isle didn't load"); yield break; }
+            yield return new WaitForSecondsRealtime(10f);
+            foreach (Renderer r in me.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+            Transform isle = builder.transform;
+            float sea = ZoneSystem.instance.m_waterLevel;
+            System.Func<float, float, float, Vector3> L = (x, y, z) => { Vector3 p = isle.position + isle.rotation * new Vector3(x, 0f, z); p.y = sea + y; return p; };
+            // (and above the ground there: the close looks stand on it)
+            System.Func<float, float, float, Vector3> G = (x, y, z) => { Vector3 p = L(x, 0f, z); p.y = Mathf.Max(GroundY(p, sea), sea) + y; return p; };
+            Vector3 middle = L(0f, 2.5f, 0f);
+            // the isle's ground in its own space, every 2 m (north up, x east): for placing things on it
+            //   ~ sea   . beach (to 0.5 m)   , 0.5-1   : 1-1.8   + 1.8-2.6   # higher   O the middle
+            for (int zz = 20; zz >= -20; zz -= 2)
+            {
+                StringBuilder row = new StringBuilder(zz.ToString().PadLeft(4) + " ");
+                for (int xx = -20; xx <= 20; xx += 2)
+                {
+                    if (xx == 0 && zz == 0) { row.Append('O'); continue; }
+                    float h = GroundY(isle.position + isle.rotation * new Vector3(xx, 0f, zz), sea) - sea;
+                    row.Append(h < 0f ? '~' : h < 0.5f ? '.' : h < 1f ? ',' : h < 1.8f ? ':' : h < 2.6f ? '+' : '#');
+                }
+                note(row.ToString());
+            }
+            // and finer where asked ("grid:x:z"): the ground's height above the sea in tenths of a metre, every metre, 12 m
+            // round (x, z), north up
+            for (int i = 3; i < w.Length; i++)
+            {
+                string[] q = w[i].Split(':');
+                float gx, gz;
+                if (q.Length < 3 || q[0] != "grid" || !float.TryParse(q[1], NumberStyles.Float, CultureInfo.InvariantCulture, out gx) || !float.TryParse(q[2], NumberStyles.Float, CultureInfo.InvariantCulture, out gz)) continue;
+                StringBuilder head = new StringBuilder("grid x:");
+                for (int dx = -6; dx <= 6; dx++) head.Append((gx + dx).ToString("0", CultureInfo.InvariantCulture).PadLeft(4));
+                note(head.ToString());
+                for (int dz = 6; dz >= -6; dz--)
+                {
+                    StringBuilder row = new StringBuilder("z" + (gz + dz).ToString("0", CultureInfo.InvariantCulture).PadLeft(5) + " ");
+                    for (int dx = -6; dx <= 6; dx++)
+                    {
+                        float h = GroundY(isle.position + isle.rotation * new Vector3(gx + dx, 0f, gz + dz), sea) - sea;
+                        row.Append(h < 0f ? "   ~" : Mathf.RoundToInt(h * 10f).ToString().PadLeft(4));
+                    }
+                    note(row.ToString());
+                }
+            }
+            bool shots = !only.Contains(" noshots"); // (only the real use, for a quick look at it)
+            if (shots)
+            {
+            SetTime(0.5f);
+            yield return new WaitForSecondsRealtime(3f);
+            note("the isle at " + spot.ToString("F0") + ", turned " + isle.eulerAngles.y.ToString("F0") + "; " + builder.Built.Count + " static things");
+            Gaps(isle.position, 26f, sea, note);
+            for (int k = 0; k < 6; k++)
+            {
+                float a = k * 60f * Mathf.Deg2Rad;
+                yield return Shot(dir, note, "a" + k + "_30m_" + (k * 60), L(30f * Mathf.Sin(a), 7f, 30f * Mathf.Cos(a)), middle);
+            }
+            for (int k = 0; k < 4; k++)
+            {
+                float a = (k * 90f + 45f) * Mathf.Deg2Rad;
+                yield return Shot(dir, note, "b" + k + "_12m_" + (k * 90 + 45), L(12f * Mathf.Sin(a), 3.5f, 12f * Mathf.Cos(a)), L(0f, 2.8f, 0f));
+            }
+            yield return Shot(dir, note, "c_top", L(-6f, 40f, -6f), L(0f, 2f, 0f));
+            for (int i = 3; i < w.Length; i++)
+            {
+                string[] q = w[i].Split(':');
+                float x, z;
+                if (q.Length < 3 || q[0] == "open" || q[0] == "solid" || q[0] == "grid" || !float.TryParse(q[1], NumberStyles.Float, CultureInfo.InvariantCulture, out x) || !float.TryParse(q[2], NumberStyles.Float, CultureInfo.InvariantCulture, out z)) continue;
+                Vector3 at = L(x, 0f, z);
+                Vector3 away = (at - L(0f, 0f, 0f));
+                away.y = 0f;
+                away = away.sqrMagnitude > 1f ? away.normalized : Vector3.forward;
+                Vector3 side = Vector3.Cross(away, Vector3.up);
+                Vector3 la = isle.InverseTransformDirection(away), ls = isle.InverseTransformDirection(side);
+                Vector3 a1 = new Vector3(x, 0f, z) + la * 4.5f + ls * 2f, b1 = new Vector3(x, 0f, z) - la * 4f - ls * 1.5f;
+                yield return Shot(dir, note, "d_" + q[0] + "_a", G(a1.x, 1.8f, a1.z), G(x, 0.7f, z));
+                yield return Shot(dir, note, "d_" + q[0] + "_b", G(b1.x, 1.6f, b1.z), G(x, 0.7f, z));
+                // and close, as a player stands by it (the checklist: sharp up close), from the inland side and the sea's
+                Vector3 c1 = new Vector3(x, 0f, z) - la * 2f + ls * 0.5f, c2 = new Vector3(x, 0f, z) + la * 1.8f - ls * 0.6f;
+                yield return Shot(dir, note, "d_" + q[0] + "_c", G(c1.x, 1.5f, c1.z), G(x, 0.4f, z));
+                yield return Shot(dir, note, "d_" + q[0] + "_d", G(c2.x, 1.6f, c2.z), G(x, 0.5f, z));
+            }
+            foreach (float d in new[] { 60f, 150f })
+                yield return Shot(dir, note, "e_sea_" + d.ToString("0"), L(d * 0.6f, 4f, d * 0.8f), middle);
+            SetTime(0.02f);
+            yield return new WaitForSecondsRealtime(3f);
+            yield return Shot(dir, note, "f_night_30m", L(-18f, 6f, 24f), middle);
+            yield return Shot(dir, note, "f_night_sea_60", L(36f, 4f, 48f), middle);
+            }
+            SetTime(-1f);
+            // What stops a body at a thing ("solid:x:z"): its colliders, and a creature-sized body (a greydwarf's capsule,
+            // 0.4 thick, 1.6 tall) pushed across it from four sides, low and high, from 5 m out: what it meets. (The user
+            // saw a greydwarf in the boat's hull, tour 7.)
+            for (int i = 3; i < w.Length; i++)
+            {
+                string[] q = w[i].Split(':');
+                float x, z;
+                if (q.Length < 3 || q[0] != "solid" || !float.TryParse(q[1], NumberStyles.Float, CultureInfo.InvariantCulture, out x) || !float.TryParse(q[2], NumberStyles.Float, CultureInfo.InvariantCulture, out z)) continue;
+                Vector3 at = G(x, 0f, z);
+                foreach (Collider k in Physics.OverlapSphere(at, 3f, ~0, QueryTriggerInteraction.Collide))
+                {
+                    if (k.GetComponentInParent<Character>() != null || k.GetComponentInParent<Heightmap>() != null || k.name.StartsWith("IoV_BakedGround")) continue;
+                    MeshCollider mc = k as MeshCollider;
+                    note("solid: " + k.transform.root.name + "/" + k.name + " " + k.GetType().Name + (mc != null ? (mc.sharedMesh != null ? " mesh " + mc.sharedMesh.vertexCount + " verts" + (mc.convex ? " convex" : "") : " NO MESH") : "") + " layer " + LayerMask.LayerToName(k.gameObject.layer) + (k.isTrigger ? " trigger" : "") + (k.enabled ? "" : " OFF"));
+                }
+                int mask = LayerMask.GetMask("Default", "static_solid", "Default_small", "piece", "terrain", "vehicle");
+                for (int s = 0; s < 4; s++)
+                {
+                    float a = s * 90f * Mathf.Deg2Rad;
+                    Vector3 from = at + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * 5f;
+                    foreach (float lift in new[] { 0.45f, 1.0f })
+                    {
+                        Vector3 p0 = from + Vector3.up * (lift + 0.2f), p1 = from + Vector3.up * (lift + 1.2f);
+                        RaycastHit hit;
+                        Vector3 way = (at - from).normalized;
+                        bool met = Physics.CapsuleCast(p0, p1, 0.2f, way, out hit, 10f, mask, QueryTriggerInteraction.Ignore);
+                        note("solid: from " + (s * 90) + " deg, its feet " + lift.ToString("F2") + " m up: " + (met ? "stopped " + hit.distance.ToString("F1") + " m on by " + hit.collider.transform.root.name + "/" + hit.collider.name : "passed through"));
+                    }
+                }
+            }
+            // Real use (the checklist): "open:x:z" - the player walks up to the container nearest (x, z) from the isle's
+            // middle, as one would, and stands there looking at it: what the game offers under the crosshair, and opening it.
+            for (int i = 3; i < w.Length; i++)
+            {
+                string[] q = w[i].Split(':');
+                float x, z;
+                if (q.Length < 3 || q[0] != "open" || !float.TryParse(q[1], NumberStyles.Float, CultureInfo.InvariantCulture, out x) || !float.TryParse(q[2], NumberStyles.Float, CultureInfo.InvariantCulture, out z)) continue;
+                Container box = null;
+                foreach (Container k in Object.FindObjectsByType<Container>(FindObjectsSortMode.None))
+                    if (box == null || Utils.DistanceXZ(k.transform.position, L(x, 0f, z)) < Utils.DistanceXZ(box.transform.position, L(x, 0f, z))) box = k;
+                if (box == null || Utils.DistanceXZ(box.transform.position, L(x, 0f, z)) > 3f) { note("open: no container near " + x + ", " + z); continue; }
+                // (from the isle's middle, or "open:x:z:out" from the sea: the boat's chest is reached from the beach)
+                Vector3 toward = (q.Length > 3 && q[3] == "out" ? -1f : 1f) * (L(0f, 0f, 0f) - box.transform.position);
+                toward.y = 0f;
+                toward.Normalize();
+                Vector3 stand = box.transform.position + toward * 1.7f;
+                stand.y = Mathf.Max(GroundY(stand, sea), sea) + 0.1f;
+                Traverse.Create(me).Field("m_debugFly").SetValue(false);
+                me.SetGhostMode(false);
+                if (GameCamera.instance != null) GameCamera.instance.enabled = true;
+                me.TeleportTo(stand, Quaternion.LookRotation(-toward), false); // (a step, not a journey: the far one's loading screen was still up when it looked, tour 5)
+                yield return new WaitForSecondsRealtime(6f);
+                foreach (Renderer r in me.GetComponentsInChildren<Renderer>(true)) r.enabled = true;
+                Vector3 eye = me.GetEyePoint();
+                me.SetLookDir((box.transform.position + toward * 0.45f + Vector3.up * 0.45f - eye).normalized, 0f); // (at its front, the part a player sees)
+                yield return new WaitForSecondsRealtime(2f);
+                // (the tour can't tilt the game's camera, so what the crosshair would meet is asked as the game asks it:
+                // along the line from the player's eyes, and from the camera over the shoulder, to the chest's front,
+                // the first thing the game's interact mask meets; tour 10's camera looked over it at the hill)
+                int interact = Traverse.Create(me).Field("m_interactMask").GetValue<int>();
+                Vector3 front = box.transform.position + toward * 0.45f + Vector3.up * 0.45f;
+                GameObject hover = null;
+                Vector3[] froms = { me.GetEyePoint(), me.GetEyePoint() + toward * 1.6f + Vector3.up * 0.7f };
+                for (int f = 0; f < froms.Length; f++)
+                {
+                    Vector3 from = froms[f];
+                    RaycastHit[] hits = Physics.RaycastAll(from, (front - from).normalized, 6f, interact, QueryTriggerInteraction.Ignore);
+                    System.Array.Sort(hits, (h1, h2) => h1.distance.CompareTo(h2.distance));
+                    GameObject first = null;
+                    foreach (RaycastHit h in hits) if (h.collider.GetComponentInParent<Player>() == null) { first = h.collider.gameObject; break; }
+                    note("open: from " + (f == 0 ? "the eyes" : "over the shoulder") + " the line meets " + (first != null ? first.transform.root.name + "/" + first.name : "nothing"));
+                    if (first != null && first.GetComponentInParent<Container>() == box && hover == null) hover = first;
+                }
+                Container hovered = hover != null ? hover.GetComponentInParent<Container>() : null;
+                note("open: standing " + Utils.DistanceXZ(me.transform.position, box.transform.position).ToString("F1") + " m from " + Utils.GetPrefabName(box.gameObject) + "; under the crosshair: " + (hover != null ? Utils.GetPrefabName(hover.transform.root.gameObject) + "/" + hover.name : "nothing") + (hovered == box ? " (the chest)" : " (NOT the chest)"));
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "g_open_look.png"));
+                yield return new WaitForSecondsRealtime(1f);
+                if (hovered == box) Traverse.Create(me).Method("Interact", new[] { typeof(GameObject), typeof(bool), typeof(bool) }).GetValue(hover, false, false); // (the game's own, as the use key does)
+                yield return new WaitForSecondsRealtime(1.5f);
+                note("open: the chest " + (InventoryGui.IsVisible() ? "opened" : "did NOT open"));
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "g_open_after.png"));
+                yield return new WaitForSecondsRealtime(1f);
+                if (InventoryGui.instance != null) InventoryGui.instance.Hide();
+            }
+        }
+
+        // The ground (the game's terrain or our isle's mesh, not a piece) under a point; below the sea if none.
+        static float GroundY(Vector3 p, float none)
+        {
+            float best = float.MinValue;
+            foreach (RaycastHit hit in Physics.RaycastAll(new Vector3(p.x, p.y + 200f, p.z), Vector3.down, 600f, LayerMask.GetMask("terrain", "static_solid"), QueryTriggerInteraction.Ignore))
+            {
+                bool isGround = hit.collider.GetComponentInParent<Heightmap>() != null || hit.collider.name.StartsWith("IoV_Ground") || hit.collider.name.StartsWith("IoV_BakedGround");
+                if (isGround && hit.point.y > best) best = hit.point.y;
+            }
+            return best == float.MinValue ? none - 5f : best;
+        }
+
+        // Anything standing on the isle that hangs in the air: the ground under its drawn box's foot corners and middle,
+        // against the box's bottom (more than 0.35 m below it at any of them: told, with how much).
+        static void Gaps(Vector3 centre, float radius, float sea, System.Action<string> note)
+        {
+            int bad = 0, seen = 0;
+            HashSet<GameObject> done = new HashSet<GameObject>();
+            foreach (Renderer r in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                if (!r.enabled || r is ParticleSystemRenderer || r.GetComponentInParent<Character>() != null) continue;
+                if (Utils.DistanceXZ(r.bounds.center, centre) > radius) continue;
+                Transform top = r.transform;
+                while (top.parent != null && top.parent.GetComponent<IsleBuilder>() == null && top.parent.name != "IoV_IsleStatic" && top.GetComponent<ZNetView>() == null) top = top.parent;
+                if (top.name.StartsWith("IoV_BakedGround") || top.name.StartsWith("IoV_Ground") || r.GetComponentInParent<Heightmap>() != null) continue;
+                if (!done.Add(top.gameObject)) continue;
+                Bounds b = new Bounds(r.bounds.center, Vector3.zero);
+                foreach (Renderer o in top.GetComponentsInChildren<Renderer>()) if (o.enabled && !(o is ParticleSystemRenderer)) b.Encapsulate(o.bounds);
+                if (b.size.y > 12f) continue; // (a tree)
+                seen++;
+                float worst = 0f;
+                Vector3 ex = b.extents * 0.8f;
+                foreach (Vector3 c in new[] { b.center, b.center + new Vector3(ex.x, 0, ex.z), b.center + new Vector3(-ex.x, 0, ex.z), b.center + new Vector3(ex.x, 0, -ex.z), b.center + new Vector3(-ex.x, 0, -ex.z) })
+                {
+                    float g = Mathf.Max(GroundY(c, sea), sea - 0.3f);
+                    worst = Mathf.Max(worst, b.min.y - g);
+                }
+                if (worst > 0.35f) { bad++; note("  hangs " + worst.ToString("F2") + " m: " + Utils.GetPrefabName(top.gameObject) + " at " + (b.center - centre).ToString("F1")); }
+            }
+            note("gaps: " + bad + " of " + seen + " things hang over the ground");
+        }
+
+        static void SetTime(float t)
+        {
+            if (EnvMan.instance == null) return;
+            EnvMan.instance.m_debugTimeOfDay = t >= 0f;
+            EnvMan.instance.m_debugTime = Mathf.Max(0f, t);
+            EnvMan.instance.m_debugEnv = t >= 0f ? "Clear" : "";
+        }
+
+        static System.Collections.IEnumerator Shot(string dir, System.Action<string> note, string name, Vector3 from, Vector3 at)
+        {
+            if (GameCamera.instance != null) GameCamera.instance.enabled = false;
+            Camera cam = Utils.GetMainCamera();
+            if (cam == null) yield break;
+            cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from));
+            yield return new WaitForSecondsRealtime(3f); // (the textures stream in: at 1.5 s close looks were still blurred)
+            ScreenCapture.CaptureScreenshot(Path.Combine(dir, name + ".png"));
+            yield return new WaitForSecondsRealtime(0.8f);
+            note("  " + name);
+        }
+
+        // Every prefab the game knows, with what it is and how big (designing isles from the game's own things):
+        // name, networked, piece, building (WearNTear), pickable, container, light, its drawn size, its location if a part
+        // of none; to <drafts folder>/prefabs.tsv.
+        internal static void DumpPrefabs(System.Action<string> note)
+        {
+            if (ZNetScene.instance == null) { note("no ZNetScene"); return; }
+            List<string> rows = new List<string> { "name\tnetworked\tpiece\twearntear\tpickable\tcontainer\tlight\tsize_x\tsize_y\tsize_z" };
+            foreach (GameObject p in ZNetScene.instance.m_prefabs)
+            {
+                if (p == null) continue;
+                Bounds b = new Bounds(Vector3.zero, Vector3.zero);
+                bool any = false;
+                foreach (Renderer r in p.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r is ParticleSystemRenderer) continue;
+                    MeshFilter f = r.GetComponent<MeshFilter>();
+                    Bounds m = f != null && f.sharedMesh != null ? f.sharedMesh.bounds : r.localBounds;
+                    Vector3 c = p.transform.InverseTransformPoint(r.transform.TransformPoint(m.center));
+                    Vector3 s = Vector3.Scale(m.size, r.transform.lossyScale);
+                    Bounds w = new Bounds(c, s);
+                    if (!any) { b = w; any = true; } else b.Encapsulate(w);
+                }
+                rows.Add(p.name + "\t" + (p.GetComponent<ZNetView>() != null ? 1 : 0) + "\t" + (p.GetComponent<Piece>() != null ? 1 : 0) + "\t" + (p.GetComponent<WearNTear>() != null ? 1 : 0) + "\t" +
+                    (p.GetComponentInChildren<Pickable>(true) != null ? 1 : 0) + "\t" + (p.GetComponentInChildren<Container>(true) != null ? 1 : 0) + "\t" + (p.GetComponentInChildren<Light>(true) != null ? 1 : 0) + "\t" +
+                    N(b.size.x) + "\t" + N(b.size.y) + "\t" + N(b.size.z));
+            }
+            rows.Sort(System.StringComparer.OrdinalIgnoreCase);
+            Directory.CreateDirectory(Folder);
+            string to = Path.Combine(Folder, "prefabs.tsv");
+            File.WriteAllLines(to, rows.ToArray(), new UTF8Encoding(false));
+            note(rows.Count - 1 + " prefabs into " + to);
+        }
+
         // The nearest isle (3.0.0's) rebuilt from its draft as it is on disk now: its networked things (marked with its
         // place) destroyed and made again as the server would, its builder's static things rebuilt.
         internal static void Reload(Terminal context)

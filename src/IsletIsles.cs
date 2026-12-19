@@ -72,7 +72,10 @@ namespace IslandsOfValheim
             IsletTier meadows = null;
             foreach (IsletTier t in IsletTier.All) if (t.Name == "Meadows") meadows = t;
             if (meadows == null) return;
-            Isles.Add(new IsleDesign { Tier = meadows, Number = 1, Radius = 20f, Plateau = 9.5f, Height = 3f, CliffDeg = 206f }); // (the system's test design: not Ready)
+            // 1. The fishing camp (the idea list's first): a low rocky islet, a strip of sand on its south-east side where the boat
+            // was beached, a cliff to the west. The fishermen left in haste: nets still hang, the hearth still smoulders, their boat
+            // lies overturned on the beach with their sea chest under it; greydwarfs pick over what's left.
+            Isles.Add(new IsleDesign { Tier = meadows, Number = 1, Radius = 17f, Plateau = 7.5f, Height = 2.6f, StretchX = 1.12f, StretchZ = 0.92f, CliffDeg = 200f, CoveDeg = 20f });
         }
 
         // How many islets a world gets, in percent of the designs' own counts (the server's; read when a world is made).
@@ -171,6 +174,7 @@ namespace IslandsOfValheim
             foreach (DraftEntry e in draft)
             {
                 if (e.Kind == "marker" || e.Kind == "paint" || e.Kind == "creature" || e.Kind == "level") continue;
+                if (IsleProps.Is(e.Prefab) || e.Kind == "static") { d.Static.Add(e); continue; } // (a model of ours, or one the draft says: always static)
                 GameObject prefab = PrefabManager.Instance.GetPrefab(e.Prefab);
                 if (prefab == null) { unknown++; continue; }
                 bool networked = prefab.GetComponent<ZNetView>() != null;
@@ -288,6 +292,7 @@ namespace IslandsOfValheim
                     {
                         zdo.Set(Key, place);
                         if (go.GetComponent<WearNTear>() != null) zdo.Set(ZDOVars.s_preSnow, true);
+                        if (e.Fuel >= 0f && go.GetComponent<Fireplace>() != null) zdo.Set(ZDOVars.s_fuel, e.Fuel);
                     }
                     if (ghost)
                     {
@@ -333,7 +338,7 @@ namespace IslandsOfValheim
         {
             if (design == null || todo == null || next >= todo.Count) return false;
             IsletBuilder.DraftEntry e = todo[next++];
-            GameObject prefab = PrefabManager.Instance.GetPrefab(e.Prefab);
+            GameObject prefab = IsleProps.Is(e.Prefab) ? IsleProps.Get(e.Prefab) : PrefabManager.Instance.GetPrefab(e.Prefab);
             if (prefab != null)
             {
                 Transform t = transform;
@@ -408,6 +413,90 @@ namespace IslandsOfValheim
                 if (ghost == null || ghost.GetComponentInChildren<TerrainOp>(true) == null) return;
                 if (statusOf != null && Inside(ghost.transform.position)) statusOf.SetValue(__instance, Player.PlacementStatus.NoBuildZone);
             }
+        }
+    }
+
+    // Things of our own for the isles, from our models (the game has no fishing net): made once from the bundle, kept
+    // asleep, copied by the builders as static things. Their parts drawn in their model's painted picture if it has one
+    // (models/_paint.py), else in the plain colours their model gives them; a part named Col or Col_* is what you bump
+    // into (a box), never drawn; a part named *_hit is drawn and bumped into as it is (its own mesh: the boat's hull, open
+    // underneath, so the chest under it can be reached).
+    static class IsleProps
+    {
+        static readonly Dictionary<string, string> models = new Dictionary<string, string>
+        {
+            { "IoV_Prop_FishNet", "fishnet" },
+            { "IoV_Prop_Rowboat", "rowboat" },     // (overturned, propped on a log, an oar by it: the sea chest goes under its raised side)
+            { "IoV_Prop_FishRack", "fishrack" },
+        };
+        static readonly Dictionary<string, GameObject> made = new Dictionary<string, GameObject>();
+        static readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
+        static Transform asleep;
+
+        internal static bool Is(string name) { return name != null && models.ContainsKey(name); }
+
+        internal static GameObject Get(string name)
+        {
+            GameObject go;
+            if (made.TryGetValue(name, out go)) return go;
+            made[name] = null;
+            string model = models[name];
+            GameObject source = Models.Placed(model);
+            if (source == null) { Plugin.Log.LogWarning("Isle prop " + name + ": no model " + model + " in the bundle"); return null; }
+            if (asleep == null)
+            {
+                GameObject holder = new GameObject("IoV_IsleProps");
+                holder.SetActive(false);
+                Object.DontDestroyOnLoad(holder);
+                asleep = holder.transform;
+            }
+            go = Object.Instantiate(source, asleep, false);
+            go.name = name;
+            Dictionary<string, Models.Look> looks = Models.LooksOf(model);
+            Texture2D painted = Models.Texture(model + "_tex");
+            int solid = LayerMask.NameToLayer("static_solid");
+            foreach (MeshRenderer r in go.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                string part = r.gameObject.name;
+                MeshFilter filter = r.GetComponent<MeshFilter>();
+                if (part == "Col" || part.StartsWith("Col_"))
+                {
+                    if (filter != null && filter.sharedMesh != null)
+                    {
+                        BoxCollider box = r.gameObject.AddComponent<BoxCollider>();
+                        box.center = filter.sharedMesh.bounds.center;
+                        box.size = filter.sharedMesh.bounds.size;
+                    }
+                    Object.DestroyImmediate(r);
+                    if (filter != null) Object.DestroyImmediate(filter);
+                    continue;
+                }
+                string key = model + "/" + part;
+                Material m;
+                if (!materials.TryGetValue(key, out m))
+                {
+                    Models.Look look;
+                    if (!looks.TryGetValue(part, out look)) { look.Colour = new Color(0.5f, 0.45f, 0.4f); look.Gloss = 0.05f; }
+                    m = Models.PlainMaterial("IoV_" + model + "_" + part, look);
+                    if (painted != null)
+                    {
+                        if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", painted);
+                        if (m.HasProperty("_Color")) m.SetColor("_Color", Color.white);
+                    }
+                    materials[key] = m;
+                }
+                if (part.EndsWith("_hit") && filter != null && filter.sharedMesh != null && r.GetComponent<Collider>() == null)
+                {
+                    // (the game makes no collider of an unreadable mesh, and says nothing: models/unity/IoVBuild.cs keeps
+                    // these readable; told here if one isn't, the rowboat's hull was passed through unnoticed)
+                    if (!filter.sharedMesh.isReadable) Plugin.Log.LogWarning("Isle prop " + name + ": its part " + part + " is not readable; nothing stops you at it");
+                    r.gameObject.AddComponent<MeshCollider>().sharedMesh = filter.sharedMesh;
+                }
+                r.sharedMaterial = m;
+            }
+            foreach (Transform t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = solid;
+            made[name] = go;
+            return go;
         }
     }
     // One budget a frame for every islet's static things (a fast ship loads several at once).

@@ -52,7 +52,7 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, densit
     # runes at the one density were blots)
     size_cap = 1024
     sc = bpy.context.scene
-    meshes = [o for o in sc.objects if o.type == "MESH"]
+    meshes = [o for o in sc.objects if o.type == "MESH" and o.name != "Col" and not o.name.startswith("Col_")]  # (a part named Col or Col_* is never drawn: no picture for it)
     if not meshes:
         return
     # its size: its biggest part's (a garment's worn parts and its bundle on the ground are made metres apart; the whole
@@ -575,9 +575,12 @@ def _build(m, base, kind, span, upv, image, ao_span=None):
     # what its material shows
     rust = None
     if kind == "wood":
-        lines = math("GREATER_THAN", wave(7.0, "X", 5.0), 0.82)
+        # (its grain's lines across x, unless its material says otherwise, iov_grain_dir: a boat's planks run along
+        # x, and lines across them made its hull a woven grid, the rowboat's first sheet)
+        gd = str(m.get("iov_grain_dir", "X"))
+        lines = math("GREATER_THAN", wave(7.0, gd, 5.0), 0.82)
         shade = math("MULTIPLY", shade, mul_add(lines, -0.38, 1.0))
-        shade = math("MULTIPLY", shade, mul_add(wave(3.0, "X", 8.0), 0.20, 0.90))
+        shade = math("MULTIPLY", shade, mul_add(wave(3.0, gd, 8.0), 0.20, 0.90))
     elif kind == "cloth":
         weave = math("MULTIPLY", wave(90.0, "X", 0.0), wave(90.0, "Y", 0.0))
         shade = math("MULTIPLY", shade, mul_add(weave, 0.10, 0.93))

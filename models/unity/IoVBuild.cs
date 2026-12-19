@@ -22,8 +22,10 @@ public static class IoVBuild
             model.importCameras = false;
             model.importLights = false;
             // (the lighthouse's meshes kept readable: its Col part is the collider you walk up its stair on, which the
-            // game can't make from an unreadable mesh)
-            model.isReadable = Path.GetFileNameWithoutExtension(path) == "lighthouse";
+            // game can't make from an unreadable mesh; and the isles' things whose *_hit parts are bumped into as they
+            // are: the rowboat's hull had no collider at all, and a greydwarf walked through it, the user saw, tour 7)
+            string modelName = Path.GetFileNameWithoutExtension(path);
+            model.isReadable = modelName == "lighthouse" || modelName == "rowboat";
             model.assetBundleName = path.EndsWith("_iconshape.fbx") ? "" : Bundle; // (a garment's worn shape: for its icon only)
             model.SaveAndReimport();
         }
