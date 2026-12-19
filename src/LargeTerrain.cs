@@ -84,7 +84,7 @@ namespace IslandsOfValheim
 
         // The islet's height over the sea at a point given relative to its middle (turned with it), from the
         // grid; NaN outside it.
-        float Sample(float x, float z)
+        internal float Sample(float x, float z)
         {
             float gx = (x + half) / step, gz = (z + half) / step;
             if (gx < 0f || gz < 0f || gx > size - 1 || gz > size - 1) return float.NaN;

@@ -218,6 +218,7 @@ namespace IslandsOfValheim
             Step("the tale's islets", IsletBuilder.RegisterStoryIslets); // the tale is his to tell
             Step("the Brim village", IsletBuilder.RegisterSpiritsIslet); // near his harbour (Valhalla arc, T4)
             Step("the large islets", IsletBuilder.RegisterLargeIslets);
+            Step("the isles (3.0.0)", IsletBuilder.RegisterIsles); // (built lazily: only their ground and builder here)
             Step("Valhalla", IsletBuilder.RegisterValhallaBase); // (the Valhalla tale), placed when the way to it opens
             Step("Ægir's hall", IsletBuilder.RegisterAegirHall); // (Rán's price, step 4), placed under Kólga's whirlpool
 #if IOV_DEV

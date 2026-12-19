@@ -1,0 +1,15 @@
+{
+  "name": "Isle_Meadows_1",
+  "islet": "Isle_Meadows_1",
+  "rev": 1,
+  "tool": "hand (system test)",
+  "count": 6,
+  "objects": [
+    {"kind": "prop", "prefab": "Beech1", "x": 4, "y": 0, "z": 3, "yaw": 0, "qx": 0, "qy": 0, "qz": 0, "qw": 1, "aboveGround": 0},
+    {"kind": "prop", "prefab": "Beech1", "x": -5, "y": 0, "z": 4, "yaw": 90, "qx": 0, "qy": 0.70711, "qz": 0, "qw": 0.70711, "aboveGround": 0},
+    {"kind": "prop", "prefab": "rock4_coast", "x": 12, "y": 0, "z": -6, "yaw": 30, "qx": 0, "qy": 0.25882, "qz": 0, "qw": 0.96593, "aboveGround": -0.5},
+    {"kind": "pickable", "prefab": "Pickable_Branch", "x": 1, "y": 0, "z": -2, "yaw": 0, "qx": 0, "qy": 0, "qz": 0, "qw": 1, "aboveGround": 0},
+    {"kind": "prop", "prefab": "stone_wall_2x1", "x": -2, "y": 0, "z": -4, "yaw": 0, "qx": 0, "qy": 0, "qz": 0, "qw": 1, "aboveGround": 0},
+    {"kind": "prop", "prefab": "stone_wall_2x1", "x": -2, "y": 0, "z": -4, "yaw": 0, "qx": 0, "qy": 0, "qz": 0, "qw": 1, "aboveGround": 1}
+  ]
+}
