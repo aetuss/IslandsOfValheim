@@ -34,6 +34,15 @@ namespace IslandsOfValheim
         // built at registration
         internal BakedGround Ground;
         internal List<IsletBuilder.DraftEntry> Networked = new List<IsletBuilder.DraftEntry>(), Static = new List<IsletBuilder.DraftEntry>();
+        // its cores (the draft's CORE markers): what stands in them can't be broken or taken down, the ground can't be
+        // dug; building stays free (the user's, 2026-12-18). x, z in its space, and the radius.
+        internal readonly List<Vector3> Cores = new List<Vector3>();
+
+        internal bool InCore(float x, float z)
+        {
+            foreach (Vector3 c in Cores) if ((x - c.x) * (x - c.x) + (z - c.y) * (z - c.y) <= c.z * c.z) return true;
+            return false;
+        }
 
         // The islet's ground over the sea at a point in its own space (the baked heights), 0 off its grid.
         internal float GroundAt(float x, float z)
@@ -117,7 +126,7 @@ namespace IslandsOfValheim
             config.Priotized = true;
             config.SnapToWater = true;
             config.RandomRotation = true;
-            config.ClearArea = false;
+            config.ClearArea = true; // (the game's own vegetation kept off it: the design is all of it; on real terrain the coast's rocks came up on its shore, the test of 2026-12-20)
             config.ExteriorRadius = d.Reach;
             config.MinAltitude = -1000f;
             config.MaxAltitude = -6f;
@@ -138,17 +147,55 @@ namespace IslandsOfValheim
         {
             d.Networked.Clear();
             d.Static.Clear();
+            d.Cores.Clear();
             List<DraftEntry> draft = ReadDraft(d.DraftId);
             if (draft == null) { Plugin.Log.LogWarning("Isle " + d.Name + ": no draft " + d.DraftId); return; }
-            int unknown = 0;
+            foreach (DraftEntry e in draft)
+                if (e.Kind == "marker" && e.Prefab == "CORE") d.Cores.Add(new Vector3(e.X, e.Z, e.Radius > 0f ? e.Radius : 8f));
+            int unknown = 0, kept = 0;
             foreach (DraftEntry e in draft)
             {
-                if (e.Kind == "marker" || e.Kind == "paint" || e.Kind == "creature" || e.Kind == "level") continue; // (markers: step 2)
+                if (e.Kind == "marker" || e.Kind == "paint" || e.Kind == "creature" || e.Kind == "level") continue;
                 GameObject prefab = PrefabManager.Instance.GetPrefab(e.Prefab);
                 if (prefab == null) { unknown++; continue; }
-                (prefab.GetComponent<ZNetView>() != null ? d.Networked : d.Static).Add(e);
+                bool networked = prefab.GetComponent<ZNetView>() != null;
+                // a building piece in a core: a static copy, its scripts off (nothing to break, take down or sync); what
+                // is used (a chest, a door, a fire, a pickable, a spawner) stays itself
+                if (networked && d.InCore(e.X, e.Z) && IsStructure(prefab)) { networked = false; kept++; }
+                (networked ? d.Networked : d.Static).Add(e);
             }
             if (unknown > 0) Plugin.Log.LogWarning("Isle " + d.Name + ": " + unknown + " draft entries name no prefab the game knows");
+            if (d.Cores.Count > 0) Plugin.Debug("Isle " + d.Name + ": " + d.Cores.Count + " cores, " + kept + " pieces in them kept as static copies");
+        }
+
+        // A building piece and nothing more (no container, door, fire, bed, station, sign, portal...).
+        static bool IsStructure(GameObject prefab)
+        {
+            if (prefab.GetComponent<WearNTear>() == null && prefab.GetComponent<Piece>() == null) return false;
+            return prefab.GetComponentInChildren<Container>(true) == null && prefab.GetComponentInChildren<Door>(true) == null && prefab.GetComponentInChildren<Fireplace>(true) == null &&
+                prefab.GetComponentInChildren<Bed>(true) == null && prefab.GetComponentInChildren<CraftingStation>(true) == null && prefab.GetComponentInChildren<Sign>(true) == null &&
+                prefab.GetComponentInChildren<TeleportWorld>(true) == null && prefab.GetComponentInChildren<ItemStand>(true) == null && prefab.GetComponentInChildren<Pickable>(true) == null &&
+                prefab.GetComponentInChildren<CreatureSpawner>(true) == null && prefab.GetComponentInChildren<Smelter>(true) == null && prefab.GetComponentInChildren<CookingStation>(true) == null &&
+                prefab.GetComponentInChildren<Fermenter>(true) == null && prefab.GetComponentInChildren<Beehive>(true) == null && prefab.GetComponentInChildren<IsletBeacon>(true) == null;
+        }
+
+        // A static copy of one of the game's things: made under a parent that is off (so none of its scripts wake),
+        // stripped, then put in place.
+        static Transform asleep;
+        internal static GameObject StaticCopy(GameObject prefab, Vector3 at, Quaternion turn, Transform under)
+        {
+            if (asleep == null)
+            {
+                GameObject holder = new GameObject("IoV_IsleAsleep");
+                holder.SetActive(false);
+                Object.DontDestroyOnLoad(holder);
+                asleep = holder.transform;
+            }
+            GameObject go = Object.Instantiate(prefab, at, turn, asleep);
+            go.name = prefab.name;
+            Strip(go);
+            go.transform.SetParent(under, true);
+            return go;
         }
     }
 
@@ -241,19 +288,22 @@ namespace IslandsOfValheim
         }
     }
 
-    // On the location's instance (each load, each peer): its static things, a few at a time (IsleQueue).
+    // On the location's instance (each load, each peer): its cores registered (no digging there), its static things
+    // built a few at a time (IsleQueue).
     class IsleBuilder : MonoBehaviour
     {
         public string Design;
         internal readonly List<GameObject> Built = new List<GameObject>();
-        IsleDesign design;
+        internal IsleDesign design;
         List<IsletBuilder.DraftEntry> todo;
         int next;
 
         void Start()
         {
             design = IsletBuilder.IsleNamed(Design);
-            if (design == null || design.Static.Count == 0) return;
+            if (design == null) return;
+            IsleCores.Add(this);
+            if (design.Static.Count == 0) return;
             int seed = 0;
             LocationProxy proxy = GetComponentInParent<LocationProxy>();
             ZNetView view = proxy != null ? proxy.GetComponent<ZNetView>() : null;
@@ -272,8 +322,10 @@ namespace IslandsOfValheim
             if (prefab != null)
             {
                 Transform t = transform;
-                GameObject go = Object.Instantiate(prefab, IsleWork.At(design, e, t.position, t.rotation), t.rotation * e.Rot, t);
-                if (e.Scale != Vector3.one) go.transform.localScale = e.Scale;
+                Vector3 at = IsleWork.At(design, e, t.position, t.rotation);
+                Quaternion turn = t.rotation * e.Rot;
+                GameObject go = prefab.GetComponent<ZNetView>() != null ? IsletBuilder.StaticCopy(prefab, at, turn, t) : Object.Instantiate(prefab, at, turn, t);
+                if (e.Scale != Vector3.one) go.transform.localScale = Vector3.Scale(go.transform.localScale, e.Scale);
                 Built.Add(go);
             }
             return next < todo.Count;
@@ -284,12 +336,65 @@ namespace IslandsOfValheim
         {
             foreach (GameObject go in Built) if (go != null) Object.Destroy(go);
             Built.Clear();
+            IsleCores.Remove(this);
             Start();
         }
 
-        void OnDestroy() { IsleQueue.Remove(this); }
+        void OnDestroy()
+        {
+            IsleQueue.Remove(this);
+            IsleCores.Remove(this);
+        }
     }
 
+    // The cores of the islets loaded here, in the world: no digging in them (the pickaxe's and any blow's dig, the
+    // hoe's and the cultivator's work), building free (tools-research.md 6c: the game's own no-build check also stops
+    // building, which we don't want).
+    static class IsleCores
+    {
+        static readonly List<IsleBuilder> loaded = new List<IsleBuilder>();
+
+        internal static void Add(IsleBuilder b) { if (b.design != null && b.design.Cores.Count > 0 && !loaded.Contains(b)) loaded.Add(b); }
+        internal static void Remove(IsleBuilder b) { loaded.Remove(b); }
+
+        internal static bool Inside(Vector3 p)
+        {
+            for (int i = loaded.Count - 1; i >= 0; i--)
+            {
+                IsleBuilder b = loaded[i];
+                if (b == null) { loaded.RemoveAt(i); continue; }
+                Vector3 local = Quaternion.Inverse(b.transform.rotation) * (p - b.transform.position);
+                if (b.design.InCore(local.x, local.z)) return true;
+            }
+            return false;
+        }
+
+        [HarmonyPatch(typeof(Attack), "SpawnOnHitTerrain")]
+        static class NoDig
+        {
+            static bool Prefix(Vector3 hitPoint, ref GameObject __result)
+            {
+                if (loaded.Count == 0 || !Inside(hitPoint)) return true;
+                __result = null;
+                return false;
+            }
+        }
+
+        static readonly System.Reflection.FieldInfo ghostOf = AccessTools.Field(typeof(Player), "m_placementGhost"); // (the old compiler has no ref returns)
+        static readonly System.Reflection.FieldInfo statusOf = AccessTools.Field(typeof(Player), "m_placementStatus");
+
+        [HarmonyPatch(typeof(Player), "UpdatePlacementGhost")]
+        static class NoHoe
+        {
+            static void Postfix(Player __instance)
+            {
+                if (loaded.Count == 0) return;
+                GameObject ghost = ghostOf != null ? ghostOf.GetValue(__instance) as GameObject : null;
+                if (ghost == null || ghost.GetComponentInChildren<TerrainOp>(true) == null) return;
+                if (statusOf != null && Inside(ghost.transform.position)) statusOf.SetValue(__instance, Player.PlacementStatus.NoBuildZone);
+            }
+        }
+    }
     // One budget a frame for every islet's static things (a fast ship loads several at once).
     class IsleQueue : MonoBehaviour
     {

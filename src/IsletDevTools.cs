@@ -68,6 +68,90 @@ namespace IslandsOfValheim
             note("captured into " + Path.Combine(Folder, name + ".json"));
         }
 
+        // The tour's test of iov_reload and the core ("reloadtest"): the isle placed from its draft on disk (written
+        // before the game started), captured; its draft changed and reloaded in place, captured again (no thing twice,
+        // the change there); then a dig tried in its core and outside it.
+        internal static System.Collections.IEnumerator ReloadTour(System.Action<string> note)
+        {
+            Player me = Player.m_localPlayer;
+            if (me == null) { note("no player"); yield break; }
+            Vector3 spot;
+            string problem;
+            if (!TerrainIsletTest.Place("IoV_Isle_Meadows_1", 50f, 300f, 23f, out spot, out problem)) { note("not placed: " + problem); yield break; }
+            me.SetGodMode(true);
+            me.TeleportTo(spot + Vector3.up * 40f, me.transform.rotation, true);
+            IsleBuilder builder = null;
+            float by = Time.realtimeSinceStartup + 90f;
+            while (builder == null && Time.realtimeSinceStartup < by)
+            {
+                yield return new WaitForSecondsRealtime(1f);
+                foreach (IsleBuilder b in Object.FindObjectsByType<IsleBuilder>(FindObjectsSortMode.None))
+                    if (Utils.DistanceXZ(b.transform.position, spot) < 1f) builder = b;
+            }
+            if (builder == null) { note("the isle didn't load"); yield break; }
+            me.TeleportTo(spot + Vector3.up * 8f, me.transform.rotation, true);
+            yield return new WaitForSecondsRealtime(8f);
+            note("v1: " + builder.Built.Count + " static things built, " + (builder.design != null ? builder.design.Cores.Count : 0) + " cores");
+            Capture("rt_v1", 40f, false, Console.instance);
+            // the draft changed: a tree moved, the branch gone
+            string file = Path.Combine(Folder, "Isle_Meadows_1.json");
+            string text = File.ReadAllText(file);
+            text = text.Replace("\"x\": 4, \"y\": 0, \"z\": 3,", "\"x\": 6, \"y\": 0, \"z\": 7,");
+            List<string> keep = new List<string>();
+            foreach (string line in text.Split('\n')) if (!line.Contains("Pickable_Branch")) keep.Add(line);
+            File.WriteAllText(file, string.Join("\n", keep.ToArray()), new UTF8Encoding(false));
+            Reload(Console.instance);
+            yield return new WaitForSecondsRealtime(5f);
+            note("v2: " + builder.Built.Count + " static things built");
+            Capture("rt_v2", 40f, false, Console.instance);
+            // a dig in the core and one outside it
+            GameObject digg = ZNetScene.instance.GetPrefab("digg_v2");
+            Vector3 core = spot + builder.transform.rotation * new Vector3(-2f, 0f, -4f);
+            core.y = spot.y + 3f;
+            Vector3 outside = spot + builder.transform.rotation * new Vector3(14f, 0f, 8f);
+            outside.y = spot.y + 1f;
+            GameObject inCore = Attack.SpawnOnHitTerrain(core, digg, me, 0f, null, null, false);
+            GameObject outCore = Attack.SpawnOnHitTerrain(outside, digg, me, 0f, null, null, false);
+            note("dig in the core: " + (inCore == null ? "refused - OK" : "DUG") + "; dig outside it: " + (outCore != null ? "dug - OK" : "refused"));
+            yield return new WaitForSecondsRealtime(2f);
+        }
+
+        // The nearest isle (3.0.0's) rebuilt from its draft as it is on disk now: its networked things (marked with its
+        // place) destroyed and made again as the server would, its builder's static things rebuilt.
+        internal static void Reload(Terminal context)
+        {
+            Player me = Player.m_localPlayer;
+            if (me == null || ZNetScene.instance == null) { context.AddString("no player"); return; }
+            LocationProxy nearest = null;
+            IsleBuilder builder = null;
+            float best = 150f;
+            foreach (IsleBuilder b in Object.FindObjectsByType<IsleBuilder>(FindObjectsSortMode.None))
+            {
+                float d = Utils.DistanceXZ(b.transform.position, me.transform.position);
+                if (d < best) { best = d; builder = b; nearest = b.GetComponentInParent<LocationProxy>(); }
+            }
+            if (builder == null || nearest == null || builder.design == null) { context.AddString("no isle within 150 m"); return; }
+            IsleDesign design = builder.design;
+            IsletBuilder.ReadIsleDraft(design);
+            Vector3 pos = nearest.transform.position;
+            Quaternion rot = nearest.transform.rotation;
+            ZNetView proxyView = nearest.GetComponent<ZNetView>();
+            int seed = proxyView != null && proxyView.GetZDO() != null ? proxyView.GetZDO().GetInt(ZDOVars.s_seed, 0) : 0;
+            int place = IsleWork.Place(pos), gone = 0;
+            foreach (ZNetView view in Object.FindObjectsByType<ZNetView>(FindObjectsSortMode.None))
+            {
+                ZDO zdo = view != null ? view.GetZDO() : null;
+                if (zdo == null || zdo.GetInt(IsleWork.Key, 0) != place) continue;
+                view.ClaimOwnership();
+                ZNetScene.instance.Destroy(view.gameObject);
+                gone++;
+            }
+            int made = IsleWork.MakeNetworked(design, seed, pos, rot, false, null, false);
+            builder.Rebuild();
+            context.AddString("Reloaded " + design.Name + ": " + gone + " networked things removed, " + made + " made; " + design.Static.Count + " static ones rebuilding; " + design.Cores.Count + " cores");
+            Plugin.Log.LogInfo("iov_reload " + design.Name + ": " + gone + " removed, " + made + " made, " + design.Static.Count + " static");
+        }
+
         static string N(float v) { return (Mathf.Abs(v) < 0.0005f ? 0f : v).ToString("0.###", CultureInfo.InvariantCulture); }
 
         // Everything networked within the radius of the islet you stand on (or of you, if none), as a draft: its place
@@ -160,6 +244,10 @@ namespace IslandsOfValheim
                     bool mine = args.Length > 3 && args[3].ToLowerInvariant() == "mine";
                     DevDrafts.Capture(args[1], Mathf.Clamp(r, 2f, 300f), mine, args.Context);
                 }, true);
+
+            new Terminal.ConsoleCommand("iov_reload",
+                "- IslandsOfValheim (development, test worlds only): the nearest isle built again from its draft on disk, in place: its networked things removed and made again, its static ones rebuilt (its ground needs a restart)",
+                args => DevDrafts.Reload(args.Context), true);
 
             new Terminal.ConsoleCommand("iov_drafts",
                 "- IslandsOfValheim (development): where the drafts are read from and written to",
