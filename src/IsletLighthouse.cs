@@ -58,8 +58,8 @@ namespace IslandsOfValheim
         // The measures in the prefab's space (y up, the doorway at +z): models/lighthouse.py's.
         internal const float Foundation = 1.5f;   // its foot under the ground line (FOUND)
         internal const float Floor = 0.25f;       // the floor inside and the doorway's sill
-        internal const float PlinthR = 2.9f, InsideR = 1.65f, PillarR = 0.4f;
-        internal const float Deck = 9f, Parapet = 10f, Ceiling = 11.95f, Apex = 15.21f;
+        internal const float PlinthR = 2.9f, InsideR = 1.65f;
+        internal const float Deck = 9f, Parapet = 10f, Ceiling = 11.95f;
         internal const float DoorHalf = 0.65f, DoorTop = 2.5f;
 
         internal static string Name(IsletTier tier) { return "IoV_Lighthouse_" + tier.Name; }
@@ -102,7 +102,7 @@ namespace IslandsOfValheim
 
             Dictionary<string, Models.Look> looks = Models.LooksOf(Model);
             List<Renderer> near = new List<Renderer>(), far = new List<Renderer>();
-            // the model's marks (where the brazier and the torches go, two points on the stair), each its foot's middle
+            // the model's marks (where the brazier goes, two points on the stair), each its foot's middle
             Dictionary<string, Vector3> marks = new Dictionary<string, Vector3>();
             foreach (MeshRenderer r in made.GetComponentsInChildren<MeshRenderer>(true))
             {
@@ -287,23 +287,27 @@ namespace IslandsOfValheim
             return new Vector3(radius * Mathf.Cos(a), Floor + k * StepRise, radius * Mathf.Sin(a));
         }
 
-        // ---- the game's pieces as static copies: their scripts off, nothing to break or take ----
+        // ---- the game's brazier as a static copy: its scripts off, nothing to break or take; but its fire's sound and
+        // its light's flicker kept, as the islets' old beacons keep them (Fable's review, 2026-12-19: lit, it was silent
+        // and its light steady). Its smoke (under the roof) and its player-base area (guards keep away) go. ----
 
         static void Strip(GameObject go)
         {
+            int kept = 0;
             for (int pass = 0; pass < 4; pass++)
             {
                 MonoBehaviour[] scripts = go.GetComponentsInChildren<MonoBehaviour>(true);
                 int gone = 0;
                 for (int i = scripts.Length - 1; i >= 0; i--)
                 {
-                    if (scripts[i] is LightLod) continue;
+                    if (scripts[i] is LightLod || scripts[i] is LightFlicker || scripts[i] is ZSFX) { if (pass == 0) kept++; continue; }
                     Object.DestroyImmediate(scripts[i]);
                     gone++;
                 }
                 if (gone == 0) break;
             }
             foreach (Rigidbody body in go.GetComponentsInChildren<Rigidbody>(true)) Object.DestroyImmediate(body);
+            Plugin.Debug("Lighthouse brazier: " + kept + " of its sound, flicker and light-distance scripts kept");
         }
 
         // Its drawn parts' bounds, relative to its own position, in the prefab's axes (unturned pieces only).

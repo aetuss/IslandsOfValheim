@@ -7,12 +7,13 @@ using UnityEngine;
 
 namespace IslandsOfValheim
 {
-    // Development only (AutoTour's "lighthouse", "lighthouse_inside"): the lighthouse of the game's pieces
-    // (IsletLighthouses, 2026-12-18) on its test islet. Before any picture, a check by rays for any opening in its
-    // walls, landings, deck and core that the eye could see through (none may be there but the door and the hatch).
-    // Then: walked up as a player (in by the door, round and up the stair, up the ladder onto the deck), with the game's
-    // own camera's pictures on the way; fixed pictures inside; the brazier lit as a player lights it; outside by day and
-    // night, unlit and lit, close and from the sea. A watchdog quits the game should the tour fall silent.
+    // Development only (AutoTour's "lighthouse", "lighthouse_inside", "lighthouse_perf"): the lighthouse (IsletLighthouses,
+    // our one-solid model of 2026-12-19) on its test islet. Before any picture, a check by rays for any opening in its
+    // walls, stair, deck and pillar that the eye could see through (none may be there but the doorway and the lantern's
+    // openings between its posts). Then: walked up as a player (in by the doorway, up the stair round the pillar, out
+    // onto the deck), with the game's own camera's pictures on the way; fixed pictures inside; the brazier lit as a player
+    // lights it; outside by day and night, unlit and lit, close and from the sea. Or (perf) the frame times on the islet.
+    // A watchdog quits the game should the tour fall silent.
     static class LighthouseTour
     {
         static System.Action<string> say;
@@ -158,7 +159,7 @@ namespace IslandsOfValheim
         }
 
         // ---- the check by rays: from all along the way up, every way round and up and down; a ray that gets out of the
-        // tower without meeting anything is an opening (but the doorway's and the hatch's) ----
+        // tower without meeting anything is an opening (but the doorway's and the lantern's) ----
 
         static void Openings()
         {
@@ -246,7 +247,7 @@ namespace IslandsOfValheim
         // a point over a step (k its tread's middle; r from the middle; up from its tread)
         static Vector3 S(float k, float r, float up) { return L(IsletLighthouses.StairPoint(k, r) + Vector3.up * up); }
 
-        // ---- the way up, walked as a player: in by the door, round the core three times, up the ladder ----
+        // ---- the way up, walked as a player: in by the doorway, up every step round the pillar, out onto the deck ----
 
         static IEnumerator Climb()
         {
@@ -311,7 +312,6 @@ namespace IslandsOfValheim
                  "; the camera at most " + camWorst.ToString("F2") + " m from the middle inside (the walls' inside at " + IsletLighthouses.InsideR.ToString("F2") + ")" + (camWorst <= IsletLighthouses.InsideR + 0.05f ? " - OK" : " - IN THE WALL"));
             ScreenCapture.CaptureScreenshot(Path.Combine(dir, "w6_in_the_lantern_room.png"));
             yield return Wait(0.8f);
-            // and down again, the same way back (the first two waypoints of each: a few steps down the ladder and the stair)
             if (gc != null) gc.enabled = false;
             if (control != null) control.enabled = true;
             Traverse.Create(player).Field("m_debugFly").SetValue(true);
@@ -320,7 +320,7 @@ namespace IslandsOfValheim
 
         // ---- the frame times on the islet (AutoTour's "lighthouse_perf"; the user felt stutter there, 2026-12-19): as a
         // player, standing, walking round the tower and up and down its stair, every frame's time kept; the same again with
-        // the warm lights off, and with the whole lighthouse hidden, so what it costs shows by the difference ----
+        // the whole lighthouse hidden, so what it costs shows by the difference ----
 
         static IEnumerator Perf()
         {
@@ -338,15 +338,14 @@ namespace IslandsOfValheim
             List<Vector3> down = new List<Vector3> { IsletLighthouses.StairPoint(IsletLighthouses.Steps, 1.05f) };
             for (int k = IsletLighthouses.Steps - 1; k >= 1; k--) down.Add(IsletLighthouses.StairPoint(k, 1.05f));
             down.Add(new Vector3(0f, 0f, 1.25f)); down.Add(new Vector3(0f, 0f, 3.6f)); down.Add(new Vector3(0f, 0f, 6.2f));
-            Light[] warm = beacon.GetComponentsInChildren<Light>(true);
-            string[] cases = { "as built", "warm lights off", "no lighthouse" };
+            Light[] lights = beacon.GetComponentsInChildren<Light>(true);
+            string[] cases = { "as built", "no lighthouse" }; // (its warm lights, and their case, gone: the user's wish of 2026-12-19)
             foreach (string c in cases)
             {
-                foreach (Light l in warm) if (l != null && l.name.StartsWith("IoV_Lighthouse")) l.enabled = c == "as built";
                 bool hide = c == "no lighthouse";
                 foreach (Renderer r in beacon.GetComponentsInChildren<Renderer>(true)) r.enabled = !hide;
                 foreach (Collider k in beacon.GetComponentsInChildren<Collider>(true)) k.enabled = !hide;
-                foreach (Light l in warm) if (hide && l != null) l.enabled = false;
+                foreach (Light l in lights) if (hide && l != null) l.enabled = false;
                 if (control != null) control.enabled = true;
                 yield return Go(L(0f, 0.6f, 6.2f));
                 yield return Wait(4f);
@@ -359,7 +358,7 @@ namespace IslandsOfValheim
                     yield return Sample(c + ": down the stair", down, 60f);
                 }
             }
-            foreach (Light l in warm) if (l != null) l.enabled = true;
+            foreach (Light l in lights) if (l != null) l.enabled = true;
             foreach (Renderer r in beacon.GetComponentsInChildren<Renderer>(true)) r.enabled = true;
             foreach (Collider k in beacon.GetComponentsInChildren<Collider>(true)) k.enabled = true;
             player.SetControls(Vector3.zero, false, false, false, false, false, false, false, false, false, false, false);

@@ -361,7 +361,7 @@ namespace IslandsOfValheim
             nview = GetComponent<ZNetView>();
             if (nview == null || nview.GetZDO() == null) return;
             tier = IsletBeacons.TierOf(Utils.GetPrefabName(gameObject));
-            atDoor = GetComponentInChildren<LighthouseBrazier>(true) != null;
+            ownBrazier = GetComponentInChildren<LighthouseBrazier>(true) != null;
             Transform found = Find(transform, IsletBeacons.FlamesName);
             if (found != null) flames = found.gameObject;
             nview.Register(IsletBeacons.LightRpc, RPC_Light);
@@ -409,9 +409,9 @@ namespace IslandsOfValheim
             if (Rewarded.Add(nview.GetZDO().m_uid)) IsletBeacons.RequestReward(transform.position, tier);
         }
 
-        bool atDoor; // a lighthouse: lit at its brazier only, up its stair (LighthouseBrazier)
+        bool ownBrazier; // a lighthouse: lit at its own brazier only, up its stair (LighthouseBrazier); the tower itself inert
 
-        public bool Interact(Humanoid user, bool hold, bool alt) { return !atDoor && Use(user, hold); }
+        public bool Interact(Humanoid user, bool hold, bool alt) { return !ownBrazier && Use(user, hold); }
 
         internal bool Use(Humanoid user, bool hold)
         {
@@ -460,20 +460,20 @@ namespace IslandsOfValheim
         public bool UseItem(Humanoid user, ItemDrop.ItemData item) { return false; }
 
         // The hud shows hover text as it is: it has to be translated here.
-        public string GetHoverText() { return atDoor ? "" : HoverText(); }
+        public string GetHoverText() { return ownBrazier ? "" : HoverText(); }
 
         internal string HoverText()
         {
             if (tier == null) return "";
             // Name, then one line each, the way vanilla hover texts are put together.
-            string name = atDoor ? "$iov_lighthouse" : "$iov_beacon";
+            string name = ownBrazier ? "$iov_lighthouse" : "$iov_beacon";
             if (Lit) return Localization.instance.Localize(name + "\n$iov_beacon_lit");
             return Localization.instance.Localize(name + "\n[<color=yellow><b>$KEY_Use</b></color>] $iov_beacon_light\n") + IsletBeacons.CostText(tier);
         }
 
-        public string GetHoverName() { return atDoor ? "" : HoverName(); }
+        public string GetHoverName() { return ownBrazier ? "" : HoverName(); }
 
-        internal string HoverName() { return Texts.Get(atDoor ? "iov_lighthouse" : "iov_beacon"); }
+        internal string HoverName() { return Texts.Get(ownBrazier ? "iov_lighthouse" : "iov_beacon"); }
 
         public float GetHoverOffset() { return 0f; }
     }
