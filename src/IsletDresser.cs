@@ -84,6 +84,20 @@ namespace IslandsOfValheim
                         if (Field(line, "x", out kx) && Field(line, "z", out kz)) keepSpots.Add(new Spot { X = kx, Z = kz, R = line.Contains("CORE") ? 0f : 2f });
                     }
             int kept = lines.Count;
+            // (KT1, 2026-12-21) the hand-placed hints: GROVE markers (a grove there, whatever the noise says: trees where the
+            // isle's heart should be hidden from the shore) and CLEAR markers (nothing grows there: a path, a landing)
+            groves.Clear();
+            clears.Clear();
+            noBig.Clear(); // (NOBIG: no big tree there, so the heart stands over the trees round it)
+            foreach (string line in lines)
+            {
+                bool g = line.Contains("\"prefab\": \"GROVE\""), c = line.Contains("\"prefab\": \"CLEAR\""), nb = line.Contains("\"prefab\": \"NOBIG\"");
+                if (!g && !c && !nb) continue;
+                float mx, mz, mr;
+                if (!Field(line, "x", out mx) || !Field(line, "z", out mz)) continue;
+                if (!Field(line, "radius", out mr)) mr = 6f;
+                (g ? groves : c ? clears : noBig).Add(new Spot { X = mx, Z = mz, R = mr });
+            }
             int before = lines.Count;
             int features = Features(d, p, lines, keepSpots);
             for (int i = before; i < lines.Count; i++) lines[i] = lines[i].TrimEnd('}') + ", \"dressed\": 1}"; // (its features too: made again each time)
@@ -95,6 +109,14 @@ namespace IslandsOfValheim
             b.Append("  ]\n}\n");
             File.WriteAllText(file, b.ToString());
             return d.DraftId + ": " + Mathf.Max(1, count) + " dressings, " + counts + " things in all (seed " + seed + "), " + features + " feature lines, " + kept + " kept; to " + file;
+        }
+
+        static readonly List<Spot> groves = new List<Spot>(), clears = new List<Spot>(), noBig = new List<Spot>();
+
+        static bool In(List<Spot> spots, float x, float z)
+        {
+            foreach (Spot s in spots) if ((s.X - x) * (s.X - x) + (s.Z - z) * (s.Z - z) < s.R * s.R) return true;
+            return false;
         }
 
         static int Generate(IsleDesign d, Dictionary<string, float> p, int seed, List<Spot> keepSpots, int variant, List<string> lines)
@@ -129,10 +151,10 @@ namespace IslandsOfValheim
                     }
                     else
                     {
-                        bool grove = Mathf.PerlinNoise(ox + x * p["groveScale"], oz + z * p["groveScale"]) > p["grove"];
+                        bool grove = In(groves, x, z) || Mathf.PerlinNoise(ox + x * p["groveScale"], oz + z * p["groveScale"]) > p["grove"];
                         if (grove)
                         {
-                            if ((roll -= p["bigTree"]) < 0f && h > p["beach"] + p["edgeTree"] && Clear(bigOnes, x, z, p["bigTreeGap"])) { prefab = Pick(bigTrees, r); gap = 3f; above = -0.1f; }
+                            if ((roll -= p["bigTree"]) < 0f && h > p["beach"] + p["edgeTree"] && Clear(bigOnes, x, z, p["bigTreeGap"]) && !In(noBig, x, z)) { prefab = Pick(bigTrees, r); gap = 3f; above = -0.1f; }
                             else if ((roll -= p["smallTree"]) < 0f) { prefab = Pick(smallTrees, r); gap = 2f; above = -0.05f; }
                             else if ((roll -= p["groveBush"]) < 0f) { prefab = Pick(bushes, r); gap = 1.8f; }
                         }
@@ -144,7 +166,7 @@ namespace IslandsOfValheim
                             else if ((roll -= p["openRock"]) < 0f) { prefab = Pick(rocks, r); gap = 2.5f; above = -0.45f; }
                         }
                     }
-                    if (prefab == null || !Clear(taken, x, z, gap) || d.InCore(x, z)) continue;
+                    if (prefab == null || !Clear(taken, x, z, gap) || d.InCore(x, z) || In(clears, x, z)) continue;
                     // (a boulder sunk the more the steeper the ground under it, its low side in the slope, not over it: on the
                     // cliffs the first ones stood out up to 1.8 m on their low side)
                     if (System.Array.IndexOf(rocks, prefab) >= 0) above = Mathf.Max(-1.8f, above - Mathf.Tan(slope * Mathf.Deg2Rad) * 1.1f);

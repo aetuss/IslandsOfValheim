@@ -25,6 +25,10 @@ namespace IslandsOfValheim
             if (t.GetComponent<Vegvisir>() != null || t.GetComponent<OfferingBowl>() != null || t.GetComponent<Trader>() != null ||
                 t.GetComponent<DungeonGenerator>() != null || t.GetComponent<MistEmitter>() != null || t.GetComponent<Mister>() != null ||
                 t.GetComponent<LocationProxy>() != null) return true;
+            // its own chests, creatures and wards: an isle's guards and chest are its own (the draft's), as the old small
+            // islets did (the lab, 2026-12-21: a Black Forest ruin brought its skeletons and its chest)
+            if (t.GetComponent<Container>() != null || t.GetComponent<CreatureSpawner>() != null || t.GetComponent<SpawnArea>() != null ||
+                t.GetComponent<PrivateArea>() != null) return true;
             ParticleSystem p = t.GetComponent<ParticleSystem>();
             if (p != null)
             {
@@ -87,6 +91,7 @@ namespace IslandsOfValheim
         // A line's own seed: the isle's, and where the line is in the draft (two structures on one isle choose apart).
         internal static int SeedOf(int isleSeed, IsletBuilder.DraftEntry e)
         {
+            if (e.Seed != 0) return e.Seed; // (the design's own: the heart as it was chosen in the live tour)
             return isleSeed ^ (Mathf.RoundToInt(e.X * 10f) * 92821) ^ (Mathf.RoundToInt(e.Z * 10f) * 68917) ^ e.Prefab.GetHashCode();
         }
 
@@ -132,6 +137,7 @@ namespace IslandsOfValheim
                     if (ghost) ZNetView.StartGhostInit();
                     GameObject go = Object.Instantiate(part.gameObject, at, r);
                     if (!go.activeSelf) go.SetActive(true);
+                    IsletBuilder.FixShadersOf(go, e.Prefab); // (some of the game's structures' materials draw pink outside their own bundle: pointed at the loaded shader)
                     ZNetView view = go.GetComponent<ZNetView>();
                     ZDO zdo = view != null ? view.GetZDO() : null;
                     if (zdo != null)
@@ -214,6 +220,7 @@ namespace IslandsOfValheim
             Place(p, root.transform, o, t, isle.rotation, isle.position, out pAt, out pRot, out pIn);
             GameObject go = i < w.Pure ? Object.Instantiate(p.gameObject, pAt, pRot, isle) : IsletBuilder.StaticCopy(p.gameObject, pAt, pRot, isle);
             if (!go.activeSelf) go.SetActive(true);
+            IsletBuilder.FixShadersOf(go, w.Entry.Prefab);
             go.transform.localScale = Vector3.Scale(go.transform.localScale, LossyIn(p, root.transform));
             built.Add(go);
             if (w.Next >= w.Steps.Count) { End(w); return false; }

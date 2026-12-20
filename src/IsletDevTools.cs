@@ -312,6 +312,7 @@ namespace IslandsOfValheim
                 string file = Path.Combine(Path.Combine(Path.Combine(Path.Combine(DevDrafts.Folder, ".."), "models"), "data"), q[1] + ".tsv");
                 if (!File.Exists(file)) { note("walk: no " + file); continue; }
                 List<Vector3> pts = new List<Vector3>();
+                List<bool> jumpAt = new List<bool>();
                 float wox = 0f, woz = 0f; // ("walk:file:x:z": its line drawn round a thing standing at x, z)
                 if (q.Length >= 4) { float.TryParse(q[2], NumberStyles.Float, CultureInfo.InvariantCulture, out wox); float.TryParse(q[3], NumberStyles.Float, CultureInfo.InvariantCulture, out woz); }
                 foreach (string line in File.ReadAllLines(file))
@@ -319,7 +320,10 @@ namespace IslandsOfValheim
                     string[] c = line.Split('\t');
                     float x, y, z;
                     if (c.Length >= 3 && float.TryParse(c[0], NumberStyles.Float, CultureInfo.InvariantCulture, out x) && float.TryParse(c[1], NumberStyles.Float, CultureInfo.InvariantCulture, out y) && float.TryParse(c[2], NumberStyles.Float, CultureInfo.InvariantCulture, out z))
+                    {
                         pts.Add(L(x + wox, y, z + woz));
+                        jumpAt.Add(c.Length >= 4 && c[3].Trim() == "jump"); // (a ladder or a step a player jumps up, as players do)
+                    }
                 }
                 Traverse.Create(me).Field("m_debugFly").SetValue(false);
                 me.SetGhostMode(false);
@@ -337,9 +341,11 @@ namespace IslandsOfValheim
                 bool stuck = false;
                 for (int k = 1; k < pts.Count && !stuck; k++)
                 {
-                    float until = Time.time + 9f;
+                    float until = Time.time + 9f, lastMoved = Time.time;
+                    Vector3 lastPos = me.transform.position;
                     while (true)
                     {
+                        if ((me.transform.position - lastPos).magnitude > 0.15f) { lastPos = me.transform.position; lastMoved = Time.time; }
                         Vector3 to = pts[k] - me.transform.position;
                         Vector3 flat = new Vector3(to.x, 0f, to.z);
                         if (flat.magnitude < 0.7f && Mathf.Abs(to.y) < 1.6f) break;
@@ -347,7 +353,7 @@ namespace IslandsOfValheim
                         // (the game's own walking: "forward held", the way its controller says it, every physics step;
                         // the move direction set straight was overwritten, tour 3 of the pillar stood still)
                         me.SetLookDir(flat.normalized, 0f);
-                        Drive(me, new Vector3(0f, 0f, 1f));
+                        Drive(me, new Vector3(0f, 0f, 1f), jumpAt[k] && Time.time - lastMoved > 0.4f);
                         highest = Mathf.Max(highest, me.transform.position.y);
                         if (highest - me.transform.position.y > 2f) { falls++; highest = me.transform.position.y; note("walk: FELL at point " + k + ", now " + (me.transform.position.y - sea).ToString("F1") + " m over the sea"); }
                         yield return new WaitForFixedUpdate();
@@ -506,12 +512,12 @@ namespace IslandsOfValheim
         // The player's controls as its controller gives them (Player.SetControls: the move as keys held, relative to where
         // it looks; nothing else pressed).
         static System.Reflection.MethodInfo setControls;
-        static void Drive(Player me, Vector3 move)
+        static void Drive(Player me, Vector3 move, bool jump = false)
         {
             if (setControls == null) setControls = AccessTools.Method(typeof(Player), "SetControls");
             System.Reflection.ParameterInfo[] ps = setControls.GetParameters();
             object[] args = new object[ps.Length];
-            for (int i = 0; i < ps.Length; i++) args[i] = ps[i].ParameterType == typeof(Vector3) ? (object)move : ps[i].ParameterType == typeof(bool) ? (object)false : null;
+            for (int i = 0; i < ps.Length; i++) args[i] = ps[i].ParameterType == typeof(Vector3) ? (object)move : ps[i].ParameterType == typeof(bool) ? (object)(jump && ps[i].Name == "jump") : null;
             setControls.Invoke(me, args);
         }
 
@@ -575,7 +581,7 @@ namespace IslandsOfValheim
             Camera cam = Utils.GetMainCamera();
             if (cam == null) yield break;
             cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from));
-            yield return new WaitForSecondsRealtime(3f); // (the textures stream in: at 1.5 s close looks were still blurred)
+            yield return new WaitForSecondsRealtime(7f); // (the textures stream in: at 1.5 s close looks were still blurred; at 3 s the game's wreck and stone still showed big pixels close up, 2026-12-21)
             ScreenCapture.CaptureScreenshot(Path.Combine(dir, name + ".png"));
             yield return new WaitForSecondsRealtime(0.8f);
             note("  " + name);
@@ -692,6 +698,73 @@ namespace IslandsOfValheim
                         int.TryParse(w[1], out IsleWork.ForcedVariant);
                         try { Reload(say); } catch (System.Exception e) { say("reload failed: " + e.Message); }
                         yield return new WaitForSecondsRealtime(4f);
+                    }
+                    else if (w[0] == "light")
+                    {
+                        // the nearest beacon lit the player's way: its fuel put in the bag, then the game's use of it (the
+                        // lighthouse's brazier, as a player at it would); the wave comes as it does
+                        IsletBeacon beacon = null;
+                        foreach (IsletBeacon b in Object.FindObjectsByType<IsletBeacon>(FindObjectsSortMode.None))
+                            if (beacon == null || Utils.DistanceXZ(b.transform.position, me.transform.position) < Utils.DistanceXZ(beacon.transform.position, me.transform.position)) beacon = b;
+                        if (beacon == null) say("light: no beacon near");
+                        else
+                        {
+                            foreach (string fuel in new[] { "Wood", "Resin" })
+                            {
+                                GameObject item = ObjectDB.instance.GetItemPrefab(fuel);
+                                ItemDrop drop = item != null ? item.GetComponent<ItemDrop>() : null;
+                                if (drop == null) continue;
+                                ItemDrop.ItemData data = drop.m_itemData.Clone();
+                                data.m_dropPrefab = item;
+                                data.m_stack = 10;
+                                bool added = me.GetInventory().AddItem(data);
+                                say("light: " + fuel + " x10 " + (added ? "into the bag" : "NOT into the bag") + ", now " + me.GetInventory().CountItems(drop.m_itemData.m_shared.m_name));
+                            }
+                            say("light: " + Utils.GetPrefabName(beacon.gameObject) + " " + Utils.DistanceXZ(beacon.transform.position, me.transform.position).ToString("F0") + " m off: " + (beacon.Use(me, false) ? "used" : "NOT used"));
+                            yield return new WaitForSecondsRealtime(3f);
+                            ZNetView bv = beacon.GetComponent<ZNetView>();
+                            Transform fl = null;
+                            foreach (Transform tt in beacon.GetComponentsInChildren<Transform>(true)) if (tt.name == IsletBeacons.FlamesName) fl = tt;
+                            int ps = fl != null ? fl.GetComponentsInChildren<ParticleSystem>(true).Length : 0;
+                            if (fl != null)
+                            {
+                                say("light: flames at " + beacon.transform.InverseTransformPoint(fl.position).ToString("F2") + " in the beacon's space, active " + fl.gameObject.activeInHierarchy);
+                                foreach (ParticleSystem p in fl.GetComponentsInChildren<ParticleSystem>(true))
+                                {
+                                    ParticleSystemRenderer pr0 = p.GetComponent<ParticleSystemRenderer>();
+                                    Texture tex = pr0 != null && pr0.sharedMaterial != null ? pr0.sharedMaterial.mainTexture : null;
+                                    ParticleSystem.TextureSheetAnimationModule sheet = p.textureSheetAnimation;
+                                    say("  ps " + p.name + " emission " + p.emission.enabled + " rate " + p.emission.rateOverTimeMultiplier + " distance-rate " + p.emission.rateOverDistanceMultiplier + " bursts " + p.emission.burstCount + " loop " + p.main.loop + " duration " + p.main.duration + " playOnAwake " + p.main.playOnAwake + " sheet " + sheet.enabled + " " + sheet.numTilesX + "x" + sheet.numTilesY + " tex " + (tex != null ? tex.name + " " + tex.width + "x" + tex.height : "none") + " shader " + (pr0 != null && pr0.sharedMaterial != null ? pr0.sharedMaterial.shader.name : "?") + " renderer visible " + (pr0 != null && pr0.isVisible));
+                                }
+                                foreach (ParticleSystem p in fl.GetComponentsInChildren<ParticleSystem>(true)) say("  ps " + p.name + " playing " + p.isPlaying + " particles " + p.particleCount + " at " + beacon.transform.InverseTransformPoint(p.transform.position).ToString("F2") + " renderer " + (p.GetComponent<ParticleSystemRenderer>() != null && p.GetComponent<ParticleSystemRenderer>().enabled) + " material " + (p.GetComponent<ParticleSystemRenderer>() != null && p.GetComponent<ParticleSystemRenderer>().sharedMaterial != null ? p.GetComponent<ParticleSystemRenderer>().sharedMaterial.name : "none"));
+                                foreach (Light lt in fl.GetComponentsInChildren<Light>(true)) say("  light " + lt.name + " enabled " + lt.enabled + " range " + lt.range + " intensity " + lt.intensity);
+                                foreach (Renderer rr in fl.GetComponentsInChildren<Renderer>(true)) say("  renderer " + rr.name + " " + rr.GetType().Name + " enabled " + rr.enabled);
+                            }
+                            say("light: lit " + (bv != null && bv.GetZDO() != null && bv.GetZDO().GetBool(IsletBeacons.LitKey, false)) + ", flames " + (fl == null ? "NONE" : fl.gameObject.activeInHierarchy ? "on" : "off") + ", " + ps + " particle systems under them, smoke " + (fl != null && fl.Find("IoV_BeaconSmoke") != null) + ", owner " + (bv != null && bv.IsOwner()));
+                        }
+                    }
+                    else if (w[0] == "beacon")
+                    {
+                        // (development) how the nearest lit beacon shows from where the camera is now: its far glow, its chimney, the smoke about
+                        IsletBeacon beacon = null;
+                        foreach (IsletBeacon b in Object.FindObjectsByType<IsletBeacon>(FindObjectsSortMode.None))
+                            if (beacon == null || Utils.DistanceXZ(b.transform.position, me.transform.position) < Utils.DistanceXZ(beacon.transform.position, me.transform.position)) beacon = b;
+                        Camera cam = Utils.GetMainCamera();
+                        if (beacon == null) say("beacon: none");
+                        else
+                        {
+                            say("beacon: camera " + (cam != null ? Vector3.Distance(cam.transform.position, beacon.transform.position).ToString("F0") : "?") + " m off");
+                            foreach (Transform tt in beacon.GetComponentsInChildren<Transform>(true))
+                            {
+                                if (tt.name == "IoV_BeaconFarGlow") { ParticleSystemRenderer pr = tt.GetComponent<ParticleSystemRenderer>(); say("  far glow active " + tt.gameObject.activeInHierarchy + " renderer " + (pr != null && pr.enabled) + " visible " + (pr != null && pr.isVisible) + " particles " + tt.GetComponent<ParticleSystem>().particleCount); }
+                                if (tt.name == "IoV_BeaconChimney") { SmokeSpawner sp = tt.GetComponent<SmokeSpawner>(); say("  chimney active " + tt.gameObject.activeInHierarchy + " spawner " + (sp != null ? sp.enabled + " every " + sp.m_interval : "none") + " at " + beacon.transform.InverseTransformPoint(tt.position).ToString("F1")); }
+                            }
+                            int puffs = 0;
+                            float top = -1000f;
+                            foreach (Smoke sm in Object.FindObjectsByType<Smoke>(FindObjectsSortMode.None))
+                                if (Utils.DistanceXZ(sm.transform.position, beacon.transform.position) < 60f) { puffs++; top = Mathf.Max(top, sm.transform.position.y - beacon.transform.position.y); }
+                            say("  smoke puffs within 60 m: " + puffs + (puffs > 0 ? ", the highest " + top.ToString("F1") + " m over the beacon's foot" : ""));
+                        }
                     }
                     else if (w[0] == "locations")
                     {

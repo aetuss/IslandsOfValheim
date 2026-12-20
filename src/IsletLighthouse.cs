@@ -253,8 +253,25 @@ namespace IslandsOfValheim
             GameObject flames = fire != null ? fire.m_enabledObject : null; // (kept: Strip takes the Fireplace itself away)
             if (fire != null)
             {
+                // (3.0.0, KT1) the brazier's own "lit" is only its glowing coals, and its high flames burn blue-white: the
+                // beacon's fire is the game's campfire's, warm orange (the user's 2026-12-17: "sıcak turuncu alev"), set on
+                // the coals (FireBasket), so lit and out are told apart from afar (Fable)
                 foreach (GameObject state in new[] { fire.m_enabledObjectLow, fire.m_enabledObjectHigh, fire.m_halfObject, fire.m_emptyObject })
                     if (state != null && state != fire.m_enabledObject) state.SetActive(false);
+                GameObject pit = PrefabManager.Instance.GetPrefab("fire_pit");
+                Fireplace pitFire = pit != null ? pit.GetComponent<Fireplace>() : null;
+                GameObject pitFlames = null;
+                if (pitFire != null)
+                    foreach (GameObject state in new[] { pitFire.m_enabledObjectHigh, pitFire.m_enabledObject, pitFire.m_enabledObjectLow })
+                        if (state != null && state.GetComponentsInChildren<ParticleSystem>(true).Length > 0) { pitFlames = state; break; } // (its flames: whichever of its lit states has them)
+                if (pitFlames != null && fire.m_enabledObject != null)
+                {
+                    GameObject campfire = Object.Instantiate(pitFlames, fire.m_enabledObject.transform, false);
+                    campfire.AddComponent<PlayOnEnable>();
+                    campfire.name = "IoV_BeaconFire";
+                    campfire.SetActive(true);
+                    foreach (Transform tr in campfire.GetComponentsInChildren<Transform>(true)) if (tr.name.ToLowerInvariant().Contains("smoke")) tr.gameObject.SetActive(false); // (its own small smoke: the beacon's column comes out of the roof)
+                }
                 if (fire.m_enabledObject != null)
                 {
                     fire.m_enabledObject.name = IsletBeacons.FlamesName;
@@ -318,60 +335,63 @@ namespace IslandsOfValheim
         // the flames, so they show only while it burns (IsletBeacon turns the flames on and off).
         static void BeaconSigns(GameObject root, GameObject flames)
         {
-            Material smoke = SmokeMaterial();
-            if (smoke != null)
+            // the game's own chimney smoke: the puffs its hearths and bonfires send up, seen from afar over a player's base
+            // (Valheim's players read smoke as "somebody is there"), out of the roof's peak
+            SmokeSpawner spawner = SpawnerSource();
+            if (spawner != null)
             {
-                GameObject column = new GameObject("IoV_BeaconSmoke");
-                column.transform.SetParent(flames.transform, false);
-                column.transform.position = root.transform.TransformPoint(new Vector3(0f, roofTop - 0.2f, 0f));
-                column.transform.rotation = root.transform.rotation * Quaternion.Euler(-90f, 0f, 0f); // (its cone up)
-                ParticleSystem ps = column.AddComponent<ParticleSystem>();
-                ParticleSystem.MainModule main = ps.main;
-                main.loop = true;
-                main.duration = 10f;
-                main.startLifetime = new ParticleSystem.MinMaxCurve(12f, 16f);
-                main.startSpeed = new ParticleSystem.MinMaxCurve(1.8f, 2.6f);
-                main.startSize = new ParticleSystem.MinMaxCurve(2.2f, 3.4f);
-                main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-                main.startColor = new Color(0.52f, 0.50f, 0.48f, 0.6f);
-                main.gravityModifier = -0.02f;
-                main.maxParticles = 140;
-                main.simulationSpace = ParticleSystemSimulationSpace.World;
-                main.prewarm = true;
-                ParticleSystem.EmissionModule emission = ps.emission;
-                emission.rateOverTime = 7f;
-                ParticleSystem.ShapeModule shape = ps.shape;
-                shape.shapeType = ParticleSystemShapeType.Cone;
-                shape.angle = 7f;
-                shape.radius = 0.5f;
-                ParticleSystem.SizeOverLifetimeModule size = ps.sizeOverLifetime;
-                size.enabled = true;
-                size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.5f), new Keyframe(0.4f, 1.6f), new Keyframe(1f, 3.2f)));
-                ParticleSystem.ColorOverLifetimeModule colour = ps.colorOverLifetime;
-                colour.enabled = true;
-                Gradient fade = new Gradient();
-                fade.SetKeys(new[] { new GradientColorKey(new Color(0.45f, 0.43f, 0.41f), 0f), new GradientColorKey(new Color(0.66f, 0.65f, 0.64f), 1f) },
-                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.65f, 0.08f), new GradientAlphaKey(0.35f, 0.6f), new GradientAlphaKey(0f, 1f) });
-                colour.color = fade;
-                ParticleSystem.NoiseModule noise = ps.noise;
-                noise.enabled = true;
-                noise.strength = 0.5f;
-                noise.frequency = 0.15f;
-                ParticleSystem.VelocityOverLifetimeModule drift = ps.velocityOverLifetime;
-                drift.enabled = true;
-                drift.space = ParticleSystemSimulationSpace.World;
-                drift.x = new ParticleSystem.MinMaxCurve(0.5f);
-                drift.y = new ParticleSystem.MinMaxCurve(0.4f);
-                drift.z = new ParticleSystem.MinMaxCurve(0.2f);
-                ParticleSystemRenderer pr = column.GetComponent<ParticleSystemRenderer>();
-                pr.sharedMaterial = smoke;
-                pr.renderMode = ParticleSystemRenderMode.Billboard;
-                pr.sortingFudge = 10f;
-                pr.maxParticleSize = 4f; // (of the screen: a column seen from 300 m stays a column)
+                GameObject chimney = Object.Instantiate(spawner.gameObject, flames.transform, false);
+                chimney.name = "IoV_BeaconChimney";
+                chimney.SetActive(true);
+                chimney.transform.position = root.transform.TransformPoint(new Vector3(0f, roofTop + 0.3f, 0f));
+                chimney.transform.rotation = root.transform.rotation;
+                foreach (Transform tr in chimney.transform) tr.gameObject.SetActive(true);
+                // a beacon's, not a hearth's: puffs more often and bigger, so the column reads from the sea (the game's own
+                // were there, 16 of them up to 34 m, and not seen from 100 m)
+                SmokeSpawner own = chimney.GetComponent<SmokeSpawner>();
+                if (own != null)
+                {
+                    own.m_interval = Mathf.Min(own.m_interval, 0.2f);
+                    GameObject puff = BigPuff(own.m_smokePrefab);
+                    if (puff != null) own.m_smokePrefab = puff;
+                }
             }
-            else Plugin.Log.LogWarning("Lighthouse: no smoke picture found in the game; the beacon burns without its column");
+            ParticleSystem source = spawner == null ? SmokeSource() : null;
+            if (source != null)
+            {
+                // the game's own fire smoke (its picture, its flipbook, its shading), copied and made a beacon's: longer
+                // lived, bigger, thicker, rising out of the roof's peak
+                GameObject column = Object.Instantiate(source.gameObject, flames.transform, false);
+                column.name = "IoV_BeaconSmoke";
+                column.SetActive(true); // (the game's is kept off in its prefab and turned on by its fire's script)
+                column.AddComponent<PlayOnEnable>();
+                column.transform.position = root.transform.TransformPoint(new Vector3(0f, roofTop - 0.2f, 0f));
+                foreach (ParticleSystem ps in column.GetComponentsInChildren<ParticleSystem>(true))
+                {
+                    ParticleSystem.MainModule main = ps.main;
+                    main.startLifetimeMultiplier = Mathf.Max(8f, main.startLifetimeMultiplier * 3f);
+                    main.startSizeMultiplier = Mathf.Max(2.4f, main.startSizeMultiplier * 3.5f);
+                    main.startSpeedMultiplier = Mathf.Max(1.6f, main.startSpeedMultiplier * 1.5f);
+                    main.maxParticles = Mathf.Max(160, main.maxParticles * 3);
+                    main.simulationSpace = ParticleSystemSimulationSpace.World;
+                    main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+                    main.prewarm = true;
+                    main.playOnAwake = true; // (the game's own is started by its fire's script, gone here)
+                    main.loop = true;
+                    ParticleSystem.EmissionModule emission = ps.emission;
+                    emission.enabled = true;
+                    emission.rateOverTimeMultiplier = Mathf.Max(6f, emission.rateOverTimeMultiplier * 2.5f);
+                    ParticleSystemRenderer pr = ps.GetComponent<ParticleSystemRenderer>();
+                    if (pr != null) pr.maxParticleSize = 4f; // (of the screen: a column seen from 300 m stays a column)
+                }
+                Plugin.Debug("Lighthouse smoke: a copy of " + source.name + " (" + column.GetComponentsInChildren<ParticleSystem>(true).Length + " particle systems)");
+            }            else Plugin.Log.LogWarning("Lighthouse: no smoke picture found in the game; the beacon burns without its column");
             ParticleSystemRenderer fire = null;
-            foreach (ParticleSystemRenderer r in flames.GetComponentsInChildren<ParticleSystemRenderer>(true)) { if (r.sharedMaterial != null) { fire = r; break; } }
+            foreach (ParticleSystemRenderer r in flames.GetComponentsInChildren<ParticleSystemRenderer>(true))
+                if (r.sharedMaterial != null && r.sharedMaterial.name.ToLowerInvariant().Contains("glow")) { fire = r; break; } // (a soft glow's picture: a flame's is a flipbook, faint as one sprite)
+            if (fire == null)
+                foreach (ParticleSystemRenderer r in flames.GetComponentsInChildren<ParticleSystemRenderer>(true))
+                    if (r.sharedMaterial != null && !r.name.StartsWith("IoV_") && !r.sharedMaterial.name.ToLowerInvariant().Contains("smoke")) { fire = r; break; }
             if (fire != null)
             {
                 GameObject glow = new GameObject("IoV_BeaconFarGlow");
@@ -383,8 +403,8 @@ namespace IslandsOfValheim
                 main.duration = 1f;
                 main.startLifetime = 1.2f;
                 main.startSpeed = 0f;
-                main.startSize = new ParticleSystem.MinMaxCurve(3.2f, 4f);
-                main.startColor = new Color(1f, 0.62f, 0.28f, 0.9f);
+                main.startSize = new ParticleSystem.MinMaxCurve(8f, 10f); // (a light on the sea from 300 m: 4 m was a speck)
+                main.startColor = new Color(1f, 0.62f, 0.28f, 1f);
                 main.maxParticles = 4;
                 main.simulationSpace = ParticleSystemSimulationSpace.Local;
                 main.prewarm = true;
@@ -393,7 +413,20 @@ namespace IslandsOfValheim
                 ParticleSystem.ShapeModule shape = ps.shape;
                 shape.enabled = false;
                 ParticleSystemRenderer pr = glow.GetComponent<ParticleSystemRenderer>();
-                pr.sharedMaterial = fire.sharedMaterial;
+                // (added light, not painted over: the game's glow picture on its additive particle shader, so it shines in
+                // the dark; its own alpha-blended one showed nothing at night from 60 m)
+                Material glowMat = fire.sharedMaterial;
+                Material additive = null;
+                foreach (ParticleSystemRenderer r in flames.GetComponentsInChildren<ParticleSystemRenderer>(true))
+                    if (r.sharedMaterial != null && r.sharedMaterial.shader != null && r.sharedMaterial.shader.name.Contains("Additive")) { additive = r.sharedMaterial; break; }
+                if (additive != null && fire.sharedMaterial.mainTexture != null)
+                {
+                    glowMat = new Material(additive);
+                    glowMat.name = "IoV_BeaconFarGlow";
+                    glowMat.mainTexture = fire.sharedMaterial.mainTexture;
+                    if (glowMat.HasProperty("_TintColor")) glowMat.SetColor("_TintColor", new Color(1f, 0.55f, 0.2f, 0.9f));
+                }
+                pr.sharedMaterial = glowMat;
                 pr.renderMode = ParticleSystemRenderMode.Billboard;
                 pr.minParticleSize = 0.004f; // (never smaller than a dot on the screen, from afar)
                 pr.enabled = false;
@@ -402,10 +435,43 @@ namespace IslandsOfValheim
         }
 
         // A smoke picture of the game's own, from one of its fires' particles (the first one found, kept).
-        static Material smokeMaterial;
-        static Material SmokeMaterial()
+        // The game's smoke puff made a beacon's: the same puff, twice and a half its size (a copy, kept asleep).
+        static GameObject bigPuff;
+        static GameObject BigPuff(GameObject puff)
         {
-            if (smokeMaterial != null) return smokeMaterial;
+            if (bigPuff != null || puff == null) return bigPuff;
+            GameObject holder = new GameObject("IoV_BeaconPuffs");
+            holder.SetActive(false);
+            Object.DontDestroyOnLoad(holder);
+            bigPuff = Object.Instantiate(puff, holder.transform, false);
+            bigPuff.name = puff.name; // (the game may know it by name)
+            bigPuff.transform.localScale = puff.transform.localScale * 2.5f;
+            return bigPuff;
+        }
+
+        // A chimney smoke maker of the game's (a hearth's or a bonfire's), the first one found.
+        static SmokeSpawner spawnerSource;
+        static SmokeSpawner SpawnerSource()
+        {
+            if (spawnerSource != null) return spawnerSource;
+            foreach (string name in new[] { "bonfire", "hearth", "fire_pit", "charcoal_kiln", "smelter" })
+            {
+                GameObject p = PrefabManager.Instance.GetPrefab(name);
+                SmokeSpawner s = p != null ? p.GetComponentInChildren<SmokeSpawner>(true) : null;
+                if (s == null) continue;
+                spawnerSource = s;
+#if IOV_DEV
+                Plugin.Log.LogInfo("Lighthouse chimney: " + name + "/" + s.name + ", every " + s.m_interval + " s");
+#endif
+                return s;
+            }
+            return null;
+        }
+
+        static ParticleSystem smokeSource;
+        static ParticleSystem SmokeSource()
+        {
+            if (smokeSource != null) return smokeSource;
             foreach (string name in new[] { "fire_pit", "hearth", "bonfire", "piece_brazierfloor01", "piece_brazierceiling01", "piece_groundtorch", "smelter", "charcoal_kiln", "blastfurnace" })
             {
                 GameObject p = PrefabManager.Instance.GetPrefab(name);
@@ -416,9 +482,11 @@ namespace IslandsOfValheim
                     if (m == null) continue;
                     string n = (m.name + " " + r.name).ToLowerInvariant();
                     if (!n.Contains("smoke")) continue;
-                    smokeMaterial = m;
+                    ParticleSystem ps = r.GetComponent<ParticleSystem>();
+                    if (ps == null) continue;
+                    smokeSource = ps;
                     Plugin.Debug("Lighthouse smoke: " + m.name + " (" + (m.shader != null ? m.shader.name : "?") + ") from " + name + "/" + r.name);
-                    return m;
+                    return ps;
                 }
             }
             return null;
@@ -451,7 +519,7 @@ namespace IslandsOfValheim
                 int gone = 0;
                 for (int i = scripts.Length - 1; i >= 0; i--)
                 {
-                    if (scripts[i] is LightLod || scripts[i] is LightFlicker || scripts[i] is ZSFX) { if (pass == 0) kept++; continue; }
+                    if (scripts[i] is LightLod || scripts[i] is LightFlicker || scripts[i] is ZSFX || scripts[i] is PlayOnEnable) { if (pass == 0) kept++; continue; }
                     Object.DestroyImmediate(scripts[i]);
                     gone++;
                 }
@@ -483,10 +551,19 @@ namespace IslandsOfValheim
         }
     }
 
+    // Particles copied from a fire whose own script started them: started here whenever they come on (the beacon lit).
+    class PlayOnEnable : MonoBehaviour
+    {
+        void OnEnable()
+        {
+            foreach (ParticleSystem ps in GetComponentsInChildren<ParticleSystem>(true)) ps.Play(true);
+        }
+    }
+
     // The beacon's glow seen from afar at night: drawn only when the camera is far (close by, the flames themselves).
     class BeaconFarGlow : MonoBehaviour
     {
-        internal ParticleSystemRenderer Glow;
+        public ParticleSystemRenderer Glow; // (public: kept when the prefab is copied into the world; an internal one came back empty)
         float next;
 
         void Update()

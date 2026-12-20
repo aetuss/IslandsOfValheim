@@ -35,6 +35,7 @@ namespace IslandsOfValheim
             // (3.0.0's isles, "land" lines: the ground shaped round what stands on it) a ridge's far end, a level
             // place's easing, and a SHAPE line's own shape (NaN where it says nothing)
             internal float X2 = float.NaN, Z2 = float.NaN, Fade = 3f;
+            internal int Seed; // (a "vanilla" line: its structure's own random choices fixed, so the heart looks as designed; 0: the isle's)
             internal float Plateau = float.NaN, Height = float.NaN, Cliff = float.NaN, Cove = float.NaN, Hill = float.NaN;
 
             internal float Yaw { get { return Rot.eulerAngles.y; } }
@@ -86,6 +87,7 @@ namespace IslandsOfValheim
                     e.Cliff = Number(f, "cliff", float.NaN);
                     e.Cove = Number(f, "cove", float.NaN);
                     e.Hill = Number(f, "hill", float.NaN);
+                    e.Seed = Mathf.RoundToInt(Number(f, "seed", 0f));
                     list.Add(e);
                 }
             }
@@ -353,6 +355,8 @@ namespace IslandsOfValheim
         // the same name. One that still can't be drawn is switched off and logged.
         // (2.4.1) A material found undrawable is noted too, so it's logged once, not for every part that uses it.
         static readonly HashSet<Material> fixedMaterials = new HashSet<Material>(), badMaterials = new HashSet<Material>();
+
+        internal static void FixShadersOf(GameObject group, string source) { FixShaders(group, source); }
 
         static void FixShaders(GameObject group, string source)
         {

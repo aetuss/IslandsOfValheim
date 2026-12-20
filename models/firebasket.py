@@ -107,7 +107,7 @@ marks = [
     patch((0.0, 0.0, B2_Z), 0.6, (0.12, 0.10, 0.09), 0.6, part="Iron"),          # soot on the upper bars
     patch((0.0, 0.0, B1_Z), 0.5, (0.30, 0.18, 0.10), 0.35, part="Iron"),         # rust at the middle
     patch((0.2, -0.1, 0.06), 0.35, (0.30, 0.17, 0.09), 0.4, part="Iron"),        # rust on the foot
-    dots((0.0, 0.0, B0_Z + 0.3), 0.4, 40, 0.012, (0.30, 0.26, 0.22), part="Logs"),  # grey ash on the charred wood
+    dots((0.0, 0.0, B0_Z + 0.3), 0.4, 40, 0.012, (0.30, 0.26, 0.22), part="Charred"),  # grey ash on the charred wood
 ]
 export(out, "firebasket", icon_from=(0.5, -0.8, 0.55), icon_roll=0.0, texture=256, marks=marks)
 bpy.data.objects["FlameMark"].hide_render = True
