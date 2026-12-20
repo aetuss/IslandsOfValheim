@@ -196,48 +196,10 @@ d = math.hypot(dx, dz)
 rx, rz = NX + dx / d * (N_OUT + 0.15), NZ + dz / d * (N_OUT + 0.15)
 run = math.hypot(rx - ex, rz - ez)
 rise = RIM - 0.05 - h_end
-# (built as the walkway goes on, the user's choice, 2026-12-20: planks across with gaps between, the two stringers
-# under its edges, posts and two ropes along both sides; it was a flat square of boards on legs, and read as a thing
-# apart: "remove that ramp")
-nb = max(3, int(round(run / 0.32)))
-print("IoV eagle: the last flight %.2f m on, %.2f m up, %d planks" % (run, rise, nb))
+# (no bridge over the gap to the rim: the player jumps it, the user, 2026-12-20; a bridge of boards, and then one built
+# as the walkway, both looked wrong to them)
+print("IoV eagle: the gap from the walkway's end to the nest's rim %.2f m, %.2f m up" % (run, rise))
 last = []
-ang = math.atan2(rz - ez, rx - ex)
-bang = math.atan2(-(rz - ez), -(rx - ex))
-pxn, pzn = -math.sin(ang), math.cos(ang)          # across it
-BW = WIDTH
-for k in range(nb):
-    t = (k + 0.5) / nb
-    px, pz = ex + (rx - ex) * t, ez + (rz - ez) * t
-    ph = h_end + rise * t
-    sb = box(U(px, ph - 0.03 + rnd.uniform(-0.012, 0.012), pz), (0.26 + rnd.uniform(-0.03, 0.02), BW + rnd.uniform(-0.05, 0.08), 0.06))
-    c, s_ = math.cos(bang + rnd.uniform(-0.04, 0.04)), math.sin(bang + rnd.uniform(-0.04, 0.04))
-    cx, cy, _ = U(px, 0, pz)
-    for v in sb.verts:
-        ddx, ddy = v.co.x - cx, v.co.y - cy
-        v.co.x, v.co.y = cx + ddx * c - ddy * s_, cy + ddx * s_ + ddy * c
-    last.append(sb)
-for side in (-1, 1):
-    ox, oz = pxn * side * (BW / 2 - 0.08), pzn * side * (BW / 2 - 0.08)
-    frame.append(tube([U(ex + ox, h_end - 0.12, ez + oz), U(rx + ox, RIM - 0.17, rz + oz)], 0.07, 6))
-    # its legs: a strut from each stringer's ends down into the rock under it
-    for t in (0.2, 0.8):
-        px, pz = ex + (rx - ex) * t + ox, ez + (rz - ez) * t + oz
-        under = top_h(round(px * 2) / 2, round(pz * 2) / 2)
-        if not math.isnan(under) and h_end - under > 0.3:
-            frame.append(tube([U(px, h_end + rise * t - 0.15, pz), U(px - (rx - ex) * 0.15, under - 0.2, pz - (rz - ez) * 0.15)], 0.055, 6))
-    # posts at its ends and two ropes between, as the walkway's railing (stopping short of the rim)
-    ox, oz = pxn * side * (BW / 2 - 0.06), pzn * side * (BW / 2 - 0.06)
-    p0 = (ex + ox, h_end, ez + oz)
-    p1 = (ex + (rx - ex) * 0.85 + ox, h_end + rise * 0.85, ez + (rz - ez) * 0.85 + oz)
-    for p_ in (p0, p1):
-        posts.append(tube([U(p_[0], p_[1] - 0.25, p_[2]), U(p_[0], p_[1] + 1.15, p_[2])], 0.055, 6))
-    for hgt in (0.55, 1.05):
-        pts = []
-        for k in range(7):
-            t = k / 6
-            pts.append(U(p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t + hgt - 0.06 * math.sin(math.pi * t), p0[2] + (p1[2] - p0[2]) * t))
-        ropes.append(tube(pts, 0.018, 4))
 planks.extend(last)
 
 link("WoodPlanks", merge(planks), from_library("IoV_EagleWalkPlanks_wood", ((0.47, 0.37, 0.26), 0.9, 0.0)))
@@ -377,14 +339,6 @@ def slab_along(ins, outs, thick):
 
 ins = [at(i, 0.0, 0.0) for i in range(len(samples))]
 outs = [at(i, W(i), 0.0) for i in range(len(samples))]
-# (and the last flight as a ramp onto the rim)
-for k in range(1, 6):
-    t = k / 5
-    px, pz = ex + (rx - ex) * t, ez + (rz - ez) * t
-    ph = h_end + rise * t
-    ox, oz = -math.sin(ang) * WIDTH * 0.42, math.cos(ang) * WIDTH * 0.42
-    ins.append(U(px - ox, ph, pz - oz))
-    outs.append(U(px + ox, ph, pz + oz))
 pin = [U(px0 + (tx - px0) * k / 8 - nx_ * PLANK_W / 2, PZ, pz0 + (tz - pz0) * k / 8 - nz_ * PLANK_W / 2) for k in range(9)]
 pout = [U(px0 + (tx - px0) * k / 8 + nx_ * PLANK_W / 2, PZ, pz0 + (tz - pz0) * k / 8 + nz_ * PLANK_W / 2) for k in range(9)]
 link("Plank_col", slab_along(pin, pout, 0.2), from_library("IoV_EagleCol", ((0.1, 0.1, 0.1), 1.0, 0.0)))
