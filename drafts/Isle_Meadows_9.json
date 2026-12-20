@@ -1,0 +1,9 @@
+{
+  "name": "Isle_Meadows_9",
+  "islet": "Isle_Meadows_9",
+  "rev": 1,
+  "tool": "the lab: the game's structures side by side (dev only)",
+  "objects": [
+    {"kind": "land", "prefab": "SHAPE", "radius": 60, "plateau": 52, "height": 2.5, "sx": 1, "sz": 1, "cliff": 200}
+  ]
+}

@@ -32,6 +32,10 @@ namespace IslandsOfValheim
             internal float AboveSea = float.NaN; // (3.0.0's isles) its height over the sea instead, for a thing fitted to a rock measured so (the eagle pillar's climb)  // (3.0.0's isles) a fire's fuel as it's made: burning, burning down, out at last
             internal Quaternion Rot = Quaternion.identity;
             internal Vector3 Scale = Vector3.one;
+            // (3.0.0's isles, "land" lines: the ground shaped round what stands on it) a ridge's far end, a level
+            // place's easing, and a SHAPE line's own shape (NaN where it says nothing)
+            internal float X2 = float.NaN, Z2 = float.NaN, Fade = 3f;
+            internal float Plateau = float.NaN, Height = float.NaN, Cliff = float.NaN, Cove = float.NaN, Hill = float.NaN;
 
             internal float Yaw { get { return Rot.eulerAngles.y; } }
         }
@@ -74,6 +78,14 @@ namespace IslandsOfValheim
                     e.Fuel = Number(f, "fuel", -1f);
                     e.AboveSea = Number(f, "aboveSea", float.NaN);
                     e.Variant = Mathf.RoundToInt(Number(f, "variant", 0f));
+                    e.X2 = Number(f, "x2", float.NaN);
+                    e.Z2 = Number(f, "z2", float.NaN);
+                    e.Fade = Number(f, "fade", 3f);
+                    e.Plateau = Number(f, "plateau", float.NaN);
+                    e.Height = Number(f, "height", float.NaN);
+                    e.Cliff = Number(f, "cliff", float.NaN);
+                    e.Cove = Number(f, "cove", float.NaN);
+                    e.Hill = Number(f, "hill", float.NaN);
                     list.Add(e);
                 }
             }

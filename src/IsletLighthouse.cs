@@ -144,6 +144,8 @@ namespace IslandsOfValheim
             lod.RecalculateBounds();
             if (!hasCol) Plugin.Log.LogWarning("Lighthouse: its collider mesh isn't readable; nothing to walk on (rebuild the bundle)");
 
+            Bounds roofBounds;
+            roofTop = Models.PartBounds(go.transform, made.transform, "Roof", out roofBounds) ? roofBounds.max.y : Ceiling + 3f;
             Brazier(go, brazierAt);
             // (no light of its own but the brazier's, lit: no torches and no unseen lights, the user's wish of 2026-12-19,
             // "the player comes to the islet, lights it and goes")
@@ -248,6 +250,7 @@ namespace IslandsOfValheim
             GameObject go = Object.Instantiate(prefab, parent, false);
             go.name = "IoV_LighthouseBrazierStand";
             Fireplace fire = go.GetComponent<Fireplace>();
+            GameObject flames = fire != null ? fire.m_enabledObject : null; // (kept: Strip takes the Fireplace itself away)
             if (fire != null)
             {
                 foreach (GameObject state in new[] { fire.m_enabledObjectLow, fire.m_enabledObjectHigh, fire.m_halfObject, fire.m_emptyObject })
@@ -263,14 +266,162 @@ namespace IslandsOfValheim
             Strip(go);
             Bounds b = Bounds(go);
             go.transform.localPosition = new Vector3(at.x - b.center.x, at.y - b.min.y, at.z - b.center.z);
+            float reachY = at.y + b.size.y * 0.6f;
+            // (3.0.0) our own fire basket in the brazier's place (Fable's plan's closed list: "fener ateşi"); the game's
+            // flames, light and sound burn on it
+            float flameY;
+            if (flames != null && FireBasket(root, go, flames, at, out flameY)) reachY = flameY;
             GameObject bowl = new GameObject("IoV_LighthouseBrazier");
             bowl.layer = LayerMask.NameToLayer("piece");
             bowl.transform.SetParent(root.transform, false);
-            bowl.transform.localPosition = new Vector3(at.x, at.y + b.size.y * 0.6f, at.z);
+            bowl.transform.localPosition = new Vector3(at.x, reachY, at.z);
             SphereCollider reach = bowl.AddComponent<SphereCollider>();
             reach.radius = 0.6f;
             reach.isTrigger = true;
             bowl.AddComponent<LighthouseBrazier>();
+        }
+
+        static float roofTop; // (the roof's peak, in the prefab's space: where the beacon's smoke comes out)
+
+        // Our fire basket (models/firebasket.py) where the brazier stood: the brazier's own drawn parts and what you bump
+        // into of it taken away, its flames (with their light and sound) moved onto the basket's logs. False if the
+        // bundle has no basket (the brazier stays as it was).
+        static bool FireBasket(GameObject root, GameObject brazier, GameObject flames, Vector3 at, out float flameY)
+        {
+            flameY = 0f;
+            GameObject model = Models.Placed("firebasket");
+            if (model == null) { Plugin.Log.LogWarning("Lighthouse: no fire basket model in the bundle; the game's brazier stays"); return false; }
+            foreach (Renderer r in brazier.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.transform.IsChildOf(flames.transform) || r is ParticleSystemRenderer) continue;
+                MeshFilter f = r.GetComponent<MeshFilter>();
+                Object.DestroyImmediate(r);
+                if (f != null) Object.DestroyImmediate(f);
+            }
+            foreach (Collider c in brazier.GetComponentsInChildren<Collider>(true)) if (!c.isTrigger && !c.transform.IsChildOf(flames.transform)) Object.DestroyImmediate(c);
+            foreach (LODGroup g in brazier.GetComponentsInChildren<LODGroup>(true)) Object.DestroyImmediate(g);
+            GameObject made = Object.Instantiate(model, root.transform, false);
+            made.name = "IoV_Model_firebasket";
+            made.transform.localPosition = at;
+            IsleProps.Prepare(made, "firebasket", root.name, LayerMask.NameToLayer("static_solid"));
+            Transform mark = made.transform.Find("FlameMark");
+            Vector3 flame = mark != null ? root.transform.InverseTransformPoint(mark.position) : at + new Vector3(0f, 0.86f, 0f);
+            flames.transform.position = root.transform.TransformPoint(flame);
+            flameY = flame.y;
+            BeaconSigns(root, flames);
+            Plugin.Debug("Lighthouse: the fire basket at " + at.ToString("F2") + ", its flames at " + flame.ToString("F2"));
+            return true;
+        }
+
+        // What says from afar that the beacon burns (Fable's plan: "smoke is the cheapest, strongest sign; a light at
+        // night"): a column of smoke out of the roof's peak, and, seen from afar at night, the fire's glow. Both under
+        // the flames, so they show only while it burns (IsletBeacon turns the flames on and off).
+        static void BeaconSigns(GameObject root, GameObject flames)
+        {
+            Material smoke = SmokeMaterial();
+            if (smoke != null)
+            {
+                GameObject column = new GameObject("IoV_BeaconSmoke");
+                column.transform.SetParent(flames.transform, false);
+                column.transform.position = root.transform.TransformPoint(new Vector3(0f, roofTop - 0.2f, 0f));
+                column.transform.rotation = root.transform.rotation * Quaternion.Euler(-90f, 0f, 0f); // (its cone up)
+                ParticleSystem ps = column.AddComponent<ParticleSystem>();
+                ParticleSystem.MainModule main = ps.main;
+                main.loop = true;
+                main.duration = 10f;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(12f, 16f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(1.8f, 2.6f);
+                main.startSize = new ParticleSystem.MinMaxCurve(2.2f, 3.4f);
+                main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                main.startColor = new Color(0.52f, 0.50f, 0.48f, 0.6f);
+                main.gravityModifier = -0.02f;
+                main.maxParticles = 140;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                main.prewarm = true;
+                ParticleSystem.EmissionModule emission = ps.emission;
+                emission.rateOverTime = 7f;
+                ParticleSystem.ShapeModule shape = ps.shape;
+                shape.shapeType = ParticleSystemShapeType.Cone;
+                shape.angle = 7f;
+                shape.radius = 0.5f;
+                ParticleSystem.SizeOverLifetimeModule size = ps.sizeOverLifetime;
+                size.enabled = true;
+                size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.5f), new Keyframe(0.4f, 1.6f), new Keyframe(1f, 3.2f)));
+                ParticleSystem.ColorOverLifetimeModule colour = ps.colorOverLifetime;
+                colour.enabled = true;
+                Gradient fade = new Gradient();
+                fade.SetKeys(new[] { new GradientColorKey(new Color(0.45f, 0.43f, 0.41f), 0f), new GradientColorKey(new Color(0.66f, 0.65f, 0.64f), 1f) },
+                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.65f, 0.08f), new GradientAlphaKey(0.35f, 0.6f), new GradientAlphaKey(0f, 1f) });
+                colour.color = fade;
+                ParticleSystem.NoiseModule noise = ps.noise;
+                noise.enabled = true;
+                noise.strength = 0.5f;
+                noise.frequency = 0.15f;
+                ParticleSystem.VelocityOverLifetimeModule drift = ps.velocityOverLifetime;
+                drift.enabled = true;
+                drift.space = ParticleSystemSimulationSpace.World;
+                drift.x = new ParticleSystem.MinMaxCurve(0.5f);
+                drift.y = new ParticleSystem.MinMaxCurve(0.4f);
+                drift.z = new ParticleSystem.MinMaxCurve(0.2f);
+                ParticleSystemRenderer pr = column.GetComponent<ParticleSystemRenderer>();
+                pr.sharedMaterial = smoke;
+                pr.renderMode = ParticleSystemRenderMode.Billboard;
+                pr.sortingFudge = 10f;
+                pr.maxParticleSize = 4f; // (of the screen: a column seen from 300 m stays a column)
+            }
+            else Plugin.Log.LogWarning("Lighthouse: no smoke picture found in the game; the beacon burns without its column");
+            ParticleSystemRenderer fire = null;
+            foreach (ParticleSystemRenderer r in flames.GetComponentsInChildren<ParticleSystemRenderer>(true)) { if (r.sharedMaterial != null) { fire = r; break; } }
+            if (fire != null)
+            {
+                GameObject glow = new GameObject("IoV_BeaconFarGlow");
+                glow.transform.SetParent(flames.transform, false);
+                glow.transform.localPosition = new Vector3(0f, 0.6f, 0f);
+                ParticleSystem ps = glow.AddComponent<ParticleSystem>();
+                ParticleSystem.MainModule main = ps.main;
+                main.loop = true;
+                main.duration = 1f;
+                main.startLifetime = 1.2f;
+                main.startSpeed = 0f;
+                main.startSize = new ParticleSystem.MinMaxCurve(3.2f, 4f);
+                main.startColor = new Color(1f, 0.62f, 0.28f, 0.9f);
+                main.maxParticles = 4;
+                main.simulationSpace = ParticleSystemSimulationSpace.Local;
+                main.prewarm = true;
+                ParticleSystem.EmissionModule emission = ps.emission;
+                emission.rateOverTime = 3f;
+                ParticleSystem.ShapeModule shape = ps.shape;
+                shape.enabled = false;
+                ParticleSystemRenderer pr = glow.GetComponent<ParticleSystemRenderer>();
+                pr.sharedMaterial = fire.sharedMaterial;
+                pr.renderMode = ParticleSystemRenderMode.Billboard;
+                pr.minParticleSize = 0.004f; // (never smaller than a dot on the screen, from afar)
+                pr.enabled = false;
+                glow.AddComponent<BeaconFarGlow>().Glow = pr;
+            }
+        }
+
+        // A smoke picture of the game's own, from one of its fires' particles (the first one found, kept).
+        static Material smokeMaterial;
+        static Material SmokeMaterial()
+        {
+            if (smokeMaterial != null) return smokeMaterial;
+            foreach (string name in new[] { "fire_pit", "hearth", "bonfire", "piece_brazierfloor01", "piece_brazierceiling01", "piece_groundtorch", "smelter", "charcoal_kiln", "blastfurnace" })
+            {
+                GameObject p = PrefabManager.Instance.GetPrefab(name);
+                if (p == null) continue;
+                foreach (ParticleSystemRenderer r in p.GetComponentsInChildren<ParticleSystemRenderer>(true))
+                {
+                    Material m = r.sharedMaterial;
+                    if (m == null) continue;
+                    string n = (m.name + " " + r.name).ToLowerInvariant();
+                    if (!n.Contains("smoke")) continue;
+                    smokeMaterial = m;
+                    Plugin.Debug("Lighthouse smoke: " + m.name + " (" + (m.shader != null ? m.shader.name : "?") + ") from " + name + "/" + r.name);
+                    return m;
+                }
+            }
+            return null;
         }
 
         // The stair, for the tour: two points the model marks (on its first tread and its fourth, 1 m out from the
@@ -329,6 +480,22 @@ namespace IslandsOfValheim
                 }
             }
             return b;
+        }
+    }
+
+    // The beacon's glow seen from afar at night: drawn only when the camera is far (close by, the flames themselves).
+    class BeaconFarGlow : MonoBehaviour
+    {
+        internal ParticleSystemRenderer Glow;
+        float next;
+
+        void Update()
+        {
+            if (Time.time < next || Glow == null) return;
+            next = Time.time + 0.5f;
+            Camera cam = Utils.GetMainCamera();
+            bool far = cam != null && (cam.transform.position - transform.position).sqrMagnitude > 70f * 70f;
+            if (Glow.enabled != far) Glow.enabled = far;
         }
     }
 

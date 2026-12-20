@@ -693,6 +693,22 @@ namespace IslandsOfValheim
                         try { Reload(say); } catch (System.Exception e) { say("reload failed: " + e.Message); }
                         yield return new WaitForSecondsRealtime(4f);
                     }
+                    else if (w[0] == "locations")
+                    {
+                        // the game's structures (its locations) by name and land, to choose an isle's heart from:
+                        // locations [part of a name or a land]
+                        string filter = w.Length > 1 ? w[1].ToLowerInvariant() : "";
+                        int listed = 0;
+                        foreach (ZoneSystem.ZoneLocation l in ZoneSystem.instance.m_locations)
+                        {
+                            if (l == null || !l.m_enable || l.m_prefabName.StartsWith("IoV")) continue;
+                            string line = l.m_prefabName + "\t" + l.m_biome + "\t" + l.m_biomeArea + "\tquantity " + l.m_quantity + "\texterior " + l.m_exteriorRadius.ToString("F0");
+                            if (filter != "" && !line.ToLowerInvariant().Contains(filter)) continue;
+                            say(line);
+                            listed++;
+                        }
+                        say(listed + " structures");
+                    }
                     else if (w[0] == "gaps")
                     {
                         if (current == null) say("gaps: no isle");
@@ -796,6 +812,7 @@ namespace IslandsOfValheim
             if (builder == null || nearest == null || builder.design == null) { say("no isle within 150 m"); return; }
             IsleDesign design = builder.design;
             IsletBuilder.ReadIsleDraft(design);
+            IsletBuilder.Rebake(design, builder); // (its ground too: the draft's SHAPE and land lines)
             Vector3 pos = nearest.transform.position;
             Quaternion rot = nearest.transform.rotation;
             ZNetView proxyView = nearest.GetComponent<ZNetView>();

@@ -35,6 +35,10 @@ namespace IslandsOfValheim
         // built at registration
         internal BakedGround Ground;
         internal List<IsletBuilder.DraftEntry> Networked = new List<IsletBuilder.DraftEntry>(), Static = new List<IsletBuilder.DraftEntry>();
+        // the game's whole structures on it (IsleVanilla), and how its ground is shaped round them ("land" lines: HILL,
+        // RIDGE, FLAT; a SHAPE line overrides the shape set here)
+        internal List<IsletBuilder.DraftEntry> Vanilla = new List<IsletBuilder.DraftEntry>(), Land = new List<IsletBuilder.DraftEntry>();
+        internal const int VanillaSeed = 0x5A5A3C3C; // (its structures' own choices drawn apart from its other lines')
         // its cores (the draft's CORE markers): what stands in them can't be broken or taken down, the ground can't be
         // dug; building stays free (the user's, 2026-12-18). x, z in its space, and the radius.
         internal readonly List<Vector3> Cores = new List<Vector3>();
@@ -79,6 +83,16 @@ namespace IslandsOfValheim
             // 2. The eagle pillar (the idea list's sixth): a lone, slender, sheer stone pillar out of the sea on a low reef, a
             // great nest on its top; the climb up to it, and in the nest what the birds have gathered (coins, amber).
             Isles.Add(new IsleDesign { Tier = meadows, Number = 2, Radius = 19f, Plateau = 9f, Height = 1.6f, StretchX = 1.1f, StretchZ = 0.95f, CliffDeg = 165f, CoveDeg = 340f });
+            // 3.0.0's Meadows slice (KT1, Fable's plan of 2026-12-20): each isle's shape is its draft's SHAPE line, so it
+            // is shaped live with the rest (iov_reload); not placed by world generation until finished (Ready).
+            // 3. The lighthouse isle; 4. ruin and guards; 5. the hidden treasure (a wreck); 9. a lab, never placed: the
+            // game's structures laid out on it to be seen side by side.
+            Isles.Add(new IsleDesign { Tier = meadows, Number = 3, Radius = 26f, Plateau = 12f, Height = 3f });
+            Isles.Add(new IsleDesign { Tier = meadows, Number = 4, Radius = 26f, Plateau = 12f, Height = 3f });
+            Isles.Add(new IsleDesign { Tier = meadows, Number = 5, Radius = 26f, Plateau = 12f, Height = 3f });
+#if IOV_DEV
+            Isles.Add(new IsleDesign { Tier = meadows, Number = 9, Radius = 60f, Plateau = 52f, Height = 2.5f });
+#endif
             // (the shape's angles from +x towards +z, as the old islets': its cliff on the west-north-west, its bay on the
             // east-south-east; the pillar's from +z towards +x, as a compass)
             // (its pillar: the game's HeathRockPillar, 0.7, 0.55, 0.7; its walkway and nest our model fitted to it, measured in
@@ -94,7 +108,8 @@ namespace IslandsOfValheim
             RegisterFind("IoV_Pickable_NestAmber", "Amber", 1);
             RegisterFind("IoV_Pickable_NestAmberPearl", "AmberPearl", 1);
             RegisterFind("IoV_Pickable_Feathers", "Feathers", 3);
-            RegisterSeaChest();
+            RegisterOwnChest(SeaChest, "seachest");
+            RegisterOwnChest(HallChest, "hallchest");
         }
 
         // Something the birds (or anyone) left lying, to pick up once: the item itself with its loose-item parts taken off,
@@ -130,13 +145,16 @@ namespace IslandsOfValheim
         // look and what you bumped into of it taken off, a box of ours to bump into and to look at it by. Its loot is the
         // Meadows treasure's for now: the lists are the user's choice, after the designs.
         internal const string SeaChest = "IoV_SeaChest_Meadows";
-        static void RegisterSeaChest()
+        // The hall chest ("Hol sandığı", models/hallchest.py; the user's choice for the ruins' guarded chest, 2026-12-17):
+        // the same way, its roof the lid. (Its loot the Meadows treasure's too until the lists are chosen: KT5.)
+        internal const string HallChest = "IoV_HallChest_Meadows";
+        static void RegisterOwnChest(string name, string model)
         {
-            if (PrefabManager.Instance.GetPrefab(SeaChest) != null) return;
+            if (PrefabManager.Instance.GetPrefab(name) != null) return;
             GameObject basis = PrefabManager.Instance.GetPrefab("IoV_TreasureChest_Meadows");
-            GameObject look = Models.Placed("seachest");
-            if (basis == null || look == null) { Plugin.Log.LogWarning("Sea chest: no " + (basis == null ? "IoV_TreasureChest_Meadows" : "seachest model in the bundle") + "; the isles keep the game's chest"); return; }
-            GameObject go = PrefabManager.Instance.CreateClonedPrefab(SeaChest, basis);
+            GameObject look = Models.Placed(model);
+            if (basis == null || look == null) { Plugin.Log.LogWarning(name + ": no " + (basis == null ? "IoV_TreasureChest_Meadows" : model + " model in the bundle") + "; the isles keep the game's chest"); return; }
+            GameObject go = PrefabManager.Instance.CreateClonedPrefab(name, basis);
             int layer = go.layer;
             foreach (Collider c in go.GetComponentsInChildren<Collider>(true)) if (!c.isTrigger) { layer = c.gameObject.layer; break; }
             foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true)) if (r is MeshRenderer || r is SkinnedMeshRenderer) Object.DestroyImmediate(r);
@@ -144,8 +162,8 @@ namespace IslandsOfValheim
             foreach (LODGroup lod in go.GetComponentsInChildren<LODGroup>(true)) Object.DestroyImmediate(lod);
             foreach (Collider c in go.GetComponentsInChildren<Collider>(true)) if (!c.isTrigger) Object.DestroyImmediate(c);
             GameObject made = Object.Instantiate(look, go.transform, false);
-            made.name = "IoV_Model_seachest";
-            IsleProps.Prepare(made, "seachest", SeaChest, layer);
+            made.name = "IoV_Model_" + model;
+            IsleProps.Prepare(made, model, name, layer);
             Bounds b = new Bounds();
             bool any = false;
             foreach (MeshFilter f in made.GetComponentsInChildren<MeshFilter>(true))
@@ -161,8 +179,9 @@ namespace IslandsOfValheim
             BoxCollider box = made.AddComponent<BoxCollider>();
             box.center = made.transform.InverseTransformPoint(go.transform.TransformPoint(b.center));
             box.size = b.size;
+            IsleChestLid.Setup(go, made.transform); // (its lid on its hinge: it opens while the chest is in use)
             PrefabManager.Instance.AddPrefab(new CustomPrefab(go, false));
-            Plugin.Debug("Sea chest: " + b.size.ToString("F2") + " on layer " + LayerMask.LayerToName(layer));
+            Plugin.Debug(name + ": " + b.size.ToString("F2") + " on layer " + LayerMask.LayerToName(layer));
         }
 
         // How many islets a world gets, in percent of the designs' own counts (the server's; read when a world is made).
@@ -193,31 +212,13 @@ namespace IslandsOfValheim
 
         static void RegisterIsle(IsleDesign d, int quantity)
         {
-            tier = d.Tier;
-            locationName = d.Name;
-            SetVariant(0);
-            seed = tier.Seed + 7000f + d.Number * 53f;
-            stretchX = d.StretchX;
-            stretchZ = d.StretchZ;
-            cliffDeg = d.CliffDeg;
-            coveDeg = d.CoveDeg;
-            hillDeg = d.HillDeg;
-            plateauRadius = d.Plateau;
-            shoreRadius = d.Radius;
-            maxRadius = shoreRadius * Mathf.Max(stretchX, stretchZ) + 26f;
-            PlateauHeight = d.Height;
+            ReadIsleDraft(d); // (first: its SHAPE and land lines shape the ground)
             root = ZoneManager.Instance.CreateLocationContainer(d.Name);
             parent = root.transform;
-            try
-            {
-                GameObject ground = new GameObject("IoV_BakedGround");
-                ground.transform.SetParent(root.transform, false);
-                BakedGround.Bake(ground, maxRadius, shoreRadius * Mathf.Max(stretchX, stretchZ) * 1.1f, tier.Biome, Height);
-                d.Ground = ground.GetComponent<BakedGround>();
-            }
-            finally { PlateauHeight = SmallPlateau; }
-
-            ReadIsleDraft(d);
+            GameObject ground = new GameObject("IoV_BakedGround");
+            ground.transform.SetParent(root.transform, false);
+            BakeIsle(d, ground);
+            d.Ground = ground.GetComponent<BakedGround>();
             root.AddComponent<IsleBuilder>().Design = d.Name;
             Location location = root.AddComponent<Location>();
             location.m_applyRandomDamage = false;
@@ -247,12 +248,94 @@ namespace IslandsOfValheim
             Plugin.Log.LogInfo("Registered isle " + d.Name + " (quantity " + quantity + ", reach " + d.Reach.ToString("F0") + " m; " + d.Networked.Count + " networked and " + d.Static.Count + " static draft entries)");
         }
 
+        // The isle's ground: its shape (the old islets' height function, set from the design) with its land lines on it,
+        // baked into the ground's grid.
+        internal static void BakeIsle(IsleDesign d, GameObject on)
+        {
+            tier = d.Tier;
+            locationName = d.Name;
+            SetVariant(0);
+            seed = tier.Seed + 7000f + d.Number * 53f;
+            stretchX = d.StretchX;
+            stretchZ = d.StretchZ;
+            cliffDeg = d.CliffDeg;
+            coveDeg = d.CoveDeg;
+            hillDeg = d.HillDeg;
+            plateauRadius = d.Plateau;
+            shoreRadius = d.Radius;
+            maxRadius = shoreRadius * Mathf.Max(stretchX, stretchZ) + 26f;
+            PlateauHeight = d.Height;
+            try { BakedGround.Bake(on, maxRadius, shoreRadius * Mathf.Max(stretchX, stretchZ) * 1.1f, tier.Biome, (x, z) => IsleHeight(d, x, z)); }
+            finally { PlateauHeight = SmallPlateau; }
+        }
+
+        // Its land lines on the shape: hills and ridges (round rises, height aboveGround, footprint radius), then level
+        // places (FLAT: radius, at aboveSea, eased over fade), so a level place stays level whatever rises round it.
+        static float IsleHeight(IsleDesign d, float x, float z)
+        {
+            float h = Height(x, z);
+            if (d.Land.Count == 0) return h;
+            foreach (DraftEntry e in d.Land)
+            {
+                if (e.Prefab != "HILL" && e.Prefab != "RIDGE") continue;
+                float dist;
+                if (e.Prefab == "RIDGE" && !float.IsNaN(e.X2) && !float.IsNaN(e.Z2))
+                {
+                    Vector2 a = new Vector2(e.X, e.Z), b = new Vector2(e.X2, e.Z2), p = new Vector2(x, z);
+                    Vector2 ab = b - a;
+                    float t = ab.sqrMagnitude > 0f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude) : 0f;
+                    dist = Vector2.Distance(p, a + ab * t);
+                }
+                else dist = Mathf.Sqrt((x - e.X) * (x - e.X) + (z - e.Z) * (z - e.Z));
+                float sigma = Mathf.Max(0.5f, (e.Radius > 0f ? e.Radius : 6f) * 0.5f);
+                h += e.Above * Mathf.Exp(-dist * dist / (2f * sigma * sigma));
+            }
+            foreach (DraftEntry e in d.Land)
+            {
+                if (e.Prefab != "FLAT" || float.IsNaN(e.AboveSea)) continue;
+                float dist = Mathf.Sqrt((x - e.X) * (x - e.X) + (z - e.Z) * (z - e.Z));
+                float w = 1f - Mathf.SmoothStep(0f, 1f, (dist - e.Radius) / Mathf.Max(0.5f, e.Fade));
+                if (w > 0f) h = Mathf.Lerp(h, e.AboveSea, w);
+            }
+            return h;
+        }
+
+        // (development: the nearest isle's ground baked again from its draft as it is now, into the design and into the
+        // loaded isle's own ground; the heightmaps under it built again)
+        internal static void Rebake(IsleDesign d, IsleBuilder loaded)
+        {
+            GameObject temp = new GameObject("IoV_Rebake");
+            temp.SetActive(false);
+            try
+            {
+                BakeIsle(d, temp);
+                BakedGround fresh = temp.GetComponent<BakedGround>();
+                List<BakedGround> grounds = new List<BakedGround>();
+                if (d.Ground != null) grounds.Add(d.Ground);
+                if (loaded != null)
+                    foreach (BakedGround g in loaded.GetComponentsInChildren<BakedGround>(true)) if (!grounds.Contains(g)) grounds.Add(g);
+                foreach (BakedGround g in grounds)
+                {
+                    bool on = g.isActiveAndEnabled;
+                    if (on) g.enabled = false;
+                    g.heights = fresh.heights;
+                    g.size = fresh.size;
+                    g.half = fresh.half;
+                    g.land = fresh.land;
+                    if (on) g.enabled = true;
+                }
+            }
+            finally { Object.Destroy(temp); }
+        }
+
         // The draft split into what the server makes once (a prefab with a ZNetView) and what each load builds.
         internal static void ReadIsleDraft(IsleDesign d)
         {
             d.Networked.Clear();
             d.Static.Clear();
             d.Cores.Clear();
+            d.Vanilla.Clear();
+            d.Land.Clear();
             List<DraftEntry> draft = ReadDraft(d.DraftId);
             if (draft == null) { Plugin.Log.LogWarning("Isle " + d.Name + ": no draft " + d.DraftId); return; }
             foreach (DraftEntry e in draft)
@@ -260,6 +343,24 @@ namespace IslandsOfValheim
             int unknown = 0, kept = 0;
             foreach (DraftEntry e in draft)
             {
+                if (e.Kind == "vanilla") { d.Vanilla.Add(e); continue; }
+                if (e.Kind == "land")
+                {
+                    if (e.Prefab == "SHAPE")
+                    {
+                        // the design's shape from its draft (so it is shaped live, as the rest: iov_reload)
+                        if (e.Radius > 0f) d.Radius = e.Radius;
+                        if (!float.IsNaN(e.Plateau)) d.Plateau = e.Plateau;
+                        if (!float.IsNaN(e.Height)) d.Height = e.Height;
+                        d.StretchX = e.Scale.x;
+                        d.StretchZ = e.Scale.z;
+                        if (!float.IsNaN(e.Cliff)) d.CliffDeg = e.Cliff;
+                        d.CoveDeg = e.Cove;
+                        d.HillDeg = e.Hill;
+                    }
+                    else d.Land.Add(e);
+                    continue;
+                }
                 if (e.Kind == "marker" || e.Kind == "paint" || e.Kind == "creature" || e.Kind == "level") continue;
                 if (IsleProps.Is(e.Prefab) || e.Kind == "static") { d.Static.Add(e); continue; } // (a model of ours, or one the draft says: always static)
                 GameObject prefab = PrefabManager.Instance.GetPrefab(e.Prefab);
@@ -273,6 +374,8 @@ namespace IslandsOfValheim
             if (unknown > 0) Plugin.Log.LogWarning("Isle " + d.Name + ": " + unknown + " draft entries name no prefab the game knows");
             if (d.Cores.Count > 0) Plugin.Debug("Isle " + d.Name + ": " + d.Cores.Count + " cores, " + kept + " pieces in them kept as static copies");
         }
+
+        internal static bool IsStructurePart(GameObject go) { return IsStructure(go); }
 
         // A building piece and nothing more (no container, door, fire, bed, station, sign, portal...).
         static bool IsStructure(GameObject prefab)
@@ -397,6 +500,8 @@ namespace IslandsOfValheim
                 }
             }
             finally { WearNTear.m_randomInitialDamage = damage; }
+            foreach (IsletBuilder.DraftEntry e in Chosen(d.Vanilla, seed ^ IsleDesign.VanillaSeed))
+                made += IsleVanilla.MakeNetworked(d, e, seed, pos, rot, ghost, ghosts, cheated, place);
             Plugin.Debug("Isle " + d.Name + " at " + pos.ToString("F0") + (ghost ? " (ghost)" : "") + ": " + made + " networked things made");
             return made;
         }
@@ -409,28 +514,34 @@ namespace IslandsOfValheim
         public string Design;
         internal readonly List<GameObject> Built = new List<GameObject>();
         internal IsleDesign design;
-        List<IsletBuilder.DraftEntry> todo;
-        int next;
+        List<IsletBuilder.DraftEntry> todo, structures;
+        int next, nextStructure, seed;
+        IsleVanilla.Work work;
 
         void Start()
         {
             design = IsletBuilder.IsleNamed(Design);
             if (design == null) return;
             IsleCores.Add(this);
-            if (design.Static.Count == 0) return;
-            int seed = 0;
+            if (design.Static.Count == 0 && design.Vanilla.Count == 0) return;
+            seed = 0;
             LocationProxy proxy = GetComponentInParent<LocationProxy>();
             ZNetView view = proxy != null ? proxy.GetComponent<ZNetView>() : null;
             if (view != null && view.GetZDO() != null) seed = view.GetZDO().GetInt(ZDOVars.s_seed, 0);
             todo = IsleWork.Chosen(design.Static, seed);
+            structures = IsleWork.Chosen(design.Vanilla, seed ^ IsleDesign.VanillaSeed);
             next = 0;
+            nextStructure = 0;
             IsleQueue.Add(this);
         }
 
         // One static thing; false when there are none left.
+        internal bool Loading { get { return work != null && work.Loading; } }
+
         internal bool Step()
         {
-            if (design == null || todo == null || next >= todo.Count) return false;
+            if (design == null || todo == null) return false;
+            if (next >= todo.Count) return StepStructure();
             IsletBuilder.DraftEntry e = todo[next++];
             GameObject prefab = IsleProps.Is(e.Prefab) ? IsleProps.Get(e.Prefab) : PrefabManager.Instance.GetPrefab(e.Prefab);
             if (prefab != null)
@@ -442,7 +553,20 @@ namespace IslandsOfValheim
                 if (e.Scale != Vector3.one) go.transform.localScale = Vector3.Scale(go.transform.localScale, e.Scale);
                 Built.Add(go);
             }
-            return next < todo.Count;
+            return next < todo.Count || (structures != null && nextStructure < structures.Count);
+        }
+
+        // The game's whole structures on it, after its own things: one step each (or a wait while one's asset loads).
+        bool StepStructure()
+        {
+            while (structures != null && nextStructure < structures.Count)
+            {
+                if (work == null) work = IsleVanilla.Begin(structures[nextStructure]);
+                if (IsleVanilla.Step(work, design, transform, seed, Built)) return true;
+                work = null;
+                nextStructure++;
+            }
+            return false;
         }
 
         // (dev's iov_reload: everything built taken away and built again from the design as it is now)
@@ -450,12 +574,16 @@ namespace IslandsOfValheim
         {
             foreach (GameObject go in Built) if (go != null) Object.Destroy(go);
             Built.Clear();
+            IsleVanilla.End(work);
+            work = null;
             IsleCores.Remove(this);
             Start();
         }
 
         void OnDestroy()
         {
+            IsleVanilla.End(work); // (an isle gone while a structure was coming in: its asset let go)
+            work = null;
             IsleQueue.Remove(this);
             IsleCores.Remove(this);
         }
@@ -711,10 +839,13 @@ namespace IslandsOfValheim
             if (waiting.Count == 0) return;
             watch.Reset();
             watch.Start();
-            while (waiting.Count > 0 && watch.Elapsed.TotalMilliseconds < BudgetMs)
+            int idle = 0; // (builders in a row only waiting for a structure's asset: passed over, not spun on)
+            while (waiting.Count > 0 && idle < waiting.Count && watch.Elapsed.TotalMilliseconds < BudgetMs)
             {
                 IsleBuilder b = waiting[0];
-                if (b == null || !b.Step()) waiting.RemoveAt(0);
+                if (b == null || !b.Step()) { waiting.RemoveAt(0); idle = 0; continue; }
+                if (b.Loading) { waiting.RemoveAt(0); waiting.Add(b); idle++; }
+                else idle = 0;
             }
         }
     }

@@ -1,0 +1,9 @@
+{
+  "name": "Isle_Meadows_4",
+  "islet": "Isle_Meadows_4",
+  "rev": 1,
+  "tool": "KT1: ruin and guards (by hand, live)",
+  "objects": [
+    {"kind": "land", "prefab": "SHAPE", "radius": 26, "plateau": 12, "height": 3, "sx": 1, "sz": 1, "cliff": 200}
+  ]
+}

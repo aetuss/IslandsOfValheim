@@ -33,23 +33,28 @@ LZ0, LZ1, LZC = ZT, 0.625, 0.665
 lid = hull([(sx * 0.535, sy * 0.295, LZ0) for sx in (-1, 1) for sy in (-1, 1)] +
            [(sx * 0.53, sy * 0.29, LZ1) for sx in (-1, 1) for sy in (-1, 1)] +
            [(sx * 0.52, sy * 0.13, LZC) for sx in (-1, 1) for sy in (-1, 1)], 0.016, 0.004, 4)
-link("Body", merge([body, lid]), oak)
+# (the lid its own part, Lid*, on a hinge along its back edge, LidHingeMark: src/IsleChests.cs opens it while the chest
+# is in use, the user's 9th principle of 2026-12-20; the iron on it and its moss go with it)
+link("Body", body, oak)
+link("Lid", lid, oak)
+link("LidHingeMark", block((-0.02, 0.29 - 0.02, LZ0 - 0.02), (0.02, 0.29 + 0.02, LZ0 + 0.02)), oak)
 
 # the iron: two straps over the lid and down front and back, ends split wide; corner irons at the foot; the lock
 T, W = 0.014, 0.075
 straps = []
+lidiron = []
 for x in (-0.31, 0.31):
     fz = [Z0 + 0.02, 0.20, 0.38, ZT - 0.005]
     straps.append(ribbon([(x, front_y(z) - 0.002, z) for z in fz], W, T, out=[FN] * len(fz)))
     straps.append(ribbon([(x, -front_y(z) + 0.002, z) for z in reversed(fz)], W, T, out=[Vector((0, -FN.y, FN.z))] * len(fz)))
     lidpath = [(x, -0.297, LZ0 + 0.004), (x, -0.297, LZ1), (x, -0.13, LZC + 0.002), (x, 0.13, LZC + 0.002), (x, 0.297, LZ1), (x, 0.297, LZ0 + 0.004)]
-    straps.append(ribbon(lidpath, W, T))
+    lidiron.append(ribbon(lidpath, W, T))
     # the split foot of each strap (a wide plate)
     straps.append(ribbon([(x, front_y(z) - 0.002, z) for z in (Z0 + 0.005, Z0 + 0.07)], W * 1.7, T, out=[FN] * 2))
     straps.append(ribbon([(x, -front_y(z) + 0.002, z) for z in (Z0 + 0.07, Z0 + 0.005)], W * 1.7, T, out=[Vector((0, -FN.y, FN.z))] * 2))
 lock_z = 0.30
 straps.append(disc((0.0, front_y(lock_z) - 0.001, lock_z), FN, 0.085, 0.018, 12))
-straps.append(ribbon([(0.0, -0.298, LZ1 - 0.005), (0.0, -0.300, LZ0), (0.0, front_y(lock_z + 0.06) - 0.004, lock_z + 0.06)], 0.05, 0.016, out=[(0, -1, 0), (0, -1, 0), FN]))
+lidiron.append(ribbon([(0.0, -0.298, LZ1 - 0.005), (0.0, -0.300, LZ0), (0.0, front_y(lock_z + 0.06) - 0.004, lock_z + 0.06)], 0.05, 0.016, out=[(0, -1, 0), (0, -1, 0), FN]))  # (the hasp hangs from the lid)
 straps.append(ring((0.0, front_y(lock_z) - 0.03, lock_z - 0.035), (0, -0.3, 1), 0.035, 0.009))
 # cleats and rope loops at the ends
 loops = []
@@ -64,12 +69,13 @@ for sx in (-1, 1):
         pts.append((sx * (end_x(z) + 0.04 + 0.025 * math.sin(t)), -0.15 * math.cos(t), z))
     loops.append(tube(pts, 0.024, 6))
 link("Iron", merge(straps), iron)
+link("LidIron", merge(lidiron), iron)
 link("Rope", merge(loops), rope)
 
 # moss: on the lid's back corner, and at the foot of the front left
-link("Moss", merge([moss((-0.40, 0.19, LZC - 0.022), 0.22, 0.15, 0.028, 5),
-                    moss((-0.48, 0.09, LZC - 0.028), 0.10, 0.12, 0.022, 6),
-                    moss((-0.53, -0.31, -0.01), 0.15, 0.10, 0.04, 7)]), mossm)
+link("LidMoss", merge([moss((-0.40, 0.19, LZC - 0.022), 0.22, 0.15, 0.028, 5),
+                       moss((-0.48, 0.09, LZC - 0.028), 0.10, 0.12, 0.022, 6)]), mossm)
+link("Moss", moss((-0.53, -0.31, -0.01), 0.15, 0.10, 0.04, 7), mossm)
 
 # paint: plank seams on the body, the knot band across the front between the straps, end planks
 marks = []
