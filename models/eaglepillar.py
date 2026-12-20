@@ -196,28 +196,48 @@ d = math.hypot(dx, dz)
 rx, rz = NX + dx / d * (N_OUT + 0.15), NZ + dz / d * (N_OUT + 0.15)
 run = math.hypot(rx - ex, rz - ez)
 rise = RIM - 0.05 - h_end
-nsteps = max(2, int(math.ceil(max(run / 0.3, rise / 0.22))))
-print("IoV eagle: the last flight %.2f m on, %.2f m up, %d steps" % (run, rise, nsteps))
+# (built as the walkway goes on, the user's choice, 2026-12-20: planks across with gaps between, the two stringers
+# under its edges, posts and two ropes along both sides; it was a flat square of boards on legs, and read as a thing
+# apart: "remove that ramp")
+nb = max(3, int(round(run / 0.32)))
+print("IoV eagle: the last flight %.2f m on, %.2f m up, %d planks" % (run, rise, nb))
 last = []
 ang = math.atan2(rz - ez, rx - ex)
-for k in range(1, nsteps + 1):
-    t = k / nsteps
+bang = math.atan2(-(rz - ez), -(rx - ex))
+pxn, pzn = -math.sin(ang), math.cos(ang)          # across it
+BW = WIDTH
+for k in range(nb):
+    t = (k + 0.5) / nb
     px, pz = ex + (rx - ex) * t, ez + (rz - ez) * t
     ph = h_end + rise * t
-    sb = box(U(px, ph - 0.03, pz), (0.3, WIDTH * 0.85, 0.06))
-    bang = math.atan2(-(rz - ez), -(rx - ex))
-    c, s_ = math.cos(bang), math.sin(bang)
+    sb = box(U(px, ph - 0.03 + rnd.uniform(-0.012, 0.012), pz), (0.26 + rnd.uniform(-0.03, 0.02), BW + rnd.uniform(-0.05, 0.08), 0.06))
+    c, s_ = math.cos(bang + rnd.uniform(-0.04, 0.04)), math.sin(bang + rnd.uniform(-0.04, 0.04))
     cx, cy, _ = U(px, 0, pz)
     for v in sb.verts:
         ddx, ddy = v.co.x - cx, v.co.y - cy
         v.co.x, v.co.y = cx + ddx * c - ddy * s_, cy + ddx * s_ + ddy * c
     last.append(sb)
-    # each step's legs down to the rock under it
-    under = top_h(px, pz)
-    if not math.isnan(under) and ph - 0.1 - under > 0.15:
-        for side in (-1, 1):
-            ox, oz = -math.sin(ang) * side * WIDTH * 0.35, math.cos(ang) * side * WIDTH * 0.35
-            frame.append(tube([U(px + ox, ph - 0.06, pz + oz), U(px + ox, under - 0.15, pz + oz)], 0.04, 5))
+for side in (-1, 1):
+    ox, oz = pxn * side * (BW / 2 - 0.08), pzn * side * (BW / 2 - 0.08)
+    frame.append(tube([U(ex + ox, h_end - 0.12, ez + oz), U(rx + ox, RIM - 0.17, rz + oz)], 0.07, 6))
+    # its legs: a strut from each stringer's ends down into the rock under it
+    for t in (0.2, 0.8):
+        px, pz = ex + (rx - ex) * t + ox, ez + (rz - ez) * t + oz
+        under = top_h(round(px * 2) / 2, round(pz * 2) / 2)
+        if not math.isnan(under) and h_end - under > 0.3:
+            frame.append(tube([U(px, h_end + rise * t - 0.15, pz), U(px - (rx - ex) * 0.15, under - 0.2, pz - (rz - ez) * 0.15)], 0.055, 6))
+    # posts at its ends and two ropes between, as the walkway's railing (stopping short of the rim)
+    ox, oz = pxn * side * (BW / 2 - 0.06), pzn * side * (BW / 2 - 0.06)
+    p0 = (ex + ox, h_end, ez + oz)
+    p1 = (ex + (rx - ex) * 0.85 + ox, h_end + rise * 0.85, ez + (rz - ez) * 0.85 + oz)
+    for p_ in (p0, p1):
+        posts.append(tube([U(p_[0], p_[1] - 0.25, p_[2]), U(p_[0], p_[1] + 1.15, p_[2])], 0.055, 6))
+    for hgt in (0.55, 1.05):
+        pts = []
+        for k in range(7):
+            t = k / 6
+            pts.append(U(p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t + hgt - 0.06 * math.sin(math.pi * t), p0[2] + (p1[2] - p0[2]) * t))
+        ropes.append(tube(pts, 0.018, 4))
 planks.extend(last)
 
 link("WoodPlanks", merge(planks), from_library("IoV_EagleWalkPlanks_wood", ((0.47, 0.37, 0.26), 0.9, 0.0)))
