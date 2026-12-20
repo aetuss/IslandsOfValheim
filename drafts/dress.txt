@@ -1,0 +1,16 @@
+# IsleDresser's numbers (src/IsletDresser.cs), read at each "dress"; the live tour's tuning
+step = 2.4
+grove = 0.45
+groveScale = 0.09
+bigTree = 0.22
+bigTreeGap = 7
+smallTree = 0.22
+groveBush = 0.22
+openBush = 0.12
+berries = 0.04
+flowers = 0.05
+openRock = 0.03
+cliffRock = 0.22
+drift = 0.08
+shoreStone = 0.05
+shoreRock = 0.06

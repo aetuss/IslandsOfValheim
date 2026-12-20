@@ -203,6 +203,7 @@ namespace IslandsOfValheim
             if (only.StartsWith("capture")) { yield return DevDrafts.CaptureTour(Note, only); Note("done"); Quit(); yield break; }
             if (only == "reloadtest") { yield return DevDrafts.ReloadTour(Note); Note("done"); Quit(); yield break; }
             if (only == "prefabs") { DevDrafts.DumpPrefabs(Note); Note("done"); Quit(); yield break; }
+            if (only == "live") { yield return DevDrafts.Live(Note); Note("done"); Quit(); yield break; }
             if (only.StartsWith("isle ")) { yield return DevDrafts.IsleTour(dir, Note, only); Note("done"); Quit(); yield break; }
             if (only == "music") { yield return MusicTour.Run(Note); Note("done"); Quit(); yield break; }
             if (only == "navprobe") { yield return StoryRun.NavProbe(dir, Note); Note("done"); Quit(); yield break; }

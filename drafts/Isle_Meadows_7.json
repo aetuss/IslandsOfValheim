@@ -1,0 +1,18 @@
+{
+  "name": "Isle_Meadows_7",
+  "islet": "Isle_Meadows_7",
+  "rev": 1,
+  "tool": "iov dress (seed 1)",
+  "count": 9,
+  "objects": [
+    {"kind": "prop", "prefab": "Rock_3", "x": -8.106, "y": 0, "z": -4.166, "yaw": 204.541, "qx": 0, "qy": 0.977, "qz": 0, "qw": -0.213, "aboveGround": -0.55},
+    {"kind": "prop", "prefab": "Rock_3", "x": -6.38, "y": 0, "z": 3.346, "yaw": 34.562, "qx": 0, "qy": 0.297, "qz": 0, "qw": 0.955, "aboveGround": -0.55},
+    {"kind": "prop", "prefab": "IoV_Beech_small2", "x": -3.199, "y": 0, "z": -5.306, "yaw": 22.332, "qx": 0, "qy": 0.194, "qz": 0, "qw": 0.981, "aboveGround": -0.05},
+    {"kind": "prop", "prefab": "IoV_shrub_2", "x": -3.095, "y": 0, "z": 5.244, "yaw": 337.527, "qx": 0, "qy": 0.195, "qz": 0, "qw": -0.981, "aboveGround": 0},
+    {"kind": "prop", "prefab": "Rock_3", "x": -0.89, "y": 0, "z": -8.159, "yaw": 116.03, "qx": 0, "qy": 0.848, "qz": 0, "qw": 0.53, "aboveGround": -0.45},
+    {"kind": "prop", "prefab": "IoV_Beech_small2", "x": 0.433, "y": 0, "z": -1.43, "yaw": 76.952, "qx": 0, "qy": 0.622, "qz": 0, "qw": 0.783, "aboveGround": -0.05},
+    {"kind": "prop", "prefab": "IoV_Bush01", "x": 1.465, "y": 0, "z": 2.194, "yaw": 97.336, "qx": 0, "qy": 0.751, "qz": 0, "qw": 0.66, "aboveGround": 0},
+    {"kind": "prop", "prefab": "Beech1", "x": 3.994, "y": 0, "z": -0.305, "yaw": 270.897, "qx": 0, "qy": 0.702, "qz": 0, "qw": -0.713, "aboveGround": -0.1},
+    {"kind": "prop", "prefab": "IoV_Beech_small1", "x": 5.403, "y": 0, "z": -4.313, "yaw": 184.178, "qx": 0, "qy": 0.999, "qz": 0, "qw": -0.036, "aboveGround": -0.05}
+  ]
+}

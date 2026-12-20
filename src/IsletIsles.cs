@@ -81,7 +81,14 @@ namespace IslandsOfValheim
             Isles.Add(new IsleDesign { Tier = meadows, Number = 2, Radius = 19f, Plateau = 9f, Height = 1.6f, StretchX = 1.1f, StretchZ = 0.95f, CliffDeg = 165f, CoveDeg = 340f });
             // (the shape's angles from +x towards +z, as the old islets': its cliff on the west-north-west, its bay on the
             // east-south-east; the pillar's from +z towards +x, as a compass)
-            // (its pillar: the game's HeathRockPillar, 0.7, 0.55, 0.7; its walkway and nest our model fitted to it, measured in
+            // 3-8: the simple isles (the user's choice, 2026-12-20): each its own shape and size, dressed in the game's own
+            // plants and rocks by rules (IsleDresser), nothing told on them. (The shape's angles from +x towards +z.)
+            Isles.Add(new IsleDesign { Tier = meadows, Number = 3, Radius = 16f, Plateau = 8f, Height = 2.4f, CliffDeg = 30f });                                  // the grove: round, a low rise, wooded
+            Isles.Add(new IsleDesign { Tier = meadows, Number = 4, Radius = 21f, Plateau = 10f, Height = 2.0f, StretchX = 1.1f, StretchZ = 0.9f, CliffDeg = 250f, CoveDeg = 70f }); // the bay: a wide sandy bay on one side
+            Isles.Add(new IsleDesign { Tier = meadows, Number = 5, Radius = 18f, Plateau = 9f, Height = 3.2f, StretchX = 1.35f, StretchZ = 0.8f, CliffDeg = 120f, HillDeg = 300f }); // the twin hills: long, a hill at each end
+            Isles.Add(new IsleDesign { Tier = meadows, Number = 6, Radius = 22f, Plateau = 6f, Height = 1.0f, StretchX = 1.7f, StretchZ = 0.55f, CliffDeg = 0f });  // the sandbar: long, low, mostly sand
+            Isles.Add(new IsleDesign { Tier = meadows, Number = 7, Radius = 10f, Plateau = 4f, Height = 2.8f, CliffDeg = 160f });                                 // the knoll: small, high, rocky
+            Isles.Add(new IsleDesign { Tier = meadows, Number = 8, Radius = 15f, Plateau = 7f, Height = 4.5f, CliffDeg = 90f, CoveDeg = 270f });                   // the cliff isle: one tall cliff, a cove behind it            // (its pillar: the game's HeathRockPillar, 0.7, 0.55, 0.7; its walkway and nest our model fitted to it, measured in
             // the game: models/eaglepillar.py)
         }
 

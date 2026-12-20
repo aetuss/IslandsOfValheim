@@ -1,0 +1,30 @@
+{
+  "name": "Isle_Meadows_8",
+  "islet": "Isle_Meadows_8",
+  "rev": 1,
+  "tool": "iov dress (seed 1)",
+  "count": 21,
+  "objects": [
+    {"kind": "prop", "prefab": "IoV_Beech_small2", "x": -13.088, "y": 0, "z": 5.606, "yaw": 191.605, "qx": 0, "qy": 0.995, "qz": 0, "qw": -0.101, "aboveGround": -0.05},
+    {"kind": "prop", "prefab": "IoV_Beech_small1", "x": -11.958, "y": 0, "z": -1.591, "yaw": 246.796, "qx": 0, "qy": 0.835, "qz": 0, "qw": -0.55, "aboveGround": -0.05},
+    {"kind": "prop", "prefab": "IoV_Beech_small1", "x": -8.553, "y": 0, "z": -11.888, "yaw": 14.349, "qx": 0, "qy": 0.125, "qz": 0, "qw": 0.992, "aboveGround": -0.05},
+    {"kind": "prop", "prefab": "Rock_4", "x": -8.676, "y": 0, "z": -7.9, "yaw": 231.727, "qx": 0, "qy": 0.9, "qz": 0, "qw": -0.436, "aboveGround": -0.55},
+    {"kind": "prop", "prefab": "Rock_4", "x": -8.547, "y": 0, "z": -4.109, "yaw": 75.276, "qx": 0, "qy": 0.611, "qz": 0, "qw": 0.792, "aboveGround": -0.55},
+    {"kind": "prop", "prefab": "Rock_3", "x": -7.097, "y": 0, "z": 9.768, "yaw": 45.637, "qx": 0, "qy": 0.388, "qz": 0, "qw": 0.922, "aboveGround": -0.55},
+    {"kind": "prop", "prefab": "IoV_Bush01", "x": -1.644, "y": 0, "z": -6.51, "yaw": 216.51, "qx": 0, "qy": 0.95, "qz": 0, "qw": -0.313, "aboveGround": 0},
+    {"kind": "prop", "prefab": "IoV_Beech_small1", "x": -1.94, "y": 0, "z": -3.129, "yaw": 256.101, "qx": 0, "qy": 0.787, "qz": 0, "qw": -0.616, "aboveGround": -0.05},
+    {"kind": "prop", "prefab": "IoV_Bush01", "x": 2.023, "y": 0, "z": -0.856, "yaw": 100.836, "qx": 0, "qy": 0.771, "qz": 0, "qw": 0.637, "aboveGround": 0},
+    {"kind": "prop", "prefab": "IoV_Beech_small1", "x": 1.46, "y": 0, "z": 3.668, "yaw": 261.916, "qx": 0, "qy": 0.755, "qz": 0, "qw": -0.656, "aboveGround": -0.05},
+    {"kind": "prop", "prefab": "IoV_Bush01", "x": 4.433, "y": 0, "z": -6.051, "yaw": 9.933, "qx": 0, "qy": 0.087, "qz": 0, "qw": 0.996, "aboveGround": 0},
+    {"kind": "prop", "prefab": "IoV_shrub_2", "x": 3.705, "y": 0, "z": -1.774, "yaw": 140.923, "qx": 0, "qy": 0.942, "qz": 0, "qw": 0.334, "aboveGround": 0},
+    {"kind": "prop", "prefab": "IoV_Bush01", "x": 3.643, "y": 0, "z": 8.829, "yaw": 249.18, "qx": 0, "qy": 0.823, "qz": 0, "qw": -0.568, "aboveGround": 0},
+    {"kind": "prop", "prefab": "Rock_3", "x": 4.721, "y": 0, "z": -10.704, "yaw": 133.914, "qx": 0, "qy": 0.92, "qz": 0, "qw": 0.391, "aboveGround": -0.55},
+    {"kind": "prop", "prefab": "Rock_3", "x": 6.592, "y": 0, "z": -7.63, "yaw": 359.985, "qx": 0, "qy": 0, "qz": 0, "qw": -1, "aboveGround": -0.55},
+    {"kind": "prop", "prefab": "Beech1", "x": 6.764, "y": 0, "z": -1.775, "yaw": 329.977, "qx": 0, "qy": 0.259, "qz": 0, "qw": -0.966, "aboveGround": -0.1},
+    {"kind": "prop", "prefab": "IoV_Beech_small1", "x": 4.949, "y": 0, "z": 1.789, "yaw": 347.673, "qx": 0, "qy": 0.107, "qz": 0, "qw": -0.994, "aboveGround": -0.05},
+    {"kind": "prop", "prefab": "Rock_3", "x": 5.633, "y": 0, "z": 10.856, "yaw": 341.377, "qx": 0, "qy": 0.162, "qz": 0, "qw": -0.987, "aboveGround": -0.55},
+    {"kind": "prop", "prefab": "IoV_Bush01", "x": 9.134, "y": 0, "z": -7.581, "yaw": 325.316, "qx": 0, "qy": 0.298, "qz": 0, "qw": -0.955, "aboveGround": 0},
+    {"kind": "prop", "prefab": "IoV_Bush02_en", "x": 7.27, "y": 0, "z": 3.391, "yaw": 287.279, "qx": 0, "qy": 0.593, "qz": 0, "qw": -0.805, "aboveGround": 0},
+    {"kind": "prop", "prefab": "IoV_Bush01", "x": 13.539, "y": 0, "z": 2.505, "yaw": 114.611, "qx": 0, "qy": 0.842, "qz": 0, "qw": 0.54, "aboveGround": 0}
+  ]
+}

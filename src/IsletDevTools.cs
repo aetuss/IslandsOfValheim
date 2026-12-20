@@ -577,6 +577,123 @@ namespace IslandsOfValheim
             note("  " + name);
         }
 
+        // The live tour ("live"): the game stays open, in the world, flying; it does what <config>/IoV_live/cmd.txt asks
+        // (written from outside: vhm/tools/live.ps1), one line a command, and answers in out.txt, each done command
+        // answered "ok <it>". So an isle is laid out and tuned in seconds, not a game's start a change (the user's
+        // process, 2026-12-18; the night of 2026-12-20 spent its hours on full tours). Commands:
+        //   place <location> [turn]     an isle put in the sea nearby, the player above it
+        //   dress [seed]                the isle dressed by the rules (IsleDresser, dress.txt), its draft written, rebuilt
+        //   reload                      the isle rebuilt from its draft on disk
+        //   shots <name>                pictures all round it (30 m), close (12 m), from above, from the sea (60 m)
+        //   shot <name> x y z  tx ty tz a picture from (x, height over the sea, z) towards (tx, ty, tz), the isle's space
+        //   time <0..1 | off>           the time of day held (0.5 noon), or let go
+        //   quit
+        internal static System.Collections.IEnumerator Live(System.Action<string> note)
+        {
+            string home = Path.Combine(BepInEx.Paths.ConfigPath, "IoV_live");
+            Directory.CreateDirectory(home);
+            string cmdFile = Path.Combine(home, "cmd.txt"), outFile = Path.Combine(home, "out.txt");
+            System.Action<string> say = s => { try { File.AppendAllText(outFile, s + "\n"); } catch { } note(s); };
+            Player me = Player.m_localPlayer;
+            if (me == null) { say("live: no player"); yield break; }
+            me.SetGodMode(true);
+            me.SetGhostMode(true);
+            Traverse.Create(me).Field("m_debugFly").SetValue(true);
+            IsleBuilder current = null;
+            SetTime(0.5f);
+            say("live: ready");
+            while (true)
+            {
+                yield return new WaitForSecondsRealtime(0.3f);
+                if (!File.Exists(cmdFile)) continue;
+                string[] cmds;
+                try { cmds = File.ReadAllLines(cmdFile); File.Delete(cmdFile); } catch { continue; }
+                foreach (string raw in cmds)
+                {
+                    string c = raw.Trim();
+                    if (c == "") continue;
+                    string[] w = c.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
+                    if (w[0] == "quit") { say("ok quit"); yield break; }
+                    if (w[0] == "place" && w.Length > 1)
+                    {
+                        float turn = 0f;
+                        if (w.Length > 2) float.TryParse(w[2], NumberStyles.Float, CultureInfo.InvariantCulture, out turn);
+                        Vector3 spot;
+                        string problem;
+                        if (!TerrainIsletTest.Place(w[1], 50f, 300f, turn, out spot, out problem)) say("not placed: " + problem);
+                        else
+                        {
+                            me.TeleportTo(spot + Vector3.up * 40f, me.transform.rotation, true);
+                            current = null;
+                            float by = Time.realtimeSinceStartup + 90f;
+                            while (current == null && Time.realtimeSinceStartup < by)
+                            {
+                                yield return new WaitForSecondsRealtime(1f);
+                                foreach (IsleBuilder b in Object.FindObjectsByType<IsleBuilder>(FindObjectsSortMode.None))
+                                    if (Utils.DistanceXZ(b.transform.position, spot) < 1f) current = b;
+                            }
+                            yield return new WaitForSecondsRealtime(4f);
+                            say(current != null ? "placed " + w[1] + " at " + spot.ToString("F0") + ", turned " + current.transform.eulerAngles.y.ToString("F0") : "placed, but its builder never came");
+                        }
+                    }
+                    else if (w[0] == "dress")
+                    {
+                        if (current == null || current.design == null) say("dress: no isle");
+                        else
+                        {
+                            int seed = 1;
+                            if (w.Length > 1) int.TryParse(w[1], out seed);
+                            // (a fault here told, the live tour going on: a thrown error ended it, the first try)
+                            try { say(IsleDresser.Dress(current.design, seed)); Reload(say); } catch (System.Exception e) { say("dress failed: " + e.Message); }
+                            yield return new WaitForSecondsRealtime(4f);
+                        }
+                    }
+                    else if (w[0] == "reload") { try { Reload(say); } catch (System.Exception e) { say("reload failed: " + e.Message); } yield return new WaitForSecondsRealtime(4f); }
+                    else if (w[0] == "time" && w.Length > 1)
+                    {
+                        float t;
+                        SetTime(w[1] == "off" ? -1f : float.TryParse(w[1], NumberStyles.Float, CultureInfo.InvariantCulture, out t) ? t : 0.5f);
+                        yield return new WaitForSecondsRealtime(2f);
+                    }
+                    else if ((w[0] == "shots" || w[0] == "shot") && current == null) say(w[0] + ": no isle");
+                    else if (w[0] == "shots")
+                    {
+                        string name = w.Length > 1 ? w[1] : "isle";
+                        Transform isle = current.transform;
+                        float sea = ZoneSystem.instance.m_waterLevel;
+                        System.Func<float, float, float, Vector3> L = (x, y, z) => { Vector3 p = isle.position + isle.rotation * new Vector3(x, 0f, z); p.y = sea + y; return p; };
+                        float far = current.design != null ? current.design.Reach + 14f : 30f;
+                        Vector3 mid = L(0f, 2.5f, 0f);
+                        for (int k = 0; k < 4; k++)
+                        {
+                            float a = (k * 90f + 30f) * Mathf.Deg2Rad;
+                            yield return Shot(home, say, name + "_a" + k, L(far * Mathf.Sin(a), 8f, far * Mathf.Cos(a)), mid);
+                        }
+                        for (int k = 0; k < 2; k++)
+                        {
+                            float a = (k * 180f + 75f) * Mathf.Deg2Rad;
+                            yield return Shot(home, say, name + "_b" + k, L(far * 0.45f * Mathf.Sin(a), 4f, far * 0.45f * Mathf.Cos(a)), L(0f, 3f, 0f));
+                        }
+                        yield return Shot(home, say, name + "_top", L(-far * 0.15f, far * 1.6f, -far * 0.15f), L(0f, 1f, 0f));
+                        yield return Shot(home, say, name + "_sea", L(42f, 4f, 48f), mid);
+                    }
+                    else if (w[0] == "shot" && w.Length >= 8)
+                    {
+                        float[] v = new float[6];
+                        for (int i = 0; i < 6; i++) float.TryParse(w[2 + i], NumberStyles.Float, CultureInfo.InvariantCulture, out v[i]);
+                        Transform isle = current.transform;
+                        float sea = ZoneSystem.instance.m_waterLevel;
+                        Vector3 from = isle.position + isle.rotation * new Vector3(v[0], 0f, v[2]), at = isle.position + isle.rotation * new Vector3(v[3], 0f, v[5]);
+                        from.y = sea + v[1];
+                        at.y = sea + v[4];
+                        yield return Shot(home, say, w[1], from, at);
+                    }
+                    else say("? " + c);
+                    say("ok " + c);
+                }
+            }
+        }
+
         // Every prefab the game knows, with what it is and how big (designing isles from the game's own things):
         // name, networked, piece, building (WearNTear), pickable, container, light, its drawn size, its location if a part
         // of none; to <drafts folder>/prefabs.tsv.
@@ -612,10 +729,12 @@ namespace IslandsOfValheim
 
         // The nearest isle (3.0.0's) rebuilt from its draft as it is on disk now: its networked things (marked with its
         // place) destroyed and made again as the server would, its builder's static things rebuilt.
-        internal static void Reload(Terminal context)
+        internal static void Reload(Terminal context) { Reload(s => context.AddString(s)); }
+
+        internal static void Reload(System.Action<string> say)
         {
             Player me = Player.m_localPlayer;
-            if (me == null || ZNetScene.instance == null) { context.AddString("no player"); return; }
+            if (me == null || ZNetScene.instance == null) { say("no player"); return; }
             LocationProxy nearest = null;
             IsleBuilder builder = null;
             float best = 150f;
@@ -624,7 +743,7 @@ namespace IslandsOfValheim
                 float d = Utils.DistanceXZ(b.transform.position, me.transform.position);
                 if (d < best) { best = d; builder = b; nearest = b.GetComponentInParent<LocationProxy>(); }
             }
-            if (builder == null || nearest == null || builder.design == null) { context.AddString("no isle within 150 m"); return; }
+            if (builder == null || nearest == null || builder.design == null) { say("no isle within 150 m"); return; }
             IsleDesign design = builder.design;
             IsletBuilder.ReadIsleDraft(design);
             Vector3 pos = nearest.transform.position;
@@ -642,7 +761,7 @@ namespace IslandsOfValheim
             }
             int made = IsleWork.MakeNetworked(design, seed, pos, rot, false, null, false);
             builder.Rebuild();
-            context.AddString("Reloaded " + design.Name + ": " + gone + " networked things removed, " + made + " made; " + design.Static.Count + " static ones rebuilding; " + design.Cores.Count + " cores");
+            say("Reloaded " + design.Name + ": " + gone + " networked things removed, " + made + " made; " + design.Static.Count + " static ones rebuilding; " + design.Cores.Count + " cores");
             Plugin.Log.LogInfo("iov_reload " + design.Name + ": " + gone + " removed, " + made + " made, " + design.Static.Count + " static");
         }
 
