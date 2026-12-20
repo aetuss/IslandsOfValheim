@@ -590,6 +590,7 @@ namespace IslandsOfValheim
         //   variant <n | 0>             each isle shows its dressing n (0: its own, by its seed), rebuilt
         //   gaps                        what hangs over the ground on it
         //   reload                      the isle rebuilt from its draft on disk
+        //   capture <location> <draft> [radius]   an old islet placed, loaded and captured into a draft
         //   shots <name>                pictures all round it (30 m), close (12 m), from above, from the sea (60 m)
         //   shot <name> x y z  tx ty tz a picture from (x, height over the sea, z) towards (tx, ty, tz), the isle's space
         //   time <0..1 | off>           the time of day held (0.5 noon), or let go
@@ -640,6 +641,37 @@ namespace IslandsOfValheim
                             }
                             yield return new WaitForSecondsRealtime(4f);
                             say(current != null ? "placed " + w[1] + " at " + spot.ToString("F0") + ", turned " + current.transform.eulerAngles.y.ToString("F0") : "placed, but its builder never came");
+                        }
+                    }
+                    else if (w[0] == "capture" && w.Length > 2)
+                    {
+                        // an old islet into a new isle's draft: it placed nearby, loaded, everything networked on it within the
+                        // radius written as a draft (its place and turn in its own space, its height over its ground)
+                        float radius = 40f;
+                        if (w.Length > 3) float.TryParse(w[3], NumberStyles.Float, CultureInfo.InvariantCulture, out radius);
+                        Vector3 spot;
+                        string problem;
+                        if (!TerrainIsletTest.Place(w[1], 50f, 300f, 0f, out spot, out problem)) say("not placed: " + problem);
+                        else
+                        {
+                            me.TeleportTo(spot + Vector3.up * 40f, me.transform.rotation, true);
+                            LocationProxy found = null;
+                            float by = Time.realtimeSinceStartup + 90f;
+                            while (found == null && Time.realtimeSinceStartup < by)
+                            {
+                                yield return new WaitForSecondsRealtime(1f);
+                                foreach (LocationProxy lp in Object.FindObjectsByType<LocationProxy>(FindObjectsSortMode.None))
+                                    if (Utils.DistanceXZ(lp.transform.position, spot) < 1f) found = lp;
+                            }
+                            if (found == null) say("capture: " + w[1] + " didn't load");
+                            else
+                            {
+                                yield return new WaitForSecondsRealtime(8f);
+                                me.TeleportTo(spot + Vector3.up * 6f, me.transform.rotation, true);
+                                yield return new WaitForSecondsRealtime(6f);
+                                try { Capture(w[2], radius, false, Console.instance); say("captured " + w[1] + " into " + Path.Combine(Folder, w[2] + ".json")); }
+                                catch (System.Exception e) { say("capture failed: " + e.Message); }
+                            }
                         }
                     }
                     else if (w[0] == "dress")

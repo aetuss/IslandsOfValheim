@@ -77,14 +77,16 @@ namespace IslandsOfValheim
             string file = DevDrafts.FileOf(d.DraftId) ?? Path.Combine(DevDrafts.Folder, d.DraftId + ".json"); // (a new isle: no draft yet)
             if (File.Exists(file))
                 foreach (string line in File.ReadAllLines(file))
-                    if (line.Contains("\"CORE\"") || line.Contains("\"keep\": 1"))
+                    if (line.TrimStart().StartsWith("{\"kind\"") && !line.Contains("\"dressed\": 1")) // (everything not the dresser's own: placed by hand, captured from an old islet, a core)
                     {
                         lines.Add(line.Trim().TrimEnd(','));
                         float kx, kz;
                         if (Field(line, "x", out kx) && Field(line, "z", out kz)) keepSpots.Add(new Spot { X = kx, Z = kz, R = line.Contains("CORE") ? 0f : 2f });
                     }
             int kept = lines.Count;
+            int before = lines.Count;
             int features = Features(d, p, lines, keepSpots);
+            for (int i = before; i < lines.Count; i++) lines[i] = lines[i].TrimEnd('}') + ", \"dressed\": 1}"; // (its features too: made again each time)
             int counts = 0;
             for (int v = 1; v <= Mathf.Max(1, count); v++) counts += Generate(d, p, seed + v - 1, keepSpots, count > 1 ? v : 0, lines);
             StringBuilder b = new StringBuilder();
@@ -148,7 +150,7 @@ namespace IslandsOfValheim
                     if (System.Array.IndexOf(rocks, prefab) >= 0) above = Mathf.Max(-1.8f, above - Mathf.Tan(slope * Mathf.Deg2Rad) * 1.1f);
                     taken.Add(new Spot { X = x, Z = z, R = gap });
                     if (System.Array.IndexOf(bigTrees, prefab) >= 0) bigOnes.Add(new Spot { X = x, Z = z, R = 0f });
-                    string l = Line(prefab.StartsWith("IoV_Pickable") || prefab.StartsWith("Pickable") ? "pickable" : "prop", prefab, x, z, yaw, above);
+                    string l = Line(prefab.StartsWith("IoV_Pickable") || prefab.StartsWith("Pickable") ? "pickable" : "prop", prefab, x, z, yaw, above).TrimEnd('}') + ", \"dressed\": 1}";
                     lines.Add(variant > 0 ? l.TrimEnd('}') + ", \"variant\": " + variant + "}" : l);
                     counts++;
                 }
@@ -157,15 +159,7 @@ namespace IslandsOfValheim
 
         // What each design has besides its dressing (the Meadows; one or two each, so the isles differ in what they hold,
         // not only in their look): the game's own things and ours already made, placed by its ground.
-        static readonly Dictionary<int, string[]> meadowsFeatures = new Dictionary<int, string[]>
-        {
-            { 3, new[] { "nest", "fishing" } },            // the grove
-            { 4, new[] { "chest", "fishing" } },           // the bay
-            { 5, new[] { "guards" } },                     // the twin hills
-            { 6, new[] { "chest" } },                      // the sandbar
-            { 7, new[] { "lighthouse" } },                 // the knoll
-            { 8, new[] { "guards", "fishing" } },          // the cliff isle
-        };
+        static readonly Dictionary<int, string[]> meadowsFeatures = new Dictionary<int, string[]>(); // (none now: the isles' content is placed by hand or captured; the kinds below stay for use)
 
         static int Features(IsleDesign d, Dictionary<string, float> p, List<string> lines, List<Spot> spots)
         {
