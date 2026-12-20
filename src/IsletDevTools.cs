@@ -547,7 +547,11 @@ namespace IslandsOfValheim
                 seen++;
                 float worst = 0f;
                 Vector3 ex = b.extents * 0.8f;
-                foreach (Vector3 c in new[] { b.center, b.center + new Vector3(ex.x, 0, ex.z), b.center + new Vector3(-ex.x, 0, ex.z), b.center + new Vector3(ex.x, 0, -ex.z), b.center + new Vector3(-ex.x, 0, -ex.z) })
+                // (a plant by its stem only: a bush's or a sapling's leaves over a slope are higher on its low side, as
+                // they grow; the first gaps on the dressed isles were those)
+                string what = Utils.GetPrefabName(top.gameObject);
+                bool plant = System.Text.RegularExpressions.Regex.IsMatch(what, "Bush|shrub|Beech|Birch|Oak|Pine|Fir|Raspberry|Blueberry|Pickable");
+                foreach (Vector3 c in plant ? new[] { b.center } : new[] { b.center, b.center + new Vector3(ex.x, 0, ex.z), b.center + new Vector3(-ex.x, 0, ex.z), b.center + new Vector3(ex.x, 0, -ex.z), b.center + new Vector3(-ex.x, 0, -ex.z) })
                 {
                     float g = Mathf.Max(GroundY(c, sea), sea - 0.3f);
                     worst = Mathf.Max(worst, b.min.y - g);
@@ -582,7 +586,9 @@ namespace IslandsOfValheim
         // answered "ok <it>". So an isle is laid out and tuned in seconds, not a game's start a change (the user's
         // process, 2026-12-18; the night of 2026-12-20 spent its hours on full tours). Commands:
         //   place <location> [turn]     an isle put in the sea nearby, the player above it
-        //   dress [seed]                the isle dressed by the rules (IsleDresser, dress.txt), its draft written, rebuilt
+        //   dress [seed] [count]        the isle dressed by the rules (IsleDresser, dress.txt), count dressings, rebuilt
+        //   variant <n | 0>             each isle shows its dressing n (0: its own, by its seed), rebuilt
+        //   gaps                        what hangs over the ground on it
         //   reload                      the isle rebuilt from its draft on disk
         //   shots <name>                pictures all round it (30 m), close (12 m), from above, from the sea (60 m)
         //   shot <name> x y z  tx ty tz a picture from (x, height over the sea, z) towards (tx, ty, tz), the isle's space
@@ -641,12 +647,24 @@ namespace IslandsOfValheim
                         if (current == null || current.design == null) say("dress: no isle");
                         else
                         {
-                            int seed = 1;
+                            int seed = 1, count = 1;
                             if (w.Length > 1) int.TryParse(w[1], out seed);
+                            if (w.Length > 2) int.TryParse(w[2], out count);
                             // (a fault here told, the live tour going on: a thrown error ended it, the first try)
-                            try { say(IsleDresser.Dress(current.design, seed)); Reload(say); } catch (System.Exception e) { say("dress failed: " + e.Message); }
+                            try { say(IsleDresser.Dress(current.design, seed, count)); Reload(say); } catch (System.Exception e) { say("dress failed: " + e.Message); }
                             yield return new WaitForSecondsRealtime(4f);
                         }
+                    }
+                    else if (w[0] == "variant" && w.Length > 1)
+                    {
+                        int.TryParse(w[1], out IsleWork.ForcedVariant);
+                        try { Reload(say); } catch (System.Exception e) { say("reload failed: " + e.Message); }
+                        yield return new WaitForSecondsRealtime(4f);
+                    }
+                    else if (w[0] == "gaps")
+                    {
+                        if (current == null) say("gaps: no isle");
+                        else Gaps(current.transform.position, current.design != null ? current.design.Reach : 30f, ZoneSystem.instance.m_waterLevel, say);
                     }
                     else if (w[0] == "reload") { try { Reload(say); } catch (System.Exception e) { say("reload failed: " + e.Message); } yield return new WaitForSecondsRealtime(4f); }
                     else if (w[0] == "time" && w.Length > 1)

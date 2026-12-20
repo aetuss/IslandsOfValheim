@@ -11,10 +11,10 @@ function Add-Thing([string]$kind, [string]$prefab, [double]$x, [double]$z, [doub
     if ($pitch -is [string]) { $extra = $pitch; $pitch = 0 }
     $d = [math]::PI / 180
     $q = [System.Numerics.Quaternion]::CreateFromYawPitchRoll($yaw * $d, [double]$pitch * $d, [double]$roll * $d)
-    $lines.Add("    {""kind"": ""$kind"", ""prefab"": ""$prefab"", ""x"": $(F $x), ""y"": 0, ""z"": $(F $z), ""yaw"": $(F $yaw), ""qx"": $(F $q.X), ""qy"": $(F $q.Y), ""qz"": $(F $q.Z), ""qw"": $(F $q.W), ""aboveGround"": $(F $above)$extra}")
+    $lines.Add("    {""kind"": ""$kind"", ""prefab"": ""$prefab"", ""x"": $(F $x), ""y"": 0, ""z"": $(F $z), ""yaw"": $(F $yaw), ""qx"": $(F $q.X), ""qy"": $(F $q.Y), ""qz"": $(F $q.Z), ""qw"": $(F $q.W), ""aboveGround"": $(F $above)$extra, ""keep"": 1}")
 }
 function Marker([string]$name, [double]$x, [double]$z, [double]$radius) {
-    $lines.Add("    {""kind"": ""marker"", ""prefab"": ""$name"", ""x"": $(F $x), ""y"": 0, ""z"": $(F $z), ""yaw"": 0, ""qx"": 0, ""qy"": 0, ""qz"": 0, ""qw"": 1, ""aboveGround"": 0, ""radius"": $(F $radius)}")
+    $lines.Add("    {""kind"": ""marker"", ""prefab"": ""$name"", ""x"": $(F $x), ""y"": 0, ""z"": $(F $z), ""yaw"": 0, ""qx"": 0, ""qy"": 0, ""qz"": 0, ""qw"": 1, ""aboveGround"": 0, ""radius"": $(F $radius), ""keep"": 1}")
 }
 
 # where the pillar stands: on the islet's steep west shore (the deep water on its west-north-west, under the jumping
@@ -43,55 +43,9 @@ $p = Nest-At 285 1.2; Add-Thing "pickable" "IoV_Pickable_NestAmberPearl" $p[0] $
 Add-Thing "prop" "IoV_Spawner_Gull" ($PX + 3.5) ($PZ + 2.5) 0 0 ', "aboveSea": 27'
 Add-Thing "prop" "IoV_Spawner_Gull" 9 -12 0 2
 
-# The islet used all over (the user's, 2026-12-20: "you always heap everything in one place"):
-#   the west ridge: the pillar, and what the gatherers left at its walkway's foot;
-#   the south meadow: their camp;
-#   the south-east beach: where they tie up their boat;
-#   the north: the big beech, their firewood; the shores: boulders, driftwood, feathers the birds dropped.
-
-# - at the walkway's foot (south-south-west of the pillar): a coil of rope, a basket set down for the climb, planks that
-#   fell from above
-Add-Thing "prop" "IoV_Prop_RopeCoil" ($PX - 1.0) ($PZ - 6.6) 140 0
-Add-Thing "prop" "IoV_Prop_EggBasket" ($PX + 0.6) ($PZ - 6.8) 20 -0.15
-Add-Thing "static" "wood_beam_1" ($PX + 2.6) ($PZ - 5.4) 35 0.2 8 0
-Add-Thing "static" "wood_beam_1" ($PX + 3.5) ($PZ - 4.4) 110 0.2 -6 0
-
-# - the camp on the south meadow (the ground there 1.5 to 2): a lean-to of thatch on two log posts, open to the north
-#   (the pillar in view); their fire, cold, a log to sit on; a basket in the lean-to; the young beech beside it
-$CX = -1.5; $CZ = -6.0; $CY = 180
-$r = $CY * [math]::PI / 180
-function Camp([double]$fx, [double]$fz) { @(($CX + $fx * [math]::Cos($r) + $fz * [math]::Sin($r)), ($CZ - $fx * [math]::Sin($r) + $fz * [math]::Cos($r))) }
-$p = Camp 0 0; Add-Thing "static" "wood_roof_45" $p[0] $p[1] ($CY + 180) 0.55
-$p = Camp -1.0 1.35; Add-Thing "static" "wood_pole_log" $p[0] $p[1] $CY 1.0
-$p = Camp 1.0 1.35; Add-Thing "static" "wood_pole_log" $p[0] $p[1] $CY 1.0
-$p = Camp -0.4 -0.3; Add-Thing "prop" "IoV_Prop_EggBasket" $p[0] $p[1] 30 0
-$p = Camp 0.6 3.6; Add-Thing "prop" "fire_pit" $p[0] $p[1] 0 0 ', "fuel": 0'
-$p = Camp -1.3 4.1; Add-Thing "static" "wood_pole_log" $p[0] $p[1] ($CY + 70) 0.28 0 90
-Add-Thing "prop" "IoV_Beech_small1" ($CX + 3.8) ($CZ - 1.2) 120 -0.25
-
-# - the landing on the south-east beach: a mooring post driven into the sand, its rope coiled at its foot
-Add-Thing "static" "wood_pole_log" 8.0 -11.2 0 0.7
-Add-Thing "prop" "IoV_Prop_RopeCoil" 8.9 -10.6 300 0
-Add-Thing "pickable" "Pickable_Branch" 11.5 -9.5 60
-
-# - the north: the big beech, the gatherers' firewood stacked under it, bushes
-Add-Thing "prop" "Beech1" 2.5 6.5 40
-Add-Thing "static" "prop_wood_stack" 5.2 8.2 20
-Add-Thing "prop" "IoV_Bush01" -3.5 9.5 0
-Add-Thing "prop" "IoV_Bush01" 10.0 4.5 70
-Add-Thing "prop" "IoV_Bush01" 4.0 -1.5 150
-
-# - the shores: boulders, flint and stone, and feathers the birds dropped (on the ridge north of the pillar, on the
-#   meadow, by the landing)
-Add-Thing "prop" "Rock_4" 15.0 -6.0 40 -0.5
-Add-Thing "prop" "Rock_3" 4.0 14.0 130 -0.6
-Add-Thing "prop" "Rock_4" -9.0 -13.0 250 -0.5
-Add-Thing "prop" "Rock_3" -11.0 12.0 60 -0.6
-Add-Thing "pickable" "IoV_Pickable_Flint" 15.5 1.0 0
-Add-Thing "pickable" "IoV_Pickable_Stone" -6.0 -14.0 0
-Add-Thing "pickable" "IoV_Pickable_Feathers" ($PX + 3.0) ($PZ + 7.0) 0
-Add-Thing "pickable" "IoV_Pickable_Feathers" 2.0 -0.5 90
-Add-Thing "pickable" "IoV_Pickable_Feathers" 10.5 -12.5 200
+# The rest of the islet is dressed by the rules like any simple isle (the live tour's "dress", IsleDresser): what is
+# written here is kept ("keep": 1) and the plants and rocks go round it. (The user, 2026-12-20: the gatherers' camp,
+# the baskets, ropes, fallen planks, the mooring post and the feathers taken off: "ne alaka?")
 $sb = New-Object System.Text.StringBuilder
 [void]$sb.Append("{`n  ""name"": ""Isle_Meadows_2"",`n  ""islet"": ""Isle_Meadows_2"",`n  ""rev"": 1,`n  ""tool"": ""make_isle_meadows_2.ps1 (the eagle pillar)"",`n  ""count"": $($lines.Count),`n  ""objects"": [`n")
 for ($i = 0; $i -lt $lines.Count; $i++) { [void]$sb.Append($lines[$i]); [void]$sb.Append($(if ($i -lt $lines.Count - 1) { ",`n" } else { "`n" })) }

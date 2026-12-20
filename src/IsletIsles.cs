@@ -336,9 +336,16 @@ namespace IslandsOfValheim
 
         // Which entries this islet has: its optional ones (chance) and one of each group, from the islet's seed (the
         // same answer on every peer and every load).
+        // (a design dressed more than once: one of its dressings, by the seed, the rest of its lines with it; a draft with
+        // none draws nothing for it, so the old drafts' choices stay as they were)
+        internal static int ForcedVariant; // (development: the live tour's "variant", to look at each)
         internal static List<IsletBuilder.DraftEntry> Chosen(List<IsletBuilder.DraftEntry> entries, int seed)
         {
             System.Random r = new System.Random(seed);
+            int variants = 0;
+            foreach (IsletBuilder.DraftEntry e in entries) variants = Mathf.Max(variants, e.Variant);
+            int variant = variants > 0 ? (ForcedVariant > 0 ? Mathf.Min(ForcedVariant, variants) : 1 + r.Next(variants)) : 0;
+            if (variants > 0) entries = entries.FindAll(e => e.Variant == 0 || e.Variant == variant);
             Dictionary<string, List<IsletBuilder.DraftEntry>> groups = new Dictionary<string, List<IsletBuilder.DraftEntry>>();
             List<IsletBuilder.DraftEntry> chosen = new List<IsletBuilder.DraftEntry>();
             foreach (IsletBuilder.DraftEntry e in entries)

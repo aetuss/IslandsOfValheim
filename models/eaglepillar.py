@@ -227,46 +227,62 @@ link("Ropes", merge(ropes), from_library("IoV_EagleWalkRope", ROPE))
 
 # ---- the nest: sticks laid round in a thick ring, its inside floored, three eggs
 sticks = []
-for k in range(150):
+# (thin, round and bent, many of them, a few forked: the first nest's were few, square and thick, and read as planks,
+# the user, 2026-12-20: "the nest and the eggs look very bad")
+for k in range(330):
     a = rnd.uniform(0, 360)
-    r = rnd.uniform(N_IN + 0.05, N_OUT - 0.1)
-    y = rnd.uniform(-0.35, RIM - FLOOR - 0.05)
-    # (lower down the ring is wider: a bowl on a heap)
-    r += max(0.0, -y) * 0.35
-    length = rnd.uniform(1.1, 2.2)
-    span = math.degrees(length / max(r, 0.5))
+    r = rnd.uniform(N_IN + 0.02, N_OUT - 0.05)
+    y = rnd.uniform(-0.4, RIM - FLOOR - 0.02)
+    r += max(0.0, -y) * 0.3
+    length = rnd.uniform(0.7, 1.7)
+    span = math.degrees(length / max(r, 0.5)) * rnd.uniform(0.7, 1.0)
+    tilt = rnd.uniform(-0.12, 0.12)
     pts = []
-    for j in range(5):
-        aa = a - span / 2 + span * j / 4
-        x, z = polar(aa, r + rnd.uniform(-0.06, 0.06))
-        pts.append(U(NX + x, FLOOR + y + rnd.uniform(-0.04, 0.04), NZ + z))
-    sticks.append(tube(pts, rnd.uniform(0.025, 0.05), 4))
-# the heap under the ring, down to the rock (sticks heaped, a rough cone)
-for k in range(70):
+    for j in range(6):
+        t = j / 5.0
+        aa = a - span / 2 + span * t
+        x, z = polar(aa, r + rnd.uniform(-0.05, 0.05) + 0.04 * math.sin(t * 3.0 + k))
+        pts.append(U(NX + x, FLOOR + y + tilt * (t - 0.5) + rnd.uniform(-0.025, 0.025), NZ + z))
+    sticks.append(tube(pts, rnd.uniform(0.014, 0.03), 5))
+    if k % 9 == 0:   # a fork off it
+        mid = pts[2]
+        fx, fz = polar(a + rnd.uniform(-30, 30), 0.35)
+        sticks.append(tube([mid, (mid[0] - fx, mid[1] - fz, mid[2] + rnd.uniform(-0.05, 0.08))], 0.012, 5))
+# the heap under the ring, down to the rock
+for k in range(90):
     a = rnd.uniform(0, 360)
-    r0 = rnd.uniform(0.6, N_OUT + 0.2)
+    r0 = rnd.uniform(0.6, N_OUT + 0.1)
     x0, z0 = polar(a, r0)
     under = top_h(round((NX + x0) * 2) / 2, round((NZ + z0) * 2) / 2)
     if math.isnan(under):
         under = NLO
     y0 = under - 0.1
-    y1 = FLOOR - 0.15
+    y1 = FLOOR - 0.12
     if y1 - y0 < 0.1:
         continue
     a2 = a + rnd.uniform(-40, 40)
     x1, z1 = polar(a2, max(0.4, r0 - rnd.uniform(0.2, 0.7)))
-    sticks.append(tube([U(NX + x0, y0, NZ + z0), U(NX + x1, y1, NZ + z1)], rnd.uniform(0.03, 0.05), 4))
+    sticks.append(tube([U(NX + x0, y0, NZ + z0), U(NX + (x0 + x1) / 2 + rnd.uniform(-0.1, 0.1), (y0 + y1) / 2, NZ + (z0 + z1) / 2 + rnd.uniform(-0.1, 0.1)), U(NX + x1, y1, NZ + z1)], rnd.uniform(0.018, 0.035), 5))
+# twigs and down strewn on the floor inside (the floor alone, bare, read as sand)
+for k in range(70):
+    a = rnd.uniform(0, 360)
+    r = rnd.uniform(0.15, N_IN - 0.05)
+    x0, z0 = polar(a, r)
+    b_ = rnd.uniform(0, 360)
+    ln = rnd.uniform(0.25, 0.6)
+    dx_, dz_ = polar(b_, ln / 2)
+    sticks.append(tube([U(NX + x0 - dx_, FLOOR + 0.05, NZ + z0 - dz_), U(NX + x0, FLOOR + 0.07, NZ + z0), U(NX + x0 + dx_, FLOOR + 0.05, NZ + z0 + dz_)], rnd.uniform(0.008, 0.016), 4))
 link("WoodSticks", merge(sticks), from_library("IoV_EagleNestSticks_wood", ((0.38, 0.29, 0.20), 0.92, 0.0)))
-floor = lathe([(0.0, FLOOR - 0.08), (N_IN + 0.15, FLOOR - 0.08), (N_IN + 0.2, FLOOR + 0.02), (N_IN * 0.6, FLOOR + 0.06), (0.0, FLOOR + 0.04)], 20)
+floor = lathe([(0.0, FLOOR - 0.08), (N_IN + 0.15, FLOOR - 0.08), (N_IN + 0.2, FLOOR + 0.12), (N_IN * 0.75, FLOOR + 0.07), (N_IN * 0.4, FLOOR + 0.03), (0.0, FLOOR + 0.02)], 28, wobble=lambda a, z: 1.0 + 0.04 * math.sin(a * 7.0) + 0.03 * math.sin(a * 13.0 + 1.0))
 for v in floor.verts:
     ux, uy, uz = v.co.x, v.co.z, v.co.y   # (the lathe: round Blender's up; its x, y are the game's x and -z mirrored)
     v.co = Vector(U(NX + ux, uy, NZ + uz))
 bmesh.ops.recalc_face_normals(floor, faces=floor.faces)
-link("Lining", floor, from_library("IoV_EagleNestLining_straw_herbs", ((0.62, 0.55, 0.38), 0.95, 0.0)))
+link("Lining", floor, from_library("IoV_EagleNestLining_straw_herbs", ((0.50, 0.42, 0.27), 0.97, 0.0)))   # (a darker straw: the first, light, read as sand)
 eggs = []
 for k, (ea, er) in enumerate(((20, 1.05), (140, 1.08), (250, 1.02))):   # (by the ring: the sea chest stands in the middle)
     x, z = polar(ea, er)
-    e = lathe([(0.0, 0.0), (0.12, 0.03), (0.2, 0.14), (0.21, 0.26), (0.17, 0.38), (0.09, 0.46), (0.0, 0.48)], 14)
+    e = lathe([(0.0, 0.0), (0.07, 0.01), (0.13, 0.04), (0.18, 0.09), (0.205, 0.16), (0.21, 0.23), (0.2, 0.3), (0.17, 0.37), (0.12, 0.43), (0.06, 0.47), (0.0, 0.48)], 24)   # (smooth: the first, 14 round, was a faceted ball)
     tilt = rnd.uniform(-0.5, 0.5)
     for v in e.verts:
         vx, vy, vz = v.co
@@ -276,7 +292,7 @@ for k, (ea, er) in enumerate(((20, 1.05), (140, 1.08), (250, 1.02))):   # (by th
         v.co = Vector(U(NX + x + lx * c - ly * s_, FLOOR + 0.02 + lz, NZ + z + lx * s_ + ly * c))
     bmesh.ops.recalc_face_normals(e, faces=e.faces)
     eggs.append(e)
-link("Eggs", merge(eggs), from_library("IoV_EagleEggs_shell", ((0.80, 0.76, 0.66), 0.7, 0.0)))
+link("Eggs", merge(eggs), from_library("IoV_EagleEggs_shell", ((0.60, 0.53, 0.42), 1.0, 0.0)))   # (a darker, warmer shell, no shine: pale ones took the sky's blue on their shaded side, the second look)   # (a warm cream, matt: the first, pale and glossy, showed sky-blue)
 
 # ---- the jumping plank: from the nest's rim out over the deep water on the west-north-west (the user's choice: a leap
 # into the sea from the top, 2026-12-20), two planks side by side on two bearers, battens across, braced to the rock
@@ -312,8 +328,8 @@ for k in range(1, 6):   # battens across, and braces from the outer ones down in
     bx, bz = px0 + (tx - px0) * t, pz0 + (tz - pz0) * t
     braces.append(tube([U(bx - nx_ * PLANK_W * 0.45, PZ - 0.1, bz - nz_ * PLANK_W * 0.45), U(bx + nx_ * PLANK_W * 0.45, PZ - 0.1, bz + nz_ * PLANK_W * 0.45)], 0.04, 5))
     rb = math.hypot(bx, bz)
-    if k >= 2:
-        low = PZ - 1.6 - 0.6 * k
+    if k in (1, 2):   # (two short knees by the rock; the first had a fan of long struts down the face, the user: could be better)
+        low = PZ - 1.7 - 0.5 * k
         rr = face_r(low, PLANK_A)
         if rr > 0.5:
             rx2, rz2 = polar(PLANK_A, rr - 0.2)

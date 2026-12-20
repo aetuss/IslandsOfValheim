@@ -66,14 +66,14 @@ namespace IslandsOfValheim
 
         // The isle's draft, dressed: written over its file in the drafts folder. Its CORE markers and anything marked
         // "keep" in the old draft are kept (a hand-placed feature stays where it is).
-        internal static string Dress(IsleDesign d, int seed)
+        // count over 1: that many dressings (seeds seed, seed+1...), each line marked with its "variant"; each isle of the
+        // design gets one of them by its own seed (IsleWork.Chosen): the same design not the same twice (the rules' page, 2-3
+        // of each).
+        internal static string Dress(IsleDesign d, int seed, int count = 1)
         {
             Dictionary<string, float> p = Read();
-            System.Random r = new System.Random(seed);
-            float ox = (float)r.NextDouble() * 500f, oz = (float)r.NextDouble() * 500f;
             List<string> lines = new List<string>();
-            List<Spot> taken = new List<Spot>();
-            List<Spot> bigOnes = new List<Spot>();
+            List<Spot> keepSpots = new List<Spot>();
             string file = DevDrafts.FileOf(d.DraftId) ?? Path.Combine(DevDrafts.Folder, d.DraftId + ".json"); // (a new isle: no draft yet)
             if (File.Exists(file))
                 foreach (string line in File.ReadAllLines(file))
@@ -81,9 +81,26 @@ namespace IslandsOfValheim
                     {
                         lines.Add(line.Trim().TrimEnd(','));
                         float kx, kz;
-                        if (Field(line, "x", out kx) && Field(line, "z", out kz)) taken.Add(new Spot { X = kx, Z = kz, R = line.Contains("CORE") ? 0f : 2f });
+                        if (Field(line, "x", out kx) && Field(line, "z", out kz)) keepSpots.Add(new Spot { X = kx, Z = kz, R = line.Contains("CORE") ? 0f : 2f });
                     }
             int kept = lines.Count;
+            int features = Features(d, p, lines, keepSpots);
+            int counts = 0;
+            for (int v = 1; v <= Mathf.Max(1, count); v++) counts += Generate(d, p, seed + v - 1, keepSpots, count > 1 ? v : 0, lines);
+            StringBuilder b = new StringBuilder();
+            b.Append("{\n  \"name\": \"").Append(d.DraftId).Append("\",\n  \"islet\": \"").Append(d.DraftId).Append("\",\n  \"rev\": 1,\n  \"tool\": \"iov dress (seed ").Append(seed).Append(", ").Append(Mathf.Max(1, count)).Append(" dressings)\",\n  \"count\": ").Append(lines.Count).Append(",\n  \"objects\": [\n");
+            for (int i = 0; i < lines.Count; i++) b.Append("    ").Append(lines[i]).Append(i < lines.Count - 1 ? ",\n" : "\n");
+            b.Append("  ]\n}\n");
+            File.WriteAllText(file, b.ToString());
+            return d.DraftId + ": " + Mathf.Max(1, count) + " dressings, " + counts + " things in all (seed " + seed + "), " + features + " feature lines, " + kept + " kept; to " + file;
+        }
+
+        static int Generate(IsleDesign d, Dictionary<string, float> p, int seed, List<Spot> keepSpots, int variant, List<string> lines)
+        {
+            System.Random r = new System.Random(seed);
+            float ox = (float)r.NextDouble() * 500f, oz = (float)r.NextDouble() * 500f;
+            List<Spot> taken = new List<Spot>(keepSpots);
+            List<Spot> bigOnes = new List<Spot>();
             float step = p["step"], reach = d.Reach;
             int counts = 0;
             for (float gx = -reach; gx <= reach; gx += step)
@@ -106,7 +123,7 @@ namespace IslandsOfValheim
                     }
                     else if (slope > p["cliffSlope"])
                     {
-                        if ((roll -= p["cliffRock"]) < 0f) { prefab = Pick(rocks, r); gap = 2.5f; above = -0.55f; }
+                        if (slope < 48f && (roll -= p["cliffRock"]) < 0f) { prefab = Pick(rocks, r); gap = 2.5f; above = -0.55f; }
                     }
                     else
                     {
@@ -126,17 +143,126 @@ namespace IslandsOfValheim
                         }
                     }
                     if (prefab == null || !Clear(taken, x, z, gap) || d.InCore(x, z)) continue;
+                    // (a boulder sunk the more the steeper the ground under it, its low side in the slope, not over it: on the
+                    // cliffs the first ones stood out up to 1.8 m on their low side)
+                    if (System.Array.IndexOf(rocks, prefab) >= 0) above = Mathf.Max(-1.8f, above - Mathf.Tan(slope * Mathf.Deg2Rad) * 1.1f);
                     taken.Add(new Spot { X = x, Z = z, R = gap });
                     if (System.Array.IndexOf(bigTrees, prefab) >= 0) bigOnes.Add(new Spot { X = x, Z = z, R = 0f });
-                    lines.Add(Line(prefab.StartsWith("IoV_Pickable") || prefab.StartsWith("Pickable") ? "pickable" : "prop", prefab, x, z, yaw, above));
+                    string l = Line(prefab.StartsWith("IoV_Pickable") || prefab.StartsWith("Pickable") ? "pickable" : "prop", prefab, x, z, yaw, above);
+                    lines.Add(variant > 0 ? l.TrimEnd('}') + ", \"variant\": " + variant + "}" : l);
                     counts++;
                 }
-            StringBuilder b = new StringBuilder();
-            b.Append("{\n  \"name\": \"").Append(d.DraftId).Append("\",\n  \"islet\": \"").Append(d.DraftId).Append("\",\n  \"rev\": 1,\n  \"tool\": \"iov dress (seed ").Append(seed).Append(")\",\n  \"count\": ").Append(lines.Count).Append(",\n  \"objects\": [\n");
-            for (int i = 0; i < lines.Count; i++) b.Append("    ").Append(lines[i]).Append(i < lines.Count - 1 ? ",\n" : "\n");
-            b.Append("  ]\n}\n");
-            File.WriteAllText(file, b.ToString());
-            return d.DraftId + ": " + counts + " things dressed (seed " + seed + "), " + kept + " kept; to " + file;
+            return counts;
+        }
+
+        // What each design has besides its dressing (the Meadows; one or two each, so the isles differ in what they hold,
+        // not only in their look): the game's own things and ours already made, placed by its ground.
+        static readonly Dictionary<int, string[]> meadowsFeatures = new Dictionary<int, string[]>
+        {
+            { 3, new[] { "nest", "fishing" } },            // the grove
+            { 4, new[] { "chest", "fishing" } },           // the bay
+            { 5, new[] { "guards" } },                     // the twin hills
+            { 6, new[] { "chest" } },                      // the sandbar
+            { 7, new[] { "lighthouse" } },                 // the knoll
+            { 8, new[] { "guards", "fishing" } },          // the cliff isle
+        };
+
+        static int Features(IsleDesign d, Dictionary<string, float> p, List<string> lines, List<Spot> spots)
+        {
+            string[] kinds;
+            if (d.Tier == null || d.Tier.Name != "Meadows" || !meadowsFeatures.TryGetValue(d.Number, out kinds)) return 0;
+            int before = lines.Count;
+            float reach = d.Reach;
+            foreach (string kind in kinds)
+            {
+                if (kind == "fishing") { lines.Add(Line("prop", "IoV_FishingGround_Meadows", 0f, 0f, 0f, 0f)); continue; }
+                if (kind == "lighthouse")
+                {
+                    // on the highest flat ground, 3 m round it flat enough for its foot; its core, nothing grows by it
+                    float bx, bz;
+                    if (Best(d, reach, 3f, 9f, (x, z, h) => h, out bx, out bz))
+                    {
+                        lines.Add("{\"kind\": \"marker\", \"prefab\": \"CORE\", \"x\": " + F(bx) + ", \"y\": 0, \"z\": " + F(bz) + ", \"yaw\": 0, \"qx\": 0, \"qy\": 0, \"qz\": 0, \"qw\": 1, \"aboveGround\": 0, \"radius\": 4.5}");
+                        lines.Add(Line("prop", "IoV_Lighthouse_Meadows", bx, bz, Yaw(bx, bz), 0f));
+                        spots.Add(new Spot { X = bx, Z = bz, R = 5.5f });
+                    }
+                    continue;
+                }
+                if (kind == "nest")
+                {
+                    // the greydwarfs' nest on flat ground towards the middle
+                    float bx, bz;
+                    if (Best(d, reach, 2.5f, 12f, (x, z, h) => -Mathf.Sqrt(x * x + z * z), out bx, out bz))
+                    {
+                        lines.Add(Line("prop", "IoV_Spawner_GreydwarfNest", bx, bz, Yaw(bx, bz), -0.2f));
+                        spots.Add(new Spot { X = bx, Z = bz, R = 5f });
+                    }
+                    continue;
+                }
+                if (kind == "guards")
+                {
+                    // two greydwarfs and a shaman about the high ground, apart
+                    string[] who = { "IoV_Spawner_Greydwarf", "IoV_Spawner_Greydwarf", "IoV_Spawner_Greydwarf_Shaman" };
+                    foreach (string g in who)
+                    {
+                        float bx, bz;
+                        List<Spot> held = spots;
+                        if (Best(d, reach, 1.5f, 15f, (x, z, h) => h + (Clear(held, x, z, 6f) ? 0f : -100f), out bx, out bz))
+                        {
+                            lines.Add(Line("prop", g, bx, bz, 0f, 0f));
+                            spots.Add(new Spot { X = bx, Z = bz, R = 3f });
+                        }
+                    }
+                    continue;
+                }
+                if (kind == "chest")
+                {
+                    // the sea chest hidden by the shore (the user's choice for it: among rocks, coins round it): low, flat,
+                    // furthest out, facing the sea; two boulders either side of it, a coin pile in front
+                    float bx, bz;
+                    if (Best(d, reach, 1.2f, 14f, (x, z, h) => (h > 0.5f && h < 1.6f ? Mathf.Sqrt(x * x + z * z) : -100f), out bx, out bz))
+                    {
+                        float yaw = Yaw(bx, bz), a = yaw * Mathf.Deg2Rad;
+                        Vector3 fwd = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)), side = new Vector3(fwd.z, 0f, -fwd.x);
+                        lines.Add(Line("prop", IsletBuilder.SeaChest, bx, bz, yaw, 0f));
+                        lines.Add(Line("prop", "Rock_4", bx + side.x * 1.7f - fwd.x * 0.4f, bz + side.z * 1.7f - fwd.z * 0.4f, yaw + 40f, -0.4f));
+                        lines.Add(Line("prop", "Rock_3", bx - side.x * 1.8f - fwd.x * 0.2f, bz - side.z * 1.8f - fwd.z * 0.2f, yaw - 70f, -0.5f));
+                        lines.Add(Line("pickable", "IoV_Pickable_NestCoins", bx + fwd.x * 0.9f, bz + fwd.z * 0.9f, yaw, 0f));
+                        spots.Add(new Spot { X = bx, Z = bz, R = 4f });
+                    }
+                    continue;
+                }
+            }
+            return lines.Count - before;
+        }
+
+        // facing out from the isle's middle (a compass's degrees)
+        static float Yaw(float x, float z) { return Mathf.Atan2(x, z) * Mathf.Rad2Deg; }
+
+        // The best point (by score) on the isle that is land, no steeper than maxSlope, and land round it for radius.
+        static bool Best(IsleDesign d, float reach, float radius, float maxSlope, System.Func<float, float, float, float> score, out float bx, out float bz)
+        {
+            bx = bz = 0f;
+            float best = float.MinValue;
+            for (float x = -reach; x <= reach; x += 1f)
+                for (float z = -reach; z <= reach; z += 1f)
+                {
+                    float h = d.GroundAt(x, z);
+                    if (h < 0.4f) continue;
+                    bool ok = true;
+                    float lo = h, hi = h;
+                    for (int k = 0; k < 8 && ok; k++)
+                    {
+                        float a = k * 45f * Mathf.Deg2Rad, hk = d.GroundAt(x + radius * Mathf.Sin(a), z + radius * Mathf.Cos(a));
+                        if (hk < 0.3f) ok = false;
+                        lo = Mathf.Min(lo, hk);
+                        hi = Mathf.Max(hi, hk);
+                    }
+                    if (!ok || Mathf.Atan2(hi - lo, 2f * radius) * Mathf.Rad2Deg > maxSlope) continue;
+                    float s = score(x, z, h);
+                    if (s > best) { best = s; bx = x; bz = z; }
+                }
+            return best > -50f;
         }
 
         static string Pick(string[] from, System.Random r) { return from[r.Next(from.Length)]; }
