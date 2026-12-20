@@ -108,8 +108,10 @@ namespace IslandsOfValheim
             RegisterFind("IoV_Pickable_NestAmber", "Amber", 1);
             RegisterFind("IoV_Pickable_NestAmberPearl", "AmberPearl", 1);
             RegisterFind("IoV_Pickable_Feathers", "Feathers", 3);
-            RegisterOwnChest(SeaChest, "seachest");
-            RegisterOwnChest(HallChest, "hallchest");
+            RegisterOwnChest(SeaChest, "seachest", "IoV_TreasureHoard_Meadows");   // (hidden: worth more, the hoard's loot)
+            RegisterOwnChest(HallChest, "hallchest", "IoV_TreasureChest_Meadows"); // (guarded, in the open: the common loot)
+            // the ruin's leader (Fable's plan: "a starred chief" among the guards): a greydwarf brute with two stars, once
+            IsletPrefabs.AddSpawner("Greydwarf_Elite", LeaderSpawner, 3, 3, 0f, 0f, true, 40f);
         }
 
         // Something the birds (or anyone) left lying, to pick up once: the item itself with its loose-item parts taken off,
@@ -148,12 +150,13 @@ namespace IslandsOfValheim
         // The hall chest ("Hol sandığı", models/hallchest.py; the user's choice for the ruins' guarded chest, 2026-12-17):
         // the same way, its roof the lid. (Its loot the Meadows treasure's too until the lists are chosen: KT5.)
         internal const string HallChest = "IoV_HallChest_Meadows";
-        static void RegisterOwnChest(string name, string model)
+        internal const string LeaderSpawner = "IoV_Spawner_Greydwarf_Elite_Leader";
+        static void RegisterOwnChest(string name, string model, string from)
         {
             if (PrefabManager.Instance.GetPrefab(name) != null) return;
-            GameObject basis = PrefabManager.Instance.GetPrefab("IoV_TreasureChest_Meadows");
+            GameObject basis = PrefabManager.Instance.GetPrefab(from);
             GameObject look = Models.Placed(model);
-            if (basis == null || look == null) { Plugin.Log.LogWarning(name + ": no " + (basis == null ? "IoV_TreasureChest_Meadows" : model + " model in the bundle") + "; the isles keep the game's chest"); return; }
+            if (basis == null || look == null) { Plugin.Log.LogWarning(name + ": no " + (basis == null ? from : model + " model in the bundle") + "; the isles keep the game's chest"); return; }
             GameObject go = PrefabManager.Instance.CreateClonedPrefab(name, basis);
             int layer = go.layer;
             foreach (Collider c in go.GetComponentsInChildren<Collider>(true)) if (!c.isTrigger) { layer = c.gameObject.layer; break; }

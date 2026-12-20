@@ -49,11 +49,15 @@ namespace IslandsOfValheim
         internal static void Parts(GameObject asset, int seed, List<Transform> net, List<Transform> still)
         {
             System.Random r = new System.Random(seed);
-            HashSet<Transform> off = new HashSet<Transform>();
+            HashSet<Transform> off = new HashSet<Transform>(), on = new HashSet<Transform>();
             foreach (RandomSpawn rs in asset.GetComponentsInChildren<RandomSpawn>(true))
             {
                 bool spawn = r.NextDouble() * 100.0 <= rs.m_chanceToSpawn;
-                if (!spawn) off.Add(rs.transform);
+                if (!spawn)
+                {
+                    off.Add(rs.transform);
+                    if (rs.m_OffObject != null) on.Add(rs.m_OffObject.transform); // (what stands there instead: kept off in the asset)
+                }
                 else if (rs.m_OffObject != null) off.Add(rs.m_OffObject.transform);
             }
             foreach (RandomObject ro in asset.GetComponentsInChildren<RandomObject>(true))
@@ -66,17 +70,17 @@ namespace IslandsOfValheim
                 for (int i = 0; i < ro.m_objects.Count; i++) { pick -= Mathf.Max(0f, ro.m_objects[i].m_weight); if (pick < 0) { keep = i; break; } }
                 for (int i = 0; i < ro.m_objects.Count; i++) if (i != keep && ro.m_objects[i].m_object != null) off.Add(ro.m_objects[i].m_object.transform);
             }
-            Walk(asset.transform, asset.transform, off, net, still);
+            Walk(asset.transform, asset.transform, off, on, net, still);
         }
 
-        static void Walk(Transform t, Transform root, HashSet<Transform> off, List<Transform> net, List<Transform> still)
+        static void Walk(Transform t, Transform root, HashSet<Transform> off, HashSet<Transform> on, List<Transform> net, List<Transform> still)
         {
             foreach (Transform c in t)
             {
-                if (off.Contains(c) || Unwanted(c) || !c.gameObject.activeSelf) continue;
+                if (off.Contains(c) || Unwanted(c) || (!c.gameObject.activeSelf && !on.Contains(c))) continue;
                 if (c.GetComponent<ZNetView>() != null) { net.Add(c); continue; } // (made whole, as the game does)
                 if (Pure(c)) { still.Add(c); continue; }
-                Walk(c, root, off, net, still); // (a group with mixed parts: its parts one by one, the group's own transform kept in their places)
+                Walk(c, root, off, on, net, still); // (a group with mixed parts: its parts one by one, the group's own transform kept in their places)
             }
         }
 
@@ -127,6 +131,7 @@ namespace IslandsOfValheim
                     if (d.InCore(inIsle.x, inIsle.z) && IsletBuilder.IsStructurePart(part.gameObject)) continue; // (the builder's: a static copy)
                     if (ghost) ZNetView.StartGhostInit();
                     GameObject go = Object.Instantiate(part.gameObject, at, r);
+                    if (!go.activeSelf) go.SetActive(true);
                     ZNetView view = go.GetComponent<ZNetView>();
                     ZDO zdo = view != null ? view.GetZDO() : null;
                     if (zdo != null)
@@ -208,6 +213,7 @@ namespace IslandsOfValheim
             Quaternion pRot;
             Place(p, root.transform, o, t, isle.rotation, isle.position, out pAt, out pRot, out pIn);
             GameObject go = i < w.Pure ? Object.Instantiate(p.gameObject, pAt, pRot, isle) : IsletBuilder.StaticCopy(p.gameObject, pAt, pRot, isle);
+            if (!go.activeSelf) go.SetActive(true);
             go.transform.localScale = Vector3.Scale(go.transform.localScale, LossyIn(p, root.transform));
             built.Add(go);
             if (w.Next >= w.Steps.Count) { End(w); return false; }
