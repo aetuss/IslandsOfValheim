@@ -81,15 +81,7 @@ namespace IslandsOfValheim
             Isles.Add(new IsleDesign { Tier = meadows, Number = 2, Radius = 19f, Plateau = 9f, Height = 1.6f, StretchX = 1.1f, StretchZ = 0.95f, CliffDeg = 165f, CoveDeg = 340f });
             // (the shape's angles from +x towards +z, as the old islets': its cliff on the west-north-west, its bay on the
             // east-south-east; the pillar's from +z towards +x, as a compass)
-            // 3-5: the old small Meadows islets in the new system (the user's list, 2026-12-20: the old designs may stay,
-            // improved): their content captured from the old builder (the live tour's capture), on the old shape it stood
-            // on (the old variant 0), its buildings in a core; the ground round them dressed by the rules
-            Isles.Add(new IsleDesign { Tier = meadows, Number = 3, Radius = 20f, Plateau = 9.5f, Height = 3f, CliffDeg = 206f });   // the ruined hut, its jetty, an old beacon, guards, a chest
-            Isles.Add(new IsleDesign { Tier = meadows, Number = 4, Radius = 20f, Plateau = 9.5f, Height = 3f, CliffDeg = 206f });   // the ruined stone tower, guards, a chest and a hoard
-            Isles.Add(new IsleDesign { Tier = meadows, Number = 5, Radius = 20f, Plateau = 9.5f, Height = 3f, CliffDeg = 206f });   // the stone gate (dolmen), ruins, guards, a chest
-            // 6: the lighthouse isle: our lighthouse on its high ground, the keeper's hut in ruins by it, a chest; the isle
-            // big enough for them (the user: an isle's size follows what stands on it)
-            Isles.Add(new IsleDesign { Tier = meadows, Number = 6, Radius = 19f, Plateau = 10f, Height = 2.6f, CliffDeg = 30f });            // (its pillar: the game's HeathRockPillar, 0.7, 0.55, 0.7; its walkway and nest our model fitted to it, measured in
+            // (its pillar: the game's HeathRockPillar, 0.7, 0.55, 0.7; its walkway and nest our model fitted to it, measured in
             // the game: models/eaglepillar.py)
         }
 
