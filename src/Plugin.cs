@@ -1,4 +1,4 @@
-using BepInEx;
+﻿using BepInEx;
 using BepInEx.Configuration;
 using HarmonyLib;
 using Jotunn.Configs;
@@ -177,6 +177,7 @@ namespace IslandsOfValheim
             Step("the lighthouses", IsletLighthouses.Register); // (the islet rework: the beacon as a lighthouse of our own)
             Step("the fishing grounds", IsletFishing.Register);
             Step("the large islets' prefabs", IsletBuilder.RegisterLargePrefabs); // after the beacons and chests
+            Step("the isles' things (3.0.0)", IsletBuilder.RegisterIsleThings); // finds to pick up, the sea chest (after the islets' chests)
             Step("the chests' loot", IsletPrefabs.ApplyLootMultiplier); // (every chest made: ChestLootMultiplier on them all)
             Step("the Brim Folk's spirits", SpiritHuman.Register); // in human form (Valhalla arc)
             Step("the einherjar", EinherjarFighter.Register); // of the ring's duels (Valhalla arc)

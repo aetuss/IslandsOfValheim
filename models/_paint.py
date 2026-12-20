@@ -52,7 +52,7 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, densit
     # runes at the one density were blots)
     size_cap = 1024
     sc = bpy.context.scene
-    meshes = [o for o in sc.objects if o.type == "MESH" and o.name != "Col" and not o.name.startswith("Col_")]  # (a part named Col or Col_* is never drawn: no picture for it)
+    meshes = [o for o in sc.objects if o.type == "MESH" and o.name != "Col" and not o.name.startswith("Col_") and not o.name.endswith("_col")]  # (a part named Col, Col_* or *_col is never drawn: no picture for it)
     if not meshes:
         return
     # its size: its biggest part's (a garment's worn parts and its bundle on the ground are made metres apart; the whole

@@ -25,7 +25,7 @@ public static class IoVBuild
             // game can't make from an unreadable mesh; and the isles' things whose *_hit parts are bumped into as they
             // are: the rowboat's hull had no collider at all, and a greydwarf walked through it, the user saw, tour 7)
             string modelName = Path.GetFileNameWithoutExtension(path);
-            model.isReadable = modelName == "lighthouse" || modelName == "rowboat";
+            model.isReadable = modelName == "lighthouse" || modelName == "rowboat" || modelName == "eaglepillar";
             model.assetBundleName = path.EndsWith("_iconshape.fbx") ? "" : Bundle; // (a garment's worn shape: for its icon only)
             model.SaveAndReimport();
         }

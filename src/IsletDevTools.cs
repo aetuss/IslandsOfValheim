@@ -152,7 +152,7 @@ namespace IslandsOfValheim
             System.Func<float, float, float, Vector3> G = (x, y, z) => { Vector3 p = L(x, 0f, z); p.y = Mathf.Max(GroundY(p, sea), sea) + y; return p; };
             Vector3 middle = L(0f, 2.5f, 0f);
             // the isle's ground in its own space, every 2 m (north up, x east): for placing things on it
-            //   ~ sea   . beach (to 0.5 m)   , 0.5-1   : 1-1.8   + 1.8-2.6   # higher   O the middle
+            //   = sea deeper than 2.5 m   - 1 to 2.5 m deep   ~ shallows   . beach (to 0.5 m)   , 0.5-1   : 1-1.8   + 1.8-2.6   # higher   O the middle
             for (int zz = 20; zz >= -20; zz -= 2)
             {
                 StringBuilder row = new StringBuilder(zz.ToString().PadLeft(4) + " ");
@@ -160,7 +160,7 @@ namespace IslandsOfValheim
                 {
                     if (xx == 0 && zz == 0) { row.Append('O'); continue; }
                     float h = GroundY(isle.position + isle.rotation * new Vector3(xx, 0f, zz), sea) - sea;
-                    row.Append(h < 0f ? '~' : h < 0.5f ? '.' : h < 1f ? ',' : h < 1.8f ? ':' : h < 2.6f ? '+' : '#');
+                    row.Append(h < -2.5f ? '=' : h < -1f ? '-' : h < 0f ? '~' : h < 0.5f ? '.' : h < 1f ? ',' : h < 1.8f ? ':' : h < 2.6f ? '+' : '#');
                 }
                 note(row.ToString());
             }
@@ -180,18 +180,59 @@ namespace IslandsOfValheim
                     for (int dx = -6; dx <= 6; dx++)
                     {
                         float h = GroundY(isle.position + isle.rotation * new Vector3(gx + dx, 0f, gz + dz), sea) - sea;
-                        row.Append(h < 0f ? "   ~" : Mathf.RoundToInt(h * 10f).ToString().PadLeft(4));
+                        row.Append(Mathf.RoundToInt(h * 10f).ToString().PadLeft(4)); // (below the sea: its depth, minus)
                     }
                     note(row.ToString());
                 }
             }
+            // A rock's shape measured ("probe:x:z:top"), for our models to be fitted to it (the eagle pillar's climb):
+            // round the up axis at (x, z), every 5 degrees and every half metre up to top (above the sea), how far out
+            // its face is (rays in from 20 m out; static things only, not the ground); and its top's heights on a
+            // half-metre grid 8 m round. To <drafts folder>/probe_<location>.tsv, in the isle's own space.
+            for (int i = 3; i < w.Length; i++)
+            {
+                string[] q = w[i].Split(':');
+                float px, pz, ptop;
+                if (q.Length < 4 || q[0] != "probe" || !float.TryParse(q[1], NumberStyles.Float, CultureInfo.InvariantCulture, out px) || !float.TryParse(q[2], NumberStyles.Float, CultureInfo.InvariantCulture, out pz) || !float.TryParse(q[3], NumberStyles.Float, CultureInfo.InvariantCulture, out ptop)) continue;
+                int solid = LayerMask.GetMask("static_solid", "Default", "piece");
+                StringBuilder tsv = new StringBuilder("# kind\th or x\tangle or z\tr or y (the isle's space, heights above the sea)\n");
+                int faces = 0;
+                for (float h = 0f; h <= ptop + 0.01f; h += 0.5f)
+                    for (int a = 0; a < 360; a += 5)
+                    {
+                        Vector3 dirL = new Vector3(Mathf.Sin(a * Mathf.Deg2Rad), 0f, Mathf.Cos(a * Mathf.Deg2Rad));
+                        Vector3 from = L(px, h, pz) + isle.rotation * dirL * 20f;
+                        float r = 0f;
+                        RaycastHit[] hits = Physics.RaycastAll(from, -(isle.rotation * dirL), 20f, solid, QueryTriggerInteraction.Ignore);
+                        System.Array.Sort(hits, (h1, h2) => h1.distance.CompareTo(h2.distance));
+                        foreach (RaycastHit hh in hits)
+                        {
+                            if (hh.collider.GetComponentInParent<Heightmap>() != null || hh.collider.name.StartsWith("IoV_BakedGround") || hh.collider.GetComponentInParent<Character>() != null) continue;
+                            r = 20f - hh.distance;
+                            break;
+                        }
+                        tsv.Append("face\t").Append(h.ToString("0.0", CultureInfo.InvariantCulture)).Append('\t').Append(a).Append('\t').Append(r.ToString("0.000", CultureInfo.InvariantCulture)).Append('\n');
+                        if (r > 0f) faces++;
+                    }
+                for (float gx = -8f; gx <= 8.01f; gx += 0.5f)
+                    for (float gz = -8f; gz <= 8.01f; gz += 0.5f)
+                    {
+                        Vector3 from = L(px + gx, ptop + 30f, pz + gz);
+                        RaycastHit hh;
+                        if (Physics.Raycast(from, Vector3.down, out hh, ptop + 40f, solid, QueryTriggerInteraction.Ignore) && hh.collider.GetComponentInParent<Heightmap>() == null && !hh.collider.name.StartsWith("IoV_BakedGround"))
+                            tsv.Append("top\t").Append(gx.ToString("0.0", CultureInfo.InvariantCulture)).Append('\t').Append(gz.ToString("0.0", CultureInfo.InvariantCulture)).Append('\t').Append((hh.point.y - sea).ToString("0.000", CultureInfo.InvariantCulture)).Append('\n');
+                    }
+                string probeFile = Path.Combine(DevDrafts.Folder ?? dir, "probe_" + location + ".tsv");
+                File.WriteAllText(probeFile, tsv.ToString());
+                note("probe: " + faces + " face points; to " + probeFile);
+            }
+            Gaps(isle.position, 26f, sea, note); // (always: what hangs, and where the tall things stand)
             bool shots = !only.Contains(" noshots"); // (only the real use, for a quick look at it)
             if (shots)
             {
             SetTime(0.5f);
             yield return new WaitForSecondsRealtime(3f);
             note("the isle at " + spot.ToString("F0") + ", turned " + isle.eulerAngles.y.ToString("F0") + "; " + builder.Built.Count + " static things");
-            Gaps(isle.position, 26f, sea, note);
             for (int k = 0; k < 6; k++)
             {
                 float a = k * 60f * Mathf.Deg2Rad;
@@ -207,7 +248,7 @@ namespace IslandsOfValheim
             {
                 string[] q = w[i].Split(':');
                 float x, z;
-                if (q.Length < 3 || q[0] == "open" || q[0] == "solid" || q[0] == "grid" || !float.TryParse(q[1], NumberStyles.Float, CultureInfo.InvariantCulture, out x) || !float.TryParse(q[2], NumberStyles.Float, CultureInfo.InvariantCulture, out z)) continue;
+                if (q.Length < 3 || q[0] == "open" || q[0] == "solid" || q[0] == "grid" || q[0] == "probe" || q[0] == "walk" || q[0] == "leap" || !float.TryParse(q[1], NumberStyles.Float, CultureInfo.InvariantCulture, out x) || !float.TryParse(q[2], NumberStyles.Float, CultureInfo.InvariantCulture, out z)) continue;
                 Vector3 at = L(x, 0f, z);
                 Vector3 away = (at - L(0f, 0f, 0f));
                 away.y = 0f;
@@ -259,6 +300,152 @@ namespace IslandsOfValheim
                         note("solid: from " + (s * 90) + " deg, its feet " + lift.ToString("F2") + " m up: " + (met ? "stopped " + hit.distance.ToString("F1") + " m on by " + hit.collider.transform.root.name + "/" + hit.collider.name : "passed through"));
                     }
                 }
+            }
+            // Real use (the checklist), the climb ("walk:<file>", models/data/<file>.tsv: x, height over the sea, z in the
+            // isle's space): the player walks it on their own feet, the game's walking, from one point to the next, no
+            // flying, no teleport; told how far they got, how long it took, and any fall (a point's height lost by
+            // more than 2 m). Pictures at the start, halfway and the end.
+            for (int i = 3; i < w.Length; i++)
+            {
+                string[] q = w[i].Split(':');
+                if (q.Length < 2 || q[0] != "walk") continue;
+                string file = Path.Combine(Path.Combine(Path.Combine(Path.Combine(DevDrafts.Folder, ".."), "models"), "data"), q[1] + ".tsv");
+                if (!File.Exists(file)) { note("walk: no " + file); continue; }
+                List<Vector3> pts = new List<Vector3>();
+                float wox = 0f, woz = 0f; // ("walk:file:x:z": its line drawn round a thing standing at x, z)
+                if (q.Length >= 4) { float.TryParse(q[2], NumberStyles.Float, CultureInfo.InvariantCulture, out wox); float.TryParse(q[3], NumberStyles.Float, CultureInfo.InvariantCulture, out woz); }
+                foreach (string line in File.ReadAllLines(file))
+                {
+                    string[] c = line.Split('\t');
+                    float x, y, z;
+                    if (c.Length >= 3 && float.TryParse(c[0], NumberStyles.Float, CultureInfo.InvariantCulture, out x) && float.TryParse(c[1], NumberStyles.Float, CultureInfo.InvariantCulture, out y) && float.TryParse(c[2], NumberStyles.Float, CultureInfo.InvariantCulture, out z))
+                        pts.Add(L(x + wox, y, z + woz));
+                }
+                Traverse.Create(me).Field("m_debugFly").SetValue(false);
+                me.SetGhostMode(false);
+                if (GameCamera.instance != null) GameCamera.instance.enabled = true;
+                foreach (Renderer r in me.GetComponentsInChildren<Renderer>(true)) r.enabled = true;
+                PlayerController pc = me.GetComponent<PlayerController>();
+                if (pc != null) pc.enabled = false; // (its own feet, steered here: the controller would set them still with no keys pressed)
+                Vector3 start = pts[0];
+                start.y = Mathf.Max(GroundY(start, sea), sea) + 0.2f;
+                me.TeleportTo(start, Quaternion.LookRotation(pts[1] - pts[0]), false);
+                yield return new WaitForSecondsRealtime(5f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "h_walk_start.png"));
+                float began = Time.time, highest = me.transform.position.y;
+                int reached = 0, falls = 0;
+                bool stuck = false;
+                for (int k = 1; k < pts.Count && !stuck; k++)
+                {
+                    float until = Time.time + 9f;
+                    while (true)
+                    {
+                        Vector3 to = pts[k] - me.transform.position;
+                        Vector3 flat = new Vector3(to.x, 0f, to.z);
+                        if (flat.magnitude < 0.7f && Mathf.Abs(to.y) < 1.6f) break;
+                        if (Time.time > until) { stuck = true; break; }
+                        // (the game's own walking: "forward held", the way its controller says it, every physics step;
+                        // the move direction set straight was overwritten, tour 3 of the pillar stood still)
+                        me.SetLookDir(flat.normalized, 0f);
+                        Drive(me, new Vector3(0f, 0f, 1f));
+                        highest = Mathf.Max(highest, me.transform.position.y);
+                        if (highest - me.transform.position.y > 2f) { falls++; highest = me.transform.position.y; note("walk: FELL at point " + k + ", now " + (me.transform.position.y - sea).ToString("F1") + " m over the sea"); }
+                        yield return new WaitForFixedUpdate();
+                    }
+                    if (!stuck) reached = k;
+                    if (k == pts.Count / 2) ScreenCapture.CaptureScreenshot(Path.Combine(dir, "h_walk_half.png"));
+                }
+                Drive(me, Vector3.zero);
+                yield return new WaitForSecondsRealtime(1.5f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "h_walk_end.png"));
+                note("walk: " + reached + " of " + (pts.Count - 1) + " points in " + (Time.time - began).ToString("F0") + " s" + (stuck ? ", STUCK before point " + (reached + 1) + " at " + (me.transform.position.y - sea).ToString("F1") + " m over the sea, " + Utils.DistanceXZ(me.transform.position, pts[reached + 1]).ToString("F1") + " m from it" : ", all the way") + "; " + falls + " falls; ends " + (me.transform.position.y - sea).ToString("F1") + " m over the sea");
+                yield return new WaitForSecondsRealtime(1f);
+                // what lies there to pick up, picked as a player does: looked at (the first thing on the line from the
+                // eyes), then the game's own use
+                int interactMask = Traverse.Create(me).Field("m_interactMask").GetValue<int>();
+                foreach (Pickable p in Object.FindObjectsByType<Pickable>(FindObjectsSortMode.None))
+                {
+                    if (Vector3.Distance(p.transform.position, me.transform.position) > 3.5f) continue;
+                    Vector3 eye = me.GetEyePoint(), aim = p.transform.position + Vector3.up * 0.05f;
+                    me.SetLookDir((aim - eye).normalized, 0f);
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    RaycastHit[] hits = Physics.RaycastAll(eye, (aim - eye).normalized, 4f, interactMask, QueryTriggerInteraction.Ignore);
+                    System.Array.Sort(hits, (h1, h2) => h1.distance.CompareTo(h2.distance));
+                    GameObject first = null;
+                    foreach (RaycastHit h in hits) if (h.collider.GetComponentInParent<Player>() == null) { first = h.collider.gameObject; break; }
+                    bool seen = first != null && first.GetComponentInParent<Pickable>() == p;
+                    int before = me.GetInventory().CountItems(null);
+                    if (seen) Traverse.Create(me).Method("Interact", new[] { typeof(GameObject), typeof(bool), typeof(bool) }).GetValue(first, false, false);
+                    yield return new WaitForSecondsRealtime(1.5f);
+                    note("pick: " + Utils.GetPrefabName(p.gameObject) + " " + Vector3.Distance(p.transform.position, me.transform.position).ToString("F1") + " m off: " + (seen ? "looked at" : "the line meets " + (first != null ? first.transform.root.name + "/" + first.name : "nothing")) + "; " + (me.GetInventory().CountItems(null) > before ? "picked, the inventory " + before + " -> " + me.GetInventory().CountItems(null) : "NOT picked"));
+                }
+                // and a chest there, opened as a player opens one: looked at, the game's use
+                foreach (Container k in Object.FindObjectsByType<Container>(FindObjectsSortMode.None))
+                {
+                    if (Vector3.Distance(k.transform.position, me.transform.position) > 3.5f) continue;
+                    Vector3 eye = me.GetEyePoint(), aim = k.transform.position + Vector3.up * 0.35f;
+                    me.SetLookDir((aim - eye).normalized, 0f);
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    RaycastHit[] hits = Physics.RaycastAll(eye, (aim - eye).normalized, 4f, interactMask, QueryTriggerInteraction.Ignore);
+                    System.Array.Sort(hits, (h1, h2) => h1.distance.CompareTo(h2.distance));
+                    GameObject first = null;
+                    foreach (RaycastHit h in hits) if (h.collider.GetComponentInParent<Player>() == null) { first = h.collider.gameObject; break; }
+                    bool seen = first != null && first.GetComponentInParent<Container>() == k;
+                    if (seen) Traverse.Create(me).Method("Interact", new[] { typeof(GameObject), typeof(bool), typeof(bool) }).GetValue(first, false, false);
+                    yield return new WaitForSecondsRealtime(1.5f);
+                    bool opened = InventoryGui.IsVisible();
+                    if (opened) ScreenCapture.CaptureScreenshot(Path.Combine(dir, "h_chest_open.png"));
+                    yield return new WaitForSecondsRealtime(0.8f);
+                    note("chest: " + Utils.GetPrefabName(k.gameObject) + " " + Vector3.Distance(k.transform.position, me.transform.position).ToString("F1") + " m off: " + (seen ? "looked at" : "the line meets " + (first != null ? first.transform.root.name + "/" + first.name : "nothing")) + "; " + (opened ? "opened, " + k.GetInventory().NrOfItems() + " things in it" : "NOT opened"));
+                    if (InventoryGui.instance != null) InventoryGui.instance.Hide();
+                }
+                // and the nest from beside it, where the player stands
+                if (GameCamera.instance != null) GameCamera.instance.enabled = false;
+                Vector3 nest = pts[pts.Count - 1];
+                yield return Shot(dir, note, "h_nest_a", nest + new Vector3(3.5f, 2.6f, 2.5f), nest);
+                yield return Shot(dir, note, "h_nest_b", nest + new Vector3(-3f, 1.8f, -3.2f), nest);
+                yield return Shot(dir, note, "h_view_down", nest + new Vector3(0.5f, 1.5f, 0.5f), nest + new Vector3(8f, -20f, 8f));
+                if (pc != null) pc.enabled = true;
+            }
+            // The leap (the user's choice: from the top into the sea, 2026-12-20): "leap:x:y:z:deg" - the player set down at
+            // (x, height over the sea, z), no god's protection, walks on the way deg (a compass's) off whatever they stand
+            // on and down: their health before and after, where they come down (in the water?), how far they fell.
+            for (int i = 3; i < w.Length; i++)
+            {
+                string[] q = w[i].Split(':');
+                float lx, ly, lz, ldeg;
+                if (q.Length < 5 || q[0] != "leap" || !float.TryParse(q[1], NumberStyles.Float, CultureInfo.InvariantCulture, out lx) || !float.TryParse(q[2], NumberStyles.Float, CultureInfo.InvariantCulture, out ly) || !float.TryParse(q[3], NumberStyles.Float, CultureInfo.InvariantCulture, out lz) || !float.TryParse(q[4], NumberStyles.Float, CultureInfo.InvariantCulture, out ldeg)) continue;
+                Traverse.Create(me).Field("m_debugFly").SetValue(false);
+                me.SetGhostMode(false);
+                if (GameCamera.instance != null) GameCamera.instance.enabled = true;
+                foreach (Renderer r in me.GetComponentsInChildren<Renderer>(true)) r.enabled = true;
+                PlayerController lpc = me.GetComponent<PlayerController>();
+                if (lpc != null) lpc.enabled = false;
+                Vector3 way = isle.rotation * new Vector3(Mathf.Sin(ldeg * Mathf.Deg2Rad), 0f, Mathf.Cos(ldeg * Mathf.Deg2Rad));
+                me.TeleportTo(L(lx, ly + 0.2f, lz), Quaternion.LookRotation(way), false);
+                yield return new WaitForSecondsRealtime(5f);
+                me.SetGodMode(false);
+                me.SetHealth(me.GetMaxHealth());
+                yield return new WaitForSecondsRealtime(0.5f);
+                float hp0 = me.GetHealth(), top = me.transform.position.y;
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "i_leap_before.png"));
+                float until = Time.time + 12f;
+                bool wet = false;
+                while (Time.time < until && !wet)
+                {
+                    me.SetLookDir(way, 0f);
+                    Drive(me, new Vector3(0f, 0f, 1f));
+                    if (me.InWater()) wet = true;
+                    yield return new WaitForFixedUpdate();
+                }
+                Drive(me, Vector3.zero);
+                yield return new WaitForSecondsRealtime(2.5f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "i_leap_after.png"));
+                float depth = sea - GroundY(me.transform.position, sea - 50f);
+                note("leap: from " + (top - sea).ToString("F1") + " m over the sea; " + (wet ? "came down in the water, " + depth.ToString("F1") + " m deep there" : "did NOT reach the water") + "; health " + hp0.ToString("F0") + " -> " + me.GetHealth().ToString("F0") + (me.GetHealth() < hp0 - 0.5f ? " (HURT)" : " (unhurt)") + "; " + Utils.DistanceXZ(me.transform.position, L(lx, 0f, lz)).ToString("F1") + " m out from where it started");
+                me.SetGodMode(true);
+                me.SetHealth(me.GetMaxHealth());
+                if (lpc != null) lpc.enabled = true;
             }
             // Real use (the checklist): "open:x:z" - the player walks up to the container nearest (x, z) from the isle's
             // middle, as one would, and stands there looking at it: what the game offers under the crosshair, and opening it.
@@ -316,6 +503,18 @@ namespace IslandsOfValheim
             }
         }
 
+        // The player's controls as its controller gives them (Player.SetControls: the move as keys held, relative to where
+        // it looks; nothing else pressed).
+        static System.Reflection.MethodInfo setControls;
+        static void Drive(Player me, Vector3 move)
+        {
+            if (setControls == null) setControls = AccessTools.Method(typeof(Player), "SetControls");
+            System.Reflection.ParameterInfo[] ps = setControls.GetParameters();
+            object[] args = new object[ps.Length];
+            for (int i = 0; i < ps.Length; i++) args[i] = ps[i].ParameterType == typeof(Vector3) ? (object)move : ps[i].ParameterType == typeof(bool) ? (object)false : null;
+            setControls.Invoke(me, args);
+        }
+
         // The ground (the game's terrain or our isle's mesh, not a piece) under a point; below the sea if none.
         static float GroundY(Vector3 p, float none)
         {
@@ -344,7 +543,7 @@ namespace IslandsOfValheim
                 if (!done.Add(top.gameObject)) continue;
                 Bounds b = new Bounds(r.bounds.center, Vector3.zero);
                 foreach (Renderer o in top.GetComponentsInChildren<Renderer>()) if (o.enabled && !(o is ParticleSystemRenderer)) b.Encapsulate(o.bounds);
-                if (b.size.y > 12f) continue; // (a tree)
+                if (b.size.y > 12f) { note("  tall: " + Utils.GetPrefabName(top.gameObject) + " stands at " + (top.position.y - sea).ToString("F3") + " over the sea, its top " + (b.max.y - sea).ToString("F2")); continue; } // (a tree, a pillar: told where it stands)
                 seen++;
                 float worst = 0f;
                 Vector3 ex = b.extents * 0.8f;

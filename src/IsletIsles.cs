@@ -76,6 +76,93 @@ namespace IslandsOfValheim
             // was beached, a cliff to the west. The fishermen left in haste: nets still hang, the hearth still smoulders, their boat
             // lies overturned on the beach with their sea chest under it; greydwarfs pick over what's left.
             Isles.Add(new IsleDesign { Tier = meadows, Number = 1, Radius = 17f, Plateau = 7.5f, Height = 2.6f, StretchX = 1.12f, StretchZ = 0.92f, CliffDeg = 200f, CoveDeg = 20f });
+            // 2. The eagle pillar (the idea list's sixth): a lone, slender, sheer stone pillar out of the sea on a low reef, a
+            // great nest on its top; the climb up to it, and in the nest what the birds have gathered (coins, amber).
+            Isles.Add(new IsleDesign { Tier = meadows, Number = 2, Radius = 19f, Plateau = 9f, Height = 1.6f, StretchX = 1.1f, StretchZ = 0.95f, CliffDeg = 165f, CoveDeg = 340f });
+            // (the shape's angles from +x towards +z, as the old islets': its cliff on the west-north-west, its bay on the
+            // east-south-east; the pillar's from +z towards +x, as a compass)
+            // (its pillar: the game's HeathRockPillar, 0.7, 0.55, 0.7; its walkway and nest our model fitted to it, measured in
+            // the game: models/eaglepillar.py)
+        }
+
+        // The isles' own things that are prefabs (made with the items and creatures, when the game takes its networked
+        // prefabs: made with the places, later, the game never knew them, and the eagle pillar's nest stood empty, tour 12):
+        // what lies about to pick up, and the sea chest (after the islets' chests, before their loot multiplier).
+        internal static void RegisterIsleThings()
+        {
+            RegisterFind("IoV_Pickable_NestCoins", "Coins", 25);
+            RegisterFind("IoV_Pickable_NestAmber", "Amber", 1);
+            RegisterFind("IoV_Pickable_NestAmberPearl", "AmberPearl", 1);
+            RegisterFind("IoV_Pickable_Feathers", "Feathers", 3);
+            RegisterSeaChest();
+        }
+
+        // Something the birds (or anyone) left lying, to pick up once: the item itself with its loose-item parts taken off,
+        // so it looks and glints the same (the story's fragments' way, Story.RegisterStoryPickable): the eagle pillar's
+        // nest's coins and amber.
+        static void RegisterFind(string name, string item, int amount)
+        {
+            if (PrefabManager.Instance.GetPrefab(name) != null) return;
+            GameObject itemPrefab = PrefabManager.Instance.GetPrefab(item);
+            if (itemPrefab == null) { Plugin.Log.LogWarning("Isle find " + name + ": no " + item + " in the game"); return; }
+            GameObject go = PrefabManager.Instance.CreateClonedPrefab(name, item);
+            foreach (Floating floating in go.GetComponentsInChildren<Floating>(true)) Object.DestroyImmediate(floating);
+            foreach (ItemDrop drop in go.GetComponentsInChildren<ItemDrop>(true)) Object.DestroyImmediate(drop);
+            foreach (ZSyncTransform sync in go.GetComponentsInChildren<ZSyncTransform>(true)) Object.DestroyImmediate(sync);
+            foreach (Rigidbody body in go.GetComponentsInChildren<Rigidbody>(true)) Object.DestroyImmediate(body);
+            ZNetView nview = go.GetComponent<ZNetView>();
+            if (nview != null) nview.m_persistent = true;
+            Pickable pickable = go.AddComponent<Pickable>();
+            pickable.m_itemPrefab = itemPrefab;
+            pickable.m_amount = amount;
+            pickable.m_dontScale = true;
+            pickable.m_respawnTimeMinutes = 0f;
+            pickable.m_defaultEnabled = true;
+            pickable.m_useInteractAnimation = true;
+            GameObject source = PrefabManager.Instance.GetPrefab("Pickable_Flint");
+            Pickable vanilla = source != null ? source.GetComponent<Pickable>() : null;
+            if (vanilla != null) pickable.m_pickEffector = vanilla.m_pickEffector;
+            PrefabManager.Instance.AddPrefab(new CustomPrefab(go, false));
+        }
+
+        // The sea chest ("Deniz sandığı", models/seachest.py; the user's choice for the hidden treasure, 2026-12-17): the
+        // game's treasure chest as the islets have it (IoV's Meadows copy: its loot, its opening) in our look, the game's
+        // look and what you bumped into of it taken off, a box of ours to bump into and to look at it by. Its loot is the
+        // Meadows treasure's for now: the lists are the user's choice, after the designs.
+        internal const string SeaChest = "IoV_SeaChest_Meadows";
+        static void RegisterSeaChest()
+        {
+            if (PrefabManager.Instance.GetPrefab(SeaChest) != null) return;
+            GameObject basis = PrefabManager.Instance.GetPrefab("IoV_TreasureChest_Meadows");
+            GameObject look = Models.Placed("seachest");
+            if (basis == null || look == null) { Plugin.Log.LogWarning("Sea chest: no " + (basis == null ? "IoV_TreasureChest_Meadows" : "seachest model in the bundle") + "; the isles keep the game's chest"); return; }
+            GameObject go = PrefabManager.Instance.CreateClonedPrefab(SeaChest, basis);
+            int layer = go.layer;
+            foreach (Collider c in go.GetComponentsInChildren<Collider>(true)) if (!c.isTrigger) { layer = c.gameObject.layer; break; }
+            foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true)) if (r is MeshRenderer || r is SkinnedMeshRenderer) Object.DestroyImmediate(r);
+            foreach (MeshFilter f in go.GetComponentsInChildren<MeshFilter>(true)) Object.DestroyImmediate(f);
+            foreach (LODGroup lod in go.GetComponentsInChildren<LODGroup>(true)) Object.DestroyImmediate(lod);
+            foreach (Collider c in go.GetComponentsInChildren<Collider>(true)) if (!c.isTrigger) Object.DestroyImmediate(c);
+            GameObject made = Object.Instantiate(look, go.transform, false);
+            made.name = "IoV_Model_seachest";
+            IsleProps.Prepare(made, "seachest", SeaChest, layer);
+            Bounds b = new Bounds();
+            bool any = false;
+            foreach (MeshFilter f in made.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (f.sharedMesh == null) continue;
+                Bounds mb = f.sharedMesh.bounds;
+                foreach (Vector3 corner in new[] { mb.min, mb.max, new Vector3(mb.min.x, mb.min.y, mb.max.z), new Vector3(mb.max.x, mb.max.y, mb.min.z) })
+                {
+                    Vector3 p = go.transform.InverseTransformPoint(f.transform.TransformPoint(corner));
+                    if (!any) { b = new Bounds(p, Vector3.zero); any = true; } else b.Encapsulate(p);
+                }
+            }
+            BoxCollider box = made.AddComponent<BoxCollider>();
+            box.center = made.transform.InverseTransformPoint(go.transform.TransformPoint(b.center));
+            box.size = b.size;
+            PrefabManager.Instance.AddPrefab(new CustomPrefab(go, false));
+            Plugin.Debug("Sea chest: " + b.size.ToString("F2") + " on layer " + LayerMask.LayerToName(layer));
         }
 
         // How many islets a world gets, in percent of the designs' own counts (the server's; read when a world is made).
@@ -269,7 +356,7 @@ namespace IslandsOfValheim
         internal static Vector3 At(IsleDesign d, IsletBuilder.DraftEntry e, Vector3 pos, Quaternion rot)
         {
             Vector3 p = pos + rot * new Vector3(e.X, 0f, e.Z);
-            p.y = pos.y + d.GroundAt(e.X, e.Z) + e.Above;
+            p.y = float.IsNaN(e.AboveSea) ? pos.y + d.GroundAt(e.X, e.Z) + e.Above : pos.y + e.AboveSea; // (the location's height is the sea's)
             return p;
         }
 
@@ -419,7 +506,7 @@ namespace IslandsOfValheim
     // Things of our own for the isles, from our models (the game has no fishing net): made once from the bundle, kept
     // asleep, copied by the builders as static things. Their parts drawn in their model's painted picture if it has one
     // (models/_paint.py), else in the plain colours their model gives them; a part named Col or Col_* is what you bump
-    // into (a box), never drawn; a part named *_hit is drawn and bumped into as it is (its own mesh: the boat's hull, open
+    // into (a box), never drawn; a part named *_col is bumped into as its own mesh, never drawn; a part named *_hit is drawn and bumped into as it is (its own mesh: the boat's hull, open
     // underneath, so the chest under it can be reached).
     static class IsleProps
     {
@@ -428,6 +515,9 @@ namespace IslandsOfValheim
             { "IoV_Prop_FishNet", "fishnet" },
             { "IoV_Prop_Rowboat", "rowboat" },     // (overturned, propped on a log, an oar by it: the sea chest goes under its raised side)
             { "IoV_Prop_FishRack", "fishrack" },
+            { "IoV_Prop_EaglePillar", "eaglepillar" },
+            { "IoV_Prop_EggBasket", "eggbasket" },    // (the egg-gatherers' basket of the eagle's eggs)
+            { "IoV_Prop_RopeCoil", "ropecoil" }, // (the eagle pillar's walkway and nest, fitted to its rock: placed at its axis, at the sea)
         };
         static readonly Dictionary<string, GameObject> made = new Dictionary<string, GameObject>();
         static readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
@@ -435,30 +525,71 @@ namespace IslandsOfValheim
 
         internal static bool Is(string name) { return name != null && models.ContainsKey(name); }
 
-        internal static GameObject Get(string name)
+        // A part named Wood*: the game's own wood (wood_pole2's material) with our wood picture (the lighthouse's
+        // timbers'), 2 m to it, tiled, its own flatness for the game's bumps; tinted by the part's colour against the
+        // planks' (models/eaglepillar.py: its wood unwrapped in metres). Null if the game's wood can't be had.
+        static Material woodBase;
+        static Material Wood(string model, string part, Models.Look look)
         {
-            GameObject go;
-            if (made.TryGetValue(name, out go)) return go;
-            made[name] = null;
-            string model = models[name];
-            GameObject source = Models.Placed(model);
-            if (source == null) { Plugin.Log.LogWarning("Isle prop " + name + ": no model " + model + " in the bundle"); return null; }
-            if (asleep == null)
+            if (woodBase == null)
             {
-                GameObject holder = new GameObject("IoV_IsleProps");
-                holder.SetActive(false);
-                Object.DontDestroyOnLoad(holder);
-                asleep = holder.transform;
+                GameObject piece = PrefabManager.Instance.GetPrefab("wood_pole2");
+                Material from = null;
+                if (piece != null)
+                    foreach (MeshRenderer pr in piece.GetComponentsInChildren<MeshRenderer>(true))
+                        if (pr.sharedMaterial != null && pr.sharedMaterial.mainTexture != null && !pr.name.ToLowerInvariant().Contains("snow")) { from = pr.sharedMaterial; break; }
+                if (from == null) { Plugin.Log.LogWarning("Isle props: no wood material on wood_pole2; plain colours"); return null; }
+                woodBase = new Material(from);
+                woodBase.name = "IoV_IsleWood";
+                Texture2D own = Models.Texture("lighthouse_wood_tex");
+                if (own != null)
+                {
+                    woodBase.mainTexture = own;
+                    woodBase.mainTextureScale = new Vector2(0.5f, 0.5f);
+                    woodBase.mainTextureOffset = Vector2.zero;
+                    if (woodBase.HasProperty("_BumpMap")) woodBase.SetTexture("_BumpMap", Texture2D.normalTexture);
+                    woodBase.DisableKeyword("_NORMALMAP");
+                    woodBase.DisableKeyword("_PARALLAXMAP");
+                }
+                if (woodBase.HasProperty("_Cutoff")) woodBase.SetFloat("_Cutoff", 0f);
+                woodBase.DisableKeyword("_ALPHATEST_ON");
             }
-            go = Object.Instantiate(source, asleep, false);
-            go.name = name;
+            Material m = new Material(woodBase);
+            m.name = "IoV_" + model + "_" + part;
+            Color tint = new Color(Mathf.Clamp(look.Colour.r / 0.47f, 0.5f, 1.3f), Mathf.Clamp(look.Colour.g / 0.37f, 0.5f, 1.3f), Mathf.Clamp(look.Colour.b / 0.26f, 0.5f, 1.3f));
+            if (m.HasProperty("_Color")) m.SetColor("_Color", m.GetColor("_Color") * tint);
+            return m;
+        }
+
+        // A model's parts made ready (as for the isles' props, above): their materials, what stops you, every part on
+        // the layer given. The sea chest's look on the game's chest too.
+        internal static void Prepare(GameObject go, string model, string name, int layer)
+        {
             Dictionary<string, Models.Look> looks = Models.LooksOf(model);
             Texture2D painted = Models.Texture(model + "_tex");
-            int solid = LayerMask.NameToLayer("static_solid");
             foreach (MeshRenderer r in go.GetComponentsInChildren<MeshRenderer>(true))
             {
                 string part = r.gameObject.name;
                 MeshFilter filter = r.GetComponent<MeshFilter>();
+                if (part.EndsWith("Mark") && filter != null && filter.sharedMesh != null)
+                {
+                    // (a place the game needs, never drawn: the eagle pillar's nest; an empty there, by its name)
+                    Vector3 at = go.transform.InverseTransformPoint(r.transform.TransformPoint(filter.sharedMesh.bounds.center));
+                    GameObject mark = new GameObject(part);
+                    mark.transform.SetParent(go.transform, false);
+                    mark.transform.localPosition = at;
+                    Object.DestroyImmediate(r.gameObject);
+                    continue;
+                }
+                if (part.EndsWith("_col") && filter != null && filter.sharedMesh != null)
+                {
+                    // (a shape you walk on or bump into as it is, never drawn: the eagle pillar's walkway, its railing)
+                    if (!filter.sharedMesh.isReadable) Plugin.Log.LogWarning("Isle prop " + name + ": its part " + part + " is not readable; nothing stops you at it");
+                    r.gameObject.AddComponent<MeshCollider>().sharedMesh = filter.sharedMesh;
+                    Object.DestroyImmediate(r);
+                    Object.DestroyImmediate(filter);
+                    continue;
+                }
                 if (part == "Col" || part.StartsWith("Col_"))
                 {
                     if (filter != null && filter.sharedMesh != null)
@@ -477,6 +608,8 @@ namespace IslandsOfValheim
                 {
                     Models.Look look;
                     if (!looks.TryGetValue(part, out look)) { look.Colour = new Color(0.5f, 0.45f, 0.4f); look.Gloss = 0.05f; }
+                    m = part.StartsWith("Wood") ? Wood(model, part, look) : null;
+                    if (m != null) { materials[key] = m; r.sharedMaterial = m; continue; }
                     m = Models.PlainMaterial("IoV_" + model + "_" + part, look);
                     if (painted != null)
                     {
@@ -494,11 +627,62 @@ namespace IslandsOfValheim
                 }
                 r.sharedMaterial = m;
             }
-            foreach (Transform t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = solid;
+            foreach (Transform t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
+        }
+
+        internal static GameObject Get(string name)
+        {
+            GameObject go;
+            if (made.TryGetValue(name, out go)) return go;
+            made[name] = null;
+            string model = models[name];
+            GameObject source = Models.Placed(model);
+            if (source == null) { Plugin.Log.LogWarning("Isle prop " + name + ": no model " + model + " in the bundle"); return null; }
+            if (asleep == null)
+            {
+                GameObject holder = new GameObject("IoV_IsleProps");
+                holder.SetActive(false);
+                Object.DontDestroyOnLoad(holder);
+                asleep = holder.transform;
+            }
+            go = Object.Instantiate(source, asleep, false);
+            go.name = name;
+            Prepare(go, model, name, LayerMask.NameToLayer("static_solid"));
+            Transform nest = go.transform.Find("NestMark");
+            if (nest != null) go.AddComponent<IsleEagleEye>().Nest = nest.localPosition;
             made[name] = go;
             return go;
         }
     }
+    // The eagle's eye (the user's choice, 2026-12-20): who comes into the eagle pillar's nest sees far over the sea from
+    // up there: their map's fog lifts 500 m round it, and they're told so. Each player for themselves (the map is
+    // theirs); once a visit. On the pillar's walkway-and-nest prop, its nest at Nest (the model's NestMark).
+    class IsleEagleEye : MonoBehaviour
+    {
+        internal Vector3 Nest;
+        const float Radius = 500f;
+        static readonly System.Reflection.MethodInfo explore = AccessTools.Method(typeof(Minimap), "Explore", new[] { typeof(Vector3), typeof(float) });
+        float next;
+        bool inside;
+
+        void Update()
+        {
+            if (Time.time < next) return;
+            next = Time.time + 0.5f;
+            Player me = Player.m_localPlayer;
+            if (me == null || Minimap.instance == null) return;
+            Vector3 n = transform.TransformPoint(Nest), p = me.transform.position;
+            bool now = Utils.DistanceXZ(p, n) < 2.2f && p.y > n.y - 0.7f && p.y < n.y + 3f;
+            if (now && !inside)
+            {
+                if (explore != null) explore.Invoke(Minimap.instance, new object[] { n, Radius });
+                me.Message(MessageHud.MessageType.Center, "$iov_eagle_eye");
+                Plugin.Debug("The eagle's eye: the map round " + n.ToString("F0") + " opened, " + Radius + " m");
+            }
+            inside = now;
+        }
+    }
+
     // One budget a frame for every islet's static things (a fast ship loads several at once).
     class IsleQueue : MonoBehaviour
     {

@@ -27,7 +27,8 @@ namespace IslandsOfValheim
             internal string Kind = "", Prefab = "", Source = "", Group = "";
             internal float X, Z, Above, Radius;
             internal float Chance = 1f; // below 1: on some islets only (RandomSpawn)
-            internal float Fuel = -1f;  // (3.0.0's isles) a fire's fuel as it's made: burning, burning down, out at last
+            internal float Fuel = -1f;
+            internal float AboveSea = float.NaN; // (3.0.0's isles) its height over the sea instead, for a thing fitted to a rock measured so (the eagle pillar's climb)  // (3.0.0's isles) a fire's fuel as it's made: burning, burning down, out at last
             internal Quaternion Rot = Quaternion.identity;
             internal Vector3 Scale = Vector3.one;
 
@@ -70,6 +71,7 @@ namespace IslandsOfValheim
                     e.Group = Field(f, "group");
                     e.Radius = Number(f, "radius", 0f);
                     e.Fuel = Number(f, "fuel", -1f);
+                    e.AboveSea = Number(f, "aboveSea", float.NaN);
                     list.Add(e);
                 }
             }

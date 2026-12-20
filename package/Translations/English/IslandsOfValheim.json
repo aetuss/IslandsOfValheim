@@ -5,6 +5,7 @@
   "iov_pin_islet": "Islet",
   "iov_seachart_found": "The shard points across the sea: an islet is marked on your map.",
   "iov_seachart_none": "The shard stays silent: no islet is left with its treasure still there.",
+  "iov_eagle_eye": "From up here you see far across the sea.",
   "iov_beacon": "Old beacon",
   "iov_beacon_light": "Light it",
   "iov_beacon_or": "{0} or {1}",
