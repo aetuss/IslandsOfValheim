@@ -569,6 +569,13 @@ namespace IslandsOfValheim
                     float g = Mathf.Max(GroundY(c, sea), sea - 0.3f);
                     worst = Mathf.Max(worst, b.min.y - g);
                 }
+                // (12-22: touching something at one corner had passed for standing: the user found the bench, the wood and the
+                // net that hung by the other end. Each foot corner of a thing of ours is felt for what is under it.)
+                if (!IsleVanilla.Made.Contains(top.gameObject) && !System.Text.RegularExpressions.Regex.IsMatch(what, "Bush|shrub|Beech|Birch|Oak|Fir|Rasp|Pickable|^[Rr]ock|stone$|highstone|widestone|wood_floor|wood_pole2|SmokeBall|Seagal|Crow|Fishing|Spawner"))
+                {
+                    float hang = Corners(top, sea);
+                    if (hang > 0.22f) { bad++; note("  HANGS " + hang.ToString("F2") + " m at a corner: " + what + " at " + (Quaternion.Inverse(turn) * (b.center - centre)).ToString("F1")); continue; }
+                }
                 if (worst <= 0.12f || what == "SmokeBall") continue;
                 // (over the ground, but does it touch anything? a stone in a wall, a crate on planks: held. Nothing of
                 // another's within 6 cm of its box: it floats, as the hall chest did, 12-21)
@@ -580,6 +587,35 @@ namespace IslandsOfValheim
                 note("  FLOATS " + worst.ToString("F2") + " m: " + what + " at " + (Quaternion.Inverse(turn) * (b.center - centre)).ToString("F1"));
             }
             note("gaps: " + bad + " of " + seen + " things float; " + leaning + " more off the ground stand on or against something");
+        }
+
+        // The most any foot corner of a thing hangs over what is under it (ground or anything solid not its own).
+        static float Corners(Transform top, float sea)
+        {
+            Bounds b = new Bounds();
+            bool any = false;
+            foreach (MeshFilter f in top.GetComponentsInChildren<MeshFilter>())
+            {
+                Renderer r = f.GetComponent<Renderer>();
+                if (f.sharedMesh == null || r == null || !r.enabled) continue;
+                Bounds m = f.sharedMesh.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 p = top.InverseTransformPoint(f.transform.TransformPoint(m.center + Vector3.Scale(m.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1))));
+                    if (!any) { b = new Bounds(p, Vector3.zero); any = true; } else b.Encapsulate(p);
+                }
+            }
+            if (!any) return 0f;
+            float most = 0f;
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 foot = top.TransformPoint(new Vector3(b.center.x + b.extents.x * ((i & 1) == 0 ? -0.8f : 0.8f), b.min.y, b.center.z + b.extents.z * ((i & 2) == 0 ? -0.8f : 0.8f)));
+                float under = GroundY(foot, sea - 3f); // (a foot sunk in the ground: the ground over it)
+                foreach (RaycastHit h in Physics.RaycastAll(foot + Vector3.up * 0.6f, Vector3.down, 6f, ~0, QueryTriggerInteraction.Ignore))
+                    if (!h.collider.transform.IsChildOf(top) && h.collider.GetComponentInParent<Character>() == null) under = Mathf.Max(under, h.point.y);
+                most = Mathf.Max(most, foot.y - under);
+            }
+            return most;
         }
 
         static void SetTime(float t)
@@ -812,7 +848,7 @@ namespace IslandsOfValheim
                         if (box == null || Utils.DistanceXZ(box.transform.position, near) > 4f) say("use: no chest near");
                         else
                         {
-                            Vector3 eye = box.transform.position + box.transform.rotation * new Vector3(0f, 1.2f, -2.2f);
+                            Vector3 eye = box.transform.position + box.transform.rotation * new Vector3(0f, 1.2f, 2.2f); // (before its front: +z, its hinge at the back)
                             box.GetComponent<ZNetView>().ClaimOwnership();
                             box.SetInUse(true);
                             yield return new WaitForSecondsRealtime(1.5f);

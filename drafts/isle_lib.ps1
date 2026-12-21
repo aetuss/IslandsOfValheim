@@ -15,7 +15,7 @@ function Turn([double]$x, [double]$y, [double]$z) {
 
 # A thing. -Kind static: never networked (nothing to break or sync); prop/piece/pickable: the game's own object.
 # -Above over the ground there; -Sea over the sea instead. -Tilt x, z degrees. -Size its scale (one number or x, y, z).
-function Put([string]$Prefab, [double]$X, [double]$Z, [double]$Yaw = 0, [double]$Above = 0, [string]$Kind = "prop", $Sea = $null, [double[]]$Tilt = @(0, 0), $Size = $null, [double]$Chance = 1, [string]$Group = "", $Fuel = $null, $Seed = $null) {
+function Put([string]$Prefab, [double]$X, [double]$Z, [double]$Yaw = 0, [double]$Above = 0, [string]$Kind = "prop", $Sea = $null, [double[]]$Tilt = @(0, 0), $Size = $null, [double]$Chance = 1, [string]$Group = "", $Fuel = $null, $Seed = $null, [double]$Fit = 0) {
     $q = Turn $Tilt[0] $Yaw $Tilt[1]
     $s = '{"kind": "' + $Kind + '", "prefab": "' + $Prefab + '", "x": ' + (N $X) + ', "z": ' + (N $Z) + ', "yaw": ' + (N $Yaw) + ', "qx": ' + (N $q[0]) + ', "qy": ' + (N $q[1]) + ', "qz": ' + (N $q[2]) + ', "qw": ' + (N $q[3])
     if ($null -ne $Sea) { $s += ', "aboveSea": ' + (N $Sea) } else { $s += ', "aboveGround": ' + (N $Above) }
@@ -24,9 +24,12 @@ function Put([string]$Prefab, [double]$X, [double]$Z, [double]$Yaw = 0, [double]
     if ($Group -ne "") { $s += ', "group": "' + $Group + '"' }
     if ($null -ne $Fuel) { $s += ', "fuel": ' + (N $Fuel) }
     if ($null -ne $Seed) { $s += ', "seed": ' + $Seed }
+    if ($Fit -gt 0) { $s += ', "fit": ' + (N $Fit) }
     $script:Lines.Add($s + '}')
 }
 function Fixed([string]$Prefab, [double]$X, [double]$Z, [double]$Yaw = 0, [double]$Above = 0, $Sea = $null, [double[]]$Tilt = @(0, 0), $Size = $null) { Put $Prefab $X $Z $Yaw $Above "static" $Sea $Tilt $Size }
+# The game's own thing, itself even in a core (it breaks, burns, hurts), laid on the ground as the ground lies.
+function Real([string]$Prefab, [double]$X, [double]$Z, [double]$Yaw = 0, [double]$Above = 0, [double]$Fit = 0, $Fuel = $null) { Put $Prefab $X $Z $Yaw $Above "real" -Fuel $Fuel -Fit $Fit }
 function Heart([string]$Location, [double]$X, [double]$Z, [double]$Yaw = 0, [double]$Above = 0, [int]$Seed = 0) { Put $Location $X $Z $Yaw $Above "vanilla" -Seed $Seed }
 function Core([double]$X, [double]$Z, [double]$Radius) { $script:Lines.Add('{"kind": "marker", "prefab": "CORE", "x": ' + (N $X) + ', "z": ' + (N $Z) + ', "radius": ' + (N $Radius) + '}') }
 
@@ -51,10 +54,10 @@ function Rand([double]$From, [double]$To) { return $From + $script:Rng.NextDoubl
 
 # A handful of stones and bushes that lie together, as the sea and the wind leave them: one big, a few small by it.
 function Cluster([double]$X, [double]$Z, [string]$Big = "Rock_3", [double]$Scale = 1, [int]$Small = 3, [string]$Bush = "") {
-    Fixed $Big $X $Z (Rand 0 360) (-0.55 * $Scale) -Tilt @((Rand -12 12), (Rand -12 12)) -Size $Scale
+    Put $Big $X $Z (Rand 0 360) (-0.55 * $Scale) -Tilt @((Rand -12 12), (Rand -12 12)) -Size $Scale
     for ($i = 0; $i -lt $Small; $i++) {
         $a = Rand 0 6.283; $r = (Rand 1.1 2.1) * $Scale; $k = (Rand 0.3 0.65) * $Scale
-        Fixed "Rock_4" ($X + [Math]::Cos($a) * $r) ($Z + [Math]::Sin($a) * $r) (Rand 0 360) (-0.4 * $k) -Tilt @((Rand -15 15), (Rand -15 15)) -Size $k
+        Put "Rock_4" ($X + [Math]::Cos($a) * $r) ($Z + [Math]::Sin($a) * $r) (Rand 0 360) (-0.4 * $k) -Tilt @((Rand -15 15), (Rand -15 15)) -Size $k
     }
     if ($Bush -ne "") { $a = Rand 0 6.283; Put $Bush ($X + [Math]::Cos($a) * 1.7 * $Scale) ($Z + [Math]::Sin($a) * 1.7 * $Scale) (Rand 0 360) }
 }

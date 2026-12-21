@@ -19,6 +19,7 @@ namespace IslandsOfValheim
     // - What belongs to the game's world, not to an isle, is left out: way-stones, altars, traders, dungeon makers, mist.
     static class IsleVanilla
     {
+        internal static readonly HashSet<GameObject> Made = new HashSet<GameObject>(); // (the live tour's floating check is of our own things)
         // Left out wherever they are: the game's world's things, and the Mistlands' mist (pink clouds over the sea).
         static bool Unwanted(Transform t)
         {
@@ -137,6 +138,9 @@ namespace IslandsOfValheim
                     if (ghost) ZNetView.StartGhostInit();
                     GameObject go = Object.Instantiate(part.gameObject, at, r);
                     if (!go.activeSelf) go.SetActive(true);
+#if IOV_DEV
+                    Made.Add(go);
+#endif
                     IsletBuilder.FixShadersOf(go, e.Prefab); // (some of the game's structures' materials draw pink outside their own bundle: pointed at the loaded shader)
                     ZNetView view = go.GetComponent<ZNetView>();
                     ZDO zdo = view != null ? view.GetZDO() : null;
@@ -223,6 +227,9 @@ namespace IslandsOfValheim
             IsletBuilder.FixShadersOf(go, w.Entry.Prefab);
             go.transform.localScale = Vector3.Scale(go.transform.localScale, LossyIn(p, root.transform));
             built.Add(go);
+#if IOV_DEV
+            Made.Add(go);
+#endif
             if (w.Next >= w.Steps.Count) { End(w); return false; }
             return true;
         }

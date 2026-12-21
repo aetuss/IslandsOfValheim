@@ -26,6 +26,7 @@ namespace IslandsOfValheim
         {
             internal string Kind = "", Prefab = "", Source = "", Group = "";
             internal float X, Z, Above, Radius;
+            internal float Fit; // (3.0.0's isles) over 0: laid on the slope as it lies, felt this far each way from its middle
             internal float Chance = 1f; // below 1: on some islets only (RandomSpawn)
             internal float Fuel = -1f;
             internal int Variant;               // (3.0.0's isles) one of its design's dressings, 1, 2, 3...; 0 on every one
@@ -77,6 +78,7 @@ namespace IslandsOfValheim
                     e.Chance = Mathf.Clamp01(Number(f, "chance", 1f));
                     e.Group = Field(f, "group");
                     e.Radius = Number(f, "radius", 0f);
+                    e.Fit = Number(f, "fit", 0f);
                     e.Fuel = Number(f, "fuel", -1f);
                     e.AboveSea = Number(f, "aboveSea", float.NaN);
                     e.Variant = Mathf.RoundToInt(Number(f, "variant", 0f));

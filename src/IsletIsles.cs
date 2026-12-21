@@ -471,7 +471,8 @@ namespace IslandsOfValheim
                 bool networked = prefab.GetComponent<ZNetView>() != null;
                 // a building piece in a core: a static copy, its scripts off (nothing to break, take down or sync); what
                 // is used (a chest, a door, a fire, a pickable, a spawner) stays itself
-                if (networked && d.InCore(e.X, e.Z) && IsStructure(prefab)) { networked = false; kept++; }
+                // (kind "real": itself even in a core: what looks as if it breaks does, 12-22)
+                if (networked && e.Kind != "real" && d.InCore(e.X, e.Z) && IsStructure(prefab)) { networked = false; kept++; }
                 (networked ? d.Networked : d.Static).Add(e);
             }
             if (unknown > 0) Plugin.Log.LogWarning("Isle " + d.Name + ": " + unknown + " draft entries name no prefab the game knows");
@@ -573,6 +574,23 @@ namespace IslandsOfValheim
             return p;
         }
 
+        // Where a thing stands and how it is turned: with "fit" it lies on the ground as the ground lies there (a log, a bench,
+        // a wood pile on a slope: level, one end of it hung in the air, the user's visit of 2026-12-22).
+        internal static void Stand(IsleDesign d, IsletBuilder.DraftEntry e, Vector3 pos, Quaternion rot, out Vector3 at, out Quaternion turn)
+        {
+            at = At(d, e, pos, rot);
+            turn = rot * e.Rot;
+            if (e.Fit <= 0f || !float.IsNaN(e.AboveSea)) return;
+            Vector3 side = e.Rot * Vector3.right, ahead = e.Rot * Vector3.forward;
+            float a = d.GroundAt(e.X + side.x * e.Fit, e.Z + side.z * e.Fit), b = d.GroundAt(e.X - side.x * e.Fit, e.Z - side.z * e.Fit);
+            float c = d.GroundAt(e.X + ahead.x * e.Fit, e.Z + ahead.z * e.Fit), f = d.GroundAt(e.X - ahead.x * e.Fit, e.Z - ahead.z * e.Fit);
+            Vector3 along = side * (2f * e.Fit) + Vector3.up * (a - b), across = ahead * (2f * e.Fit) + Vector3.up * (c - f);
+            Vector3 up = Vector3.Cross(across, along).normalized;
+            if (up.y < 0f) up = -up;
+            at.y = pos.y + (a + b + c + f) * 0.25f + e.Above;
+            turn = rot * Quaternion.FromToRotation(Vector3.up, up) * e.Rot;
+        }
+
         internal static int MakeNetworked(IsleDesign d, int seed, Vector3 pos, Quaternion rot, bool ghost, List<GameObject> ghosts, bool cheated)
         {
             int made = 0, place = Place(pos);
@@ -585,7 +603,10 @@ namespace IslandsOfValheim
                     GameObject prefab = ZNetScene.instance != null ? ZNetScene.instance.GetPrefab(e.Prefab) : null;
                     if (prefab == null) continue;
                     if (ghost) ZNetView.StartGhostInit();
-                    GameObject go = Object.Instantiate(prefab, At(d, e, pos, rot), rot * e.Rot);
+                    Vector3 at;
+                    Quaternion turn;
+                    Stand(d, e, pos, rot, out at, out turn);
+                    GameObject go = Object.Instantiate(prefab, at, turn);
                     ZNetView view = go.GetComponent<ZNetView>();
                     ZDO zdo = view != null ? view.GetZDO() : null;
                     if (zdo != null)
@@ -651,8 +672,9 @@ namespace IslandsOfValheim
             if (prefab != null)
             {
                 Transform t = transform;
-                Vector3 at = IsleWork.At(design, e, t.position, t.rotation);
-                Quaternion turn = t.rotation * e.Rot;
+                Vector3 at;
+                Quaternion turn;
+                IsleWork.Stand(design, e, t.position, t.rotation, out at, out turn);
                 GameObject go = prefab.GetComponent<ZNetView>() != null ? IsletBuilder.StaticCopy(prefab, at, turn, t) : Object.Instantiate(prefab, at, turn, t);
                 if (e.Scale != Vector3.one) go.transform.localScale = Vector3.Scale(go.transform.localScale, e.Scale);
                 Built.Add(go);
