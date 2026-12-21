@@ -193,7 +193,7 @@ namespace IslandsOfValheim
             if (only == "story2") { yield return StoryRun.Part2(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "story3") { yield return StoryRun.Part3(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "altar") { yield return StoryRun.AltarRun(dir, Note); Note("done"); Quit(); yield break; }
-            if (only.StartsWith("boss")) { yield return BossTour.Run(dir, Note, only); Note("done"); Quit(); yield break; }
+            if (only.StartsWith("boss")) { foreach (string one in only.Split('+')) yield return BossTour.Run(dir, Note, one.Trim()); Note("done"); Quit(); yield break; } // (several, one after another: "boss A B quick + boss C D quick")
             if (only.StartsWith("models")) { yield return ModelTour.Run(dir, Note, only);Note("done"); Quit(); yield break; }
             if (only == "islets") { yield return IsletFarTour.Run(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "lighthouse" || only == "lighthouse_inside" || only == "lighthouse_perf") { LighthouseTour.insideOnly = only == "lighthouse_inside"; LighthouseTour.perfOnly = only == "lighthouse_perf"; yield return LighthouseTour.Run(dir, Note); Note("done"); Quit(); yield break; }
@@ -205,6 +205,7 @@ namespace IslandsOfValheim
             if (only == "prefabs") { DevDrafts.DumpPrefabs(Note); Note("done"); Quit(); yield break; }
             if (only == "live") { yield return DevDrafts.Live(Note); Note("done"); Quit(); yield break; }
             if (only.StartsWith("isle ")) { yield return DevDrafts.IsleTour(dir, Note, only); Note("done"); Quit(); yield break; }
+            if (only == "storyhealth") { yield return BossHealthTour.Run(Note); Note("done"); Quit(); yield break; }
             if (only == "music") { yield return MusicTour.Run(Note); Note("done"); Quit(); yield break; }
             if (only == "navprobe") { yield return StoryRun.NavProbe(dir, Note); Note("done"); Quit(); yield break; }
             Player player = Player.m_localPlayer;

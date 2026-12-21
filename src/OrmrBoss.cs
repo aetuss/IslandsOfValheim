@@ -84,7 +84,7 @@ namespace IslandsOfValheim
     {
         const string HiddenKey = "IoV_OrmrHidden";
         const float VanishEvery = 16f, VanishEveryFed = 12f, VanishReach = 15f, VanishFor = 1.2f, Behind = 2.5f;
-        const float DrainShare = 0.35f, DrainMax = 60f;
+        const float DrainShare = 0.35f, DrainMax = 1f / 60f; // (the most one blow heals him: a share of his health)
         const int ShadeStage = 1, FedStage = 2;
         static readonly float[] stages = { 2f / 3f, 1f / 3f };
         const int Shades = 2, ShadeLevel = 2; // one star: two were too much on top of him
@@ -219,7 +219,7 @@ namespace IslandsOfValheim
             if (Stage < FedStage || target == null || target == body) return;
             float dealt = hit.GetTotalDamage();
             if (dealt <= 0f) return;
-            body.Heal(Mathf.Min(dealt * DrainShare, DrainMax), true);
+            body.Heal(Mathf.Min(dealt * DrainShare, body.GetMaxHealth() * DrainMax), true);
         }
     }
 }

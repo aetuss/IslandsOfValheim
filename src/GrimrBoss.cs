@@ -136,7 +136,7 @@ namespace IslandsOfValheim
             shield.name = "IoV_SE_GrimrShield";
             shield.m_ttl = 8f;
             shield.m_ttlPerItemLevel = 0;
-            shield.m_absorbDamage = 400f;
+            shield.m_absorbDamage = 400f; // (set to his health as he raises it: GrimrFight)
             shield.m_absorbDamagePerSkillLevel = 0f;
             shield.m_absorbDamageWorldLevel = 0f;
             // The staff's casting flash is made for a player: on him it showed small, up behind his head.
@@ -163,7 +163,7 @@ namespace IslandsOfValheim
     class GrimrFight : BossFight
     {
         const float NovaEvery = 18f, NovaEveryRaging = 10f, NovaReach = 5f;
-        const float RageHarder = 1.2f, RageFrost = 20f;
+        const float RageHarder = 1.2f, RageFrost = 20f, ShieldShare = 2f / 15f;
         const int ShieldStage = 1, RageStage = 2, ShieldAgainStage = 3;
         static readonly float[] stages = { 0.75f, 0.5f, 0.25f };
 
@@ -221,6 +221,7 @@ namespace IslandsOfValheim
             if (stage != ShieldStage && stage != ShieldAgainStage) return;
             SE_Shield se = GrimrBoss.Shield();
             if (se == null) return;
+            se.m_absorbDamage = body.GetMaxHealth() * ShieldShare; // (a share, so it holds whatever another mod makes of his health)
             body.GetSEMan().AddStatusEffect(se, true, 0, 0f, (short)0);
             BossKit.Effect("sfx_dverger_ice_aoe_start", transform.position);
             Plugin.Debug("Grímr raises his shield");

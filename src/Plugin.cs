@@ -72,6 +72,7 @@ namespace IslandsOfValheim
                 new ConfigDescription("How much the islets' chests give: the stacks of every chest, small, hidden and large, times this. Only chests on islets nobody has come near yet (a chest's treasure is put in when its islet is first reached).",
                     new AcceptableValueRange<float>(0.25f, 4f), adminOnly));
             LootMultiplier.SettingChanged += (s, e) => IsletPrefabs.ApplyLootMultiplier();
+            BossHealth.Bind(Config, adminOnly);
 
 #if IOV_DEV
             Log.LogInfo("Memory: managed at IoV's start " + (System.GC.GetTotalMemory(true) / 1048576) + " MB");

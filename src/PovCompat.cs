@@ -27,7 +27,7 @@ namespace IslandsOfValheim
             if (bosses != null || Plugin.Instance == null) return;
             ConfigurationManagerAttributes adminOnly = new ConfigurationManagerAttributes { IsAdminOnly = true };
             bosses = Plugin.Instance.Config.Bind("4 - Other mods", "PathOfValheimanBosses", true,
-                new ConfigDescription("With Path of Valheiman: our story bosses (Ketill, Grímr, Ormr, Hafdís, Hafgufa, Kólga) take its stars and modifiers like its own bosses. Off: they stay as this mod made them. Either way they drop none of its loot, only their piece of the tale. Restart the game after changing it.", null, adminOnly));
+                new ConfigDescription("With Path of Valheiman: our story bosses (Ketill, Grímr, Ormr, Hafdís, Hafgufa, Kólga) grow stronger by its difficulty like its own bosses: Ketill as a boss of the Swamp, Grímr, Ormr and Hafdís of the Deep North, Hafgufa and Kólga of the Mistlands. Off: they stay as this mod made them. Either way they drop none of its loot, only their piece of the tale. Restart the game after changing it.", null, adminOnly));
         }
 
         [HarmonyPatch(typeof(FejdStartup), "Awake")]
@@ -36,7 +36,36 @@ namespace IslandsOfValheim
             static void Postfix() { Bind(); }
         }
 
-        static string[] Bosses { get { return new[] { Story.Ketill, Story.Grimr, Story.OrmrBoss, Story.Hafdis, RanNet.Hafgufa, Kolga.Prefab }; } }
+        static string[] Bosses { get { return BossHealth.Bosses; } }
+
+        // Which biome's boss each of them is to it. It knows its own list of creatures; for any other it goes by the
+        // biome they stand in, and it counts the ocean as the Mountain: the tale's last keepers, met in the Deep North's
+        // waters, came out weaker than Moder (the user's, 2026-12-22: a strong build would fell them in no time). The
+        // two at sea are fought from a ship, with a bow: the Mistlands' step, not the Deep North's.
+        static readonly Dictionary<string, string> stages = new Dictionary<string, string>
+        {
+            { Story.Ketill, "Swamp" }, { Story.Grimr, "DeepNorth" }, { Story.OrmrBoss, "DeepNorth" }, { Story.Hafdis, "DeepNorth" },
+            { OrmrBossFight.Shade, "DeepNorth" }, { RanNet.Hafgufa, "Mistlands" }, { Kolga.Prefab, "Mistlands" },
+        };
+
+        // (its own list, EnemyDifficulty.SetStage: not in its Api, so if a later version hasn't it they're the
+        // Mountain's again, as before 2.4.3)
+        static int SetStages(System.Reflection.Assembly pov)
+        {
+            const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            Type difficulty = pov.GetType("PassiveTree.EnemyDifficulty");
+            Type stage = difficulty != null ? difficulty.GetNestedType("Stage", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic) : null;
+            System.Reflection.MethodInfo set = stage != null ? difficulty.GetMethod("SetStage", any, null, new[] { typeof(string), stage }, null) : null;
+            if (set == null) return 0;
+            int told = 0;
+            foreach (KeyValuePair<string, string> s in stages)
+            {
+                if (!Enum.IsDefined(stage, s.Value)) continue;
+                set.Invoke(null, new[] { s.Key, Enum.Parse(stage, s.Value) });
+                told++;
+            }
+            return told;
+        }
 
         // One of our bosses or Valhalla's duellists (by its prefab's name; looked up once, it's asked for every
         // projectile thrown in the game)
@@ -105,6 +134,11 @@ namespace IslandsOfValheim
                     }
                 }
                 Plugin.Log.LogInfo("Path of Valheiman found: " + left + " of ours left alone by it, " + looted + " without its loot");
+                int told = 0;
+                try { told = SetStages(creatures.Assembly); }
+                catch (Exception e) { Plugin.Log.LogWarning("Path of Valheiman: " + (e.InnerException ?? e).Message); }
+                if (told == 0) Plugin.Log.LogWarning("Path of Valheiman couldn't be told how strong our bosses are: it takes them for the Mountain's");
+                else Plugin.Log.LogInfo("Path of Valheiman told the biome of " + told + " of ours");
             }
             catch (Exception e) { Plugin.Log.LogWarning("Path of Valheiman couldn't be reached: " + (e.InnerException ?? e).Message); }
         }

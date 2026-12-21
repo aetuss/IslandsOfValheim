@@ -151,9 +151,9 @@ namespace IslandsOfValheim
 
         internal static readonly Keeper[] Keepers =
         {
-            new Keeper { Prefab = Grimr, Body = "JotunWarrior", Name = "$iov_grimr", Level = 2, Health = 1500f, Down = GrimrDown, Lines = "iov_grimr_" },
-            new Keeper { Prefab = OrmrBoss, Body = "Fenring_Cultist", Name = "$iov_ormr", Level = 3, Health = 1200f, Down = OrmrDown, Lines = "iov_ormr_" },
-            new Keeper { Prefab = Hafdis, Body = "FallenValkyrie", Name = "$iov_hafdis", Level = 2, Health = 2500f, Down = HafdisDown, Lines = "iov_hafdis_" },
+            new Keeper { Prefab = Grimr, Body = "JotunWarrior", Name = "$iov_grimr", Level = 2, Health = 5000f, Down = GrimrDown, Lines = "iov_grimr_" },
+            new Keeper { Prefab = OrmrBoss, Body = "Fenring_Cultist", Name = "$iov_ormr", Level = 3, Health = 11000f / 3f, Down = OrmrDown, Lines = "iov_ormr_" },
+            new Keeper { Prefab = Hafdis, Body = "FallenValkyrie", Name = "$iov_hafdis", Level = 2, Health = 7500f, Down = HafdisDown, Lines = "iov_hafdis_" },
         };
 
         static int calmEffect, wardEffect, heartEffect, tarEffect;

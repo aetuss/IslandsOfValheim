@@ -73,7 +73,7 @@ namespace IslandsOfValheim
                 body.m_name = "$iov_hafgufa";
                 body.m_boss = true;
                 body.m_bossEvent = "";
-                body.m_health = 3000f;
+                body.m_health = 5000f; // (level 2: 10000 in the fight; 6000 till 2.4.2: BossHealth)
                 body.m_swimSpeed *= 1.3f;
                 // never staggered: arrows from a ship stopped it for 2-3 s each time
                 body.m_staggerDamageFactor = 0f;

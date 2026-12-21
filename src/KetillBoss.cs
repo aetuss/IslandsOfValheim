@@ -22,7 +22,7 @@ namespace IslandsOfValheim
         internal const string LastLight = "IoV_KetillLastLight"; // the fragment's glow going out where he fell
         internal const string GlowChild = "IoV_KetillGlow";
         internal const float Scale = 1.3f;
-        internal const float Health = 700f; // before his star: about twice that in the fight
+        internal const float Health = 2000f; // before his star: twice that in the fight (700 till 2.4.2: BossHealth)
         internal static readonly Color Glow = new Color(1f, 0.56f, 0.2f); // (the shard's ember amber; it was sea-green before his own body)
 
         internal static void Setup(GameObject go)

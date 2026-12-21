@@ -1,0 +1,52 @@
+using System.Collections.Generic;
+using BepInEx.Configuration;
+using HarmonyLib;
+using Jotunn.Managers;
+using Jotunn.Utils;
+using UnityEngine;
+
+namespace IslandsOfValheim
+{
+    // The story bosses' health (the user's, 2026-12-22: it was far too little; the last keepers, met in the Deep
+    // North's waters, had less than Moder). In the fight, their stars counted: Ketill 4000, Grímr 10000, Ormr 11000,
+    // Hafdís 15000, Hafgufa 10000, Kólga 15000 (the game's: Bonemass 5000, Moder 7500, Yagluth 10000, the Queen 12500).
+    // StoryBossHealth (F1, the server's) multiplies all six. It's put on the prefabs, m_health, so whatever another mod
+    // does to a boss's health goes on top of it (they are bosses by the game's own mark, m_boss).
+    // One already standing in a world takes the new health too, as it's next loaded, if it's unhurt: the game itself
+    // sets an unhurt creature's health up again (Character.Awake).
+    static class BossHealth
+    {
+        static ConfigEntry<float> times;
+        static readonly Dictionary<string, float> own = new Dictionary<string, float>(); // as registered, before the setting
+
+        internal static string[] Bosses { get { return new[] { Story.Ketill, Story.Grimr, Story.OrmrBoss, Story.Hafdis, RanNet.Hafgufa, Kolga.Prefab }; } }
+
+        internal static void Bind(ConfigFile config, ConfigurationManagerAttributes adminOnly)
+        {
+            times = config.Bind("3 - Gameplay", "StoryBossHealth", 1f,
+                new ConfigDescription("The health of the tale's bosses (Ketill, Grímr, Ormr, Hafdís, Hafgufa, Kólga), times this: 2 is twice as much. What other mods add to a boss's health goes on top of it. For bosses that come after the change, and those not yet hurt when their islet is next loaded.",
+                    new AcceptableValueRange<float>(0.25f, 20f), adminOnly));
+            times.SettingChanged += (s, e) => Apply();
+        }
+
+        [HarmonyPatch(typeof(ZoneSystem), "Start")]
+        static class StartPatch
+        {
+            static void Postfix() { Apply(); }
+        }
+
+        static void Apply()
+        {
+            if (times == null) return;
+            foreach (string name in Bosses)
+            {
+                GameObject go = PrefabManager.Instance.GetPrefab(name);
+                Character body = go != null ? go.GetComponent<Character>() : null;
+                if (body == null) continue;
+                float health;
+                if (!own.TryGetValue(name, out health)) own[name] = health = body.m_health;
+                body.m_health = health * times.Value;
+            }
+        }
+    }
+}
