@@ -593,6 +593,7 @@ namespace IslandsOfValheim
                         zdo.Set(Key, place);
                         if (go.GetComponent<WearNTear>() != null) zdo.Set(ZDOVars.s_preSnow, true);
                         if (e.Fuel >= 0f && go.GetComponent<Fireplace>() != null) zdo.Set(ZDOVars.s_fuel, e.Fuel);
+                        if (e.Scale != Vector3.one && view.m_syncInitialScale) view.SetLocalScale(Vector3.Scale(go.transform.localScale, e.Scale)); // (a tree's size, kept as the game keeps its own)
                     }
                     if (ghost)
                     {

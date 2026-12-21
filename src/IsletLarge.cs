@@ -214,6 +214,14 @@ namespace IslandsOfValheim
                 if (kind.Design == 1) BuildLarge(kind, kind.LocationName, false, 0, false);
                 BuildLarge(kind, kind.LandName, true, QuantityOf(kind), false);
 #if IOV_DEV
+                // (3.0.0) The same island reworked, its own draft (<Land>_<design>_v3) and its own name: the old name keeps the
+                // old draft for the islands already in a world, where someone may have built. Not placed yet (KT2).
+                if (ReadDraft(kind.DraftId + "_v3") != null)
+                {
+                    draftEdition = "_v3";
+                    try { BuildLarge(kind, kind.LandName + "_v3", true, 0, false); }
+                    finally { draftEdition = ""; }
+                }
                 // Design work (development build only): each design's islet with only its ground, rocks and
                 // dungeon, unturned, to draw its draft on (iov_goto draft_meadows_2).
                 BuildLarge(kind, kind.BaseName, true, 0, true);
@@ -221,6 +229,7 @@ namespace IslandsOfValheim
             }
         }
 
+        static string draftEdition = ""; // which edition of a design's draft is being built
         static bool onLand; // the islet being built is of the game's terrain (its own keeper)
 
         // Where the islet's keeper stands (its animals, and on a dangerous islet its guardian and guards, and

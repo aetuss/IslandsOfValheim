@@ -541,9 +541,10 @@ namespace IslandsOfValheim
 
         // Anything standing on the isle that hangs in the air: the ground under its drawn box's foot corners and middle,
         // against the box's bottom (more than 0.35 m below it at any of them: told, with how much).
-        static void Gaps(Vector3 centre, float radius, float sea, System.Action<string> note)
+        static void Gaps(Vector3 centre, float radius, float sea, System.Action<string> note, Quaternion turn = default(Quaternion))
         {
-            int bad = 0, seen = 0;
+            if (turn.w == 0f && turn.x == 0f && turn.y == 0f && turn.z == 0f) turn = Quaternion.identity;
+            int bad = 0, seen = 0, leaning = 0;
             HashSet<GameObject> done = new HashSet<GameObject>();
             foreach (Renderer r in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
             {
@@ -555,7 +556,7 @@ namespace IslandsOfValheim
                 if (!done.Add(top.gameObject)) continue;
                 Bounds b = new Bounds(r.bounds.center, Vector3.zero);
                 foreach (Renderer o in top.GetComponentsInChildren<Renderer>()) if (o.enabled && !(o is ParticleSystemRenderer)) b.Encapsulate(o.bounds);
-                if (b.size.y > 12f) { note("  tall: " + Utils.GetPrefabName(top.gameObject) + " stands at " + (top.position.y - sea).ToString("F3") + " over the sea, its top " + (b.max.y - sea).ToString("F2")); continue; } // (a tree, a pillar: told where it stands)
+                if (b.size.y > 12f) continue; // (a tree, a pillar)
                 seen++;
                 float worst = 0f;
                 Vector3 ex = b.extents * 0.8f;
@@ -568,9 +569,17 @@ namespace IslandsOfValheim
                     float g = Mathf.Max(GroundY(c, sea), sea - 0.3f);
                     worst = Mathf.Max(worst, b.min.y - g);
                 }
-                if (worst > 0.35f) { bad++; note("  hangs " + worst.ToString("F2") + " m: " + Utils.GetPrefabName(top.gameObject) + " at " + (b.center - centre).ToString("F1")); }
+                if (worst <= 0.12f || what == "SmokeBall") continue;
+                // (over the ground, but does it touch anything? a stone in a wall, a crate on planks: held. Nothing of
+                // another's within 6 cm of its box: it floats, as the hall chest did, 12-21)
+                bool held = false;
+                foreach (Collider c in Physics.OverlapBox(b.center, b.extents + Vector3.one * 0.06f, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore))
+                    if (!c.transform.IsChildOf(top) && c.GetComponentInParent<Character>() == null) { held = true; break; }
+                if (held) { leaning++; continue; }
+                bad++;
+                note("  FLOATS " + worst.ToString("F2") + " m: " + what + " at " + (Quaternion.Inverse(turn) * (b.center - centre)).ToString("F1"));
             }
-            note("gaps: " + bad + " of " + seen + " things hang over the ground");
+            note("gaps: " + bad + " of " + seen + " things float; " + leaning + " more off the ground stand on or against something");
         }
 
         static void SetTime(float t)
@@ -587,9 +596,17 @@ namespace IslandsOfValheim
             Camera cam = Utils.GetMainCamera();
             if (cam == null) yield break;
             cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from));
-            yield return new WaitForSecondsRealtime(7f); // (the textures stream in: at 1.5 s close looks were still blurred; at 3 s the game's wreck and stone still showed big pixels close up, 2026-12-21)
+            // (the textures stream in: at 1.5 s close looks were still blurred, at 3 s some still showed big pixels, 12-21;
+            // so until nothing is waited for, for 0.6 s on end, 7 s at most)
+            yield return new WaitForSecondsRealtime(1.6f);
+            float by = Time.realtimeSinceStartup + 5.4f, still = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup < by && Time.realtimeSinceStartup - still < 0.6f)
+            {
+                if (Texture.streamingTexturePendingLoadCount > 0 || Texture.streamingTextureLoadingCount > 0) still = Time.realtimeSinceStartup;
+                yield return null;
+            }
             ScreenCapture.CaptureScreenshot(Path.Combine(dir, name + ".png"));
-            yield return new WaitForSecondsRealtime(0.8f);
+            yield return new WaitForSecondsRealtime(0.3f);
             note("  " + name);
         }
 
@@ -858,8 +875,8 @@ namespace IslandsOfValheim
                     }
                     else if (w[0] == "gaps")
                     {
-                        if (current == null) say("gaps: no isle");
-                        else Gaps(current.transform.position, current.design != null ? current.design.Reach : 30f, ZoneSystem.instance.m_waterLevel, say);
+                        if (curT == null) say("gaps: no isle");
+                        else Gaps(curT.position, curReach, ZoneSystem.instance.m_waterLevel, say, curT.rotation);
                     }
                     else if (w[0] == "reload") { try { Reload(say); } catch (System.Exception e) { say("reload failed: " + e.Message); } yield return new WaitForSecondsRealtime(4f); }
                     else if (w[0] == "time" && w.Length > 1)
@@ -912,7 +929,7 @@ namespace IslandsOfValheim
                             yield return Shot(home, say, name + "_6top", L(-far * 0.15f, far * 1.5f, -far * 0.15f), L(0f, 1f, 0f));
                         }
                     }
-                    else if ((w[0] == "shots" || w[0] == "shot") && current == null) say(w[0] + ": no isle");
+                    else if ((w[0] == "shots" && current == null) || (w[0] == "shot" && curT == null)) say(w[0] + ": no isle");
                     else if (w[0] == "shots")
                     {
                         string name = w.Length > 1 ? w[1] : "isle";
@@ -938,7 +955,7 @@ namespace IslandsOfValheim
                     {
                         float[] v = new float[6];
                         for (int i = 0; i < 6; i++) float.TryParse(w[2 + i], NumberStyles.Float, CultureInfo.InvariantCulture, out v[i]);
-                        Transform isle = current.transform;
+                        Transform isle = curT;
                         float sea = ZoneSystem.instance.m_waterLevel;
                         Vector3 from = isle.position + isle.rotation * new Vector3(v[0], 0f, v[2]), at = isle.position + isle.rotation * new Vector3(v[3], 0f, v[5]);
                         from.y = sea + v[1];

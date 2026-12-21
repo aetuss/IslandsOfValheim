@@ -112,7 +112,7 @@ namespace IslandsOfValheim
         // Builds the design's draft on the islet; false if it has none.
         static bool BuildDraft(LargeKind kind)
         {
-            List<DraftEntry> draft = ReadDraft(kind.DraftId);
+            List<DraftEntry> draft = ReadDraft(kind.DraftId + draftEdition);
             if (draft == null) return false;
             draftKeeper = false;
             draftLeft = 0;
@@ -465,12 +465,14 @@ namespace IslandsOfValheim
         // little into it, so it has support and doesn't collapse.
         static void DraftObject(DraftEntry e)
         {
-            GameObject prefab = PlantOrSelf(e.Prefab);
+            bool ours = IsleProps.Is(e.Prefab); // (3.0.0: a model of ours; "static": a stripped copy; "aboveSea": a jetty's planks)
+            GameObject prefab = ours ? IsleProps.Get(e.Prefab) : PlantOrSelf(e.Prefab);
             if (prefab == null) { missing++; Plugin.Log.LogWarning(locationName + ": the draft's " + e.Prefab + " doesn't exist"); return; }
             GameObject go = Object.Instantiate(prefab, parent, false);
             go.name = prefab.name;
+            if (e.Kind == "static" && !ours) Strip(go);
             float ground = Height(e.X, e.Z);
-            go.transform.localPosition = new Vector3(e.X, ground + e.Above, e.Z);
+            go.transform.localPosition = new Vector3(e.X, float.IsNaN(e.AboveSea) ? ground + e.Above : e.AboveSea, e.Z);
             go.transform.localRotation = e.Rot;
             if (e.Scale != Vector3.one) go.transform.localScale = e.Scale;
             if (go.GetComponent<WearNTear>() != null)
