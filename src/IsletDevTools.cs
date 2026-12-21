@@ -533,7 +533,7 @@ namespace IslandsOfValheim
             float best = float.MinValue;
             foreach (RaycastHit hit in Physics.RaycastAll(new Vector3(p.x, p.y + 200f, p.z), Vector3.down, 600f, LayerMask.GetMask("terrain", "static_solid"), QueryTriggerInteraction.Ignore))
             {
-                bool isGround = hit.collider.GetComponentInParent<Heightmap>() != null || hit.collider.name.StartsWith("IoV_Ground") || hit.collider.name.StartsWith("IoV_BakedGround");
+                bool isGround = hit.collider.GetComponentInParent<Heightmap>() != null || hit.collider.name.StartsWith("IoV_Ground") || hit.collider.name.StartsWith("IoV_BakedGround") || hit.collider.name.StartsWith("IoV_Islet");
                 if (isGround && hit.point.y > best) best = hit.point.y;
             }
             return best == float.MinValue ? none - 5f : best;
@@ -619,6 +619,8 @@ namespace IslandsOfValheim
             me.SetGhostMode(true);
             Traverse.Create(me).Field("m_debugFly").SetValue(true);
             IsleBuilder current = null;
+            Transform curT = null; // the placed isle or old islet
+            float curReach = 30f;
             SetTime(0.5f);
             say("live: ready");
             while (true)
@@ -644,15 +646,29 @@ namespace IslandsOfValheim
                         {
                             me.TeleportTo(spot + Vector3.up * 40f, me.transform.rotation, true);
                             current = null;
-                            float by = Time.realtimeSinceStartup + 90f;
-                            while (current == null && Time.realtimeSinceStartup < by)
+                            curT = null;
+                            // a 3.0.0 isle comes with its builder; an old islet (2.x, built whole) only with its location's
+                            // proxy, its size from its registered exterior (the old islets photographed for Fable, 12-21)
+                            LocationProxy proxy = null;
+                            float by = Time.realtimeSinceStartup + 90f, proxySeen = -1f;
+                            while (current == null && Time.realtimeSinceStartup < by && (proxySeen < 0f || Time.realtimeSinceStartup < proxySeen + 8f))
                             {
                                 yield return new WaitForSecondsRealtime(1f);
                                 foreach (IsleBuilder b in Object.FindObjectsByType<IsleBuilder>(FindObjectsSortMode.None))
                                     if (Utils.DistanceXZ(b.transform.position, spot) < 1f) current = b;
+                                if (proxy == null)
+                                    foreach (LocationProxy lp in Object.FindObjectsByType<LocationProxy>(FindObjectsSortMode.None))
+                                        if (Utils.DistanceXZ(lp.transform.position, spot) < 1f) { proxy = lp; proxySeen = Time.realtimeSinceStartup; }
+                            }
+                            if (current != null) { curT = current.transform; curReach = current.design != null ? current.design.Reach : 30f; }
+                            else if (proxy != null)
+                            {
+                                curT = proxy.transform;
+                                Location loc = proxy.GetComponentInChildren<Location>(true);
+                                curReach = loc != null ? Mathf.Clamp(loc.m_exteriorRadius, 12f, 90f) : 30f;
                             }
                             yield return new WaitForSecondsRealtime(4f);
-                            say(current != null ? "placed " + w[1] + " at " + spot.ToString("F0") + ", turned " + current.transform.eulerAngles.y.ToString("F0") : "placed, but its builder never came");
+                            say(curT != null ? "placed " + w[1] + " at " + spot.ToString("F0") + ", turned " + curT.eulerAngles.y.ToString("F0") + ", reach " + curReach.ToString("F0") + (current == null ? " (old islet)" : "") : "placed, but it never came");
                         }
                     }
                     else if (w[0] == "capture" && w.Length > 2)
@@ -851,6 +867,50 @@ namespace IslandsOfValheim
                         float t;
                         SetTime(w[1] == "off" ? -1f : float.TryParse(w[1], NumberStyles.Float, CultureInfo.InvariantCulture, out t) ? t : 0.5f);
                         yield return new WaitForSecondsRealtime(2f);
+                    }
+                    else if (w[0] == "console" && w.Length > 1)
+                    {
+                        // one of the game's console commands (devcommands on): "console env Clear"
+                        Console.instance.TryRunCommand(c.Substring(8).Trim(), true, true);
+                        yield return new WaitForSecondsRealtime(1f);
+                    }
+                    else if (w[0] == "oldlist")
+                    {
+                        // every islet the mod registers that isn't a 3.0.0 isle: name, land, quantity, exterior
+                        int listed = 0;
+                        foreach (ZoneSystem.ZoneLocation l in ZoneSystem.instance.m_locations)
+                        {
+                            if (l == null || !l.m_prefabName.StartsWith("IoV_") || l.m_prefabName.StartsWith("IoV_Isle_")) continue;
+                            say("old\t" + l.m_prefabName + "\t" + l.m_biome + "\tquantity " + l.m_quantity + "\texterior " + l.m_exteriorRadius.ToString("F0") + "\tenabled " + l.m_enable);
+                            listed++;
+                        }
+                        say(listed + " old places");
+                    }
+                    else if (w[0] == "photos")
+                    {
+                        // the review set for any placed isle or old islet: three all round from the sea, the approach from 150 m,
+                        // one standing on it, one from above
+                        if (curT == null) say("photos: nothing placed");
+                        else
+                        {
+                            string name = w.Length > 1 ? w[1] : "isle";
+                            Transform isle = curT;
+                            float sea = ZoneSystem.instance.m_waterLevel, far = curReach + 22f;
+                            System.Func<float, float, float, Vector3> L = (x, y, z) => { Vector3 p = isle.position + isle.rotation * new Vector3(x, 0f, z); p.y = sea + y; return p; };
+                            Vector3 mid = L(0f, 3f, 0f);
+                            for (int k = 0; k < 3; k++)
+                            {
+                                float a = (k * 120f + 20f) * Mathf.Deg2Rad;
+                                yield return Shot(home, say, name + "_" + (k + 1), L(far * Mathf.Sin(a), 7f, far * Mathf.Cos(a)), mid);
+                            }
+                            yield return Shot(home, say, name + "_4far", L(150f * Mathf.Sin(200f * Mathf.Deg2Rad), 4f, 150f * Mathf.Cos(200f * Mathf.Deg2Rad)), mid);
+                            Vector3 stand = L(curReach * 0.35f, 0f, -curReach * 0.35f);
+                            stand.y = Mathf.Max(GroundY(stand, sea), sea) + 1.8f;
+                            Vector3 look = L(-curReach * 0.3f, 0f, curReach * 0.3f);
+                            look.y = Mathf.Max(GroundY(look, sea), sea) + 1.5f;
+                            yield return Shot(home, say, name + "_5on", stand, look);
+                            yield return Shot(home, say, name + "_6top", L(-far * 0.15f, far * 1.5f, -far * 0.15f), L(0f, 1f, 0f));
+                        }
                     }
                     else if ((w[0] == "shots" || w[0] == "shot") && current == null) say(w[0] + ": no isle");
                     else if (w[0] == "shots")
