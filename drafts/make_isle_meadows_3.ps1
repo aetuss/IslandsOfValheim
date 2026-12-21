@@ -10,6 +10,7 @@ Hill 25 -9 9 2.2
 Ridge 4 -13 8 11 7 2.2
 Level 21 0 5.2 6 7.4
 Level -10 5 4.6 3.5 2.3
+Level -15.6 1.4 2.0 1.8 2.1
 Core 21 0 9
 Core -10 5 5.5
 Core -26 -3 8
@@ -42,7 +43,7 @@ Fixed "rock4_coast" 27.5 -11.5 75 -3.4 -Size 0.3
 Fixed "rock4_coast" 26.0 10.5 160 -3.2 -Size 0.28
 Fixed "Rock_7_meadows" 25.6 4.2 20 -0.8 -Tilt @(6, 0)
 Fixed "Rock_7_meadows" 26.3 -3.6 200 -0.9 -Tilt @(-8, 5)
-Crag @(@(28.4, 4.8, 3.0), @(30.6, 1.0, 3.6), @(29.8, -3.6, 2.6), @(24.6, 9.2, 2.6), @(20.4, 9.8, 2.2), @(32.4, 4.0, 2.4), @(28.8, -8.4, 2.8), @(23.6, -9.8, 2.5))
+Crag @(@(28.4, 4.8, 3.0), @(30.6, 1.0, 3.6), @(29.8, -3.6, 2.6), @(24.6, 9.2, 2.6), @(20.4, 9.8, 2.2), @(32.4, 4.0, 2.4), @(28.8, -8.4, 2.8), @(23.6, -9.8, 2.5), @(17.4, -11.8, 2.4), @(20.0, -13.8, 2.0), @(12.6, -10.6, 1.8))
 Cluster 34.5 1.5 "Rock_3" 1.5 4
 Cluster 30.0 11.5 "Rock_3" 1.2 3
 Cluster 27.0 -16.5 "Rock_3" 1.4 4
@@ -53,20 +54,21 @@ Cluster 13.0 13.0 "Rock_3" 1.0 3 "IoV_Bush01"
 Path @(-16.5, -3, -13.2, -1.6, -8.5, -1.8, -3, -2.6, 3, -1.2, 8, 0.8, 12.5, 0.6, 17, 0) 0.95
 Path @(-13.2, -1.6, -13.4, 1.8) 0.9
 Worn -12.6 1.2 2.4
+Worn -15.6 1.2 2.1
 Worn -10 5 3.4
 
 # ---- the keeper's hut and yard
 Heart "WoodHouse1" -10 5 200 0 11
-Put "IoV_HallChest_Meadows" -9.45 6.5 200
-Put "fire_pit" -14.2 -0.2 0 -Fuel 8
-Fixed "piece_logbench01" -15.9 0.7 110
+Put "IoV_HallChest_Meadows" -9.45 6.5 20
+Put "fire_pit_haldor" -15.8 1.2 0 -0.05
+Fixed "piece_logbench01" -17.0 3.0 140
 Fixed "prop_wood_stack" -6.2 3.6 110
 Fixed "Beech_Stub" -5.6 0.6 40 -0.25 -Size 0.55
 Fixed "beech_log_half" -3.6 1.6 65 0.2 -Tilt @(0, 90) -Size 0.7
 Fixed "barrell" -6.6 1.6 0 0.5
 Fixed "bucket" -8.1 0.9 30
-Fixed "CargoCrate" -14.9 4.2 35 -0.06
-Fixed "IoV_Prop_FishRack" -17.6 3.6 75
+Fixed "CargoCrate" -6.4 5.6 35 -0.06
+Fixed "IoV_Prop_FishRack" -17.4 6.2 60
 Fixed "IoV_Prop_FishNet" -19.0 0.2 160
 # berries behind a fence
 Fixed "wood_fence" -5.2 9.6 90

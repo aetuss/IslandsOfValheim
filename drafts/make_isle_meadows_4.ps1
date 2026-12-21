@@ -15,7 +15,7 @@ Core -6 0 9.5
 # ---- the tower, its look fixed; what fell off it lies about
 Heart "StoneTowerRuins08" -6 0 0 0 101
 Worn -6 0 4.8
-Put "IoV_HallChest_Meadows" -4.4 1.7 180
+Put "IoV_HallChest_Meadows" -4.5 1.6 40 0.46
 Fixed "stone_wall_ruin" -1.2 6.4 35 -0.5 -Tilt @(0, 6)
 Fixed "stone_wall_ruin_2" -12.4 -6.6 140 -1.4 -Tilt @(8, 0)
 Fixed "stone_wall_2x1_ruin" 0.4 -6.0 70 -0.25 -Tilt @(0, 14)
@@ -29,7 +29,7 @@ Fixed "barrell" -2.6 -3.9 30 0.35 -Tilt @(90, 0)
 # ---- the gate: two pillars, one broken; the way through it
 Fixed "stone_pillar" 4.4 2.0 0 -0.3
 Fixed "stone_pillar" 4.4 2.0 0 1.7
-Fixed "stone_wall_1x1_ruin" 4.4 2.0 30 3.7
+Fixed "stone_wall_1x1_ruin" 4.4 2.0 30 3.2
 Fixed "stone_pillar" 4.6 -2.0 10 -0.3
 Fixed "stone_pillar" 6.2 -3.2 25 0.1 -Tilt @(0, 84)
 Fixed "stone_wall_2x1_ruin" 4.1 3.9 90 -0.4
@@ -40,7 +40,7 @@ Put "piece_groundtorch_wood" 15.4 2.2 0 -Fuel 6
 
 # ---- the guards' camp by the way
 Worn 11 -4 2.8
-Put "fire_pit" 11 -4.2 0 -Fuel 10
+Put "fire_pit_haldor" 11 -4.2 0
 Fixed "piece_logbench01" 11.2 -6.4 5
 Fixed "piece_logbench01" 8.8 -4.6 95
 Fixed "bone_stack" 12.9 -5.8 40 -0.05
@@ -67,7 +67,7 @@ Cluster -23.0 11.0 "Rock_3" 1.2 3
 Cluster -14.0 -19.0 "Rock_3" 1.3 4
 
 # ---- the hidden chest: on the north foot of the crag, under a leaning slab, seen only from the water or from behind
-Put "IoV_SeaChest_Meadows" -2.6 -15.6 170
+Put "IoV_SeaChest_Meadows" -2.6 -15.6 350
 Fixed "highstone" -4.9 -15.2 70 -1.6 -Tilt @(0, -22)
 Fixed "Rock_3" -0.4 -15.0 120 -0.5 -Size 1.3
 Fixed "Rock_3" -2.8 -13.2 40 -0.4 -Size 1.2

@@ -61,7 +61,7 @@ function Cluster([double]$X, [double]$Z, [string]$Big = "Rock_3", [double]$Scale
 
 # Broken rock standing out of a steep side: great mossy boulders sunk in it, one leaning on the next (x, z, size each).
 function Crag([object[]]$Stones) {
-    foreach ($s in $Stones) { Fixed "Rock_3" $s[0] $s[1] (Rand 0 360) (-0.75 * $s[2]) -Tilt @((Rand -22 22), (Rand -22 22)) -Size @(($s[2] * (Rand 0.85 1.2)), ($s[2] * (Rand 0.9 1.35)), ($s[2] * (Rand 0.85 1.2))) }
+    foreach ($s in $Stones) { Fixed "Rock_3" $s[0] $s[1] (Rand 0 360) (-0.95 * $s[2]) -Tilt @((Rand -22 22), (Rand -22 22)) -Size @(($s[2] * (Rand 0.85 1.2)), ($s[2] * (Rand 0.9 1.35)), ($s[2] * (Rand 0.85 1.2))) }
 }
 
 function Save([string]$Id, [string]$Tool) {

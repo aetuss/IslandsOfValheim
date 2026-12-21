@@ -28,13 +28,13 @@ Fixed "IoV_Prop_Rowboat" -1.6 43.2 140
 
 # ---- the guards' camp on the west beach
 Worn -35 -9 2.8
-Put "fire_pit" -35 -9 0
+Put "fire_pit_haldor" -35 -9 0
 Fixed "piece_logbench01" -35.4 -11.4 0
 Fixed "piece_logbench01" -32.6 -8.4 95
 Fixed "bone_stack" -36.8 -6.8 40 -0.05
 Fixed "skull_pile" -33.2 -11.2 120 -0.05
 Fixed "prop_wood_stack" -31.4 -11.6 40
-foreach ($s in @(@(-38.6, -11.6, 250), @(-39.4, -9.0, 275), @(-38.8, -6.4, 300))) { Fixed "piece_sharpstakes" $s[0] $s[1] $s[2] }
+foreach ($s in @(@(-38.6, -11.6, 70), @(-39.6, -9.0, 95), @(-38.8, -6.4, 120))) { Fixed "piece_sharpstakes" $s[0] $s[1] $s[2] }
 Put "IoV_Spawner_Greydwarf" -34 -7.2 0 0.3
 Put "IoV_Spawner_Greydwarf" -36.6 -9.6 0 0.3
 Put "IoV_Spawner_Greydwarf_Shaman" -33.6 -10.0 0 0.3
@@ -49,15 +49,15 @@ Fixed "CargoCrate" 16.0 26.2 30 -0.06
 Fixed "piece_bench01" 15.6 19.6 220
 
 # ---- the shores
-Cluster -44.5 -2.0 "Rock_3" 1.4 4 "Bush01"
-Cluster -42.0 -18.0 "Rock_3" 1.6 5
-Cluster -30.0 -34.0 "Rock_3" 1.4 4 "Bush01"
-Cluster -40.0 12.0 "Rock_3" 1.3 4 "Bush01"
-Cluster 40.0 14.0 "Rock_3" 1.5 4
-Cluster 43.0 -8.0 "Rock_3" 1.4 4 "Bush01"
-Cluster 2.0 -45.0 "Rock_3" 1.5 4
-Cluster -26.0 36.0 "Rock_3" 1.2 3 "Bush01"
-Put "FirTree_log_half" -40.6 3.0 60 0.2 -Tilt @(0, 90)
-Fixed "shipwreck_karve_sternpost" -45.0 6.0 200 -0.8 -Tilt @(0, 12)
+Cluster -60.0 -3.0 "Rock_3" 1.4 4 "Bush01"
+Cluster -55.0 -22.0 "Rock_3" 1.6 5
+Cluster -42.0 -42.0 "Rock_3" 1.4 4 "Bush01"
+Cluster -53.0 20.0 "Rock_3" 1.3 4 "Bush01"
+Cluster 55.0 14.0 "Rock_3" 1.5 4
+Cluster 58.0 -12.0 "Rock_3" 1.4 4 "Bush01"
+Cluster 4.0 -57.0 "Rock_3" 1.5 4
+Cluster -36.0 42.0 "Rock_3" 1.2 3 "Bush01"
+Put "FirTree_log_half" -56.0 8.0 60 0.2 -Tilt @(0, 90)
+Fixed "shipwreck_karve_sternpost" -60.5 7.0 200 -0.9 -Tilt @(0, 12)
 
 Save "Meadows_3_v3" "make_meadows_3_v3.ps1 (the 2.4 draft with 3.0.0's changes)"
