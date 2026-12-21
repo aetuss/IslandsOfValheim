@@ -92,7 +92,7 @@ namespace IslandsOfValheim
         internal static int SeedOf(int isleSeed, IsletBuilder.DraftEntry e)
         {
             if (e.Seed != 0) return e.Seed; // (the design's own: the heart as it was chosen in the live tour)
-            return isleSeed ^ (Mathf.RoundToInt(e.X * 10f) * 92821) ^ (Mathf.RoundToInt(e.Z * 10f) * 68917) ^ e.Prefab.GetHashCode();
+            return isleSeed ^ (Mathf.RoundToInt(e.X * 10f) * 92821) ^ (Mathf.RoundToInt(e.Z * 10f) * 68917) ^ e.Prefab.GetStableHashCode();
         }
 
         // Where a part of the structure stands in the world, and where in the isle's own space (for its cores).

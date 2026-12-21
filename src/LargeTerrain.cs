@@ -21,6 +21,10 @@ namespace IslandsOfValheim
         [SerializeField] internal float step = 1f;  // metres between points
         [SerializeField] internal float land;       // how far out the islet is land (plants grow within it)
         [SerializeField] internal int biome;        // the land it belongs to (Heightmap.Biome), for the ground's colours
+        // (3.0.0) its worn ground: paths and yards of dirt, paving, tilled soil, a point each as heights (r dirt, g tilled,
+        // b paved; null: none). Baked with the ground, not the game's own TerrainModifiers: each of those builds the
+        // heightmap again as it comes in, a hitch a path.
+        [SerializeField] internal Color32[] paint;
 
         internal static readonly List<BakedGround> Loaded = new List<BakedGround>();
         static readonly List<Heightmap> near = new List<Heightmap>();
@@ -95,6 +99,86 @@ namespace IslandsOfValheim
             return Mathf.Lerp(Mathf.Lerp(a, b, tx), Mathf.Lerp(c, d, tx), tz);
         }
 
+        // The paint grid's strength of worn ground at a point relative to its middle, blended between its points.
+        Color SamplePaint(float x, float z)
+        {
+            float gx = (x + half) / step, gz = (z + half) / step;
+            if (gx < 0f || gz < 0f || gx > size - 1 || gz > size - 1) return Color.clear;
+            int x0 = Mathf.Min((int)gx, size - 2), z0 = Mathf.Min((int)gz, size - 2);
+            float tx = gx - x0, tz = gz - z0;
+            Color a = paint[z0 * size + x0], b = paint[z0 * size + x0 + 1], c = paint[(z0 + 1) * size + x0], d = paint[(z0 + 1) * size + x0 + 1];
+            return Color.Lerp(Color.Lerp(a, b, tx), Color.Lerp(c, d, tx), tz);
+        }
+
+        // Its worn ground written into this heightmap's paint, before the game's own modifiers and the players' work go
+        // on (so those stay on top). No grass grows on it (Heightmap.IsCleared).
+        bool ApplyPaint(Heightmap map, Texture2D mask)
+        {
+            if (paint == null || paint.Length != heights.Length) return false;
+            Vector3 origin = map.transform.position, c = transform.position;
+            float scale = map.m_scale, mapHalf = map.m_width * scale * 0.5f;
+            if (Mathf.Abs(c.x - origin.x) > mapHalf + land || Mathf.Abs(c.z - origin.z) > mapHalf + land) return false;
+            Quaternion back = Quaternion.Inverse(transform.rotation);
+            int middle = (map.m_width + 1) / 2, w = mask.width, h = mask.height;
+            Color[] pixels = null;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    Vector3 local = back * new Vector3(origin.x + (x - middle) * scale - c.x, 0f, origin.z + (y - middle) * scale - c.z);
+                    Color worn = SamplePaint(local.x, local.z);
+                    float k = Mathf.Max(worn.r, worn.g, worn.b);
+                    if (k < 0.02f) continue;
+                    if (pixels == null) pixels = mask.GetPixels();
+                    int i = y * w + x;
+                    float alpha = pixels[i].a;
+                    Color to = worn.r >= k ? new Color(1f, 0f, 0f, alpha) : worn.g >= k ? new Color(0f, 1f, 0f, alpha) : new Color(0f, 0f, 1f, alpha);
+                    pixels[i] = Color.Lerp(pixels[i], to, k);
+                }
+            if (pixels == null) return false;
+            mask.SetPixels(pixels);
+            return true;
+        }
+
+        // The land an islet's ground here belongs to; None off any islet's land.
+        internal static Heightmap.Biome LandAt(Vector3 p)
+        {
+            for (int i = 0; i < Loaded.Count; i++)
+            {
+                BakedGround g = Loaded[i];
+                if (g == null || g.biome == 0) continue;
+                Vector3 c = g.transform.position;
+                float dx = p.x - c.x, dz = p.z - c.z;
+                if (dx * dx + dz * dz > g.land * g.land) continue;
+                return (Heightmap.Biome)g.biome;
+            }
+            return Heightmap.Biome.None;
+        }
+
+        // The game's grass and wild flowers on the islets (3.0.0). The game grows them by the ground's biome, and an islet's
+        // ground is the sea's to it: every islet stood bare, a green floor, where the same land ashore is knee deep in
+        // grass (seen side by side, 2026-12-21; the "empty" of the user's visits). Only drawn, each player's own, by their
+        // own vegetation setting; nothing is saved.
+        [HarmonyPatch(typeof(Heightmap), "FindBiomeClutter")]
+        static class GrassPatchBiome
+        {
+            static void Postfix(Vector3 point, ref Heightmap.Biome __result)
+            {
+                if (Loaded.Count == 0 || __result == Heightmap.Biome.None) return; // (None: its ground isn't there yet)
+                __result |= LandAt(point);
+            }
+        }
+
+        [HarmonyPatch(typeof(ClutterSystem), "GetGroundInfo")]
+        static class GrassPatchGround
+        {
+            static void Postfix(bool __result, Vector3 point, ref Heightmap.Biome biome)
+            {
+                if (!__result || Loaded.Count == 0) return;
+                Heightmap.Biome own = LandAt(point);
+                if (own != Heightmap.Biome.None) biome = own;
+            }
+        }
+
         // Raises this heightmap's ground to the islet's where the islet's is higher.
         internal void Apply(Heightmap map)
         {
@@ -132,8 +216,13 @@ namespace IslandsOfValheim
             static void Prefix(Heightmap __instance)
             {
                 if (Loaded.Count == 0) return;
+                Texture2D mask = !__instance.IsDistantLod && paintMask != null ? paintMask.GetValue(__instance) as Texture2D : null;
                 foreach (BakedGround ground in Loaded)
-                    if (ground != null) ground.Apply(__instance);
+                    if (ground != null)
+                    {
+                        ground.Apply(__instance);
+                        if (mask != null) ground.ApplyPaint(__instance, mask);
+                    }
             }
 
             // The lands whose ground the game draws partly from the paint mask's alpha (WorldGenerator's
@@ -144,6 +233,14 @@ namespace IslandsOfValheim
             static void Postfix(Heightmap __instance)
             {
                 if (Loaded.Count == 0 || paintMask == null) return;
+                // (grass made here before the islet's ground came in, on arriving by a portal: made again)
+                if (!__instance.IsDistantLod && ClutterSystem.instance != null)
+                    foreach (BakedGround g in Loaded)
+                        if (g != null && g.biome != 0 && Mathf.Abs(g.transform.position.x - __instance.transform.position.x) < 32f + g.land && Mathf.Abs(g.transform.position.z - __instance.transform.position.z) < 32f + g.land)
+                        {
+                            ClutterSystem.instance.ResetGrass(__instance.transform.position, __instance.m_width * __instance.m_scale * 0.5f);
+                            break;
+                        }
                 Texture2D mask = paintMask.GetValue(__instance) as Texture2D;
                 if (mask == null) return;
                 Vector3 origin = __instance.transform.position;

@@ -38,6 +38,7 @@ namespace IslandsOfValheim
         // the game's whole structures on it (IsleVanilla), and how its ground is shaped round them ("land" lines: HILL,
         // RIDGE, FLAT; a SHAPE line overrides the shape set here)
         internal List<IsletBuilder.DraftEntry> Vanilla = new List<IsletBuilder.DraftEntry>(), Land = new List<IsletBuilder.DraftEntry>();
+        internal readonly List<IsletBuilder.DraftEntry> Worn = new List<IsletBuilder.DraftEntry>(); // (its paths and yards: "paint" lines)
         internal const int VanillaSeed = 0x5A5A3C3C;
         // (an isle built in the game and saved with iov_ada: its ground as it was there, heights over the sea every GridStep
         // metres from -GridHalf to +GridHalf, row by row along z; null for an isle shaped by its SHAPE and land lines)
@@ -307,10 +308,41 @@ namespace IslandsOfValheim
                 // (an isle built in the game: its own ground, as saved; its land lines on it as on any)
                 try { BakedGround.Bake(on, d.GridHalf, d.Radius * 1.05f, tier.Biome, (x, z) => IsleHeight(d, x, z)); }
                 finally { PlateauHeight = SmallPlateau; }
+                BakeWorn(d, on.GetComponent<BakedGround>());
                 return;
             }
             try { BakedGround.Bake(on, maxRadius, shoreRadius * Mathf.Max(stretchX, stretchZ) * 1.1f, tier.Biome, (x, z) => IsleHeight(d, x, z)); }
             finally { PlateauHeight = SmallPlateau; }
+            BakeWorn(d, on.GetComponent<BakedGround>());
+        }
+
+        // Its worn ground: each "paint" line a spot (x, z, radius) or a path (to x2, z2), of dirt, paved or cultivate, its
+        // edge broken up so it reads as trodden, not drawn.
+        static void BakeWorn(IsleDesign d, BakedGround ground)
+        {
+            if (ground == null || d.Worn.Count == 0) return;
+            Color32[] paint = new Color32[ground.heights.Length];
+            foreach (DraftEntry e in d.Worn)
+            {
+                float radius = e.Radius > 0f ? e.Radius : 1.2f;
+                Vector2 a = new Vector2(e.X, e.Z), b = float.IsNaN(e.X2) || float.IsNaN(e.Z2) ? a : new Vector2(e.X2, e.Z2), ab = b - a;
+                for (int iz = 0; iz < ground.size; iz++)
+                    for (int ix = 0; ix < ground.size; ix++)
+                    {
+                        Vector2 p = new Vector2(-ground.half + ix * ground.step, -ground.half + iz * ground.step);
+                        float t = ab.sqrMagnitude > 0f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude) : 0f;
+                        float dist = Vector2.Distance(p, a + ab * t);
+                        if (dist > radius + 1.5f) continue;
+                        float edge = (Mathf.PerlinNoise(p.x * 0.45f + 71f, p.y * 0.45f + 37f) - 0.5f) * 1.3f;
+                        byte k = (byte)(255f * Mathf.Clamp01((radius + edge - dist) / 0.9f + 0.35f));
+                        if (dist > radius * 0.6f + 0.4f && edge < -0.4f) k = (byte)(k / 2);
+                        int i = iz * ground.size + ix;
+                        if (e.Prefab == "paved") { if (k > paint[i].b) paint[i].b = k; }
+                        else if (e.Prefab == "cultivate") { if (k > paint[i].g) paint[i].g = k; }
+                        else if (k > paint[i].r) paint[i].r = k;
+                    }
+            }
+            ground.paint = paint;
         }
 
         // Its land lines on the shape: hills and ridges (round rises, height aboveGround, footprint radius), then level
@@ -366,6 +398,7 @@ namespace IslandsOfValheim
                     g.size = fresh.size;
                     g.half = fresh.half;
                     g.land = fresh.land;
+                    g.paint = fresh.paint;
                     if (on) g.enabled = true;
                 }
             }
@@ -403,6 +436,7 @@ namespace IslandsOfValheim
             d.Cores.Clear();
             d.Vanilla.Clear();
             d.Land.Clear();
+            d.Worn.Clear();
             List<DraftEntry> draft = ReadDraft(d.DraftId);
             if (draft == null) { Plugin.Log.LogWarning("Isle " + d.Name + ": no draft " + d.DraftId); return; }
             foreach (DraftEntry e in draft)
@@ -429,7 +463,8 @@ namespace IslandsOfValheim
                     else d.Land.Add(e);
                     continue;
                 }
-                if (e.Kind == "marker" || e.Kind == "paint" || e.Kind == "creature" || e.Kind == "level") continue;
+                if (e.Kind == "paint") { d.Worn.Add(e); continue; }
+                if (e.Kind == "marker" || e.Kind == "creature" || e.Kind == "level") continue;
                 if (IsleProps.Is(e.Prefab) || e.Kind == "static") { d.Static.Add(e); continue; } // (a model of ours, or one the draft says: always static)
                 GameObject prefab = PrefabManager.Instance.GetPrefab(e.Prefab);
                 if (prefab == null) { unknown++; continue; }
