@@ -80,9 +80,17 @@ namespace IslandsOfValheim
         internal static void RegisterSmallTests()
         {
             foreach (IsletTier islet in IsletTier.All)
+            {
                 for (int n = 1; ReadDraft(SmallDraftId(islet, n)) != null; n++)
                     RegisterSmall(islet, Variants + (n - 1) % Variants, SmallTestName(islet, n), n);
+                // the old two designs and the nest, each alone (small_meadows_oldA ...)
+                RegisterSmall(islet, Variants, "IoVTest_Small_" + islet.Name + "_oldA", OldATest);
+                RegisterSmall(islet, Variants + 1, "IoVTest_Small_" + islet.Name + "_oldB", OldBTest);
+                if (islet.Nest != null) RegisterSmall(islet, Variants + 2, "IoVTest_Small_" + islet.Name + "_nest", NestTest);
+            }
         }
+
+        internal const int OldATest = 101, OldBTest = 102, NestTest = 103;
 
         internal static string SmallTestName(IsletTier islet, int design) { return "IoVTest_Small_" + islet.Name + "_" + design; }
         static string SmallDraftId(IsletTier islet, int design) { return "Small_" + islet.Name + "_" + design; }

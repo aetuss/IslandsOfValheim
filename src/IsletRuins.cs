@@ -46,6 +46,11 @@ namespace IslandsOfValheim
                 designs.Add(Turned(() => BuildSmallDraft(id, draft), 180f));
                 weights.Add(1f);
             }
+            // (development: the old designs and the nest alone, to photograph each design, 12-21)
+            if (onlyDesign == OldATest) designs.Add(WithWard(oldA));
+            else if (onlyDesign == OldBTest) designs.Add(WithWard(oldB));
+            else if (onlyDesign == NestTest && tier.Nest != null) designs.Add(NestSite);
+            if (designs.Count > 0 && onlyDesign >= OldATest) weights.Add(1f);
             if (onlyDesign <= 0)
             {
                 designs.Add(Turned(WithWard(oldA), 90f)); weights.Add(0.75f);
