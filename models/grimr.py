@@ -88,7 +88,9 @@ bm = bmesh.new()
 bm.from_mesh(body)
 bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if all(v.co.y > 3.06 for v in e.verts)], cuts=1, use_grid_fill=True, smooth=1.0)
 bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
-bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if all(v.co.y > hy(3.12) and v.co.z > 0.0 and abs(v.co.x) < 0.24 for v in e.verts)], cuts=1, use_grid_fill=True, smooth=0.0)
+bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if all(v.co.y > 3.05 and v.co.z > -0.06 and abs(v.co.x) < 0.27 for v in e.verts)], cuts=1, use_grid_fill=True, smooth=0.0)
+bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if all(v.co.y > hy(3.13) and v.co.z > 0.05 and abs(v.co.x) < 0.17 for v in e.verts)], cuts=1, use_grid_fill=True, smooth=0.0)  # (finer: a mouth, a nose)
 bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
 bm.to_mesh(body)
 bm.free()
@@ -131,12 +133,34 @@ for i, v in enumerate(body.vertices):
     v.co = p + move
 # the face, young (he never got to be a child): smooth cheeks, a short straight nose, a set mouth; planes, not bumps
 # (models/_face.py; Fable's sixth review: a can with two lamps)
-from _face import shape_face, split_faces
+from _face import shape_face, split_faces, brows, lids
+# (2026-12-22, the user: "the lower part of his face is like a balloon": the head ran down into a neck as wide as itself.
+# A jaw now: its line from below his ear down to the chin, the cheeks drawn in towards it, and under it a neck of its own)
+def jaw_y(a):
+    return 3.150 + 0.095 * smooth01(abs(a) / 1.5)
+for v in body.vertices:
+    p = v.co
+    if p.y < 2.97 or p.y > 3.42 or abs(p.x) > 0.36:
+        continue
+    a = math.atan2(p.x, p.z + 0.01)
+    r = math.hypot(p.x, p.z + 0.01)
+    ahead = smooth01((1.75 - abs(a)) / 0.5)
+    if p.y > jaw_y(a) - 0.03:
+        k = smooth01((3.40 - p.y) / 0.22) * ahead
+        p.x *= 1.0 - 0.27 * k
+        p.z += 0.020 * k * smooth01((0.75 - abs(a)) / 0.5) * smooth01((3.27 - p.y) / 0.08)
+    under = smooth01((jaw_y(a) - p.y) / 0.045) * smooth01((p.y - 2.97) / 0.05)
+    if under > 0:
+        thin = min(r, 0.150)
+        p.x += (math.sin(a) * thin - p.x) * under
+        p.z += (math.cos(a) * thin - 0.025 - p.z) * under
+body.update()
 FACE_H = 0.5
 EYE_Y = hy(3.40)
 EYE_C = V((0.0, EYE_Y, max(v.co.z for v in body.vertices if abs(v.co.x) < 0.03 and abs(v.co.y - EYE_Y) < 0.04)))
 shape_face([v.co for v in body.vertices if v.co.y > 3.0], EYE_C, FACE_H, (0, 0, 1), (0, 1, 0),
-           dict(brow=0.035, socket=0.035, nose=0.055, nose_w=0.08, cheek=0.02, hollow=0.0, chin=0.03, mouth=0.014, nose_len=0.2))  # (a short nose: long, it was a wedge)
+           dict(brow=0.04, socket=0.045, nose=0.065, nose_w=0.08, cheek=0.028, hollow=0.012, chin=0.036, mouth=0.02, nose_len=0.22,
+                eye_u=0.18, frown=0.04, taper=0.6, wing=0.018, fold=0.006, lip=0.022))  # (a short nose: long, it was a wedge)
 body.update()# the boots: a flat sole, a long toe
 for v in body.vertices:
     p = v.co
@@ -151,7 +175,7 @@ MAT = {
     "Face": material("IoV_GrimrFace", (0.53, 0.55, 0.56), 0.85),          # (his face its own part, its own picture density)
     "Ruff": material("IoV_GrimrRuffWolf", (0.70, 0.70, 0.67), 1.0),  # (as light as the fur: darker, in shade a spiked collar)       # white-grey wolf, in tufts
     "Ice": material("IoV_GrimrIcicles", (0.66, 0.74, 0.80), 0.3, 0.1),    # icicles: the frost giant's
-    "Lining": material("IoV_GrimrHelmLining", (0.12, 0.12, 0.13), 1.0),
+    "Trim": material("IoV_GrimrHelmTrim", (0.52, 0.55, 0.58), 0.5, 0.5),  # (the band, the ridge, the nasal: a lighter iron)
     "Tunic": material("IoV_GrimrTunicWool", (0.27, 0.30, 0.36), 0.95),    # deep navy-grey
     "Trousers": material("IoV_GrimrTrousersWool", (0.24, 0.26, 0.30), 0.95),
     "Boots": material("IoV_GrimrBootsLeather", (0.36, 0.29, 0.22), 0.85),
@@ -232,7 +256,7 @@ def zone(poly):
         for b, x in weights[v]:
             sums[b] = sums.get(b, 0.0) + x
     name = rig.bones[max(sums, key=sums.get)]
-    if name == "Head" and c.z > 0.06 and hy(3.16) < c.y < hy(3.52) and abs(c.x) < 0.22:
+    if name == "Head" and c.z > 0.03 and 3.13 < c.y < hy(3.52) and abs(c.x) < 0.24:
         return "Face"
     if name in ("Head", "Neck"):
         return "Skin"
@@ -399,14 +423,14 @@ plate = part("Breastplate", "Plate", slab(rows, 0.035), lambda p: body_w(p))
 ruff_tree = tree_of_bones(TORSO | {"LeftShoulder", "RightShoulder"})
 tufts, ice = [], []
 for row, (y0, ln) in enumerate(((2.98, 0.22), (2.90, 0.17))):
-    n_ = 16 - 2 * row
+    n_ = 24 - 2 * row
     for k in range(n_):
         a = math.tau * (k + 0.5 * row) / n_
         behind = 0.5 - 0.5 * math.cos(a)
-        y = y0 + 0.2 * behind * (1 - 0.5 * row)
-        base = around(y, a, min(outer(y, a, -0.03, t=ruff_tree, miss=0.3), 0.45) - 0.02, -0.03)
+        y = y0 + 0.10 * behind + 0.10 * math.sin(a) ** 2  # (over his shoulders' tops: under them only their tips came out)
+        base = around(y, a, max(0.21, min(outer(y, a, -0.03, t=ruff_tree, miss=0.3), 0.45 - 0.17 * math.sin(a) ** 4) - 0.02) + (0.06 * smooth01((1.3 - abs(a if a < math.pi else a - math.tau)) / 0.4) if row else 0.0), -0.03)
         out_ = V((math.sin(a), 0.0, math.cos(a)))
-        d = out_ * 0.8 + V((0, -0.45 + 0.6 * behind, 0)) + V((rnd.uniform(-0.15, 0.15), rnd.uniform(-0.1, 0.1), rnd.uniform(-0.15, 0.15)))
+        d = out_ * 0.8 + V((0, -0.45 + 0.22 * behind + 0.22 * math.sin(a) ** 2, 0)) + V((rnd.uniform(-0.15, 0.15), rnd.uniform(-0.1, 0.1), rnd.uniform(-0.15, 0.15)))
         tufts.append(cone(base, d, ln * rnd.uniform(0.8, 1.15), 0.085 + 0.02 * rnd.random(), sides=4, flat=0.55, roll=0.4))
         if row == 1 and k % 4 == 1:
             tip_ = base + d.normalized() * ln * 0.7
@@ -437,6 +461,16 @@ for sd in ("Left", "Right"):
             for i in (3, 5, 7, 9):
                 ice_l.append(cone(rows[-1][i] + V((0, -0.01, 0)), (0, -1, 0), rnd.uniform(0.12, 0.22), 0.025, sides=4))
 part("Pauldrons", "Plate", merge(lames), lambda p: only(("Left" if p.x < 0 else "Right") + "Arm"), thick=0.03)
+# a gorget round his neck, as the concept's: iron, standing out at its top, lower before his chin (his neck ran into the ruff)
+gor = []
+for y, off in ((2.95, 0.075), (3.00, 0.045), (3.055, 0.034), (3.10, 0.046), (3.108, 0.036)):
+    ring = []
+    for i in range(24):
+        a = math.tau * i / 24
+        yy = y - 0.022 * smooth01((0.9 - abs(a if a < math.pi else a - math.tau)) / 0.9) * smooth01((y - 2.95) / 0.1)
+        ring.append(around(yy, a, 0.150 + off, -0.02))
+    gor.append(ring)
+part("Gorget", "Trim", grid(gor), lambda p: lean({idx["Neck"]: 1.0}, "Spine2", 0.6), thick=0.014)
 part("Icicles", "Ice", merge(ice + ice_l), lambda p: only(("Left" if p.x < 0 else "Right") + "Arm") if abs(p.x) > 0.5 else lean(body_w(p), "Spine2", 0.7))
 # ---- the bracers: iron on the forearms ----
 bracers = []
@@ -461,50 +495,83 @@ part("Bracers", "Plate", merge(bracers), lambda p: body_w(p), thick=0.025)
 
 # ---- the helm: a dome of its own (not the head's shape: a can, Fable), a brow band and a nasal close to his face,
 # its rim on his cheeks and a dark lining behind it (no gap); folded wings splayed back from a boss at each temple ----
+# (2026-12-22, the user: "the piece of armour on his face looks bad": the nasal was a plank before his nose, joined to
+# nothing, and the helm's front an upturned V. As the concept's now: a brow band following his brows, dipping to a short
+# ridged nasal that lies on his nose; cheek plates down to his jaw; a ridge over the crown)
 HN = 24
 brow_y = hy(3.40)
-rb = [outer(brow_y, op_a, 0.02) + 0.04 for op_a in [math.tau * i / HN for i in range(HN + 1)]]
+rb = [outer(brow_y, math.tau * i / HN, 0.02) + 0.04 for i in range(HN)]
 def rbase(a):
-    i = int(round((a % math.tau) / math.tau * HN)) % HN
-    return rb[i]
-helm_rows, rims = [], []
-PROFILE = ((hy(3.30), 0.62, 1.0), (hy(3.38), 0.62, 1.0), (hy(3.465), 0.3, 0.98), (hy(3.55), 0.0, 0.90), (hy(3.61), 0.0, 0.72), (hy(3.655), 0.0, 0.42), (hy(3.675), 0.0, 0.2))
-for k, (y, op, fr) in enumerate(PROFILE):
+    q = (a % math.tau) / math.tau * HN
+    i = int(q) % HN
+    return rb[i] + (rb[(i + 1) % HN] - rb[i]) * (q - int(q))
+PROFILE = ((hy(3.30), 1.0), (hy(3.38), 1.0), (hy(3.465), 0.99), (hy(3.55), 0.90), (hy(3.61), 0.72), (hy(3.655), 0.42), (hy(3.675), 0.2))
+def frof(y):
+    if y <= PROFILE[0][0]:
+        return PROFILE[0][1]
+    for (y0, f0), (y1, f1) in zip(PROFILE, PROFILE[1:]):
+        if y <= y1:
+            return f0 + (f1 - f0) * (y - y0) / (y1 - y0)
+    return PROFILE[-1][1]
+def helm_r(y, a):
+    head_r = outer(y, a, 0.02, miss=0.0)
+    r = max(rbase(a) * frof(y), head_r + 0.03)
+    low = smooth01((brow_y + 0.02 - y) / 0.10) * smooth01((1.75 - abs(a)) / 0.35)  # (a cheek plate lies along his cheek)
+    return r + (min(r, head_r + 0.034) - r) * low if head_r > 0.02 else r
+CHEEK0, CHEEK1 = 0.84, 1.42  # (the cheek plate from .. to, radians from his face's way)
+def edge_y(a):
+    # the helm's lower edge: over his brows, dipping between them; down his cheeks to the jaw; level behind
+    m = abs(a)
+    if m <= CHEEK0:
+        return EYE_Y + 0.066 + 0.014 * math.sin(math.pi * min(1.0, m / 0.8)) - 0.030 * (1.0 - smooth01(m / 0.26))
+    if m <= CHEEK1:
+        q = (m - CHEEK0 - 0.05) / (CHEEK1 - CHEEK0 - 0.05)
+        return hy(3.225) + 0.075 * max(0.0, q) ** 1.6
+    return hy(3.30) - 0.02 * smooth01((m - CHEEK1) / 0.5)
+half = [0.0, 0.10, 0.20, 0.32, 0.46, 0.60, 0.73, CHEEK0, CHEEK0 + 0.05, 1.0, 1.12, 1.27, CHEEK1, 1.7, 2.0, 2.3, 2.6, 2.88]
+angs = [-a for a in reversed(half[1:])] + half + [math.pi]
+helm_rows = []
+TOPY = hy(3.675)
+for t in (0.0, 0.10, 0.22, 0.36, 0.52, 0.68, 0.82, 0.92, 1.0):
     row = []
-    for i in range(HN + 1):
-        a = op + (math.tau - 2 * op) * i / HN
-        head_r = outer(y, a, 0.02, miss=0.0)
-        r = max(rbase(a) * fr, head_r + 0.025)
-        edge = min(i, HN - i)
-        if op > 0 and edge <= 1 and head_r > 0.02:
-            r = head_r + (0.008 if edge == 0 else 0.02)  # (its rim on his cheek)
-        p_ = around(y, a, r, 0.02)
-        row.append(p_)
-        if op > 0 and edge == 0:
-            rims.append((i, p_))
+    for a in angs:
+        y = edge_y(a) + (TOPY - edge_y(a)) * t
+        row.append(around(y, a, helm_r(y, a), 0.02))
     helm_rows.append(row)
-bm = grid(helm_rows, closed=False)
+bm = grid(helm_rows, closed=True)
 cap = bm.verts.new((0.0, hy(3.685), 0.02))
 bm.verts.ensure_lookup_table()
-last = list(bm.verts)[-(HN + 2):-1]
-for a_, b_ in zip(last, last[1:]):
-    bm.faces.new((a_, b_, cap))
-helm_parts = [bm]
-nose = [V((0.0, hy(y), outer(hy(y), 0.0, 0.0) + 0.012 + 0.012 * k)) for k, y in enumerate((3.30, 3.37, 3.44))][::-1]
-helm_parts.append(flat_tube([tuple(p) for p in nose], [0.05, 0.035, 0.024], normal=(0, 0, 1), sides=4))
-part("Helm", "Helm", merge(helm_parts), lambda p: only("Head"), thick=0.03)
-head_tree = tree_of_bones({"Head", "Neck"})
-lin = bmesh.new()
-for side_i in (0, HN):
-    col = [p for (i, p) in rims if i == side_i]
-    inner_ = []
-    for p in col:
-        near, nrm, _i, _d = head_tree.find_nearest(p)
-        inner_.append(near + nrm * 0.004 if near is not None else p)
-    for k in range(len(col) - 1):
-        lin.faces.new([lin.verts.new(col[k]), lin.verts.new(col[k + 1]), lin.verts.new(inner_[k + 1]), lin.verts.new(inner_[k])])
-bmesh.ops.recalc_face_normals(lin, faces=lin.faces)
-part("Lining", "Lining", lin, lambda p: only("Head"), thick=0.005)
+last = list(bm.verts)[-(len(angs) + 1):-1]
+for i_ in range(len(last)):
+    bm.faces.new((last[i_], last[(i_ + 1) % len(last)], cap))
+part("Helm", "Helm", bm, lambda p: only("Head"), thick=0.028)
+trims = []
+# the brow band, raised, to behind the cheek plates' front edge
+bandA = [-1.0 + 2.0 * i / 20 for i in range(21)]
+def band_edge(a):
+    return edge_y(max(-CHEEK0, min(CHEEK0, a)))
+trims.append(grid([[around(band_edge(a) + dy, a, helm_r(max(band_edge(a) + dy, EYE_Y + 0.05), a) + off, 0.02) for a in bandA]
+                   for dy, off in ((-0.006, 0.004), (0.004, 0.017), (0.036, 0.017), (0.046, 0.004))], closed=False))
+# the ridge over his crown, from the band to the nape
+def over(y, back, w, off):
+    r = helm_r(y, math.pi if back else 0.0) + off
+    return V((w, y + (off if y > hy(3.62) else 0.0), 0.02 + (-r if back else r)))
+ys_ = [EYE_Y + 0.085, hy(3.50), hy(3.55), hy(3.61), hy(3.655), hy(3.675)]
+ways = [(y, False) for y in ys_] + [(y, True) for y in reversed([hy(3.31), hy(3.42)] + ys_[1:])]
+trims.append(grid([[over(y, b_, w, off) for w, off in ((-0.026, 0.002), (-0.012, 0.018), (0.012, 0.018), (0.026, 0.002))] for y, b_ in ways], closed=False))
+# the nasal: out of the band's dip, narrowing down his nose's bridge, ridged, its end a blunt point above the tip
+def skin_z(x, y):
+    hit = tree.ray_cast(V((x, y, 1.5)), V((0, 0, -1)), 2.0)
+    return hit[0].z if hit[0] is not None else 0.25
+nas = []
+band_z = 0.02 + helm_r(EYE_Y + 0.05, 0.0) + 0.021
+for dy, w, k_ in ((0.080, 0.052, 1.0), (0.050, 0.044, 1.0), (0.030, 0.031, 0.92), (0.008, 0.023, 0.62), (-0.014, 0.020, 0.32), (-0.040, 0.021, 0.08), (-0.058, 0.013, 0.0), (-0.070, 0.003, 0.0)):
+    y = EYE_Y + dy  # (k_: how far still at the band's depth: it comes down off the band to the nose in one line)
+    mid = skin_z(0.0, y) + 0.016
+    mid = max(mid, mid + (band_z - mid) * k_)
+    nas.append([V((q * w, y, max(skin_z(q * w, y) + 0.004, mid - 0.014 * abs(q)))) for q in (-1.0, -0.45, 0.0, 0.45, 1.0)])
+trims.append(grid(nas, closed=False))
+part("HelmTrim", "Trim", merge(trims), lambda p: only("Head"), thick=0.012)
 wings = []
 for s in (-1, 1):
     root = V((s * (outer(hy(3.47), s * math.pi / 2, 0.02) + 0.06), hy(3.47), -0.02))
@@ -516,18 +583,35 @@ for s in (-1, 1):
 part("Wings", "Wings", merge(wings), lambda p: only("Head"))
 
 # ---- the eyes: a young man's, large, alive (no glow), set under the brow ----
-EYE_X = 0.095
-eyes = []
+EYE_X = 0.090
+eyes, eyelids, irises, pupils = [], [], [], []
+def surf_z(x, y):
+    hit = tree.ray_cast(V((x, y, 1.5)), V((0, 0, -1)), 2.0)
+    return hit[0].z if hit[0] is not None else 0.25
+MAT["Brows"] = material("IoV_GrimrBrowsRime", (0.44, 0.46, 0.48), 1.0)  # (ash fair, rimed; painted white they were lamps under his helm)
 for s in (-1, 1):
     hit = tree.ray_cast(V((s * EYE_X, EYE_Y, 1.5)), V((0, 0, -1)), 2.0)
     zf = hit[0].z if hit[0] is not None else 0.25
     e = bmesh.new()
-    bmesh.ops.create_icosphere(e, subdivisions=1, radius=0.034)
-    bmesh.ops.scale(e, vec=(1.0, 0.7, 0.55), verts=e.verts)
-    bmesh.ops.translate(e, vec=(s * EYE_X, EYE_Y, zf - 0.006), verts=e.verts)
+    bmesh.ops.create_icosphere(e, subdivisions=2, radius=0.031)
+    bmesh.ops.scale(e, vec=(1.0, 0.66, 0.70), verts=e.verts)
+    bmesh.ops.translate(e, vec=(s * EYE_X, EYE_Y, zf - 0.0155), verts=e.verts)  # (deep in the socket: they stood out like marbles)
+    eyelids.append(lids(V((s * EYE_X, EYE_Y, zf - 0.0155)), (0.031, 0.0205, 0.0217), s * 0.10, 1, upper=0.14, lower=-0.5, grow=1.17))
+    for lot, r, out_ in ((irises, 0.0125, 0.0008), (pupils, 0.0056, 0.0016)):  # (shapes: painted, an iris was three pixels)
+        d_ = bmesh.new()
+        bmesh.ops.create_icosphere(d_, subdivisions=2, radius=r)
+        bmesh.ops.scale(d_, vec=(1.0, 1.0, 0.30), verts=d_.verts)
+        bmesh.ops.translate(d_, vec=(s * (EYE_X - 0.001), EYE_Y - 0.001, zf - 0.0155 + 0.0217 - r * 0.30 + out_ + 0.0004), verts=d_.verts)
+        lot.append(d_)
     eyes.append(e)
 EYE_Z = zf
 part("Eyes", "Eyes", merge(eyes), lambda p: only("Head"))
+MAT["Iris"] = material("IoV_GrimrIris", (0.24, 0.36, 0.47), 0.6)
+MAT["Pupil"] = material("IoV_GrimrPupil", (0.07, 0.08, 0.10), 0.6)
+part("Iris", "Iris", merge(irises), lambda p: only("Head"))
+part("Pupil", "Pupil", merge(pupils), lambda p: only("Head"))
+part("Lids", "Face", merge(eyelids), lambda p: only("Head"))
+part("Brows", "Brows", merge(brows(surf_z, 1, EYE_X, EYE_Y, 0.050, 0.030, 0.018, 0.0125, rnd)), lambda p: only("Head"))
 # (no beard: he is young; a jaw shadow and rime are painted)
 # ---- the belt: leather, a buckle; the treasure's chain hanging from it with its lock and an old key; the wooden wolf ----
 BN = 36
@@ -754,25 +838,19 @@ marks.append(patch((0.0, hy(3.64), 0.0), 0.08, (0.64, 0.68, 0.72), 0.5, part="He
 # a short nose lit down its bridge, smooth cheeks, a set mouth; a jaw shadow and rime where a beard would be
 F = "Face"
 for s in (-1, 1):
-    marks.append(stroke([(s * 0.06, EYE_Y + 0.03, fz(s * 0.06, EYE_Y + 0.03)), (s * 0.13, EYE_Y + 0.028, fz(s * 0.13, EYE_Y + 0.028))], 0.008, (0.16, 0.18, 0.22), part=F, depth=0.15, outline=False))
-    marks.append(stroke([(s * 0.05, EYE_Y + 0.07, fz(s * 0.05, EYE_Y + 0.07)), (s * 0.15, EYE_Y + 0.062, fz(s * 0.15, EYE_Y + 0.062))], 0.012, (0.74, 0.80, 0.84), part=F, depth=0.15, outline=False))
-    marks.append(patch((s * 0.12, EYE_Y - 0.08, fz(s * 0.12, EYE_Y - 0.08)), 0.04, (0.56, 0.60, 0.63), 0.5, part=F))
-marks.append(stroke([(0.0, EYE_Y - 0.01, fz(0.0, EYE_Y - 0.01)), (0.0, EYE_Y - 0.09, fz(0.0, EYE_Y - 0.09))], 0.02, (0.60, 0.65, 0.68), part=F, depth=0.15, outline=False))
-marks.append(patch((0.0, EYE_Y - 0.12, fz(0.0, EYE_Y - 0.12)), 0.022, (0.30, 0.33, 0.37), 0.8, part=F))
-marks.append(stroke([(-0.07, EYE_Y - 0.195, fz(-0.07, EYE_Y - 0.195)), (0.0, EYE_Y - 0.192, fz(0.0, EYE_Y - 0.192)), (0.07, EYE_Y - 0.195, fz(0.07, EYE_Y - 0.195))], 0.007, (0.26, 0.28, 0.32), part=F, depth=0.15, outline=False, min_texels=1.5))  # (a thin set mouth: thick, it gaped)
+    marks.append(patch((s * EYE_X, EYE_Y, fz(s * EYE_X, EYE_Y)), 0.05, (0.36, 0.38, 0.41), 0.5, part=F))
+    marks.append(patch((s * 0.12, EYE_Y - 0.08, fz(s * 0.12, EYE_Y - 0.08)), 0.05, (0.55, 0.58, 0.60), 0.18, part=F))
+marks.append(patch((0.0, EYE_Y - 0.12, fz(0.0, EYE_Y - 0.12)), 0.022, (0.38, 0.39, 0.41), 0.3, part=F))
+marks.append(patch((0.0, EYE_Y - 0.196, fz(0.0, EYE_Y - 0.196)), 0.055, (0.47, 0.42, 0.43), 0.45, part=F))  # (his lips; their shape is modelled)
+marks.append(stroke([(-0.044, EYE_Y - 0.199, fz(-0.044, EYE_Y - 0.199)), (0.0, EYE_Y - 0.194, fz(0.0, EYE_Y - 0.194)), (0.044, EYE_Y - 0.199, fz(0.044, EYE_Y - 0.199))], 0.005, (0.36, 0.35, 0.37), part=F, depth=0.15, outline=False, min_texels=0.9))  # (a thin set mouth: thick, it was a blue bar)
 marks.append(patch((0.0, EYE_Y - 0.33, fz(0.0, EYE_Y - 0.33)), 0.12, (0.40, 0.44, 0.48), 0.5, part=F))
-# the irises: dark blue, a dark pupil, on the eyes' fronts
-for s in (-1, 1):
-    ez = EYE_Z - 0.006 + 0.034 * 0.55
-    marks.append(patch((s * EYE_X, EYE_Y, ez), 0.017, (0.26, 0.38, 0.50), 1.0, part="Eyes"))
-    marks.append(patch((s * EYE_X, EYE_Y, ez), 0.007, (0.08, 0.09, 0.10), 1.0, part="Eyes"))
 # the boots' straps crossed, the tabs' fur trim, the belt
 for k in range(4):
     marks.append(band((1, 1, 0), 0.18 + 0.13 * k, 0.21 + 0.13 * k, (0.24, 0.20, 0.16), part="Boots"))
     marks.append(band((-1, 1, 0), 0.24 + 0.13 * k, 0.27 + 0.13 * k, (0.24, 0.20, 0.16), part="Boots"))
 marks.append(band((0, 1, 0), 1.18, 1.30, (0.70, 0.70, 0.67), part="Tabs"))
 marks.append(band((0, 1, 0), belt_lo + 0.015, belt_lo + 0.03, (0.40, 0.34, 0.28), part="Belt"))
-paint(out, "grimr", 512, up=(0.0, 1.0, 0.0), marks=marks, grain=0.8, density=52.0 / 300.0, grains={"Ruff": 1.4, "Fur": 1.4}, grain_cap=(0.08, 0.035), densities={"Face": 2.5})
+paint(out, "grimr", 512, up=(0.0, 1.0, 0.0), marks=marks, grain=0.8, density=0.160, grains={"Ruff": 1.4, "Fur": 1.4, "Face": 0.5}, grain_cap=(0.08, 0.035), densities={"Face": 2.8, "Lids": 2.5, "Eyes": 2.5, "Iris": 2.5, "Pupil": 2.5})
 if preview:
     shots("grimr_tex_", VIEWS, colour="TEXTURE")
     shots("grimr_texclose_", (("0front", (0.0, 3.0, 7.0)), ("1three", (4.0, 3.2, 5.0)), ("2back", (-3.0, 3.4, -6.0)), ("3side", (7.0, 3.0, 0.5))), colour="TEXTURE", scale=1.6, target=(0.0, 3.0, 0.0))

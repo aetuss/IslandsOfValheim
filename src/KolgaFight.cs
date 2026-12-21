@@ -21,9 +21,9 @@ namespace IslandsOfValheim
         internal const string ColdWave = "IoV_SE_ColdWave";
         internal const string DoneKey = "iovp3kolgadone";   // (the world's: she has drawn back)
         const string PoolPrefix = "iovp3pool";               // + x<x>z<z>: where the whirlpool turns
-        // (above Hafgufa's 10000 (5000 at level 2); 7500 till 2.4.2, too little: BossHealth. A level-1 creature's health
+        // (above Hafgufa's 25000 (12500 at level 2); 7500 till 2.4.2, too little: BossHealth. A level-1 creature's health
         // is its own, a starred one's twice that)
-        internal const float Health = 15000f;
+        internal const float Health = 30000f;
 
         internal static bool Done { get { return Story.Key(DoneKey); } }
 
@@ -102,6 +102,7 @@ namespace IslandsOfValheim
             }
             catch (System.Exception e) { Plugin.Log.LogWarning("Kólga's colours: " + e); }
             go.AddComponent<KolgaFight>();
+            go.AddComponent<KolgaMaiden>(); // (the maiden on her skull, moving; off by itself if her body isn't ours)
             PrefabManager.Instance.AddPrefab(new CustomPrefab(go, false));
 
             SE_Stats cold = SeafarerGear.Effect(ColdWave, "iov_se_coldwave", false);
@@ -512,6 +513,8 @@ namespace IslandsOfValheim
             {
                 seenWave = wave;
                 Vector3 at = zdo.GetVec3(WaveAtKey, transform.position);
+                KolgaMaiden maiden = GetComponent<KolgaMaiden>();
+                if (maiden != null && !Going) maiden.Wave();
                 // over the ship as it is now, on whoever of you is aboard (slowed near to a standstill, a scratch)
                 Ship over = NearestShip(at, 30f);
                 if (!Going) HurtMe(over != null ? over.transform.position : at, OnShip, WaveShare, 0f, Kolga.ColdWave.GetStableHashCode());
@@ -546,6 +549,8 @@ namespace IslandsOfValheim
             Ship ship = NearestShip(at, 15f);
             Vector3 local = ship != null ? ship.transform.InverseTransformPoint(at) : at;
             System.Func<Vector3> spot = () => ship != null ? ship.transform.TransformPoint(local) : at;
+            KolgaMaiden maiden = GetComponent<KolgaMaiden>();
+            if (maiden != null) maiden.Strike(StrikeWarn);
             BossKit.Effect("vfx_prespawn", spot());
             BossKit.Effect("fx_frostcloud", spot());
             BossKit.Effect("sfx_dverger_ice_aoe_start", spot());

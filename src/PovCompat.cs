@@ -27,7 +27,7 @@ namespace IslandsOfValheim
             if (bosses != null || Plugin.Instance == null) return;
             ConfigurationManagerAttributes adminOnly = new ConfigurationManagerAttributes { IsAdminOnly = true };
             bosses = Plugin.Instance.Config.Bind("4 - Other mods", "PathOfValheimanBosses", true,
-                new ConfigDescription("With Path of Valheiman: our story bosses (Ketill, Grímr, Ormr, Hafdís, Hafgufa, Kólga) grow stronger by its difficulty like its own bosses: Ketill as a boss of the Swamp, Grímr, Ormr and Hafdís of the Deep North, Hafgufa and Kólga of the Mistlands. Off: they stay as this mod made them. Either way they drop none of its loot, only their piece of the tale. Restart the game after changing it.", null, adminOnly));
+                new ConfigDescription("With Path of Valheiman: our story bosses (Ketill, Grímr, Ormr, Hafdís, Hafgufa, Kólga) grow stronger by its difficulty like its own bosses: Ketill as a boss of the Plains, Grímr, Ormr and Hafdís of the Deep North, Hafgufa and Kólga of the Mistlands. Off: they stay as this mod made them. Either way they drop none of its loot, only their piece of the tale. Restart the game after changing it.", null, adminOnly));
         }
 
         [HarmonyPatch(typeof(FejdStartup), "Awake")]
@@ -44,7 +44,7 @@ namespace IslandsOfValheim
         // two at sea are fought from a ship, with a bow: the Mistlands' step, not the Deep North's.
         static readonly Dictionary<string, string> stages = new Dictionary<string, string>
         {
-            { Story.Ketill, "Swamp" }, { Story.Grimr, "DeepNorth" }, { Story.OrmrBoss, "DeepNorth" }, { Story.Hafdis, "DeepNorth" },
+            { Story.Ketill, "Plains" }, { Story.Grimr, "DeepNorth" }, { Story.OrmrBoss, "DeepNorth" }, { Story.Hafdis, "DeepNorth" },
             { OrmrBossFight.Shade, "DeepNorth" }, { RanNet.Hafgufa, "Mistlands" }, { Kolga.Prefab, "Mistlands" },
         };
 

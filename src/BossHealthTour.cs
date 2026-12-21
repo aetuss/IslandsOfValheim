@@ -26,6 +26,8 @@ namespace IslandsOfValheim
             foreach (Story.Keeper k in Story.Keepers) yield return One(k.Prefab, k.Level);
             yield return One(RanNet.Hafgufa, 2);
             yield return One(Kolga.Prefab, 1);
+            // what the game's own of the same places come to beside them (their blows must not be of another world)
+            foreach (string p in new[] { "Draugr_Elite", "JotunWarrior", "Fenring_Cultist", "FallenValkyrie", "BonemawSerpent", "SeekerBrute", "Bonemass", "SeekerQueen", "Fader" }) yield return One(p, 1);
             BepInEx.Configuration.ConfigEntry<float> times;
             if (Plugin.Instance.Config.TryGetEntry("3 - Gameplay", "StoryBossHealth", out times))
             {
@@ -53,7 +55,7 @@ namespace IslandsOfValheim
             if (prefab == Story.Hafdis) c.m_faction = Story.Keepers[2].Faction; // (as when struck)
             yield return new WaitForSeconds(4f);
             if (c == null) { note(prefab + ": gone"); yield break; }
-            note(prefab + " level " + c.GetLevel() + ": health " + c.GetHealth().ToString("F0") + " of " + c.GetMaxHealth().ToString("F0") + Blows(c));
+            note(prefab + " level " + c.GetLevel() + ": health " + c.GetHealth().ToString("F0") + " of " + c.GetMaxHealth().ToString("F0") + Blows(c) + Hardest(c));
             if (prefab == Story.Grimr)
             {
                 BaseAI ai = go.GetComponent<BaseAI>();
@@ -80,6 +82,30 @@ namespace IslandsOfValheim
             yield return new WaitForSeconds(1f);
         }
 
+        // its hardest blow as its weapons have it, with its level's share, our own scale and Path of Valheiman's
+        static string Hardest(Character c)
+        {
+            Humanoid h = c as Humanoid;
+            if (h == null) return "";
+            float most = 0f, all = 0f;
+            int n = 0;
+            string which = "";
+            foreach (ItemDrop.ItemData item in h.GetInventory().GetAllItems())
+            {
+                float d = item.GetDamage().GetTotalDamage() - item.GetDamage().m_chop - item.GetDamage().m_pickaxe;
+                if (d <= 0f) continue;
+                all += d;
+                n++;
+                if (d > most) { most = d; which = item.m_shared.m_name; }
+            }
+            if (n == 0) return ", no blows of its own";
+            BossFight fight = c.GetComponent<BossFight>();
+            float by = (1f + 0.5f * (c.GetLevel() - 1)) * (fight != null ? fight.HurtScale(new HitData()) : 1f) * factor;
+            return ", its hardest blow " + (most * by).ToString("F0") + " (" + which + "), its " + n + " on average " + (all / n * by).ToString("F0");
+        }
+
+        static float factor = 1f;
+
         static string Blows(Character c)
         {
             foreach (PluginInfo info in Chainloader.PluginInfos.Values)
@@ -87,7 +113,7 @@ namespace IslandsOfValheim
                 if (info == null || info.Instance == null) continue;
                 System.Type t = info.Instance.GetType().Assembly.GetType("Valheiman.Api.Creatures");
                 MethodInfo m = t != null ? t.GetMethod("DamageFactor", new[] { typeof(Character) }) : null;
-                if (m != null) return ", Path of Valheiman multiplies its blows by " + ((float)m.Invoke(null, new object[] { c })).ToString("F2");
+                if (m != null) { factor = (float)m.Invoke(null, new object[] { c }); return ", Path of Valheiman multiplies its blows by " + factor.ToString("F2"); }
             }
             return "";
         }

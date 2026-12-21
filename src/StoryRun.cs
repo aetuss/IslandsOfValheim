@@ -841,6 +841,91 @@ namespace IslandsOfValheim
             Finish();
         }
 
+        // (development) Kólga's fight alone, on the open sea, from the deck: she comes up, and for most of a minute she's
+        // left to fight, a picture of her and one of the maiden close by turns, how far the maiden leans noted; then she's
+        // struck down till she draws back.
+        internal static IEnumerator KolgaRun(string into, System.Action<string> notes)
+        {
+            dir = into;
+            note = notes;
+            passed = failed = 0;
+            report.Clear();
+            Player player = Me;
+            for (float t = 0f; player != null && player.InIntro() && t < 120f; t += 1f) yield return Wait(1f);
+            player = Me;
+            if (player == null) { note("no player"); yield break; }
+            player.SetGodMode(true);
+            player.SetHealth(player.GetMaxHealth());
+            Fly(true);
+            if (EnvMan.instance != null) { Traverse.Create(EnvMan.instance).Field("m_debugTimeOfDay").SetValue(true); Traverse.Create(EnvMan.instance).Field("m_debugTime").SetValue(0.5f); }
+            Vector3 harbour;
+            Location(IsletBuilder.HarbourName, out harbour);
+            Vector3 sea = Vector3.zero;
+            foreach (Vector3 c in OpenSea(harbour))
+            {
+                yield return Teleport(c + Vector3.up * 3f, 5f);
+                if (ReallyDeep(c)) { sea = c; break; }
+            }
+            Check("open sea found near the harbour", sea != Vector3.zero, sea.ToString("F0"));
+            Ship ship = null;
+            yield return Aboard(sea, s => ship = s);
+            Check("aboard a ship of our own", ship != null && Ship.GetLocalShip() == ship);
+            if (ship == null) { Finish(); yield break; }
+            yield return Kolga.Coming(Me, ship);
+            Character kolga = null;
+            for (float t = 0f; (kolga = Find("IoV_Kolga")) == null && t < 15f; t += 0.5f) yield return Wait(0.5f);
+            Check("Kólga comes up", kolga != null);
+            if (kolga == null) { Finish(); yield break; }
+            Transform waist = null, head = null, hand = null;
+            foreach (Transform t in kolga.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == "IoV_Waist") waist = t;
+                if (t.name == "IoV_Head") head = t;
+                if (t.name == "IoV_Fore") hand = t;
+            }
+            KolgaMaiden maiden = kolga.GetComponent<KolgaMaiden>();
+            Check("the maiden's joints", waist != null && head != null && hand != null);
+            Check("the maiden alive", maiden != null && maiden.enabled);
+            Camera cam = Utils.GetMainCamera();
+            if (waist == null || head == null || hand == null || cam == null) { Finish(); yield break; }
+            if (GameCamera.instance != null) GameCamera.instance.enabled = false;
+            float fov = cam.fieldOfView, most = 0f, sum = 0f, next = 2f, highest = -10f, lowest = 10f;
+            int n = 0, shot = 0;
+            for (float t = 0f; t < 45f && kolga != null; t += Time.unscaledDeltaTime)
+            {
+                Vector3 at = shot % 2 == 0 ? Vector3.Lerp(kolga.GetCenterPoint(), head.position, 0.7f) : Vector3.Lerp(waist.position, head.position, 0.6f);
+                Vector3 from = Me.GetHeadPoint() + Vector3.up * 1.2f;
+                float far = Vector3.Distance(from, at);
+                cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from));
+                cam.fieldOfView = shot % 2 == 0 ? fov : Mathf.Clamp(2f * Mathf.Atan2(2.6f, far) * Mathf.Rad2Deg, 4f, fov);
+                float lean = Vector3.Angle(waist.rotation * Vector3.forward, Vector3.up), raised = hand.position.y - head.position.y;
+                most = Mathf.Max(most, lean);
+                sum += lean;
+                n++;
+                highest = Mathf.Max(highest, raised);
+                lowest = Mathf.Min(lowest, raised);
+                if (t >= next)
+                {
+                    next = t + 1.5f;
+                    ScreenCapture.CaptureScreenshot(Path.Combine(dir, "Kolgafight_" + shot.ToString("00") + (shot % 2 == 0 ? "" : "_maiden") + ".png"));
+                    note("  " + shot.ToString("00") + ": " + far.ToString("F0") + " m off, her head " + (head.position.y - ZoneSystem.instance.m_waterLevel).ToString("F1") + " m over the water, leaning " + lean.ToString("F0") + ", elbow to head " + raised.ToString("F2"));
+                    yield return null; // (the picture is taken at the end of the frame)
+                    shot++;
+                }
+                yield return null;
+            }
+            cam.fieldOfView = fov;
+            if (GameCamera.instance != null) GameCamera.instance.enabled = true;
+            Check("the maiden never thrown over", most < 75f, "at most " + most.ToString("F0") + ", on average " + (sum / Mathf.Max(1, n)).ToString("F0") + " degrees; elbow to head " + lowest.ToString("F2") + ".." + highest.ToString("F2"));
+            yield return Strike(kolga, 0.55f);
+            yield return Wait(4f);
+            yield return Strike(kolga, 0.35f);
+            for (float t = 0f; !Kolga.Done && t < 25f; t += 1f) yield return Wait(1f);
+            Check("she draws back (her fight done)", Kolga.Done);
+            Vector3 pool;
+            Check("the whirlpool where she went down", Kolga.PoolAt(out pool));
+            Finish();
+        }
         static void Fly(bool on) { if (Me != null) Traverse.Create(Me).Field("m_debugFly").SetValue(on); }
 
         // Deep open sea near a place: the ocean, deep under it and all round it (as Kólga's call wants).

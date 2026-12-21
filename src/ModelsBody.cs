@@ -92,7 +92,10 @@ namespace IslandsOfValheim
             mesh.RecalculateTangents(); // (the creature's shader lights by them: without, a shade can fall black)
             Mesh source = Object.Instantiate(mesh); // (kept in the skin's bone order, for its ragdoll's bones)
             source.name = mesh.name;
-            if (!OnBones(mesh, names, body)) return false;
+            List<Joint> own = OwnJoints(skin.text);
+            bodyJoints[model] = own;
+            Matrix4x4[] binds = AddJoints(body, own);
+            if (!OnBones(mesh, names, body, binds)) return false;
             Material[] materials = BodyMaterials(model, parts, body);
             bodies[model] = source;
             bodyMaterials[model] = materials;
@@ -156,7 +159,7 @@ namespace IslandsOfValheim
 
         // the mesh's bone indices turned from the skin's order to this renderer's (the same names), its bind poses
         // the renderer's own; false if a bone it needs isn't there
-        static bool OnBones(Mesh mesh, string[] names, SkinnedMeshRenderer r)
+        static bool OnBones(Mesh mesh, string[] names, SkinnedMeshRenderer r, Matrix4x4[] binds)
         {
             Transform[] bones = r.bones;
             int[] map = new int[names.Length];
@@ -179,8 +182,58 @@ namespace IslandsOfValheim
                 w[i] = b;
             }
             mesh.boneWeights = w;
-            mesh.bindposes = r.sharedMesh.bindposes;
+            mesh.bindposes = binds;
             return true;
+        }
+
+        // A body's joints of its own, which the game's skeleton hasn't (Kólga's maiden, KolgaMaiden): "b Name Parent x y z"
+        // in its skin, its place in the body mesh's space. Each hung on its bone, where the bind pose has it, turned as
+        // the mesh is; so at rest it draws its points just as its parent would.
+        struct Joint { internal string Name, Parent; internal Vector3 At; }
+        static readonly Dictionary<string, List<Joint>> bodyJoints = new Dictionary<string, List<Joint>>();
+
+        static List<Joint> OwnJoints(string text)
+        {
+            List<Joint> list = new List<Joint>();
+            System.Globalization.CultureInfo c = System.Globalization.CultureInfo.InvariantCulture;
+            foreach (string line in text.Split('\n'))
+            {
+                if (line.StartsWith("p ")) break; // (they stand before the first part)
+                if (!line.StartsWith("b ")) continue;
+                string[] f = line.Trim().Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
+                if (f.Length < 6) continue;
+                Joint j = new Joint();
+                j.Name = f[1];
+                j.Parent = f[2];
+                j.At = new Vector3(float.Parse(f[3], c), float.Parse(f[4], c), float.Parse(f[5], c));
+                list.Add(j);
+            }
+            return list;
+        }
+
+        // the joints made under the renderer's bones (once) and added to them; the bind poses with theirs
+        static Matrix4x4[] AddJoints(SkinnedMeshRenderer r, List<Joint> own)
+        {
+            Matrix4x4[] theirs = r.sharedMesh.bindposes;
+            if (own == null || own.Count == 0) return theirs;
+            List<Transform> bones = new List<Transform>(r.bones);
+            List<Matrix4x4> binds = new List<Matrix4x4>(theirs);
+            foreach (Joint j in own)
+            {
+                int up = bones.FindIndex(b => b != null && b.name == j.Parent);
+                if (up < 0 || up >= binds.Count) throw new System.Exception("no bone " + j.Parent + " for " + j.Name);
+                Transform made = new GameObject(j.Name).transform;
+                made.gameObject.layer = bones[up].gameObject.layer;
+                made.SetParent(bones[up], false);
+                Matrix4x4 local = binds[up] * Matrix4x4.Translate(j.At);
+                made.localPosition = local.GetColumn(3);
+                made.localRotation = local.rotation;
+                made.localScale = local.lossyScale;
+                bones.Add(made);
+                binds.Add(Matrix4x4.Translate(-j.At));
+            }
+            r.bones = bones.ToArray();
+            return binds.ToArray();
         }
 
         // (-1: a bone it leans on that the renderer hasn't)
@@ -289,7 +342,8 @@ namespace IslandsOfValheim
             if (body == null || body.sharedMesh == null || body.sharedMesh == ours || body.sharedMesh.name.StartsWith(SkinPrefix)) return;
             Mesh copy = Object.Instantiate(ours);
             copy.name = ours.name;
-            if (!OnBones(copy, bodyBones[model], body)) return;
+            List<Joint> own;
+            if (!OnBones(copy, bodyBones[model], body, AddJoints(body, bodyJoints.TryGetValue(model, out own) ? own : null))) return;
             Put(body, copy, bodyMaterials[model]);
             HideOthers(ragdoll.gameObject, body);
             Plugin.Debug(model + ": its ragdoll given our body");

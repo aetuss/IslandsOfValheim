@@ -318,7 +318,7 @@ def part(name, mat, bm, weigh, thick=None):
 
 # ---- her head: made in a small frame of its own (front +z, as Kólga's maiden's), then set on her neck turned to -z
 # and her size: squarer than an egg, a jaw, gaunt hollow cheeks, sharp cheekbones; her face's planes cut in ----
-from _face import shape_face, lock
+from _face import shape_face, lock, lids
 HC = V((0.0, 0.625, 0.012))
 RX, RY, RZ = 0.074, 0.134, 0.092
 def egg(v, grow=0.0):
@@ -332,7 +332,7 @@ def egg(v, grow=0.0):
     zs = (RZ * (1.0 - 0.05 * ty ** 2) if z > 0 else RZ * (1.12 - 0.42 * ty ** 1.2)) + grow
     return HC + V((x * xs, y * (RY + grow), z * zs))
 hb = bmesh.new()
-bmesh.ops.create_icosphere(hb, subdivisions=4, radius=1.0)
+bmesh.ops.create_icosphere(hb, subdivisions=6, radius=1.0)
 for v in hb.verts:
     v.co = egg(v.co)
 H_LO = min(v.co.y for v in hb.verts)
@@ -340,11 +340,12 @@ HEAD_H = max(v.co.y for v in hb.verts) - H_LO
 EYE_Y = H_LO + HEAD_H * 0.5
 EYE = V((0.0, EYE_Y, max(v.co.z for v in hb.verts if abs(v.co.x) < 0.012 and abs(v.co.y - EYE_Y) < 0.015)))
 shape_face([v.co for v in hb.verts], EYE, HEAD_H, (0, 0, 1), (0, 1, 0),
-           dict(brow=0.08, socket=0.07, nose=0.14, nose_w=0.06, cheek=0.075, hollow=0.065, chin=0.05, mouth=0.025, nose_len=0.25))
+           dict(brow=0.065, socket=0.07, nose=0.12, nose_w=0.062, cheek=0.06, hollow=0.055, chin=0.05, mouth=0.028, nose_len=0.25,
+                eye_u=0.155, taper=0.5, frown=0.06, wing=0.02, fold=0.012))
 for v in hb.verts:  # (thin lips)
     d_ = v.co - EYE
     if d_.z > -0.35 * HEAD_H:
-        for vv, amp in ((-0.36, 0.012), (-0.42, 0.016)):
+        for vv, amp in ((-0.36, 0.018), (-0.42, 0.022)):
             v.co.z += amp * HEAD_H * math.exp(-((d_.x / (0.09 * HEAD_H)) ** 2 + ((d_.y - vv * HEAD_H) / (0.022 * HEAD_H)) ** 2))
 tmp_me = bpy.data.meshes.new("tmphead")
 hb.to_mesh(tmp_me)
@@ -352,7 +353,7 @@ hb.free()
 tmp_ob = bpy.data.objects.new("tmphead", tmp_me)
 scene().collection.objects.link(tmp_ob)
 dm_ = tmp_ob.modifiers.new("Dec", "DECIMATE")
-dm_.ratio = 0.55
+dm_.ratio = 0.12
 dg = bpy.context.evaluated_depsgraph_get()
 hb = bmesh.new()
 hb.from_mesh(tmp_ob.evaluated_get(dg).to_mesh())
@@ -376,7 +377,7 @@ for f_ in face_polys:
     fbm.faces.new(vs)
 bmesh.ops.delete(hb, geom=face_polys, context="FACES_ONLY")
 EYE_X = 0.032
-meyes = []
+meyes, mlids = [], []
 for s in (1, -1):
     e = bmesh.new()
     bmesh.ops.create_icosphere(e, subdivisions=1, radius=0.016)  # (bigger: she makes an offer, her eyes found at 5 m, Fable's seventh review)
@@ -385,6 +386,7 @@ for s in (1, -1):
     hit_ = head_bvh_l.ray_cast(V((s * EYE_X, EYE_Y - 0.002, HC.z + 0.3)), V((0.0, 0.0, -1.0)), 1.0)
     bmesh.ops.translate(e, vec=(s * EYE_X, EYE_Y - 0.002, hit_[0].z - 0.0015), verts=e.verts)
     meyes.append(e)
+    mlids.append(lids(V((s * EYE_X, EYE_Y - 0.002, hit_[0].z - 0.0022)), (0.016 * 1.35, 0.016 * 0.60, 0.016 * 0.52), s * 0.16, 1, upper=0.36, lower=-0.6, grow=1.12))
 # her hair's cap over her head (the locks come after, set out in her size, clear of her shoulders)
 cap = bmesh.new()
 bmesh.ops.create_icosphere(cap, subdivisions=3, radius=1.0)
@@ -400,11 +402,12 @@ bmesh.ops.delete(cap, geom=bare, context="FACES")
 HCW = V((0.0, 3.13, 0.11))
 HSCL = 0.80 / HEAD_H
 MH = Matrix.Translation(HCW) @ Matrix.Rotation(math.pi, 4, "Y") @ Matrix.Scale(HSCL, 4) @ Matrix.Translation(-HC)
-for bm_ in (hb, fbm, cap) + tuple(meyes):
+for bm_ in (hb, fbm, cap) + tuple(meyes) + tuple(mlids):
     bmesh.ops.transform(bm_, matrix=MH, verts=bm_.verts)
 part("Head", "Skin", hb, lambda p: only("head"))
 part("Face", "Face", fbm, lambda p: only("head"))
 part("Eyes", "Eyes", merge(meyes), lambda p: only("head"))
+part("Lids", "Face", merge(mlids), lambda p: only("head"))
 head_tree = BVHTree.FromObject(bpy.data.objects["Head"], bpy.context.evaluated_depsgraph_get())
 def head_r(phi, y, grow=0.03):
     # how far her hair stands out from her head's middle at height y (from her cheekbones down it falls straight)
@@ -448,7 +451,7 @@ for s in (1, -1):  # (strands at her temples, framing her face, wild)
         phi = s * math.radians(deg)
         pts = []
         for j, y in enumerate((HCW.y + 0.15, HCW.y - 0.05, HCW.y - 0.25, 2.72, y_end)):
-            r = head_r(phi, y) + (0.0 if j == 0 else 0.03) + 0.05 * j + 0.03 * math.sin(j * 1.9)
+            r = head_r(phi, y) + (0.0 if j == 0 else 0.02) + 0.028 * j + 0.03 * math.sin(j * 1.9)
             pts.append(V((0.0, y, HCW.z)) + dirw(phi + s * 0.05 * j) * r)
         locks.append(lock(pts, [0.05, 0.075, 0.07, 0.055, 0.02], lambda p: V((p.x, 0.0, p.z - HCW.z)), depth=0.5))
 def hair_w(p):
@@ -671,7 +674,7 @@ if preview:
 # ---- painted ----
 smooth_shading()
 for o_ in [ob] + parts:  # (flat: the ash's plates, the feathers', the bone's)
-    if o_.name in ("Face", "Feathers", "WingBone", "Claws", "Hair"):  # (her body and head smooth: flat, she was a robot of planks)
+    if o_.name in ("Face", "Lids", "Feathers", "WingBone", "Claws", "Hair"):  # (her body and head smooth: flat, she was a robot of planks)
         for p_ in o_.data.polygons:
             p_.use_smooth = False
 from _paint import paint
@@ -726,7 +729,6 @@ def onface(x, y, lift=0.001):
 FS = HSCL
 for s in (1, -1):
     marks.append(stroke([onface(s * 0.012, EYE_Y + 0.021), onface(s * 0.032, EYE_Y + 0.026), onface(s * 0.053, EYE_Y + 0.019)], 0.0042 * FS, (0.14, 0.13, 0.13), part="Face", depth=0.06, outline=False, min_texels=0.3))
-    marks.append(stroke([onface(s * 0.019, EYE_Y + 0.004), onface(s * 0.032, EYE_Y + 0.009), onface(s * 0.047, EYE_Y + 0.006)], 0.003 * FS, (0.12, 0.11, 0.11), part="Face", depth=0.06, outline=False, min_texels=0.3))
 for s in (1, -1):  # (a soft dawn light round her eyes)
     marks.append(patch(onface(s * EYE_X, EYE_Y), 0.022 * FS, (0.62, 0.56, 0.44), 0.45, part="Face", glow=(0.30, 0.25, 0.14)))
 MY_ = EYE_Y - 0.39 * HEAD_H
@@ -746,7 +748,7 @@ for k in range(26):
     marks.append(patch(tuple(p), rnd.uniform(0.3, 0.6), (0.36, 0.26, 0.19), 0.55, part="Feathers"))
 # the wrap: scorch along its torn edges
 marks.append(band((0, 1, 0), -1.6, -0.7, (0.12, 0.11, 0.10), 0.5, part="Wrap"))
-paint(out, "hafdis", 1024, up=(0.0, 1.0, 0.0), marks=marks, grain=0.8, density=0.15, grain_cap=(0.12, 0.05), densities={"Face": 4.0, "Head": 2.0, "Eyes": 2.0, "Body": 2.2, "Feathers": 0.4, "Hair": 0.8, "Cloth": 0.8})  # (the feathers coarse, her body fine: the feathers took most of the picture and her lit cracks came out white blocks in the game)
+paint(out, "hafdis", 1024, up=(0.0, 1.0, 0.0), marks=marks, grain=0.8, density=0.15, grain_cap=(0.12, 0.05), densities={"Face": 4.0, "Lids": 2.5, "Head": 2.0, "Eyes": 2.0, "Body": 2.2, "Feathers": 0.4, "Hair": 0.8, "Cloth": 0.8})  # (the feathers coarse, her body fine: the feathers took most of the picture and her lit cracks came out white blocks in the game)
 if preview:
     shots("hafdis_tex_", VIEWS, colour="TEXTURE")
     shots("hafdis_texclose_", CLOSE, colour="TEXTURE")

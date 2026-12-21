@@ -8,8 +8,8 @@ using UnityEngine;
 namespace IslandsOfValheim
 {
     // The story bosses' health (the user's, 2026-12-22: it was far too little; the last keepers, met in the Deep
-    // North's waters, had less than Moder). In the fight, their stars counted: Ketill 4000, Grímr 10000, Ormr 11000,
-    // Hafdís 15000, Hafgufa 10000, Kólga 15000 (the game's: Bonemass 5000, Moder 7500, Yagluth 10000, the Queen 12500).
+    // North's waters, had less than Moder). In the fight, their stars counted: Ketill 10000, Grímr 12000, Ormr 14000,
+    // Hafdís 18000, Hafgufa 25000, Kólga 30000, the user's own numbers (the game's: Bonemass 5000, Moder 7500, Yagluth 10000, the Queen 12500).
     // StoryBossHealth (F1, the server's) multiplies all six. It's put on the prefabs, m_health, so whatever another mod
     // does to a boss's health goes on top of it (they are bosses by the game's own mark, m_boss).
     // One already standing in a world takes the new health too, as it's next loaded, if it's unhurt: the game itself

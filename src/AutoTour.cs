@@ -192,6 +192,7 @@ namespace IslandsOfValheim
             if (only == "story1") { yield return StoryRun.Part1(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "story2") { yield return StoryRun.Part2(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "story3") { yield return StoryRun.Part3(dir, Note); Note("done"); Quit(); yield break; }
+            if (only == "kolgafight") { yield return StoryRun.KolgaRun(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "altar") { yield return StoryRun.AltarRun(dir, Note); Note("done"); Quit(); yield break; }
             if (only.StartsWith("boss")) { foreach (string one in only.Split('+')) yield return BossTour.Run(dir, Note, one.Trim()); Note("done"); Quit(); yield break; } // (several, one after another: "boss A B quick + boss C D quick")
             if (only.StartsWith("models")) { yield return ModelTour.Run(dir, Note, only);Note("done"); Quit(); yield break; }

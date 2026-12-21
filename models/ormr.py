@@ -89,6 +89,10 @@ bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if all(v.co.y > 2.1 for
 bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
 bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if all(v.co.y > 2.1 and v.co.z > -0.01 and abs(v.co.x) < 0.12 for v in e.verts)], cuts=1, use_grid_fill=True, smooth=0.0)
 bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if all(v.co.y > 2.11 and v.co.z > 0.02 and abs(v.co.x) < 0.10 for v in e.verts)], cuts=1, use_grid_fill=True, smooth=0.0)  # (finer: lips and nostrils need points)
+bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if all(2.15 < v.co.y < 2.32 and v.co.z > 0.04 and abs(v.co.x) < 0.05 for v in e.verts)], cuts=1, use_grid_fill=True, smooth=0.0)
+bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
 bm.to_mesh(body)
 bm.free()
 for v in body.vertices:
@@ -125,12 +129,16 @@ for i, v in enumerate(body.vertices):
     v.co = p + move
 # the face: hard planes (models/_face.py; Fable's sixth review: soft bumps on a blob made no face): a gaunt old
 # captain's, a heavy brow over deep sockets, a strong long nose, high cheekbones over hollow cheeks, a thin mouth
-from _face import shape_face, split_faces, beard, beard_marks, lock
+from _face import shape_face, split_faces, lock, brows, lids, full_beard, moustache
 FACE_H = 0.30
 EYE_Y = 2.285
+for v in body.vertices:  # (the brow no broader than the cheeks: over them it stood out like a cap)
+    if v.co.y > EYE_Y and v.co.z > -0.03:
+        v.co.x *= 1.0 - 0.14 * smooth01((v.co.y - EYE_Y) / 0.06)
 EYE_C = V((0.0, EYE_Y, max(v.co.z for v in body.vertices if abs(v.co.x) < 0.02 and abs(v.co.y - EYE_Y) < 0.025)))
 shape_face([v.co for v in body.vertices if v.co.y > 2.0], EYE_C, FACE_H, (0, 0, 1), (0, 1, 0),
-           dict(brow=0.065, socket=0.05, nose=0.13, nose_w=0.07, cheek=0.03, hollow=0.04, chin=0.025, mouth=0.015))
+           dict(brow=0.06, socket=0.06, nose=0.125, nose_w=0.068, cheek=0.036, hollow=0.048, chin=0.025, mouth=0.015,
+                eye_u=0.133, frown=0.05, taper=0.6, wing=0.024, fold=0.022, lip=0.010, bag=0.020))
 body.update()
 # the feet: soles flat on the ground (he walks on the balls of his feet)
 for v in body.vertices:
@@ -147,7 +155,8 @@ MAT = {
     "Hood": material("IoV_OrmrHoodWool", (0.23, 0.23, 0.24), 0.95),
     "Lining": material("IoV_OrmrHoodLining", (0.12, 0.11, 0.11), 1.0),      # (the hood's rim closed to his head: no gap)
     "Ruff": material("IoV_OrmrRuffWet", (0.30, 0.29, 0.28), 1.0),           # wet dark wolf, behind his neck and on his right shoulder
-    "Beard": material("IoV_OrmrBeardGrey", (0.42, 0.41, 0.40), 1.0),  # (a step darker: a white streak down his chest in the game, Fable's seventh review)
+    "BeardLight": material("IoV_OrmrBeardLightGrey", (0.56, 0.55, 0.52), 1.0),
+    "Beard": material("IoV_OrmrBeardGrey", (0.45, 0.44, 0.42), 1.0),  # (a step darker: a white streak down his chest in the game, Fable's seventh review)
     "Belt": material("IoV_OrmrBeltLeather", (0.31, 0.26, 0.21), 0.85),
     "Iron": material("IoV_OrmrIronDull", (0.36, 0.37, 0.38), 0.65, 0.4),
     "Wood": material("IoV_OrmrTokensWood", (0.46, 0.39, 0.31), 0.9),
@@ -351,31 +360,41 @@ def ring_on(tree_, c, ax, n, off, miss, cap=0.25):
     return ring
 
 # ---- the eyes: deep under the brow; the right one a man's, grey; the left one the curse's, violet and lit ----
-EYE_X = 0.05
-eyes_l, eyes_r = [], []
+EYE_X = 0.040  # (at 0.05 his eyes were round the sides of his narrow head)
+eyes_l, eyes_r, eyelids = [], [], []
+def surf_z(x, y):
+    hit = tree.ray_cast(V((x, y, 1.5)), V((0, 0, -1)), 2.0)
+    return hit[0].z if hit[0] is not None else 0.1
+def clear(p, gap):
+    near, normal, index, dist = tree.find_nearest(p)
+    if near is None:
+        return p
+    h = (p - near).dot(normal)
+    return p + normal * (gap - h) if h < gap else p
 for s in (-1, 1):
     hit = tree.ray_cast(V((s * EYE_X, EYE_Y, 1.5)), V((0, 0, -1)), 2.0)
     zf = hit[0].z if hit[0] is not None else 0.1
     e = bmesh.new()
-    bmesh.ops.create_icosphere(e, subdivisions=1, radius=0.02)
+    bmesh.ops.create_icosphere(e, subdivisions=2, radius=0.0165)
     bmesh.ops.scale(e, vec=(1.0, 0.65, 0.55), verts=e.verts)
-    bmesh.ops.translate(e, vec=(s * EYE_X, EYE_Y, zf - 0.004), verts=e.verts)
+    bmesh.ops.translate(e, vec=(s * EYE_X, EYE_Y, zf - 0.002), verts=e.verts)
+    eyelids.append(lids(V((s * EYE_X, EYE_Y, zf - 0.002)), (0.0165, 0.0115, 0.0100), -s * 0.10, 1, upper=0.25, lower=-0.45, grow=1.2))  # (an old man's, drooping outwards)
     (eyes_l if s < 0 else eyes_r).append(e)
 EYE_Z = zf
 part("Eyes", "Eyes", merge(eyes_r), lambda p: only("Head"))
+part("Lids", "Face", merge(eyelids), lambda p: only("Head"))
 part("EyeCursed", "EyeCursed", merge(eyes_l), lambda p: only("Head"))
 
-# ---- the beard: nine overlapping locks from his jaw, the top an inverted U round his mouth, a moustache of two
-# drooping locks (models/_face.py; one smooth shell read as a scarf, Fable's sixth review) ----
-locks_, beard_paths = beard(V((0.0, 0.0, 0.0)), around, lambda y, a: outer(y, a), n=9, angle=0.95, mouth_y=2.148, side_y=2.26,
-                            mouth_half=0.32, length=0.25, rnd=rnd, depth=0.55, curl_in=0.3, lie=0.012)
-for s in (-1, 1):
-    pts = [around(2.19, s * 0.05, outer(2.19, s * 0.05) + 0.008), around(2.17, s * 0.25, outer(2.17, s * 0.25) + 0.01),
-           around(2.13, s * 0.42, outer(2.13, s * 0.42) + 0.012), around(2.08, s * 0.48, outer(2.08, s * 0.48) + 0.014)]
-    locks_.append(lock(pts, [0.012, 0.016, 0.012, 0.007], lambda p: V((p.x, 0.0, p.z)), depth=0.6))
-    beard_paths.append(pts)
-part("Beard", "Beard", merge(locks_), lambda p: only("Head"))
-# ---- the chain and the shard: the third fragment, a dark crystal, dimly violet, on his chest ----
+# ---- the beard: long, thin, matted, in three layers of tapering locks from his hollow cheeks to a ragged point, a
+# drooping moustache, bushy brows (models/_face.py; made again 2026-12-22, the user: its locks were sausages standing off
+# his cheeks) ----
+b_dark, b_light = full_beard(lambda y, a: around(y, a, outer(y, a)), clear, 1, angle=1.08, mouth_y=2.150, side_y=2.235, mouth_half=0.3,
+                             chin_y=2.125, length=0.29, rnd=rnd, width=0.0135, tight=0.40, forward=0.020,
+                             layers=((16, 0.80, 1.0, 0.002, 1.35), (17, 0.40, 0.78, 0.005, 1.15), (18, 0.0, 0.48, 0.008, 0.95)))
+b_dark += moustache(lambda y, a: around(y, a, outer(y, a)), clear, 2.184, (0.05, 0.80), 0.095, 0.0088, rnd, strands=4)
+b_light += brows(surf_z, 1, EYE_X, EYE_Y, 0.027, 0.0165, 0.006, 0.0085, rnd)
+part("Beard", "Beard", merge(b_dark), lambda p: only("Head"))
+part("BeardLight", "BeardLight", merge(b_light), lambda p: only("Head"))# ---- the chain and the shard: the third fragment, a dark crystal, dimly violet, on his chest ----
 chest_y = 1.47  # (below the beard's end and under the rope: at 1.56 the rope crossed it, the user saw it badly)
 cz_ = outer(chest_y, 0.0, t=torso_tree)
 shard_at = V((0.025, chest_y, cz_ + 0.03))  # (close on his chest: it stood off it, seen from the side)
@@ -461,12 +480,11 @@ for k, (y, op) in enumerate(HOOD):
             r = max(r, outer(y, a, -0.05, t=torso_tree, miss=0.1) + 0.05 + 0.3 * (2.1 - y))
         row.append(around(y, a, r, HC.z))
         if op > 0 and edge == 0:
-            rims.append((k, i, around(y, a, r, HC.z)))
+            in_a = a + (0.5 if i == 0 else -0.5)
+            rims.append((k, i, around(y, a + (0.03 if i == 0 else -0.03), r - 0.004, HC.z), around(y, in_a, outer(y, in_a, HC.z, t=head_tree, miss=0.0) + 0.003, HC.z) if y < 2.40 else None))
     hood_rows.append(row)
-# the point: a smaller ring behind the crown, then its tip hanging back
-hood_rows.append([V((math.sin(a_) * 0.045, 2.49, -0.2 + math.cos(a_) * 0.045)) for a_ in [math.tau * i / HN for i in range(HN + 1)]])
 bm = grid(hood_rows, closed=False)
-tip = bm.verts.new((0.0, 2.40, -0.30))  # (hanging down behind: higher, it stood up as a fin)
+tip = bm.verts.new((0.0, 2.512, HC.z))
 bm.verts.ensure_lookup_table()
 last = list(bm.verts)[-(HN + 2):-1]
 for a_, b_ in zip(last, last[1:]):
@@ -475,14 +493,29 @@ def hood_w(p):
     k = smooth01((p.y - 1.99) / 0.06)  # (on his head from his jaw up: three quarters on his back at the cheeks, it stayed as his head nodded walking and his face went into the rim, the user saw)
     return mix(lean(body_w(p), "Spine2", 0.5), only("Head"), k)
 part("Hood", "Hood", bm, hood_w, thick=0.015)
+# the point: a full soft end of cloth, out of the back of the crown and drooping (made of the crown's own rows it was a thin
+# hollow fin standing off his head, seen in the game 2026-12-22)
+PT = ((2.425, -0.150, 0.078), (2.425, -0.205, 0.062), (2.405, -0.250, 0.045), (2.362, -0.280, 0.031), (2.312, -0.290, 0.019), (2.270, -0.286, 0.006))
+pr = []
+for k, (y, z, r) in enumerate(PT):
+    y0, z0, _ = PT[max(0, k - 1)]
+    y1, z1, _ = PT[min(len(PT) - 1, k + 1)]
+    d = V((0.0, y1 - y0, z1 - z0)).normalized()
+    u = V((1.0, 0.0, 0.0))
+    w = d.cross(u)
+    pr.append([V((0.0, y, z)) + (u * math.cos(math.tau * i / 8) + w * math.sin(math.tau * i / 8) * 0.85) * r for i in range(8)])
+ptb = grid(pr)
+ptb.verts.ensure_lookup_table()
+ptb.faces.new(list(ptb.verts)[-8:])
+part("HoodPoint", "Hood", ptb, lambda p: only("Head"))
 # the lining: from the rim back to his head, near black, so nothing behind the rim is ever open
 lin = bmesh.new()
 for side_i in (0, HN):
-    col = [p for (k, i, p) in rims if i == side_i]
+    col = [p for (k, i, p, back_) in rims if i == side_i]
     inner = []
-    for p in col:
+    for p, back_ in [(p, b_) for (k, i, p, b_) in rims if i == side_i]:  # (to his head well behind the rim: to the nearest of it, his temples were behind the lining and his brow stood over his face like a mushroom)
         near, nrm, _i, _d = head_tree.find_nearest(p)
-        inner.append(near + nrm * 0.003 if near is not None else p)
+        inner.append(back_ if back_ is not None and 2.12 < p.y else near + nrm * 0.003 if near is not None else p)
     for k in range(len(col) - 1):
         vs = [lin.verts.new(col[k]), lin.verts.new(col[k + 1]), lin.verts.new(inner[k + 1]), lin.verts.new(inner[k])]
         lin.faces.new(vs)
@@ -667,7 +700,7 @@ for o in [ob] + parts:
 bpy.data.objects.remove(arm)
 smooth_shading()
 from _paint import paint
-for nm_ in ("Face", "Beard"):  # (planes and locks catch the light flat: smooth, they were blobs, Fable)
+for nm_ in ("Face", "Beard", "BeardLight", "Lids"):  # (planes and locks catch the light flat: smooth, they were blobs, Fable)
     o_ = bpy.data.objects.get(nm_)
     if o_ is not None:
         for p_ in o_.data.polygons:
@@ -697,17 +730,14 @@ marks.append(patch(tuple(shard_at), 0.07, (0.32, 0.27, 0.38), 0.45, part="Skin",
 # the face, painted at its own density: a dark socket band, lid lines, the brow's plane lit, the nose's bridge lit and
 # its underside dark, cheekbones lit over hollow cheeks, a thin mouth (models/_face.py; Fable's order)
 F = "Face"
-marks.append(stroke([(-0.085, EYE_Y, fz(-0.085, EYE_Y)), (0.0, EYE_Y + 0.004, fz(0.0, EYE_Y + 0.004)), (0.085, EYE_Y, fz(0.085, EYE_Y))], 0.026, (0.22, 0.20, 0.20), part=F, depth=0.1, outline=False))
 for s in (-1, 1):
-    marks.append(stroke([(s * 0.028, EYE_Y + 0.014, fz(s * 0.028, EYE_Y + 0.014)), (s * 0.072, EYE_Y + 0.011, fz(s * 0.072, EYE_Y + 0.011))], 0.006, (0.13, 0.11, 0.11), part=F, depth=0.1, outline=False))
+    marks.append(patch((s * EYE_X, EYE_Y - 0.002, fz(s * EYE_X, EYE_Y - 0.002)), 0.030, (0.28, 0.25, 0.25), 0.65, part=F))  # (dark round each eye, not a band across them: that was a mask)
     marks.append(patch((s * 0.078, EYE_Y - 0.035, fz(s * 0.078, EYE_Y - 0.035)), 0.02, (0.60, 0.56, 0.52), 0.6, part=F))
     marks.append(patch((s * 0.066, EYE_Y - 0.092, fz(s * 0.066, EYE_Y - 0.092)), 0.024, (0.30, 0.28, 0.27), 0.7, part=F))
 marks.append(patch((0.0, EYE_Y + 0.032, fz(0.0, EYE_Y + 0.032)), 0.035, (0.60, 0.57, 0.53), 0.6, part=F))
-marks.append(stroke([(0.0, EYE_Y - 0.005, fz(0.0, EYE_Y - 0.005)), (0.0, EYE_Y - 0.07, fz(0.0, EYE_Y - 0.07))], 0.012, (0.63, 0.60, 0.56), part=F, depth=0.1, outline=False))
 marks.append(patch((0.0, EYE_Y - 0.098, fz(0.0, EYE_Y - 0.098)), 0.016, (0.24, 0.21, 0.20), 0.8, part=F))
 marks.append(stroke([(-0.035, EYE_Y - 0.118, fz(-0.035, EYE_Y - 0.118)), (0.0, EYE_Y - 0.116, fz(0.0, EYE_Y - 0.116)), (0.035, EYE_Y - 0.118, fz(0.035, EYE_Y - 0.118))], 0.006, (0.17, 0.14, 0.14), part=F, depth=0.1, outline=False))
 # the beard's locks: a light ridge down each, dark between
-marks += beard_marks(beard_paths, stroke, "Beard", (0.50, 0.49, 0.47), (0.30, 0.29, 0.28), None, 0.009)  # (softer: at 0.64 over 0.28 the locks were stripes)
 # light on the top planes (his shoulders, the hood's crown), so the dark masses part in shade
 for s in (-1, 1):
     marks.append(patch((s * 0.21, 1.98, -0.05), 0.1, (0.36, 0.36, 0.37), 0.5, part="Coat"))
@@ -719,7 +749,7 @@ for k in range(7):
     marks.append(patch(tuple(around(y, a, 0.3)), rnd.uniform(0.06, 0.1), (0.40, 0.38, 0.35), 0.6, part="Coat"))
 for lo in (0.13, 0.2, 0.3, 0.36):
     marks.append(band((0, 1, 0), lo, lo + 0.025, (0.25, 0.21, 0.17), part="Wraps"))
-paint(out, "ormr", 512, up=(0.0, 1.0, 0.0), marks=marks, grain=0.8, density=67.0 / 300.0, grains={"Ruff": 1.4}, grain_cap=(0.06, 0.025), densities={"Face": 2.5})
+paint(out, "ormr", 512, up=(0.0, 1.0, 0.0), marks=marks, grain=0.8, density=67.0 / 300.0, grains={"Ruff": 1.4, "Beard": 0.15, "Face": 0.5}, grain_cap=(0.06, 0.025), densities={"Face": 2.5, "Lids": 2.0})
 if preview:
     shots("ormr_tex_", VIEWS, colour="TEXTURE")
     shots("ormr_texclose_", (("0front", (0.0, 2.0, 7.0)), ("1three", (4.0, 2.2, 5.0)), ("2back", (-3.0, 2.2, -6.0)), ("3side", (7.0, 2.0, 0.5))), colour="TEXTURE", scale=1.2, target=(0.0, 1.9, 0.0))
