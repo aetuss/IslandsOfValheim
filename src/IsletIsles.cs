@@ -183,6 +183,9 @@ namespace IslandsOfValheim
             box.center = made.transform.InverseTransformPoint(go.transform.TransformPoint(b.center));
             box.size = b.size;
             IsleChestLid.Setup(go, made.transform); // (its lid on its hinge: it opens while the chest is in use)
+            // (nothing to break: a chest of ours stands on a floor of static copies too, the ruin's, which the game's support
+            // rules don't count; with its WearNTear it fell apart there and spilt its loot, the live tour of 2026-12-21)
+            foreach (WearNTear wear in go.GetComponentsInChildren<WearNTear>(true)) Object.DestroyImmediate(wear);
             PrefabManager.Instance.AddPrefab(new CustomPrefab(go, false));
             Plugin.Debug(name + ": " + b.size.ToString("F2") + " on layer " + LayerMask.LayerToName(layer));
         }

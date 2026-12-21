@@ -325,6 +325,12 @@ namespace IslandsOfValheim
                         jumpAt.Add(c.Length >= 4 && c[3].Trim() == "jump"); // (a ladder or a step a player jumps up, as players do)
                     }
                 }
+                // (an isle's guards fought first, as a player would before climbing to their chest: they're taken away, so
+                // the walk tests the way, not the fight; the ruin's greydwarfs blocked the first walk, 2026-12-21)
+                int cleared = 0;
+                foreach (Character c in Object.FindObjectsByType<Character>(FindObjectsSortMode.None))
+                    if (c != null && !c.IsPlayer() && Vector3.Distance(c.transform.position, isle.position) < 60f && c.GetComponent<ZNetView>() != null) { c.GetComponent<ZNetView>().ClaimOwnership(); ZNetScene.instance.Destroy(c.gameObject); cleared++; }
+                if (cleared > 0) note("walk: " + cleared + " creatures on the isle cleared first (as after the fight)");
                 Traverse.Create(me).Field("m_debugFly").SetValue(false);
                 me.SetGhostMode(false);
                 if (GameCamera.instance != null) GameCamera.instance.enabled = true;
@@ -741,6 +747,49 @@ namespace IslandsOfValheim
                                 foreach (Renderer rr in fl.GetComponentsInChildren<Renderer>(true)) say("  renderer " + rr.name + " " + rr.GetType().Name + " enabled " + rr.enabled);
                             }
                             say("light: lit " + (bv != null && bv.GetZDO() != null && bv.GetZDO().GetBool(IsletBeacons.LitKey, false)) + ", flames " + (fl == null ? "NONE" : fl.gameObject.activeInHierarchy ? "on" : "off") + ", " + ps + " particle systems under them, smoke " + (fl != null && fl.Find("IoV_BeaconSmoke") != null) + ", owner " + (bv != null && bv.IsOwner()));
+                        }
+                    }
+                    else if (w[0] == "spawn" && w.Length >= 4 && current != null)
+                    {
+                        // one of the game's things put by the current isle (its space; on the sea if over it): a boat at the jetty
+                        float sx, sz;
+                        float.TryParse(w[2], NumberStyles.Float, CultureInfo.InvariantCulture, out sx);
+                        float.TryParse(w[3], NumberStyles.Float, CultureInfo.InvariantCulture, out sz);
+                        GameObject prefab = ZNetScene.instance.GetPrefab(w[1]);
+                        if (prefab == null) say("spawn: no " + w[1]);
+                        else
+                        {
+                            Vector3 at = current.transform.position + current.transform.rotation * new Vector3(sx, 0f, sz);
+                            at.y = Mathf.Max(GroundY(at, ZoneSystem.instance.m_waterLevel), ZoneSystem.instance.m_waterLevel) + 0.5f;
+                            Object.Instantiate(prefab, at, current.transform.rotation);
+                            say("spawn: " + w[1] + " at " + at.ToString("F0"));
+                        }
+                    }
+                    else if (w[0] == "use" && w.Length >= 4 && current != null)
+                    {
+                        // the chest nearest (x, z) of the current isle shown in use (open: its lid up) and then let go, with a picture
+                        // of each: our chests' lids (IsleChestLid) checked by eye
+                        float ux, uz;
+                        float.TryParse(w[1], NumberStyles.Float, CultureInfo.InvariantCulture, out ux);
+                        float.TryParse(w[2], NumberStyles.Float, CultureInfo.InvariantCulture, out uz);
+                        Vector3 near = current.transform.position + current.transform.rotation * new Vector3(ux, 0f, uz);
+                        Container box = null;
+                        foreach (Container k in Object.FindObjectsByType<Container>(FindObjectsSortMode.None))
+                            if (box == null || Utils.DistanceXZ(k.transform.position, near) < Utils.DistanceXZ(box.transform.position, near)) box = k;
+                        if (box == null || Utils.DistanceXZ(box.transform.position, near) > 4f) say("use: no chest near");
+                        else
+                        {
+                            Vector3 eye = box.transform.position + box.transform.rotation * new Vector3(0f, 1.2f, -2.2f);
+                            box.GetComponent<ZNetView>().ClaimOwnership();
+                            box.SetInUse(true);
+                            yield return new WaitForSecondsRealtime(1.5f);
+                            yield return Shot(home, say, w[3] + "_open", eye, box.transform.position + Vector3.up * 0.4f);
+                            if (box == null) { say("use: the chest is GONE (broken?)"); continue; }
+                            box.SetInUse(false);
+                            yield return new WaitForSecondsRealtime(1.5f);
+                            if (box == null) { say("use: the chest is GONE (broken?)"); continue; }
+                            yield return Shot(home, say, w[3] + "_shut", eye, box.transform.position + Vector3.up * 0.4f);
+                            say("use: " + Utils.GetPrefabName(box.gameObject) + " lid " + (box.GetComponentInChildren<IsleChestLid>() != null ? "yes" : "none"));
                         }
                     }
                     else if (w[0] == "beacon")

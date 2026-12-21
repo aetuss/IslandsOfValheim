@@ -385,7 +385,7 @@ namespace IslandsOfValheim
                     if (pr != null) pr.maxParticleSize = 4f; // (of the screen: a column seen from 300 m stays a column)
                 }
                 Plugin.Debug("Lighthouse smoke: a copy of " + source.name + " (" + column.GetComponentsInChildren<ParticleSystem>(true).Length + " particle systems)");
-            }            else Plugin.Log.LogWarning("Lighthouse: no smoke picture found in the game; the beacon burns without its column");
+            }            else if (spawner == null) Plugin.Log.LogWarning("Lighthouse: no smoke found in the game; the beacon burns without its column");
             ParticleSystemRenderer fire = null;
             foreach (ParticleSystemRenderer r in flames.GetComponentsInChildren<ParticleSystemRenderer>(true))
                 if (r.sharedMaterial != null && r.sharedMaterial.name.ToLowerInvariant().Contains("glow")) { fire = r; break; } // (a soft glow's picture: a flame's is a flipbook, faint as one sprite)
