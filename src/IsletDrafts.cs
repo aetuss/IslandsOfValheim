@@ -35,6 +35,7 @@ namespace IslandsOfValheim
             // (3.0.0's isles, "land" lines: the ground shaped round what stands on it) a ridge's far end, a level
             // place's easing, and a SHAPE line's own shape (NaN where it says nothing)
             internal float X2 = float.NaN, Z2 = float.NaN, Fade = 3f;
+            internal string Text = ""; // (a "ground" line: the isle's heights over the sea, row by row, comma separated)
             internal int Seed; // (a "vanilla" line: its structure's own random choices fixed, so the heart looks as designed; 0: the isle's)
             internal float Plateau = float.NaN, Height = float.NaN, Cliff = float.NaN, Cove = float.NaN, Hill = float.NaN;
 
@@ -88,6 +89,7 @@ namespace IslandsOfValheim
                     e.Cove = Number(f, "cove", float.NaN);
                     e.Hill = Number(f, "hill", float.NaN);
                     e.Seed = Mathf.RoundToInt(Number(f, "seed", 0f));
+                    e.Text = Field(f, "heights");
                     list.Add(e);
                 }
             }

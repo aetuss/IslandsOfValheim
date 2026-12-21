@@ -38,7 +38,22 @@ namespace IslandsOfValheim
         // the game's whole structures on it (IsleVanilla), and how its ground is shaped round them ("land" lines: HILL,
         // RIDGE, FLAT; a SHAPE line overrides the shape set here)
         internal List<IsletBuilder.DraftEntry> Vanilla = new List<IsletBuilder.DraftEntry>(), Land = new List<IsletBuilder.DraftEntry>();
-        internal const int VanillaSeed = 0x5A5A3C3C; // (its structures' own choices drawn apart from its other lines')
+        internal const int VanillaSeed = 0x5A5A3C3C;
+        // (an isle built in the game and saved with iov_ada: its ground as it was there, heights over the sea every GridStep
+        // metres from -GridHalf to +GridHalf, row by row along z; null for an isle shaped by its SHAPE and land lines)
+        internal float[] Grid;
+        internal int GridSize;
+        internal float GridHalf, GridStep = 1f;
+
+        internal float GridHeight(float x, float z)
+        {
+            float gx = (x + GridHalf) / GridStep, gz = (z + GridHalf) / GridStep;
+            if (Grid == null || gx < 0f || gz < 0f || gx > GridSize - 1 || gz > GridSize - 1) return -1000f;
+            int x0 = Mathf.Min((int)gx, GridSize - 2), z0 = Mathf.Min((int)gz, GridSize - 2);
+            float tx = gx - x0, tz = gz - z0;
+            float h = Mathf.Lerp(Mathf.Lerp(Grid[z0 * GridSize + x0], Grid[z0 * GridSize + x0 + 1], tx), Mathf.Lerp(Grid[(z0 + 1) * GridSize + x0], Grid[(z0 + 1) * GridSize + x0 + 1], tx), tz);
+            return h < -6f ? -1000f : h; // (the deep sea round it left as the place's own)
+        } // (its structures' own choices drawn apart from its other lines')
         // its cores (the draft's CORE markers): what stands in them can't be broken or taken down, the ground can't be
         // dug; building stays free (the user's, 2026-12-18). x, z in its space, and the radius.
         internal readonly List<Vector3> Cores = new List<Vector3>();
@@ -90,9 +105,25 @@ namespace IslandsOfValheim
             Isles.Add(new IsleDesign { Tier = meadows, Number = 3, Radius = 26f, Plateau = 12f, Height = 3f });
             Isles.Add(new IsleDesign { Tier = meadows, Number = 4, Radius = 26f, Plateau = 12f, Height = 3f });
             Isles.Add(new IsleDesign { Tier = meadows, Number = 5, Radius = 26f, Plateau = 12f, Height = 3f });
+            // and every other isle that has a draft (Isle_<Land>_<n>: one built in the game and saved with iov_ada), in the dll
+            // and, in development, in the drafts folder; not placed by world generation until it is finished (Ready)
+            List<string> ids = new List<string>();
+            foreach (string res in typeof(IsletBuilder).Assembly.GetManifestResourceNames())
+                if (res.StartsWith("IoV.Drafts.Isle_") && res.EndsWith(".json")) ids.Add(res.Substring("IoV.Drafts.".Length, res.Length - "IoV.Drafts.".Length - 5));
 #if IOV_DEV
-            Isles.Add(new IsleDesign { Tier = meadows, Number = 9, Radius = 60f, Plateau = 52f, Height = 2.5f });
+            if (System.IO.Directory.Exists(DevDrafts.Folder))
+                foreach (string file in System.IO.Directory.GetFiles(DevDrafts.Folder, "Isle_*.json")) ids.Add(System.IO.Path.GetFileNameWithoutExtension(file));
 #endif
+            foreach (string id in ids)
+            {
+                string[] parts = id.Split('_');
+                int number;
+                if (parts.Length != 3 || !int.TryParse(parts[2], out number)) continue;
+                IsletTier land = null;
+                foreach (IsletTier t in IsletTier.All) if (t.Name == parts[1]) land = t;
+                if (land == null || Isles.Exists(i => i.Tier == land && i.Number == number)) continue;
+                Isles.Add(new IsleDesign { Tier = land, Number = number });
+            }
             // (the shape's angles from +x towards +z, as the old islets': its cliff on the west-north-west, its bay on the
             // east-south-east; the pillar's from +z towards +x, as a compass)
             // (its pillar: the game's HeathRockPillar, 0.7, 0.55, 0.7; its walkway and nest our model fitted to it, measured in
@@ -271,6 +302,13 @@ namespace IslandsOfValheim
             shoreRadius = d.Radius;
             maxRadius = shoreRadius * Mathf.Max(stretchX, stretchZ) + 26f;
             PlateauHeight = d.Height;
+            if (d.Grid != null)
+            {
+                // (an isle built in the game: its own ground, as saved; its land lines on it as on any)
+                try { BakedGround.Bake(on, d.GridHalf, d.Radius * 1.05f, tier.Biome, (x, z) => IsleHeight(d, x, z)); }
+                finally { PlateauHeight = SmallPlateau; }
+                return;
+            }
             try { BakedGround.Bake(on, maxRadius, shoreRadius * Mathf.Max(stretchX, stretchZ) * 1.1f, tier.Biome, (x, z) => IsleHeight(d, x, z)); }
             finally { PlateauHeight = SmallPlateau; }
         }
@@ -279,7 +317,7 @@ namespace IslandsOfValheim
         // places (FLAT: radius, at aboveSea, eased over fade), so a level place stays level whatever rises round it.
         static float IsleHeight(IsleDesign d, float x, float z)
         {
-            float h = Height(x, z);
+            float h = d.Grid != null ? d.GridHeight(x, z) : Height(x, z);
             if (d.Land.Count == 0) return h;
             foreach (DraftEntry e in d.Land)
             {
@@ -334,6 +372,29 @@ namespace IslandsOfValheim
             finally { Object.Destroy(temp); }
         }
 
+        // An isle's ground saved from the game (iov_ada): its heights, and its size from where it is land (spacing, reach).
+        static void ReadGround(IsleDesign d, DraftEntry e)
+        {
+            string[] cells = e.Text.Split(',');
+            int size = Mathf.RoundToInt(Mathf.Sqrt(cells.Length));
+            if (size < 3 || size * size != cells.Length) { Plugin.Log.LogWarning("Isle " + d.Name + ": its ground isn't square (" + cells.Length + " heights)"); return; }
+            d.Grid = new float[cells.Length];
+            for (int i = 0; i < cells.Length; i++) float.TryParse(cells[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d.Grid[i]);
+            d.GridSize = size;
+            d.GridStep = e.Radius > 0f ? e.Radius : 1f; // ("radius" holds the step)
+            d.GridHalf = (size - 1) * d.GridStep * 0.5f;
+            float land = 0f;
+            for (int iz = 0; iz < size; iz++)
+                for (int ix = 0; ix < size; ix++)
+                    if (d.Grid[iz * size + ix] > 0f)
+                    {
+                        float x = -d.GridHalf + ix * d.GridStep, z = -d.GridHalf + iz * d.GridStep;
+                        land = Mathf.Max(land, Mathf.Sqrt(x * x + z * z));
+                    }
+            d.Radius = Mathf.Max(6f, land);
+            d.StretchX = d.StretchZ = 1f;
+        }
+
         // The draft split into what the server makes once (a prefab with a ZNetView) and what each load builds.
         internal static void ReadIsleDraft(IsleDesign d)
         {
@@ -350,6 +411,7 @@ namespace IslandsOfValheim
             foreach (DraftEntry e in draft)
             {
                 if (e.Kind == "vanilla") { d.Vanilla.Add(e); continue; }
+                if (e.Kind == "ground" && e.Text.Length > 0) { ReadGround(d, e); continue; }
                 if (e.Kind == "land")
                 {
                     if (e.Prefab == "SHAPE")

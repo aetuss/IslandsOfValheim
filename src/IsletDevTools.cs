@@ -792,6 +792,15 @@ namespace IslandsOfValheim
                             say("use: " + Utils.GetPrefabName(box.gameObject) + " lid " + (box.GetComponentInChildren<IsleChestLid>() != null ? "yes" : "none"));
                         }
                     }
+                    else if (w[0] == "ada" && w.Length >= 3)
+                    {
+                        int an;
+                        int.TryParse(w[2], out an);
+                        float ar = 30f;
+                        if (w.Length > 3) float.TryParse(w[3], NumberStyles.Float, CultureInfo.InvariantCulture, out ar);
+                        IsleSave.Save(w[1], an, ar, Console.instance);
+                        say("ada: saved Isle_" + w[1] + "_" + an + " round " + me.transform.position.ToString("F0"));
+                    }
                     else if (w[0] == "beacon")
                     {
                         // (development) how the nearest lit beacon shows from where the camera is now: its far glow, its chimney, the smoke about
@@ -960,14 +969,19 @@ namespace IslandsOfValheim
         // and turn in the islet's own space, its height above the ground under it. Creatures, players, dropped items,
         // ships and the islet's own proxy are left out; "mine" keeps only what a player built (Infinity Hammer sets the
         // creator unless its "No creator" is on).
-        internal static void Capture(string name, float radius, bool mineOnly, Terminal context)
+        // (iov_ada's: round a given point, no islet looked for, nothing left out but what passes)
+        internal static void CaptureAround(string name, Vector3 centre, float radius, Terminal context) { Capture(name, radius, false, context, centre); }
+
+        internal static void Capture(string name, float radius, bool mineOnly, Terminal context) { Capture(name, radius, mineOnly, context, null); }
+
+        static void Capture(string name, float radius, bool mineOnly, Terminal context, Vector3? at)
         {
             Player me = Player.m_localPlayer;
             if (me == null || ZNetScene.instance == null || ZoneSystem.instance == null) { context.AddString("no player"); return; }
-            Vector3 centre = me.transform.position;
+            Vector3 centre = at.HasValue ? at.Value : me.transform.position;
             Quaternion turn = Quaternion.identity;
             string islet = "(none: around you)";
-            float best = 80f;
+            float best = at.HasValue ? 0f : 80f;
             foreach (ZoneSystem.LocationInstance i in ZoneSystem.instance.GetLocationList())
             {
                 if (i.m_location == null || !i.m_location.m_prefabName.StartsWith("IoV")) continue;
@@ -1031,6 +1045,52 @@ namespace IslandsOfValheim
         }
     }
 
+    // An isle built in the game by hand (World Edit, Infinity Hammer, the game's own tools; the user's way, 2026-12-21: "if I
+    // could build islets like you, I'd make them all myself"), saved as a design: everything networked within the radius
+    // of where you stand (as iov_capture) and the ground itself, its heights over the sea every metre, as the draft
+    // Isle_<Land>_<n>. The design is known at the next start (IsletBuilder.DefineIsles) and placed with iov_place.
+    static class IsleSave
+    {
+        internal static void Save(string land, int number, float radius, Terminal context)
+        {
+            Player me = Player.m_localPlayer;
+            if (me == null || ZoneSystem.instance == null) { context.AddString("no player"); return; }
+            IsletTier tier = null;
+            foreach (IsletTier t in IsletTier.All) if (string.Equals(t.Name, land, System.StringComparison.OrdinalIgnoreCase)) tier = t;
+            if (tier == null) { context.AddString("no land " + land + " (Meadows, Swamp, Plains, Mistlands, Dvergr, Ashlands, DeepNorth)"); return; }
+            string id = "Isle_" + tier.Name + "_" + number;
+            Vector3 centre = me.transform.position;
+            float sea = ZoneSystem.instance.m_waterLevel;
+            centre.y = sea;
+            int half = Mathf.CeilToInt(radius);
+            int size = half * 2 + 1;
+            StringBuilder heights = new StringBuilder();
+            float top = -1000f;
+            int landCells = 0;
+            for (int iz = 0; iz < size; iz++)
+                for (int ix = 0; ix < size; ix++)
+                {
+                    Vector3 p = new Vector3(centre.x - half + ix, 0f, centre.z - half + iz);
+                    float h = ZoneSystem.instance.GetGroundHeight(p) - sea; // (the terrain as it is now: every edit on it)
+                    if (h > 0f) landCells++;
+                    top = Mathf.Max(top, h);
+                    if (heights.Length > 0) heights.Append(',');
+                    heights.Append(Mathf.Max(-40f, h).ToString("0.##", CultureInfo.InvariantCulture));
+                }
+            // its things: as iov_capture writes them, round you
+            string file = Path.Combine(DevDrafts.Folder, id + ".json");
+            DevDrafts.CaptureAround(id, centre, radius, context);
+            if (!File.Exists(file)) { context.AddString("iov_ada: nothing written"); return; }
+            List<string> lines = new List<string>(File.ReadAllLines(file));
+            int at = lines.FindIndex(l => l.Contains("\"objects\": ["));
+            string ground = "    {\"kind\": \"ground\", \"prefab\": \"GRID\", \"x\": 0, \"z\": 0, \"radius\": 1, \"heights\": \"" + heights + "\"}" + (lines.Count > at + 1 && lines[at + 1].TrimStart().StartsWith("{") ? "," : "");
+            lines.Insert(at + 1, ground);
+            File.WriteAllLines(file, lines.ToArray(), new UTF8Encoding(false));
+            context.AddString(id + " saved: ground " + size + " x " + size + " m (" + landCells + " m2 of land, highest " + top.ToString("0.0", CultureInfo.InvariantCulture) + " m over the sea), things round you within " + radius + " m. Restart the game, then iov_place IoV_" + id);
+            Plugin.Log.LogInfo("iov_ada: " + id + " saved to " + file);
+        }
+    }
+
     [HarmonyPatch(typeof(Terminal), "InitTerminal")]
     static class DevDraftCommands
     {
@@ -1045,6 +1105,29 @@ namespace IslandsOfValheim
                     if (args.Length > 2) float.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out r);
                     bool mine = args.Length > 3 && args[3].ToLowerInvariant() == "mine";
                     DevDrafts.Capture(args[1], Mathf.Clamp(r, 2f, 300f), mine, args.Context);
+                }, true);
+
+            new Terminal.ConsoleCommand("iov_ada",
+                "<land> <number> [radius 40] - IslandsOfValheim (development): save the isle you built round you (its things and its ground) as the design Isle_<land>_<number>; known after a restart, placed with iov_place",
+                args =>
+                {
+                    int n;
+                    if (args.Length < 3 || !int.TryParse(args[2], out n)) { args.Context.AddString("iov_ada <Meadows|Swamp|Plains|Mistlands|Dvergr|Ashlands|DeepNorth> <number> [radius]"); return; }
+                    float r = 40f;
+                    if (args.Length > 3) float.TryParse(args[3], NumberStyles.Float, CultureInfo.InvariantCulture, out r);
+                    IsleSave.Save(args[1], n, Mathf.Clamp(r, 8f, 90f), args.Context);
+                }, true);
+
+            new Terminal.ConsoleCommand("iov_place",
+                "<location> - IslandsOfValheim (development, test worlds only): an isle put in the open sea nearby, you over it",
+                args =>
+                {
+                    if (args.Length < 2 || Player.m_localPlayer == null) { args.Context.AddString("iov_place IoV_Isle_Meadows_10"); return; }
+                    Vector3 spot;
+                    string problem;
+                    if (!TerrainIsletTest.Place(args[1], 50f, 300f, 0f, out spot, out problem)) { args.Context.AddString("not placed: " + problem); return; }
+                    Player.m_localPlayer.TeleportTo(spot + Vector3.up * 40f, Player.m_localPlayer.transform.rotation, true);
+                    args.Context.AddString("placed " + args[1] + " at " + spot.ToString("F0"));
                 }, true);
 
             new Terminal.ConsoleCommand("iov_reload",
