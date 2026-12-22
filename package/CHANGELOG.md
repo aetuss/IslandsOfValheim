@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.4.3
+
+- The health of the story bosses has been adjusted.
+- The boss models have been improved.
+- Performance has been improved.
+- Two new settings for the story bosses, the server's: `StoryBossHealth` and `StoryBossDamage` multiply the health and the blows of all six.
+- The bosses have no stars any more, like the game's own bosses. A mod that changes what a star is worth no longer makes them weaker.
+- The duels in Valhalla's ring: the einherjar, Starkaðr and Hafdís have more health too, still by the strongest of the game's bosses beaten in the world. Two settings of their own: `DuelHealth` and `DuelDamage`.
+- With Path of Valheiman: each boss is as strong as a boss of its own part of the world (before, all six counted as the Mountain's), and Hafdís is at full strength from the first blow. Those you duel in Valhalla's ring grow with it too. On by itself; `PathOfValheimanBosses` turns it off.
+- With ValheimRAFT: the last part of the tale works from its boats. Kólga comes to them, and neither she nor Hafgufa can break them apart (`ValheimRaftBoats`).
+- With Seasons: when the sea is frozen and the tale waits out there, the game says so.
+- Fixed: with FarLands, islets built in an earlier session could still show as trees on the open sea, most of all on a server.
+- Rocks, ice and leviathans no longer turn up right beside the tale's places, and the Brim village looks for a spot without them. This counts for sea nobody has visited yet: nothing already in your world is moved or removed.
+- At the end of the tale, the Brim ship sails round rocks, ice and piers on its way about the village, and waits for a boat in its way, instead of passing through them.
+- Settings (F1): each one now says when a change takes effect, whether the game needs a restart, and whose setting it is.
+- Effect names that were cut off under their icons are shorter.
+- Existing worlds and characters keep working: nothing is renamed. A boss already standing in your world takes its new health; one you had hurt stays as hurt as it was. 2.4.2 and 2.4.3 can't play together, so the server and every player update together.
+
 ## 2.4.2
 
 - Lighter alongside performance mods. The Raven set's bonus (creatures losing you for six seconds while the ravens strike) now hooks into the creatures' senses only during those six seconds, instead of all game long. Performance mods such as Valheim AVX can now speed up creature sensing with Islands of Valheim installed.
