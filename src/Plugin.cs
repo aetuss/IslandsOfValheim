@@ -56,7 +56,7 @@ namespace IslandsOfValheim
             PlaceInExistingWorlds = Config.Bind("1 - World generation", "PlaceInExistingWorlds", true,
                 "Once per world, the server (or the host) adds the islets an existing world is missing (one made before the mod, or before a kind of islet came out): " +
                 "where nobody has sailed yet, they appear when somebody gets there; if there's no room left there, a few are built in sailed ocean, away from anything players built. " +
-                "Sævar's harbour and the islets of his tale are added too. The console command iov_placeislets (devcommands) runs it again.\n\nLooked at each time a world is loaded, about ten seconds in.");
+                "Sævar's harbour and the islets of his tale are added too. The console command iov_placeislets (devcommands) runs it again.\n\nLooked at each time a world is loaded, about ten seconds in.\nThe world's own server (or host) decides, by its own config file: in somebody else's world your value changes nothing.");
             DebugLog = Config.Bind("2 - Debug", "DebugLog", false,
                 "Writes how the islands were built and where they are to the BepInEx log. Useful when reporting a problem." + Settings.Now + Settings.Yours);
             // (2.2.1, the Fable review of 2026-11-28: the gameplay's own knobs. The server's values are everyone's:
