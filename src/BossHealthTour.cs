@@ -66,6 +66,7 @@ namespace IslandsOfValheim
             Character ketill = Object.Instantiate(ZNetScene.instance.GetPrefab(Story.Ketill), at + player.transform.right * 8f, Quaternion.identity).GetComponent<Character>();
             foreach (Character c in new[] { troll, ketill }) { BaseAI ai = c.GetComponent<BaseAI>(); if (ai != null) ai.enabled = false; }
             yield return new WaitForSeconds(1.5f);
+            watched = new[] { troll, ketill };
             float[] took = new float[2];
             for (int i = 0; i < 2; i++)
             {
@@ -82,6 +83,37 @@ namespace IslandsOfValheim
             note("StoryBossDamage " + times + ": 50 from Ketill took " + took[0].ToString("F1") + ", 50 from a troll took " + took[1].ToString("F1"));
             foreach (Character c in new[] { troll, ketill }) { c.GetComponent<ZNetView>().ClaimOwnership(); ZNetScene.instance.Destroy(c.gameObject); }
             yield return new WaitForSeconds(0.5f);
+        }
+
+        // ("storyblows": that part alone and many times over, with every hit the two take written down: once, with Star
+        // Level System there, 50 took 138.)
+        static Character[] watched;
+        internal static IEnumerator Blows(System.Action<string> toNote)
+        {
+            note = toNote;
+            Player player = Player.m_localPlayer;
+            if (player == null) { note("no player"); yield break; }
+            player.SetGodMode(true);
+            player.SetGhostMode(true);
+            yield return new WaitForSeconds(6f);
+            BepInEx.Configuration.ConfigEntry<float> harder;
+            if (!Plugin.Instance.Config.TryGetEntry("3 - Gameplay", "StoryBossDamage", out harder)) yield break;
+            float was = harder.Value;
+            for (int i = 0; i < 24; i++) { harder.Value = i % 4 == 1 ? 2f : i % 4 == 2 ? 0.5f : 1f; yield return Blow(harder.Value); }
+            harder.Value = was;
+            player.SetGodMode(false);
+            player.SetGhostMode(false);
+        }
+
+        [HarmonyLib.HarmonyPatch(typeof(Character), "ApplyDamage")]
+        static class HitPatch
+        {
+            static void Prefix(Character __instance, HitData hit)
+            {
+                if (watched == null || hit == null || System.Array.IndexOf(watched, __instance) < 0) return;
+                Character by = hit.GetAttacker();
+                note("   " + __instance.name + " takes " + hit.GetTotalDamage().ToString("F1") + " (" + hit.m_hitType + ", by " + (by != null ? by.name : "none") + ", physical " + hit.m_damage.GetTotalPhysicalDamage().ToString("F1") + ", elemental " + hit.m_damage.GetTotalElementalDamage().ToString("F1") + ")");
+            }
         }
 
         // One saved by 2.4.2: Grímr at one star, half his health gone, brought back by the game out of the world.
