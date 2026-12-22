@@ -227,7 +227,8 @@ namespace IslandsOfValheim
 
         // ---- part 2: Valhalla ----
 
-        internal static IEnumerator Part2(string into, System.Action<string> notes)
+        // (late: from Rán's net on, in a world where the captains are free already)
+        internal static IEnumerator Part2(string into, System.Action<string> notes, bool late = false)
         {
             dir = into;
             note = notes;
@@ -245,6 +246,8 @@ namespace IslandsOfValheim
             bool tips = Raven.m_tutorialsEnabled;
             Raven.m_tutorialsEnabled = false; // (Hugin's word shown at once, as a page, not by the raven)
 
+            if (!late)
+            {
             // 1. Odin's call: the morning after the tale's end
             ValhallaCall.Reset();
             yield return Wait(3f);
@@ -323,6 +326,9 @@ namespace IslandsOfValheim
             foreach (string id in TaleCaptains.All) Check("captain " + id + " freed", TaleCaptains.Freed(id));
             yield return Shot("26_captains_freed");
 
+            }
+            else { yield return ToValhalla(); Check("the captains free already (from the run before)", TaleCaptains.AllFreed); }
+
             // 6. T3: Rán's net
             yield return TalkTo(Speaker(ValhallaSpeaker.Saevar));
             Check("the page: Rán's net", Knows("$iov_t3_page"));
@@ -356,7 +362,23 @@ namespace IslandsOfValheim
                 yield return Wait(1.5f);
                 Check("the knots broken", Object.FindObjectsOfType<RanKnot>().Length == 0);
                 beast = Find("IoV_Hafgufa");
-                if (beast != null) yield return Kill(beast);
+                if (beast != null)
+                {
+                    // (beside her: struck from by a knot, too far off for anyone to run her, the blows went nowhere, 2026-12-22)
+                    Hop(beast.transform.position + Vector3.up * 14f);
+                    yield return Wait(4f);
+                    float whole = beast.GetHealth();
+                    yield return Strike(beast, 0.1f);
+                    Check("with the knots gone, a blow hurts her", beast != null && beast.GetHealth() < whole - 1f, whole.ToString("F0") + " -> " + (beast != null ? beast.GetHealth().ToString("F0") : "gone"));
+                    HitData last = new HitData();
+                    last.m_damage.m_damage = beast.GetMaxHealth() * 1.5f;
+                    last.m_point = beast.GetCenterPoint();
+                    last.SetAttacker(Me);
+                    beast.Damage(last);
+                    yield return Wait(2f);
+                    Check("and blows fell her", beast == null || beast.IsDead());
+                    if (beast != null && !beast.IsDead()) yield return Kill(beast);
+                }
                 yield return Wait(3f);
                 Check("the net torn", RanNet.Done);
                 yield return Wait(18f);
@@ -1032,6 +1054,66 @@ namespace IslandsOfValheim
             Finish();
         }
 
+        // (development, "usercheck") The very commands the owner is given to look at 2.4.3 with, typed into the console as they'd
+        // be, in the world whose tale is played out: each must do what they're told it does.
+        internal static IEnumerator UserCheck(string into, System.Action<string> notes)
+        {
+            dir = into;
+            note = notes;
+            passed = failed = 0;
+            report.Clear();
+            for (float t = 0f; Me != null && Me.InIntro() && t < 120f; t += 1f) yield return Wait(1f);
+            if (Me == null) { note("no player"); yield break; }
+            System.Action<string> type = line => { note("> " + line); Console.instance.TryRunCommand(line, false, true); };
+            type("devcommands");
+            type("god");
+            yield return Wait(1f);
+            Vector3 from = Me.transform.position;
+            type("iov_goto trader");
+            yield return Wait(25f);
+            Check("iov_goto trader", Vector3.Distance(from, Me.transform.position) > 50f || Object.FindObjectOfType<Location>() != null, Me.transform.position.ToString("F0"));
+            foreach (string who in new[] { "IoV_Ketill", "IoV_Grimr", "IoV_Ormr", "IoV_Hafdis" })
+            {
+                type("spawn " + who);
+                yield return Wait(2f);
+                Character c = Find(who);
+                Check("spawn " + who, c != null, c != null ? c.GetMaxHealth().ToString("F0") + " health" : "");
+                if (c != null) { c.GetComponent<ZNetView>().ClaimOwnership(); ZNetScene.instance.Destroy(c.gameObject); }
+                yield return Wait(0.5f);
+            }
+            type("setkey iovp3gave");
+            type("iov_goto village");
+            yield return Wait(40f);
+            BrimShip ship = Object.FindObjectOfType<BrimShip>();
+            Check("the Brim ship goes round", ship != null && ship.Whole > 0f, ship != null ? ship.Whole.ToString("F0") + " m" : "no ship");
+            type("setkey defeated_fader");
+            yield return ToValhalla();
+            Check("in Valhalla by the gate", ValhallaSky.Here);
+            ValhallaSpeaker master = Speaker(ValhallaSpeaker.RingMaster);
+            Check("the ring's master", master != null);
+            if (master != null)
+            {
+                yield return Beside(master.transform.position, 2f, master.transform.forward);
+                master.Interact(Me, false, false);
+                Hop(Sky(40f, 6f, 1f));
+                Character first = null;
+                for (float t = 0f; t < 20f && first == null; t += 0.5f) { yield return Wait(0.5f); first = Find("IoV_Einherjar"); }
+                Check("the first einherjar, after Fader", first != null && Mathf.Abs(first.GetMaxHealth() - 4000f) < 1f, first != null ? first.GetMaxHealth().ToString("F0") + " health" : "none came");
+                if (ValhallaDuel.Current != null) ValhallaDuel.Current.Stop();
+                yield return Wait(3f);
+            }
+            yield return FromValhalla();
+            type("removekey iovp3kolgadone");
+            Vector3 harbour, sea = Vector3.zero;
+            Location(IsletBuilder.HarbourName, out harbour);
+            Fly(true);
+            foreach (Vector3 c in OpenSea(harbour)) { yield return Teleport(c + Vector3.up * 3f, 6f); if (ReallyDeep(c)) { sea = c; break; } }
+            Ship boat = null;
+            yield return Aboard(sea, s => boat = s);
+            yield return Sail(boat, () => Find("IoV_Kolga") != null, 100f);
+            Check("Kólga comes again at sea", Find("IoV_Kolga") != null);
+            Finish();
+        }
         // (development) What the game strewed in the sea round the tale's places, and the Brim village looking for a free one.
         internal static IEnumerator ClearRun(string into, System.Action<string> notes)
         {
