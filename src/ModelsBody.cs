@@ -87,14 +87,14 @@ namespace IslandsOfValheim
             TextAsset skin = Bundle != null ? Bundle.LoadAsset<TextAsset>(model + "_skin") : null;
             SkinnedMeshRenderer body = BodyOf(creature);
             if (skin == null || body == null || body.sharedMesh == null) { Plugin.Log.LogWarning(creature.name + ": no body " + model + " (or nothing to put it on); it keeps the game's"); return false; }
-            string[] names = SkinBones(skin.text);
+            string text = skin.text; // (once: the bundle makes the whole string anew each time it's asked)
+            string[] names = SkinBones(text);
             List<string> parts;
-            Mesh mesh = SkinMesh(skin.text, model, body.sharedMesh.bindposes, out parts);
+            Mesh mesh = SkinMesh(text, model, body.sharedMesh.bindposes, out parts);
             if (mesh == null || parts.Count == 0) { Plugin.Log.LogWarning(creature.name + ": its body " + model + " is empty"); return false; }
-            mesh.RecalculateTangents(); // (the creature's shader lights by them: without, a shade can fall black)
             Mesh source = Object.Instantiate(mesh); // (kept in the skin's bone order, for its ragdoll's bones)
             source.name = mesh.name;
-            List<Joint> own = OwnJoints(skin.text);
+            List<Joint> own = OwnJoints(text);
             bodyJoints[model] = own;
             Matrix4x4[] binds = AddJoints(body, own);
             if (!OnBones(mesh, names, body, binds)) return false;
@@ -153,7 +153,7 @@ namespace IslandsOfValheim
         // the bones the skin was made on, by name ("# skin of x: the body's bones a b c ...")
         static string[] SkinBones(string text)
         {
-            int at = text.IndexOf("bones ");
+            int at = text.IndexOf("bones ", System.StringComparison.Ordinal);
             int end = text.IndexOf('\n');
             if (at < 0 || end < at) return new string[0];
             return text.Substring(at + 6, end - at - 6).Trim().Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
@@ -198,8 +198,11 @@ namespace IslandsOfValheim
         {
             List<Joint> list = new List<Joint>();
             System.Globalization.CultureInfo c = System.Globalization.CultureInfo.InvariantCulture;
-            foreach (string line in text.Split('\n'))
+            for (int start = 0, end; start < text.Length; start = end + 1)
             {
+                end = text.IndexOf('\n', start);
+                if (end < 0) end = text.Length;
+                string line = text.Substring(start, end - start);
                 if (line.StartsWith("p ")) break; // (they stand before the first part)
                 if (!line.StartsWith("b ")) continue;
                 string[] f = line.Trim().Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
