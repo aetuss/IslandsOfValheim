@@ -222,6 +222,9 @@ namespace IslandsOfValheim
             if (only == "live") { yield return DevDrafts.Live(Note); Note("done"); Quit(); yield break; }
             if (only.StartsWith("isle ")) { yield return DevDrafts.IsleTour(dir, Note, only); Note("done"); Quit(); yield break; }
             if (only == "trim" || only == "trim back") { yield return TrimTour.Run(dir, Note, only == "trim back"); Note("done"); Quit(); yield break; }
+            if (only == "farlook" || only == "farlook off") { IsletTrim.Off = only.EndsWith("off"); yield return IsletFarTour.Quick(dir, Note); Note("done"); Quit(); yield break; }
+            if (only == "landfights") { yield return BossEndTour.Run(dir, Note); Note("done"); Quit(); yield break; }
+            if (only == "ring") { yield return BossHealthTour.Ring(Note); Note("done"); Quit(); yield break; }
             if (only == "templates") { Note("parts written: " + TemplatePrint.Write(System.IO.Path.Combine(dir, "templates.txt"))); Note("done"); Quit(); yield break; }
             if (only == "storyblows") { yield return BossHealthTour.Blows(Note); Note("done"); Quit(); yield break; }
             if (only == "storyhealth") { yield return BossHealthTour.Run(Note); Note("done"); Quit(); yield break; }

@@ -42,9 +42,9 @@ namespace IslandsOfValheim
         [HarmonyPatch(typeof(SoftReferenceUtility), "Instantiate", new[] { typeof(SoftReference<GameObject>), typeof(Vector3), typeof(Quaternion) })]
         static class CopyPatch
         {
-            static void Prefix()
+            static void Prefix(SoftReference<GameObject> __0)
             {
-                if (copying == null) return;
+                if (copying == null || __0.Asset != copying) return; // (only that template's own copying)
                 try { SetAside(copying); }
                 catch (System.Exception e) { PutBack(); Off = true; Plugin.Log.LogWarning("Islets are copied whole again: " + e.Message); }
             }

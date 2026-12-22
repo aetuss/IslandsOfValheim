@@ -68,6 +68,74 @@ namespace IslandsOfValheim
             note("the character back at " + player.transform.position.ToString("F0") + " and saved");
         }
 
+        // "farlook": six kinds of islets, each near, from the edge of the far loading, and sailed at from 460 m at full
+        // sail: how far off its ground is there and how far off its first tree (the ground must not come after it: the
+        // streamer's bare islets). "farlook off": the same with the islets copied whole, as up to 2.4.2 (IsletTrim).
+        internal static IEnumerator Quick(string toDir, System.Action<string> toNote)
+        {
+            dir = toDir;
+            note = toNote;
+            Player player = Player.m_localPlayer;
+            if (player == null) { note("no player"); yield break; }
+            Vector3 start = player.transform.position;
+            SimulationDistance sim = ZNet.instance.GetSyncedSimulationDistance();
+            player.SetGodMode(true);
+            player.SetGhostMode(true);
+            Traverse.Create(player).Field("m_debugFly").SetValue(true);
+            EnvMan.instance.m_debugTimeOfDay = true;
+            EnvMan.instance.m_debugTime = 0.5f;
+            EnvMan.instance.m_debugEnv = "Clear";
+            Traverse.Create(Hud.instance).Field("m_userHidden").SetValue(true);
+            GameObject hud = Traverse.Create(Hud.instance).Field("m_rootObject").GetValue<GameObject>();
+            if (hud != null) hud.SetActive(false);
+            List<ZoneSystem.LocationInstance> all = new List<ZoneSystem.LocationInstance>(ZoneSystem.instance.GetLocationList());
+            all.Sort((a, b) => Flat(a.m_position - start).CompareTo(Flat(b.m_position - start)));
+            int n = 0, late = 0;
+            foreach (string kind in new[] { "IoV_Islet_Meadows", "IoV_Large_Meadows_Land", "IoV_Islet_Dvergr", "IoV_Large_Mistlands_Land", "IoV_Story_Ketill", "IoV_SeaHarbour" })
+            {
+                ZoneSystem.LocationInstance islet = all.Find(i => i.m_location != null && i.m_location.m_prefabName.StartsWith(kind));
+                if (islet.m_location == null) { note("no " + kind + " here"); continue; }
+                string name = n++ + "_" + islet.m_location.m_prefabName;
+                Vector3 at = islet.m_position;
+                at.y = ZoneSystem.instance.m_waterLevel;
+                Vector3 way = OpenSea(at, new[] { 100f, 200f, 300f, 460f });
+                float fly = at.y + 22f, edge = Past(at, way, sim.NearSimulationDistance + sim.FarSimulationDistance);
+                yield return Go(at + way * 45f, fly, at);
+                ZNetView view = Proxy(at);
+                yield return Shoot(name + "_near", at + way * 110f + Vector3.up * 35f, at, false);
+                note(name + " at " + at.ToString("F0") + ", near: ground " + Ground(view) + ", things loaded near it " + Around(at) + ", in its copy " + (view != null ? view.GetComponentsInChildren<Transform>(true).Length : 0));
+                yield return Go(at + way * edge, fly, at);
+                view = Proxy(at);
+                yield return Shoot(name + "_far", player.transform.position + way * 4f + Vector3.up * 5f, at + Vector3.up * 4f, false);
+                yield return Shoot(name + "_far_zoom", player.transform.position + way * 4f + Vector3.up * 5f, at + Vector3.up * 4f, true);
+                note("   from " + edge.ToString("F0") + " m: ground " + Ground(view) + ", things loaded near it " + Around(at));
+                // out of reach, then in at full sail
+                yield return Go(at + way * 460f, fly, at);
+                Rigidbody body = player.GetComponent<Rigidbody>();
+                float d = 460f, ground = -1f, tree = -1f, next = 0f;
+                while (d > 130f)
+                {
+                    d -= 14f * Mathf.Min(Time.deltaTime, 0.1f);
+                    Vector3 p = at + way * d;
+                    p.y = fly;
+                    player.transform.position = p;
+                    if (body != null) { body.position = p; body.velocity = Vector3.zero; }
+                    if (Time.realtimeSinceStartup > next && (ground < 0f || tree < 0f))
+                    {
+                        next = Time.realtimeSinceStartup + 0.1f;
+                        if (tree < 0f && Around(at) > 0) tree = d;
+                        if (ground < 0f && Ground(Proxy(at)) != "none") ground = d;
+                    }
+                    yield return null;
+                }
+                bool ok = ground > 0f && (tree < 0f || ground > tree - 15f); // (a second's sailing)
+                if (!ok) late++;
+                note((ok ? "PASS " : "FAIL ") + name + " sailed at: its ground there from " + ground.ToString("F0") + " m, its first thing from " + tree.ToString("F0") + " m");
+            }
+            note("---- " + late + " with the ground after the trees");
+            if (GameCamera.instance != null) GameCamera.instance.enabled = true;
+        }
+
         static IEnumerator One(ZoneSystem.LocationInstance islet, int n, SimulationDistance sim)
         {
             Player player = Player.m_localPlayer;

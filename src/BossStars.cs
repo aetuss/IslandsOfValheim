@@ -106,10 +106,15 @@ namespace IslandsOfValheim
             [HarmonyPriority(Priority.Low)] // (after the fights' own: Hafdís's tells her blows by their damage)
             static void Prefix(HitData hit)
             {
-                float times = BossHealth.Harder;
-                if (hit == null || Mathf.Approximately(times, 1f)) return;
+                float times = BossHealth.Harder, ring = EinherjarFighter.Duelling.Count > 0 ? ValhallaDuel.Harder() : 1f;
+                if (hit == null || Mathf.Approximately(times, 1f) && Mathf.Approximately(ring, 1f)) return;
                 Character from = hit.GetAttacker();
-                if (from != null && from.IsBoss() && from.GetComponent<BossStars>() != null) hit.m_damage.Modify(times);
+                if (from == null) return;
+                if (from.IsBoss() && from.GetComponent<BossStars>() != null) { hit.m_damage.Modify(times); return; }
+                // (those of a player's duel, also Starkaðr's own blow and Hafdís's feathers; not the hall's sparring, nor the ally)
+                if (Mathf.Approximately(ring, 1f)) return;
+                EinherjarFighter fighter = from.GetComponent<EinherjarFighter>();
+                if (fighter != null && EinherjarFighter.Duelling.Contains(fighter)) hit.m_damage.Modify(ring);
             }
         }
 

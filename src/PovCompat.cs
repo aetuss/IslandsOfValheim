@@ -27,7 +27,7 @@ namespace IslandsOfValheim
             if (bosses != null || Plugin.Instance == null) return;
             ConfigurationManagerAttributes adminOnly = new ConfigurationManagerAttributes { IsAdminOnly = true };
             bosses = Plugin.Instance.Config.Bind("4 - Other mods", "PathOfValheimanBosses", true,
-                new ConfigDescription("Only matters with Path of Valheiman installed, and is on by itself then. On: the tale's bosses grow stronger by that mod's difficulty, as its own bosses do: Ketill counts as a boss of the Plains, Grímr, Ormr and Hafdís of the Deep North, Hafgufa and Kólga of the Mistlands. Off: they keep this mod's own health and blows. Either way they drop none of its loot, only their piece of the tale." + Settings.Restart + Settings.Server, null, adminOnly));
+                new ConfigDescription("Only matters with Path of Valheiman installed, and is on by itself then. On: the tale's bosses grow stronger by that mod's difficulty, as its own bosses do: Ketill counts as a boss of the Plains, Grímr, Ormr and Hafdís of the Deep North, Hafgufa and Kólga of the Mistlands. Those you duel in Valhalla's ring grow by it too, by the strongest of the game's bosses beaten in the world. Off: they all keep this mod's own health and blows. Either way they drop none of its loot, only their piece of the tale." + Settings.Restart + Settings.Server, null, adminOnly));
         }
 
         [HarmonyPatch(typeof(FejdStartup), "Awake")]
@@ -99,6 +99,53 @@ namespace IslandsOfValheim
             if (present == 0) return 1f;
             int was = BossStars.Were(prefab);
             return was == 3 ? 0.48f : was == 2 ? 0.6f : 1f;
+        }
+
+        // Valhalla's duellists stay left alone by it (its ranks and gifts would break the bouts' rules), but not weak beside
+        // the rest of its world (2.4.3): what it makes of a creature of the land the world has come to, by its own numbers,
+        // is put on their health and blows here. The health brought down as our bosses' is (BaseShare).
+        static readonly string[] lands = { "Meadows", "Meadows", "BlackForest", "Swamp", "Mountain", "Plains", "Mistlands", "Ashlands" }; // (by the strongest boss beaten: ValhallaDuel.Tier)
+        static System.Reflection.MethodInfo stageFactor, preset;
+        static Type stageKind, difficultyKind;
+        static bool ringLooked;
+        static readonly float[] ring = new float[16];
+        static float ringUntil = -1f;
+
+        internal static float Ring(int tier, bool health)
+        {
+            if (BaseShare(Story.Ketill) == 1f) return 1f; // (without that mod, or PathOfValheimanBosses off)
+            const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            if (!ringLooked)
+            {
+                ringLooked = true;
+                foreach (PluginInfo info in Chainloader.PluginInfos.Values)
+                {
+                    Type t = info != null && info.Instance != null ? info.Instance.GetType().Assembly.GetType("PassiveTree.EnemyDifficulty") : null;
+                    if (t == null) continue;
+                    difficultyKind = t;
+                    stageKind = t.GetNestedType("Stage", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                    stageFactor = stageKind != null ? t.GetMethod("StageFactor", any, null, new[] { stageKind, typeof(bool) }, null) : null;
+                    preset = t.GetMethod("PresetMultiplier", any, null, new[] { typeof(bool) }, null);
+                }
+                if (stageFactor == null) Plugin.Log.LogWarning("Path of Valheiman's strength for a land can't be read: Valhalla's duellists keep their own");
+            }
+            if (stageFactor == null) return 1f;
+            int slot = UnityEngine.Mathf.Clamp(tier, 0, 7) * 2 + (health ? 0 : 1);
+            if (UnityEngine.Time.time > ringUntil) { System.Array.Clear(ring, 0, ring.Length); ringUntil = UnityEngine.Time.time + 5f; } // (its difficulty can be changed as you play)
+            if (ring[slot] > 0f) return ring[slot];
+            float f = 1f;
+            try
+            {
+                f = (float)stageFactor.Invoke(null, new object[] { Enum.Parse(stageKind, lands[UnityEngine.Mathf.Clamp(tier, 0, 7)]), health });
+                if (preset != null) f *= (float)preset.Invoke(null, new object[] { health });
+                System.Reflection.FieldInfo all = difficultyKind.GetField(health ? "GlobalDefense" : "GlobalOffense", any);
+                ConfigEntry<float> times = all != null ? all.GetValue(null) as ConfigEntry<float> : null;
+                if (times != null) f *= times.Value;
+                if (health) f *= 0.6f;
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Path of Valheiman's strength for a land can't be read: " + (e.InnerException ?? e).Message); stageFactor = null; f = 1f; }
+            if (float.IsNaN(f) || float.IsInfinity(f)) f = 1f;
+            return ring[slot] = UnityEngine.Mathf.Max(1f, f);
         }
 
         // (its own list, EnemyDifficulty.SetStage: not in its Api, so if a later version hasn't it they're the
