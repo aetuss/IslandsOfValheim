@@ -134,6 +134,35 @@ class Rig:
                     sums[bone] = sums.get(bone, 0.0) + bw * cw
         return norm4(sums)
 
+def outwards(bm):
+    # a closed part's every island facing out: Blender's recalc_face_normals took some cloths' insides for their outsides
+    # (Ketill's mantle, 2026-12-22: the game drew only its far side)
+    seen_ = set()
+    turned = 0
+    for f0 in list(bm.faces):
+        if f0 in seen_:
+            continue
+        island, todo = [], [f0]
+        seen_.add(f0)
+        while todo:
+            f = todo.pop()
+            island.append(f)
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g not in seen_:
+                        seen_.add(g)
+                        todo.append(g)
+        vol = 0.0
+        for f in island:
+            vs = [v.co for v in f.verts]
+            for k in range(1, len(vs) - 1):
+                vol += vs[0].dot(vs[k].cross(vs[k + 1]))
+        if vol < 0:
+            turned += 1
+            for f in island:
+                f.normal_flip()
+    return turned
+
 def norm4(sums):
     best = sorted(sums.items(), key=lambda x: -x[1])[:4]
     best = [(b, w) for b, w in best if w > 0.004]

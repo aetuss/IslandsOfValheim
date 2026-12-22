@@ -28,6 +28,8 @@ namespace IslandsOfValheim
             into = dir;
             note = notes;
             string[] words = only.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
+            if (System.Array.IndexOf(words, "poses") > 0) { yield return Poses(words[1]); yield break; }
+            if (System.Array.IndexOf(words, "fight") > 0) { yield return Fight(words[1]); yield break; }
             string ours = words.Length > 1 ? words[1] : Story.Ketill, theirs = words.Length > 2 ? words[2] : "Draugr_Elite";
             bool sea = System.Array.IndexOf(words, "sea") > 2; // (a sea beast: in deep water, the cameras as far off as it is big)
             bool quick = System.Array.IndexOf(words, "quick") > 2; // (only standing, close, by day and night: a look at a face takes a minute, not five)
@@ -225,6 +227,185 @@ namespace IslandsOfValheim
             yield return Wait(1f);
             Undo(player, stood, turned, keys, made, ownFov);
             yield return Wait(3f);
+        }
+
+        // How its bones really go, written out for trying a model on them outside the game (tools\posecheck.py; 2026-12-22,
+        // the user: Ketill's hood and mantle parted in his blows, Ormr's hood went into his face): every clip of its
+        // animator held at twelve moments, then a real fight with the character for a while, nine times a second.
+        static IEnumerator Poses(string ours)
+        {
+            Player player = Player.m_localPlayer;
+            if (player == null || ZNetScene.instance == null) { note("no player"); yield break; }
+            List<string> keys = new List<string>(ZoneSystem.instance.GetGlobalKeys());
+            Vector3 stood = player.transform.position;
+            Quaternion turned = player.transform.rotation;
+            player.SetGodMode(true);
+            player.SetGhostMode(true);
+            cam = Utils.GetMainCamera();
+            float fov = cam.fieldOfView;
+            Vector3 fwd = player.transform.forward;
+            fwd.y = 0f;
+            fwd = fwd.sqrMagnitude > 0.01f ? fwd.normalized : Vector3.forward;
+            Vector3 stage = Flat(stood, fwd);
+            List<GameObject> made = new List<GameObject>();
+            System.Text.StringBuilder s = new System.Text.StringBuilder();
+            GameObject still = Spawn(ours, stage, Quaternion.LookRotation(-fwd));
+            if (still == null) { note("no " + ours); yield break; }
+            made.Add(still);
+            yield return Wait(5f);
+            SkinnedMeshRenderer body = Ours(still);
+            Animator a = still.GetComponentInChildren<Animator>();
+            if (body == null || a == null) { note("no body of ours on " + ours); Undo(player, stood, turned, keys, made, fov); yield break; }
+            s.Append("bones");
+            foreach (Transform bone in body.bones) s.Append(' ').Append(bone != null ? bone.name.Replace(' ', '_') : "-");
+            s.Append('\n');
+            Still(still, true);
+            List<string> seen = new List<string>();
+            int held = 0, live = 0;
+            foreach (AnimationClip clip in a.runtimeAnimatorController.animationClips)
+            {
+                if (clip == null || seen.Contains(clip.name)) continue;
+                seen.Add(clip.name);
+                for (int i = 0; i < 12; i++) { clip.SampleAnimation(a.gameObject, clip.length * i / 11f); Pose(s, still, body, clip.name.Replace(' ', '_') + "@" + i); held++; }
+                yield return null;
+            }
+            ZNetScene.instance.Destroy(still);
+            made.Clear();
+            yield return Wait(1f);
+            player.SetGhostMode(false);
+            GameObject prefab = ZNetScene.instance.GetPrefab(ours);
+            GameObject foe = Object.Instantiate(prefab, stage + Vector3.up * 0.1f, Quaternion.LookRotation(-fwd));
+            made.Add(foe);
+            yield return Wait(2f);
+            body = Ours(foe);
+            MonsterAI mind = foe.GetComponent<MonsterAI>();
+            Animator moving = foe.GetComponentInChildren<Animator>();
+            for (int i = 0; i < 540 && foe != null && body != null; i++)
+            {
+                if (mind != null && i % 20 == 0) { Traverse.Create(mind).Field("m_targetCreature").SetValue(player); mind.Alert(); }
+                Vector3 away = player.transform.position - foe.transform.position;
+                if (away.magnitude > 9f) { away.y = 0f; Vector3 p = foe.transform.position + away.normalized * 4f; p.y = Ground(p, foe.transform.position.y) + 0.1f; player.transform.position = p; }
+                yield return Wait(0.11f);
+                yield return new WaitForEndOfFrame();
+                if (foe == null || body == null) break;
+                AnimatorClipInfo[] now = moving != null ? moving.GetCurrentAnimatorClipInfo(0) : null;
+                Pose(s, foe, body, "live" + i + ":" + (now != null && now.Length > 0 && now[0].clip != null ? now[0].clip.name.Replace(' ', '_') : "-"));
+                live++;
+            }
+            File.WriteAllText(Path.Combine(into, "poses_" + ours + ".txt"), s.ToString());
+            note(ours + ": " + held + " poses of " + seen.Count + " clips, " + live + " of a fight");
+            foreach (Character c in new List<Character>(Character.GetAllCharacters()))
+                if (c != null && !(c is Player) && Vector3.Distance(c.transform.position, stood) < 120f && !made.Contains(c.gameObject)) made.Add(c.gameObject);
+            Undo(player, stood, turned, keys, made, fov);
+            yield return Wait(2f);
+        }
+
+        // pictures of him as he fights (time slowed, the camera close about his head and shoulders, from before, behind,
+        // beside; now and then staggered): what tears or crosses only in motion
+        static IEnumerator Fight(string ours)
+        {
+            Player player = Player.m_localPlayer;
+            if (player == null || ZNetScene.instance == null) { note("no player"); yield break; }
+            List<string> keys = new List<string>(ZoneSystem.instance.GetGlobalKeys());
+            Vector3 stood = player.transform.position;
+            Quaternion turned = player.transform.rotation;
+            player.SetGodMode(true);
+            player.SetGhostMode(false);
+            HideHud(true);
+            GameCamera.instance.enabled = false;
+            cam = Utils.GetMainCamera();
+            float fov = cam.fieldOfView;
+            Day(0.5f);
+            if (EnvMan.instance != null) EnvMan.instance.SetForceEnvironment("Clear");
+            Vector3 fwd = player.transform.forward;
+            fwd.y = 0f;
+            fwd = fwd.sqrMagnitude > 0.01f ? fwd.normalized : Vector3.forward;
+            Vector3 stage = Flat(stood, fwd);
+            List<GameObject> made = new List<GameObject>();
+            GameObject foe = Object.Instantiate(ZNetScene.instance.GetPrefab(ours), stage + Vector3.up * 0.1f, Quaternion.LookRotation(-fwd));
+            made.Add(foe);
+            yield return Wait(4f);
+            Character him = foe.GetComponent<Character>();
+            MonsterAI mind = foe.GetComponent<MonsterAI>();
+            Animator moving = foe.GetComponentInChildren<Animator>();
+            float k = Mathf.Max(1f, Height(foe) / 3.2f);
+            int taken = 0;
+            float[] yaws = { 180f, 15f, 140f, 80f, 215f, -25f }, ups = { 0.35f, 0f, 0.6f, 0.2f, 0.35f, 0.1f };
+            Time.timeScale = 0.35f;
+            for (int i = 0; i < 260 && taken < 40 && foe != null; i++)
+            {
+                if (mind != null && i % 10 == 0) { Traverse.Create(mind).Field("m_targetCreature").SetValue(player); mind.Alert(); }
+                if (i == 120 || i == 200) him.Stagger(-foe.transform.forward);
+                Vector3 away = player.transform.position - foe.transform.position;
+                if (away.magnitude > 7f * k) { away.y = 0f; Vector3 p = foe.transform.position + away.normalized * 3f * k; p.y = Ground(p, foe.transform.position.y) + 0.1f; player.transform.position = p; }
+                AnimatorClipInfo[] now = moving != null ? moving.GetCurrentAnimatorClipInfo(0) : null;
+                string clip = now != null && now.Length > 0 && now[0].clip != null ? Safe(now[0].clip.name) : "none";
+                bool busy = clip.ToLowerInvariant().Contains("attack") || clip.ToLowerInvariant().Contains("stagger");
+                if (busy || i % 12 == 0)
+                {
+                    Transform head = KetillBoss.Bone(foe.transform, "Head") ?? KetillBoss.Bone(foe.transform, "head");
+                    Vector3 at;
+                    if (!PartAt(foe, "_Face", out at)) at = head.position;
+                    Vector3 f = at - head.position;
+                    f.y = 0f;
+                    f = f.sqrMagnitude > 0.0004f ? f.normalized : foe.transform.forward;
+                    int v = taken % yaws.Length;
+                    Vector3 to = at - Vector3.up * 0.25f * k, from = to + (Quaternion.Euler(0f, yaws[v], 0f) * f + Vector3.up * ups[v]).normalized * 3.4f * k;
+                    cam.fieldOfView = Zoom(1.9f * k, 3.4f * k);
+                    cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(to - from));
+                    ScreenCapture.CaptureScreenshot(Path.Combine(into, ours.Replace("IoV_", "") + "_" + taken.ToString("00") + "_" + (int)yaws[v] + "_" + clip + ".png"));
+                    taken++;
+                    yield return null;
+                    yield return Wait(0.35f);
+                }
+                else yield return Wait(0.1f);
+            }
+            Time.timeScale = 1f;
+            note(ours + ": " + taken + " pictures of a fight");
+            if (foe != null)
+            {
+                Vector3 lay = foe.transform.position;
+                HitData end = new HitData();
+                end.m_damage.m_damage = 1e7f;
+                end.m_point = lay + Vector3.up;
+                end.m_dir = -foe.transform.forward;
+                him.Damage(end);
+                for (int i = 0; i < 3; i++)
+                {
+                    yield return Wait(0.8f);
+                    Vector3 eye = lay + Quaternion.Euler(0f, 70f * i, 0f) * fwd * 4.5f * k + Vector3.up * 2.6f * k;
+                    cam.fieldOfView = 55f;
+                    cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(lay + Vector3.up * 0.5f - eye));
+                    ScreenCapture.CaptureScreenshot(Path.Combine(into, ours.Replace("IoV_", "") + "_9" + i + "_fallen.png"));
+                    yield return Wait(0.2f);
+                }
+            }
+            foreach (Character c in new List<Character>(Character.GetAllCharacters()))
+                if (c != null && !(c is Player) && Vector3.Distance(c.transform.position, stood) < 120f && !made.Contains(c.gameObject)) made.Add(c.gameObject);
+            Undo(player, stood, turned, keys, made, fov);
+            player.SetGodMode(true); // (till the next one: Ormr's shades killed him in between)
+            yield return Wait(2f);
+        }
+        static SkinnedMeshRenderer Ours(GameObject go)
+        {
+            foreach (SkinnedMeshRenderer r in go.GetComponentsInChildren<SkinnedMeshRenderer>())
+                if (r.sharedMesh != null && r.sharedMesh.name.StartsWith("IoV_skin")) return r;
+            return null;
+        }
+
+        // one pose: each bone's own matrix for the skin (the bind pose's mesh space to the creature's), three rows of four
+        static void Pose(System.Text.StringBuilder s, GameObject go, SkinnedMeshRenderer body, string name)
+        {
+            System.Globalization.CultureInfo plain = System.Globalization.CultureInfo.InvariantCulture;
+            Matrix4x4 root = go.transform.worldToLocalMatrix;
+            Matrix4x4[] binds = body.sharedMesh.bindposes;
+            Transform[] bones = body.bones;
+            s.Append("pose ").Append(name).Append('\n');
+            for (int i = 0; i < bones.Length && i < binds.Length; i++)
+            {
+                Matrix4x4 m = bones[i] != null ? root * bones[i].localToWorldMatrix * binds[i] : Matrix4x4.identity;
+                for (int r = 0; r < 3; r++) for (int c = 0; c < 4; c++) s.Append(m[r, c].ToString("G6", plain)).Append(r == 2 && c == 3 ? '\n' : ' ');
+            }
         }
 
         // Its face close, from before and from either side a little; for Kólga also her maiden: whole, her face, and her arm

@@ -10,9 +10,9 @@
 import os, sys, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _iov import *
-from _creature import Rig, norm4, write_skin
+from _creature import Rig, norm4, write_skin, outwards
 import bpy, bmesh
-from mathutils import Vector, Matrix
+from mathutils import Vector, Matrix, kdtree
 from mathutils.bvhtree import BVHTree
 
 out = begin()
@@ -383,6 +383,8 @@ def part(name, mat, bm, weigh, thick=None):
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=thick)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if thick:
+        print("IoV", name, "islands turned outwards:", outwards(bm))
     o = link(name, bm, MAT[mat])
     part_w[name] = [norm4(weigh(v.co.copy())) for v in o.data.vertices]
     return o
@@ -432,14 +434,38 @@ for i in range(N):
 # (the hem's radius at least the ring's above it: hanging, not drawn in)
 hem = [h if (h - V((0, h.y, 0.01))).length >= (rings[-1][i] - V((0, rings[-1][i].y, 0.01))).length else around(h.y, math.tau * i / N, (rings[-1][i] - V((0, rings[-1][i].y, 0.01))).length + 0.01, 0.01) for i, h in enumerate(hem)]
 rings.append(hem)
+# (its folds: none at the neck, deeper to the hem, only ever outwards from his body; smooth all round, sewn to the hood, it
+# was a bare back and bare shoulders from behind, 2026-12-22)
+def fold(i):
+    a = math.tau * i / N
+    return 0.62 * math.sin(8 * a + 0.7) + 0.38 * math.sin(13 * a + 2.1)  # (-1 in a fold, 1 on its ridge)
+for k, r_ in enumerate(rings):
+    for i, p in enumerate(r_):
+        d_ = V((p.x, 0.0, p.z - 0.01)).normalized()
+        r_[i] = p + d_ * (0.004 + 0.0055 * k) * (fold(i) + 1.0)
+# (over the tops of his shoulders to his neck: two rings more, lying on them; the hood's foot did it before, and turned with his head)
+def neck_r(a):
+    return min(outer(2.06, a, 0.0), outer(2.20, a, 0.0) + 0.01) + 0.06
+def shoulder_top(p):
+    hit = tree.ray_cast(V((p.x, 2.17, p.z)), V((0.0, -1.0, 0.0)), 0.5)
+    return hit[0].y if hit[0] is not None else 0.0
+yoke = []
+for t_ in (0.72, 0.38):
+    row = []
+    for i in range(N):
+        p = rings[0][i].lerp(around(2.035, math.tau * i / N, neck_r(math.tau * i / N), 0.0), t_)
+        row.append(V((p.x, max(p.y, min(shoulder_top(p) + 0.065, 2.14)), p.z)))
+    yoke.append(row)
+rings = yoke + rings
 band_pts = [rings[-2][i].lerp(hem[i], 0.35) for i in range(N)]  # (where the knot band runs, just above the tears)
 # (over the arms it leans to the chest: in the swing it crumpled into spikes at the shoulder, Fable's fifth review)
-mantle = part("Mantle", "Mantle", grid(rings), lambda p: lean(body_w(p), "Spine2", 0.3 * smooth01((abs(p.x) - 0.2) / 0.15)), thick=0.014)
 
 # the hood: over the head, loose, open before the face, its peak drooping back
 HT = max(v.co.y for v in body.vertices); print("IoV head top", round(HT, 3))  # (the top of his head: the hood's crown just over it; at a fixed height it stood 17 cm over him, an empty cone, the user saw)
 hood_rings, hood_rim = [], []
-for y, opening, off in ((1.93, 0.40, 0.095), (1.97, 0.44, 0.075), (2.04, 0.55, 0.06), (2.12, 0.78, 0.055), (2.20, 0.86, 0.055), (2.28, 0.84, 0.055), (2.36, 0.70, 0.06), (HT + 0.025, 0.0, 0.05), (HT + 0.05, 0.0, 0.04), (HT + 0.068, 0.0, 0.03)):  # (a ring more under the peak: its fan stretched the picture in streaks)
+# (no hem of its own over the mantle: it reached out over his shoulders, went with his arms otherwise than the mantle, and
+# in his blows the two parted, a dark slit across his back, the user, 2026-12-22; hood and mantle one cloth, sewn at its top)
+for y, opening, off in ((2.04, 0.55, 0.06), (2.12, 0.78, 0.055), (2.20, 0.86, 0.055), (2.28, 0.84, 0.055), (2.36, 0.70, 0.06), (HT + 0.025, 0.0, 0.05), (HT + 0.05, 0.0, 0.04), (HT + 0.068, 0.0, 0.03)):  # (a ring more under the peak: its fan stretched the picture in streaks)
     M = 22
     row = []
     for i in range(M + 1):
@@ -457,17 +483,73 @@ for y, opening, off in ((1.93, 0.40, 0.095), (1.97, 0.44, 0.075), (2.04, 0.55, 0
             fr = 0.82 if y < HT + 0.04 else (0.55 if y < HT + 0.06 else 0.27)
             row.append(around(y, a, max(base_r * fr, 0.03), 0.04 * (1 - fr)))
         else:
-            row.append(clear(around(y, a, outer(y, a, 0.0) + off, 0.0), off))
+            if y < 2.19:  # (his neck's own reach, never his shoulders' tops, 38 cm out: they went with his head)
+                row.append(around(y, a, neck_r(a) if y < 2.05 else min(outer(y, a, 0.0), outer(2.20, a, 0.0) + 0.01) + off, 0.0))
+            else:
+                row.append(clear(around(y, a, outer(y, a, 0.0) + off, 0.0), off))
     hood_rings.append(row)
 # its peak: rounded and drooping back (a hard cone before, Fable)
 # (no peak of its own: a ring and a tip behind the dome folded into a flap, then into two blades, the user saw; the dome closes round)
-bm = grid(hood_rings, closed=False)
-peak = bm.verts.new((0.0, HT + 0.078, 0.03))
+bm = grid(rings)
 bm.verts.ensure_lookup_table()
-top_row = list(bm.verts)[-(23 + 1):-1]
-for a_, b_ in zip(top_row, top_row[1:]):
+neck_row = list(bm.verts)[:N]
+hv = [[bm.verts.new(p) for p in r] for r in hood_rings]
+for r0_, r1_ in zip(hv, hv[1:]):
+    for i in range(len(r0_) - 1):
+        bm.faces.new((r0_[i], r0_[i + 1], r1_[i + 1], r1_[i]))
+peak = bm.verts.new((0.0, HT + 0.078, 0.03))
+for a_, b_ in zip(hv[-1], hv[-1][1:]):
     bm.faces.new((a_, b_, peak))
-hood = part("Hood", "Mantle", bm, lambda p: lean(body_w(p), "Head", smooth01((p.y - 1.97) / 0.09)), thick=0.014)
+# (sewn to the mantle's top ring: its 23 points to the ring's 45, but for the three before his throat)
+for j in range(22):
+    a_, b_ = hv[0][j], hv[0][j + 1]
+    r_ = neck_row[2 * j + 2:2 * j + 5]
+    bm.faces.new((a_, r_[0], r_[1]))
+    bm.faces.new((a_, r_[1], b_))
+    bm.faces.new((b_, r_[1], r_[2]))
+hood_pts = kdtree.KDTree(sum(len(r) for r in rings) + sum(len(r) for r in hood_rings) + 1)
+row_of = []
+for k_, r_ in enumerate(rings + hood_rings + [[V((0.0, HT + 0.078, 0.03))]]):
+    for p in r_:
+        hood_pts.insert(p, len(row_of))
+        row_of.append(k_ - len(rings))
+hood_pts.balance()
+# the mantle's weights, evened out along the cloth: each point's own nearest of his body was here his forearm, a finger's
+# breadth on his chest, and as he swung his arm the cloth between them was drawn out a metre long (2026-12-22)
+INTO = {"RightForeArm": "RightArm", "RightHand": "RightArm", "LeftForeArm": "LeftArm", "LeftHand": "LeftArm", "RightUpLeg": "Spine0", "LeftUpLeg": "Spine0", "RightLeg": "Spine0", "LeftLeg": "Spine0"}
+cloth = []
+for r_ in rings:
+    for p in r_:
+        d_ = {}
+        for b_, x_ in lean(body_w(p), "Spine2", 0.3 * smooth01((abs(p.x) - 0.2) / 0.15)).items():
+            b_ = idx.get(INTO.get(rig.bones[b_], ""), b_)
+            d_[b_] = d_.get(b_, 0.0) + x_
+        cloth.append(d_)
+for _ in range(9):
+    was = cloth
+    cloth = []
+    for k_ in range(len(rings)):
+        for i in range(N):
+            near_ = [was[k_ * N + i]] * 2 + [was[k_ * N + (i + 1) % N], was[k_ * N + (i - 1) % N]] + [was[q_ * N + i] if q_ >= 0 else {idx["Spine2"]: 0.6, idx["Head"]: 0.4} for q_ in (k_ - 1, k_ + 1) if q_ < len(rings)]
+            d_ = {}
+            for n_ in near_:
+                for b_, x_ in n_.items():
+                    d_[b_] = d_.get(b_, 0.0) + x_ / len(near_)
+            cloth.append(d_)
+def cloth_w(p):
+    # each point by the row it is of, not by its height (his shoulders' tops are as high as the hood's foot: they went with
+    # his head, a long spike in the swing). The hood: his head's, its foot half his chest's. The mantle: his body's under it,
+    # over the arms leaning to the chest, the more the higher (in the swing it crumpled into spikes)
+    row = row_of[hood_pts.find(p)[1]]
+    if row >= 0:
+        return mix({idx["Spine2"]: 1.0}, {idx["Head"]: 1.0}, 0.55 if row == 0 else 1.0)
+    return cloth[hood_pts.find(p)[1]]
+# (one sheet, as the game's own capes: the creature's shader draws both its sides; of a cloth 14 mm thick the inner side came
+# out through the outer wherever his arm bent it, in black patches, 2026-12-22)
+mantle = part("Mantle", "Mantle", bm, cloth_w)
+if sum(p_.normal.dot(V((p_.center.x, 0.0, p_.center.z))) * p_.area for p_ in mantle.data.polygons) < 0:
+    mantle.data.flip_normals()
+    print("IoV mantle turned outwards")
 head_tree = BVHTree.FromPolygons([tuple(p) for p in verts], [tr for tr in tris if all(rig.bones[max(weights[i], key=lambda bw: bw[1])[0]] in ("Head", "Neck") for i in tr)])
 lin = bmesh.new()
 for side_i in (0, 22):
@@ -494,7 +576,7 @@ def tree_of(objs):
         vs += [v.co.copy() for v in me.vertices]
         fs += [tuple(base + i for i in lt.vertices) for lt in me.loop_triangles]
     return BVHTree.FromPolygons([tuple(p) for p in vs], fs)
-worn = tree_of([ob, mantle, hood])  # (him as dressed: what goes over the mantle sits on it)
+worn = tree_of([ob, mantle])  # (him as dressed: what goes over the mantle sits on it)
 
 # ---- the eyes: dead-pale, both dimly lit, deep under the brow ----
 EYE_X = 0.0425
@@ -732,11 +814,16 @@ part("FingersL", "Skin", merge(fingers), lambda p: {idx["LeftHand"]: 1.0})
 bm = bmesh.new()
 bm.from_mesh(body)
 tunic = ZONES.index("Tunic")
-hidden = [f for f in bm.faces if f.material_index == tunic and f.calc_center_median().y > 1.79 and abs(f.calc_center_median().x) < 0.50 and not (abs(f.calc_center_median().x) < 0.17 and f.calc_center_median().y > 1.92)]  # (the neck's kept: where the hood and the mantle part in a turn, a hole showed)  # (to the shoulder joints' outside: the deltoids still came through in small dark triangles)
-bmesh.ops.delete(bm, geom=hidden, context="FACES_ONLY")
+hidden = [f for f in bm.faces if f.material_index == tunic and f.calc_center_median().y > 1.74 and abs(f.calc_center_median().x) < 0.58 and not (abs(f.calc_center_median().x) < 0.12 and f.calc_center_median().y > 1.95)]  # (the neck's kept: where the hood and the mantle part in a turn, a hole showed)  # (to the shoulder joints' outside: the deltoids still came through in small dark triangles)
+# (drawn in under it, no longer taken away: his raised arm stood off the mantle with nothing between, 2026-12-22)
+bm.normal_update()
+under = set(hidden)
+sunk = [(v, v.normal.copy()) for v in bm.verts if v.link_faces and all(f in under for f in v.link_faces)]
+for v, n_ in sunk:
+    v.co -= n_ * 0.06
 bm.to_mesh(body)
 bm.free()
-print("IoV body faces under the mantle taken away:", len(hidden))
+print("IoV body points drawn in under the mantle:", len(sunk))
 
 face_index = ZONES.index("Face")
 face_me, face_back = split_faces(body, lambda f_: f_.material_index == face_index)
@@ -898,15 +985,30 @@ for ph in (0.0, math.pi):
         p0 = band_pts[int(j) % N].lerp(band_pts[(int(j) + 1) % N], j - int(j))
         weave.append(tuple(p0 + V((0.0, 0.02 * math.sin(i * math.pi / 3 + ph), 0.0))))
     marks.append(stroke(weave, 0.02, (0.62, 0.58, 0.48), part="Mantle", depth=0.06, outline=False, min_texels=1.5))
+# its folds dark, their ridges pale, from the yoke to the band; the hood's own edge where it is sewn on: a dark rolled seam,
+# its stitches, a second line lower on the shoulders (a cowl's hem)
+for i in range(N):
+    f0, f1, f2 = fold(i - 1), fold(i), fold(i + 1)
+    line = [tuple(rings[k_][i]) for k_ in range(2, len(rings) - 1)]
+    if f1 < f0 and f1 <= f2 and f1 < -0.2:
+        marks.append(stroke(line, 0.036, (0.36, 0.34, 0.28), part="Mantle", depth=0.07, outline=False))
+    elif f1 > f0 and f1 >= f2 and f1 > 0.2:
+        marks.append(stroke(line, 0.022, (0.66, 0.63, 0.54), part="Mantle", depth=0.07, outline=False))
+seam_ = [tuple(p) for p in hood_rings[0]]
+marks.append(stroke(seam_, 0.034, (0.27, 0.24, 0.19), part="Mantle", depth=0.05, outline=False))
+low_ = [tuple(rings[2][i]) for i in range(N)]
+marks.append(stroke(low_ + low_[:1], 0.030, (0.33, 0.30, 0.24), part="Mantle", depth=0.06, outline=False))
+for i in range(0, N, 2):  # (the stitches over that hem)
+    marks.append(stroke([tuple(rings[2][i].lerp(rings[1][i], 0.16)), tuple(rings[2][i].lerp(rings[3][i], 0.35))], 0.012, (0.64, 0.60, 0.50), part="Mantle", depth=0.05, outline=False, min_texels=1.0))
 # drowned: a wet dark band from the hem up, broken; four big stains (Fable: the strokes were invisible)
 for i in range(N):
     if rnd.random() < 0.75:
         hp = rings[-1][i]
         marks.append(patch(tuple(hp.lerp(rings[-2][i], 0.4)), 0.07, (0.36, 0.38, 0.33), 0.75, part="Mantle"))
 for i, r_ in ((5, 0.15), (17, 0.12), (29, 0.18), (40, 0.14)):
-    marks.append(patch(tuple(rings[2][i]), r_, (0.44, 0.42, 0.35), 0.7, part="Mantle"))
+    marks.append(patch(tuple(rings[4][i]), r_, (0.44, 0.42, 0.35), 0.7, part="Mantle"))
 for i in range(3, N, max(1, N // 5)):  # (big soft stains down its back too: a plain sheet from behind, Fable's seventh review)
-    marks.append(patch(tuple(rings[len(rings) // 2][i]), 0.2, (0.44, 0.42, 0.35), 0.6, part="Mantle"))# the shard's warm light on the cloth behind it
+    marks.append(patch(tuple(rings[5][i]), 0.2, (0.44, 0.42, 0.35), 0.6, part="Mantle"))# the shard's warm light on the cloth behind it
 marks.append(patch(tuple(shard_c + V((0.0, 0.01, 0.03))), 0.14, (0.68, 0.42, 0.22), 0.7, part="Mantle", glow=(0.18, 0.07, 0.02)))  # (a halo: the ember's light on the cloth)
 # the plate's barnacles and rust
 marks.append(dots(tuple(plate_c + up_out * 0.13), 0.12, 6, 0.018, (0.62, 0.59, 0.52), part="Plate"))

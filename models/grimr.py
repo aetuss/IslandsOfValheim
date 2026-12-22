@@ -11,7 +11,7 @@
 import os, sys, math, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _iov import *
-from _creature import Rig, norm4, write_skin
+from _creature import Rig, norm4, write_skin, outwards
 import bpy, bmesh
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
@@ -362,6 +362,8 @@ def part(name, mat, bm, weigh, thick=None):
     if thick:
         thicken(bm, thick)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if thick:
+        print("IoV", name, "islands turned outwards:", outwards(bm))
     o = link(name, bm, MAT[mat])
     part_w[name] = [norm4(weigh(v.co.copy())) for v in o.data.vertices]
     return o
@@ -747,12 +749,18 @@ part_w["Face"] = [weights[i] for i in face_back]
 parts = [o for o in scene().objects if o.type == "MESH" and o is not ob]
 print("IoV parts:", ", ".join("%s %d" % (o.name, len(o.data.polygons)) for o in parts))
 
-# the body under the plates and the fur always covered: taken away (it came through them in a pose), the neck kept
+# the body under the plates and the fur always covered: drawn in under them (it came through them in a pose), the neck kept.
+# (taken away till 2026-12-22: between the fur, the breastplate and the lames one saw right through him, the user)
 bm = bmesh.new()
 bm.from_mesh(body)
 tunic = ZONES.index("Tunic")
 hidden = [f for f in bm.faces if f.material_index == tunic and 2.34 < f.calc_center_median().y < 2.98 and abs(f.calc_center_median().x) < 0.55 and f.calc_center_median().z > -0.05]  # (front only: with no plate behind, his back was a hole, the user saw)
-bmesh.ops.delete(bm, geom=hidden, context="FACES_ONLY")
+bm.normal_update()
+under = set(hidden)
+sunk = [(v, v.normal.copy()) for v in bm.verts if v.link_faces and all(f in under for f in v.link_faces)]
+for v, n_ in sunk:
+    v.co -= n_ * 0.06
+print("IoV body points drawn in under the plates:", len(sunk))
 bm.to_mesh(body)
 bm.free()
 
