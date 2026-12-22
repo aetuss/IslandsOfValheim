@@ -45,7 +45,7 @@ namespace IslandsOfValheim
                             n++;
                             if (p.gameObject.activeInHierarchy) list.Add(Line(p, go.transform));
                         }
-                        if (trim && seed == 1) Outside(go, l.m_prefab.Asset, note);
+                        if (trim) Outside(go, l.m_prefab.Asset, note);
                         Object.Destroy(go);
                         string key = l.m_prefabName + " seed " + seed;
                         List<string> other;
@@ -66,6 +66,7 @@ namespace IslandsOfValheim
                 TemplatePrint.Write(Path.Combine(dir, "pass" + pass + ".txt"));
             }
             IsletTrim.Off = false;
+            Thrown(spawn, dir, note, at);
             int lines = 0, off = 0;
             using (StreamReader a = new StreamReader(Path.Combine(dir, "pass0.txt")), b = new StreamReader(Path.Combine(dir, "pass1.txt")))
             {
@@ -81,27 +82,96 @@ namespace IslandsOfValheim
         // What in a trimmed copy still points at a thing of the template (set aside when it was copied): it would be pointing
         // at a switched-off copy of its own otherwise. Each kind once.
         static readonly HashSet<string> told = new HashSet<string>();
+        static void Tell(Object o, GameObject template, string what, Component of, System.Action<string> note)
+        {
+            Component c = o as Component;
+            GameObject g = c != null ? c.gameObject : o as GameObject;
+            if (g != null && g.transform.IsChildOf(template.transform) && told.Add(what)) note("POINTS OUT " + what + " of " + of.name + " in " + template.name + " at " + g.name);
+        }
+
+        // (into the plain classes a component holds, and lists of them: the game's own and Unity's events)
+        static void Deep(object held, Component of, GameObject template, System.Action<string> note, int depth, string path)
+        {
+            if (held == null || depth > 3) return;
+            for (System.Type k = held.GetType(); k != null && k != typeof(MonoBehaviour) && k != typeof(object); k = k.BaseType)
+                foreach (System.Reflection.FieldInfo f in k.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly))
+                {
+                    if (f.FieldType.IsPrimitive || f.FieldType.IsEnum || f.FieldType == typeof(string) || typeof(System.Delegate).IsAssignableFrom(f.FieldType)) continue;
+                    object v = f.GetValue(held);
+                    if (v == null) continue;
+                    if (v is Object) { Tell((Object)v, template, path + "." + f.Name, of, note); continue; }
+                    IList list = v as IList;
+                    if (list != null)
+                    {
+                        int n = 0;
+                        foreach (object o in list)
+                        {
+                            if (n++ > 60 || o == null || o.GetType().IsPrimitive) break;
+                            if (o is Object) Tell((Object)o, template, path + "." + f.Name + "[]", of, note);
+                            else if (o.GetType().IsSerializable && !(o is string)) Deep(o, of, template, note, depth + 1, path + "." + f.Name + "[]");
+                        }
+                    }
+                    else if (v.GetType().IsSerializable || v is UnityEngine.Events.UnityEventBase) Deep(v, of, template, note, depth + 1, path + "." + f.Name);
+                }
+        }
+
+        // Another mod's patch throwing in the middle of the copying (before it, and after it): the template must be whole again,
+        // and the next copy trimmed as before.
+        static int throwAt;
+        static void ThrowBefore() { if (throwAt == 1) { throwAt = 0; throw new System.Exception("a test's throw before"); } }
+        static void ThrowAfter() { if (throwAt == 2) { throwAt = 0; throw new System.Exception("a test's throw after"); } }
+        static bool SkipIt(ref GameObject __result) { if (throwAt != 3) return true; throwAt = 0; __result = new GameObject("a test's own"); return false; }
+
+        static void Thrown(System.Reflection.MethodInfo spawn, string dir, System.Action<string> note, Vector3 at)
+        {
+            ZoneSystem.ZoneLocation l = null;
+            foreach (ZoneSystem.ZoneLocation x in ZoneSystem.instance.m_locations) if (x != null && x.m_prefabName == "IoV_Islet_Plains5") l = x;
+            if (l == null) { note("no islet to throw at"); return; }
+            Harmony harmony = new Harmony("iov.test.throw");
+            System.Reflection.MethodInfo copy = AccessTools.Method(typeof(SoftReferenceableAssets.SoftReferenceUtility), "Instantiate", new[] { typeof(SoftReferenceableAssets.SoftReference<GameObject>), typeof(Vector3), typeof(Quaternion) });
+            harmony.Patch(copy, new HarmonyMethod(typeof(TrimTour), "ThrowBefore") { priority = Priority.Last }, new HarmonyMethod(typeof(TrimTour), "ThrowAfter"));
+            harmony.Patch(copy, new HarmonyMethod(typeof(TrimTour), "SkipIt") { priority = Priority.Low });
+            object[] args = { l, 7919, at, Quaternion.identity, ZoneSystem.SpawnMode.Client, null, false };
+            l.m_prefab.Load();
+            string whole = Order(l.m_prefab.Asset);
+            for (int way = 1; way <= 3; way++)
+            {
+                throwAt = way;
+                bool threw = false;
+                try { GameObject go = (GameObject)spawn.Invoke(ZoneSystem.instance, args); if (go != null) Object.Destroy(go); }
+                catch (System.Exception) { threw = true; }
+                throwAt = 0;
+                bool same = Order(l.m_prefab.Asset) == whole;
+                note((same ? "PASS " : "FAIL ") + (way == 1 ? "a throw before the copying" : way == 2 ? "a throw after it" : "the copying done by another mod") + ": the template whole and in order (" + (threw ? "it threw" : "no throw came through") + ")");
+            }
+            harmony.UnpatchSelf();
+            GameObject next = (GameObject)spawn.Invoke(ZoneSystem.instance, args);
+            int n = next.GetComponentsInChildren<Transform>(true).Length;
+            note((n < 5000 ? "PASS " : "FAIL ") + "the next one is trimmed as before (" + n + " parts)");
+            Object.Destroy(next);
+        }
+
+        static string Order(GameObject root)
+        {
+            uint h = 17;
+            int n = 0;
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true)) { h = h * 31 + (uint)t.GetInstanceID(); h = h * 31 + (uint)t.GetSiblingIndex(); h = h * 31 + (uint)t.localPosition.GetHashCode(); n++; }
+            return n + ":" + h;
+        }
         static void Outside(GameObject go, GameObject template, System.Action<string> note)
         {
+            foreach (LODGroup g in go.GetComponentsInChildren<LODGroup>(false)) foreach (LOD l in g.GetLODs()) foreach (Renderer r in l.renderers) if (r != null) Tell(r, template, "LODGroup", g, note);
+            foreach (Joint j in go.GetComponentsInChildren<Joint>(false)) if (j.connectedBody != null) Tell(j.connectedBody, template, "Joint", j, note);
+            foreach (SkinnedMeshRenderer s in go.GetComponentsInChildren<SkinnedMeshRenderer>(false)) foreach (Transform b in s.bones) if (b != null) Tell(b, template, "SkinnedMeshRenderer", s, note);
+            foreach (ParticleSystem p in go.GetComponentsInChildren<ParticleSystem>(false))
+            {
+                for (int i = 0; i < p.subEmitters.subEmittersCount; i++) if (p.subEmitters.GetSubEmitterSystem(i) != null) Tell(p.subEmitters.GetSubEmitterSystem(i), template, "ParticleSystem sub", p, note);
+                if (p.lights.light != null) Tell(p.lights.light, template, "ParticleSystem light", p, note);
+            }
             foreach (MonoBehaviour m in go.GetComponentsInChildren<MonoBehaviour>(false))
             {
                 if (m == null || m is RandomSpawn || m is RandomObject) continue; // (asked only on the template)
-                for (System.Type k = m.GetType(); k != null && k != typeof(MonoBehaviour); k = k.BaseType)
-                    foreach (System.Reflection.FieldInfo f in k.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly))
-                    {
-                        object v = f.GetValue(m);
-                        IEnumerable many = v is Object ? new object[] { v } : v is string ? null : v as IEnumerable;
-                        if (many == null) continue;
-                        foreach (object o in many)
-                        {
-                            Component c = o as Component;
-                            GameObject g = c != null ? c.gameObject : o as GameObject;
-                            if (g == null || !g.transform.IsChildOf(template.transform)) continue;
-                            string what = m.GetType().Name + "." + f.Name;
-                            if (told.Add(what)) note("POINTS OUT " + what + " of " + m.name + " in " + template.name + " at " + g.name);
-                            break;
-                        }
-                    }
+                Deep(m, m, template, note, 0, m.GetType().Name);
             }
         }
 
