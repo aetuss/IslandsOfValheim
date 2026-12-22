@@ -87,7 +87,8 @@ namespace IslandsOfValheim
             }
             if (!view.IsOwner()) return; // (whoever runs it does it)
             int was = Were(Utils.GetPrefabName(gameObject)), level = body.GetLevel();
-            if (was > 1 && level >= was && !body.IsDead())
+            // (Kólga had none to lay down, but her new health is given her here too, where whoever runs her wasn't the one to wake her)
+            if (level >= was && !body.IsDead())
             {
                 float left = body.GetHealthPercentage();
                 body.SetLevel(level - was + 1);
