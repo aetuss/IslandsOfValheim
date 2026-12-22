@@ -195,7 +195,7 @@ namespace IslandsOfValheim
             if (only == "story2") { yield return StoryRun.Part2(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "story3") { yield return StoryRun.Part3(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "names") { yield return NameWidths(Note); Note("done"); Quit(); yield break; }
-            if (only == "clearsea" || only == "clearsea off") { StoryClear.AnyLand = true; StoryClear.Off = only.EndsWith("off"); yield return StoryRun.ClearRun(dir, Note); Note("done"); Quit(); yield break; }
+            if (only == "clearsea" || only == "clearsea off") { StoryClear.Off = only.EndsWith("off"); yield return StoryRun.ClearRun(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "farlands" || only == "farlands old")
             {
                 yield return new WaitForSeconds(75f);
