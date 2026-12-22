@@ -11,7 +11,10 @@ namespace IslandsOfValheim
     // quarter of them, which froze the game half a second as the ship came near and lay in memory till it was left behind.
     // Now, for the moment of the copying, what wasn't picked is set aside from the template, then put back exactly where it
     // was, in the same order (the picking goes by it). The islet that's seen is the same, part by part.
-    // Only our own groups (IoV_Design, IoV_Optional) on our own places; the networked things are the game's business as before.
+    // And without its networked things (a structure's walls, its chests): the game brings those one by one from the world's own
+    // record, and the copies of them that came with the islet lay switched off, never used; on a large islet 29,000 parts of
+    // 30,000. (A dungeon's generator stays: the game asks the islet's own copy for it.)
+    // Only on our own places.
     static class IsletTrim
     {
         internal static bool Off; // (development: to compare)
@@ -60,6 +63,8 @@ namespace IslandsOfValheim
                     foreach (RandomObject.ObjectEntry e in r.m_objects) if (e != null && e.m_object != null) found.Add(e.m_object.transform);
             foreach (RandomSpawn s in root.GetComponentsInChildren<RandomSpawn>(true))
                 if (s.name == "IoV_Optional") found.Add(s.transform);
+            foreach (ZNetView v in root.GetComponentsInChildren<ZNetView>(true))
+                if (v.transform != root.transform && v.GetComponentInChildren<DungeonGenerator>(true) == null) found.Add(v.transform);
             list = found.ToArray();
             groups[root] = list;
             return list;

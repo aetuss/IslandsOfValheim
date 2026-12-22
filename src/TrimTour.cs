@@ -45,6 +45,7 @@ namespace IslandsOfValheim
                             n++;
                             if (p.gameObject.activeInHierarchy) list.Add(Line(p, go.transform));
                         }
+                        if (trim && seed == 1) Outside(go, l.m_prefab.Asset, note);
                         Object.Destroy(go);
                         string key = l.m_prefabName + " seed " + seed;
                         List<string> other;
@@ -75,6 +76,33 @@ namespace IslandsOfValheim
             File.Delete(Path.Combine(dir, "pass1.txt"));
             note((bad == 0 ? "PASS" : "FAIL") + " what shows is the same in " + copies + " pairs of copies (" + bad + " differ)");
             note((off == 0 ? "PASS" : "FAIL") + " the templates are left the same and in the same order either way (" + off + " of " + lines + " lines differ)");
+        }
+
+        // What in a trimmed copy still points at a thing of the template (set aside when it was copied): it would be pointing
+        // at a switched-off copy of its own otherwise. Each kind once.
+        static readonly HashSet<string> told = new HashSet<string>();
+        static void Outside(GameObject go, GameObject template, System.Action<string> note)
+        {
+            foreach (MonoBehaviour m in go.GetComponentsInChildren<MonoBehaviour>(false))
+            {
+                if (m == null || m is RandomSpawn || m is RandomObject) continue; // (asked only on the template)
+                for (System.Type k = m.GetType(); k != null && k != typeof(MonoBehaviour); k = k.BaseType)
+                    foreach (System.Reflection.FieldInfo f in k.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly))
+                    {
+                        object v = f.GetValue(m);
+                        IEnumerable many = v is Object ? new object[] { v } : v is string ? null : v as IEnumerable;
+                        if (many == null) continue;
+                        foreach (object o in many)
+                        {
+                            Component c = o as Component;
+                            GameObject g = c != null ? c.gameObject : o as GameObject;
+                            if (g == null || !g.transform.IsChildOf(template.transform)) continue;
+                            string what = m.GetType().Name + "." + f.Name;
+                            if (told.Add(what)) note("POINTS OUT " + what + " of " + m.name + " in " + template.name + " at " + g.name);
+                            break;
+                        }
+                    }
+            }
         }
 
         static string Line(Transform t, Transform root)
