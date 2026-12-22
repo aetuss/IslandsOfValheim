@@ -6,7 +6,7 @@
 - The boss models have been improved.
 - Performance has been improved.
 - Two new settings for the story bosses, the server's: `StoryBossHealth` and `StoryBossDamage` multiply the health and the blows of all six.
-- The bosses have no stars any more, like the game's own bosses. A mod that changes what a star is worth no longer makes them weaker.
+- The bosses have no stars any more, like the game's own bosses. A mod that changes what a star is worth no longer makes them weaker. With more health, the four land bosses are harder to stagger too.
 - The duels in Valhalla's ring: the einherjar, Starkaðr and Hafdís have more health too, still by the strongest of the game's bosses beaten in the world. Two settings of their own: `DuelHealth` and `DuelDamage`.
 - With Path of Valheiman: each boss is as strong as a boss of its own part of the world (before, all six counted as the Mountain's), and Hafdís is at full strength from the first blow. Those you duel in Valhalla's ring grow with it too. On by itself; `PathOfValheimanBosses` turns it off.
 - With ValheimRAFT: the last part of the tale works from its boats. Kólga comes to them, and neither she nor Hafgufa can break them apart (`ValheimRaftBoats`).

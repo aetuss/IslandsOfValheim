@@ -948,7 +948,7 @@ namespace IslandsOfValheim
             at.y = pier.y + 0.12f * Mathf.Sin(Time.time * 0.9f); // (a little rise and fall under way)
             Quaternion want = Quaternion.LookRotation(way) * Quaternion.Inverse(Quaternion.LookRotation(bow));
             // (onto a round measured anew: across to it, not in a leap)
-            if (!firstSail && crossing) { at = Vector3.MoveTowards(transform.position, at, Speed * 1.6f * Time.deltaTime); crossing = (On(now * Speed - lag, out way) - at).sqrMagnitude > 1f && Time.time < crossUntil; }
+            if (!firstSail && crossing) { at = Vector3.MoveTowards(transform.position, at, Speed * 1.6f * Time.deltaTime); crossing = Utils.DistanceXZ(On(now * Speed - lag, out way), at) > 1f && Time.time < crossUntil; }
             transform.SetPositionAndRotation(at, firstSail ? want : Quaternion.RotateTowards(transform.rotation, want, TurnSpeed * Time.deltaTime));
             firstSail = false;
             Unmoored(true);
@@ -963,6 +963,9 @@ namespace IslandsOfValheim
         float from, round, start, reRoute, wantedSince = -1f, nextRaftTry, nextLook, crossUntil, nextAnew;
         double lag; // (metres behind the clock's: while it lay to)
         int guessed, reRoutes, raftTries;
+        int vain;                     // (how often its round was measured anew for something standing in it, and took it no other way)
+        bool forStanding, withBoats, toldNoWay;
+        float boatSince = -1f;
 
         // ---- its round (2.4.3, the user's: through nothing) ----
         // Till 2.4.2 the nearest circle in water deep enough; a rock, a floe, a pier a player had built or a boat lying there
@@ -1026,10 +1029,15 @@ namespace IslandsOfValheim
             }
             float[] found = Best(shut);
             measuring = false;
+            bool asked = forStanding;
+            forStanding = withBoats = false;
             if (found == null)
             {
-                if (routed) { noRoute = false; yield break; } // (keeps the round it has)
-                Plugin.Log.LogWarning("Rán's price: no clear way round the Brim islet for its ship; it stays at its pier");
+                noRoute = false;
+                if (routed) { if (asked) vain++; yield break; } // (keeps the round it has)
+                if (!toldNoWay) Plugin.Log.LogWarning("Rán's price: no clear way round the Brim islet for its ship; it stays at its pier, and looks again now and then");
+                toldNoWay = true;
+                wantedSince = Time.time + 56f; // (a minute from now)
                 yield break;
             }
             noRoute = false;
@@ -1049,7 +1057,8 @@ namespace IslandsOfValheim
             for (int i = 0; same && i < Parts; i++) same = Mathf.Abs(radii[i] - found[i]) < 0.5f;
             guessed = notSeen;
             if (reRoutes == 0) reRoute = Time.time + 20f;
-            if (same) yield break;
+            if (same) { if (asked) vain++; yield break; }
+            vain = 0;
             // (on from where it is: the part of the new round nearest to it)
             if (routed)
             {
@@ -1168,10 +1177,16 @@ namespace IslandsOfValheim
                 if (Standing(p, way, new Vector3(beam, 0f, 3.5f))) stands = true;
                 if (Physics.CheckBox(new Vector3(p.x, Water + 1f, p.z), new Vector3(beam + 1f, 2.5f, 3.5f), Quaternion.LookRotation(way), LayerMask.GetMask("vehicle"), QueryTriggerInteraction.Ignore) && Boat(p, way, beam)) boat = true;
             }
+            if (!stands) vain = 0;
+            if (!boat) boatSince = -1f;
+            else if (boatSince < 0f) boatSince = Time.time;
             bool was = held;
-            held = stands || boat;
+            held = stands && vain < 2 || boat; // (twice measured and no other way about it: on it goes, as it did till 2.4.2, not at a stand for good)
             if (held && !was) Plugin.Debug("Brim ship: lies to, " + (stands ? "something stands in its way" : "a boat in its way"));
-            if (stands && !measuring && Time.time >= nextAnew) { nextAnew = Time.time + 30f; Route(); }
+            if (measuring || Time.time < nextAnew) return;
+            if (stands && vain < 2) { nextAnew = Time.time + 30f; forStanding = true; Route(); }
+            // (a boat left lying there: after a minute it goes round that too)
+            else if (boat && Time.time - boatSince > 60f) { nextAnew = Time.time + 60f; withBoats = true; Route(); }
         }
 
         static readonly Collider[] near = new Collider[64];
@@ -1196,12 +1211,13 @@ namespace IslandsOfValheim
         bool Standing(Vector3 p, Vector3 along, Vector3 size)
         {
             if (solid == 0) solid = LayerMask.GetMask("Default", "static_solid", "piece", "piece_nonsolid", "terrain");
-            int n = Physics.OverlapBoxNonAlloc(new Vector3(p.x, Water + 1.5f, p.z), new Vector3(size.x, 4.5f, size.z), near, Quaternion.LookRotation(along), solid, QueryTriggerInteraction.Ignore);
+            int n = Physics.OverlapBoxNonAlloc(new Vector3(p.x, Water + 1.5f, p.z), new Vector3(size.x, 4.5f, size.z), near, Quaternion.LookRotation(along), withBoats ? solid | LayerMask.GetMask("vehicle") : solid, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++)
             {
                 Collider c = near[i];
                 if (c == null || Own(c.transform)) continue;
                 if (c.GetComponentInParent<Character>() != null || c.GetComponentInParent<ItemDrop>() != null || c.GetComponentInParent<Floating>() != null) continue;
+                if (!withBoats && c.GetComponentInParent<Ship>() != null) continue; // (waited for: Look)
                 return true;
             }
             return false;

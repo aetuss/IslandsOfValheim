@@ -83,9 +83,20 @@ namespace IslandsOfValheim
             string touch = Hit(ship, ship.transform.position, ship.transform.rotation, 0f);
             note((lay && touch.Length == 0 ? "PASS " : "FAIL ") + "it waits for a boat in its way (" + Vector3.Distance(boat.transform.position, ship.transform.position).ToString("F0") + " m off)" + touch);
             yield return Side(dir, "brimship_3_waits", ship, village);
+            // left lying there: a minute on it goes round it too
+            float waited = 0f;
+            for (; waited < 85f && ship.Held; waited += 0.5f) yield return Wait(0.5f);
+            string near_ = "";
+            for (float t = 0f; t < 16f; t += 0.25f) { yield return Wait(0.25f); string h = Hit(ship, ship.transform.position, ship.transform.rotation, 0f); if (h.Length > 0) near_ = h; }
+            note((!ship.Held && near_.Length == 0 ? "PASS " : "FAIL ") + "left lying there, it goes round the boat after " + waited.ToString("F0") + " s more" + near_);
+            Gone(boat);
+            b = ship.Ahead(45f, out w2);
+            boat = Object.Instantiate(ZNetScene.instance.GetPrefab("Karve"), new Vector3(b.x, water, b.z), Quaternion.LookRotation(Vector3.Cross(Vector3.up, w2)));
+            for (float t = 0f; t < 14f && !ship.Held; t += 0.5f) yield return Wait(0.5f);
+            bool lay2 = ship.Held;
             Gone(boat);
             for (float t = 0f; t < 6f && ship.Held; t += 0.5f) yield return Wait(0.5f);
-            note((!ship.Held ? "PASS " : "FAIL ") + "and goes on when it's gone");
+            note((lay2 && !ship.Held ? "PASS " : "FAIL ") + "another boat: it waits, and goes on when it's gone");
             // the rafts
             int rafts = 0, bad = 0;
             foreach (Transform t in Object.FindObjectsOfType<Transform>())
