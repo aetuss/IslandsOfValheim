@@ -53,7 +53,7 @@ namespace IslandsOfValheim
 
         internal static void InZone(Vector2s zone, List<ZDO> into)
         {
-            if (ZDOMan.instance == null || Blind) return;
+            if (ZDOMan.instance == null || find == null || Blind) return;
             try { find.Invoke(ZDOMan.instance, new object[] { zone, into, System.Activator.CreateInstance(find.GetParameters()[2].ParameterType) }); }
             catch (System.Exception e)
             {
