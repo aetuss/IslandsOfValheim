@@ -412,51 +412,57 @@ namespace IslandsOfValheim
         // corner, three a triangle.
         static Mesh SkinMesh(string text, string model, Matrix4x4[] bindposes, out List<string> parts)
         {
-            parts = new List<string>();
-            List<Vector3> points = new List<Vector3>();
-            List<BoneWeight> weights = new List<BoneWeight>();
-            List<Vector2> uvs = new List<Vector2>();
-            List<Vector3> normals = new List<Vector3>();
-            List<List<int>> triangles = new List<List<int>>();
-            System.Globalization.CultureInfo c = System.Globalization.CultureInfo.InvariantCulture;
-            System.Globalization.NumberStyles n = System.Globalization.NumberStyles.Float;
-            foreach (string raw in text.Split('\n'))
+            SkinText skin = SkinText.Read(text);
+            parts = skin.Parts;
+            int count = skin.Corners;
+            if (count == 0) return null;
+            Vector3[] points = new Vector3[count];
+            Vector3[] normals = new Vector3[count];
+            Vector2[] uvs = new Vector2[count];
+            BoneWeight[] weights = new BoneWeight[count];
+            bool shaded = true; // (its own normals written for every corner)
+            int top = bindposes.Length - 1;
+            for (int i = 0; i < count; i++)
             {
-                string[] f = raw.Trim().Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
-                if (f.Length == 0) continue;
-                if (f[0] == "p" && f.Length >= 2) { parts.Add(f[1]); triangles.Add(new List<int>()); continue; }
-                if (f[0] != "v" || f.Length < 12 || triangles.Count == 0) continue;
-                float x, y, z;
-                float.TryParse(f[1], n, c, out x); float.TryParse(f[2], n, c, out y); float.TryParse(f[3], n, c, out z);
+                float[] f = skin.Numbers;
+                int r = i * SkinText.Most;
+                points[i] = new Vector3(f[r], f[r + 1], f[r + 2]);
                 BoneWeight w = new BoneWeight();
-                int b; float bw;
-                int.TryParse(f[4], out b); float.TryParse(f[5], n, c, out bw); w.boneIndex0 = b; w.weight0 = bw;
-                int.TryParse(f[6], out b); float.TryParse(f[7], n, c, out bw); w.boneIndex1 = b; w.weight1 = bw;
-                int.TryParse(f[8], out b); float.TryParse(f[9], n, c, out bw); w.boneIndex2 = b; w.weight2 = bw;
-                int.TryParse(f[10], out b); float.TryParse(f[11], n, c, out bw); w.boneIndex3 = b; w.weight3 = bw;
-                triangles[triangles.Count - 1].Add(points.Count);
-                points.Add(new Vector3(x, y, z));
-                weights.Add(w);
-                float u = 0f, v = 0f;
-                if (f.Length >= 14) { float.TryParse(f[12], n, c, out u); float.TryParse(f[13], n, c, out v); }
-                uvs.Add(new Vector2(u, v));
-                float nx = 0f, ny = 0f, nz = 0f;
-                if (f.Length >= 17) { float.TryParse(f[14], n, c, out nx); float.TryParse(f[15], n, c, out ny); float.TryParse(f[16], n, c, out nz); }
-                normals.Add(new Vector3(nx, ny, nz));
+                w.boneIndex0 = (int)f[r + 3]; w.weight0 = f[r + 4];
+                w.boneIndex1 = (int)f[r + 5]; w.weight1 = f[r + 6];
+                w.boneIndex2 = (int)f[r + 7]; w.weight2 = f[r + 8];
+                w.boneIndex3 = (int)f[r + 9]; w.weight3 = f[r + 10];
+                top = Mathf.Max(top, Mathf.Max(Mathf.Max(w.boneIndex0, w.boneIndex1), Mathf.Max(w.boneIndex2, w.boneIndex3)));
+                weights[i] = w;
+                if (skin.Given[i] >= 13) uvs[i] = new Vector2(f[r + 11], f[r + 12]);
+                if (skin.Given[i] >= 16) normals[i] = new Vector3(f[r + 13], f[r + 14], f[r + 15]);
+                if (normals[i].sqrMagnitude <= 0.5f) shaded = false;
             }
-            if (points.Count == 0) return null;
+            // (a pose for every bone its corners name, before they name them: Kólga's maiden has joints past the game's own,
+            // and Unity wrote an error for them, 2.4.3; OnBones gives the true ones)
+            if (top >= bindposes.Length)
+            {
+                int had = bindposes.Length;
+                System.Array.Resize(ref bindposes, top + 1);
+                for (int i = had; i <= top; i++) bindposes[i] = Matrix4x4.identity;
+            }
             Mesh mesh = new Mesh();
             mesh.name = SkinPrefix + model;
-            if (points.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-            mesh.SetVertices(points);
-            mesh.boneWeights = weights.ToArray();
-            mesh.SetUVs(0, uvs);
-            mesh.subMeshCount = triangles.Count;
-            for (int i = 0; i < triangles.Count; i++) mesh.SetTriangles(triangles[i], i);
+            if (count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.vertices = points;
             mesh.bindposes = bindposes;
+            mesh.boneWeights = weights;
+            mesh.uv = uvs;
+            mesh.subMeshCount = parts.Count;
+            for (int i = 0; i < parts.Count; i++)
+            {
+                int from = skin.Starts[i], to = i + 1 < parts.Count ? skin.Starts[i + 1] : count;
+                int[] triangles = new int[to - from];
+                for (int k = 0; k < triangles.Length; k++) triangles[k] = from + k;
+                mesh.SetTriangles(triangles, i);
+            }
             // its own normals (smooth, hard at creases, as every model now); none written: flat, each triangle its own
-            bool shaded = normals.Count == points.Count && normals.TrueForAll(x => x.sqrMagnitude > 0.5f);
-            if (shaded) mesh.SetNormals(normals);
+            if (shaded) mesh.normals = normals;
             else mesh.RecalculateNormals();
             mesh.RecalculateTangents(); // (the game's armour shader lights by them: without, a shade can fall black)
             mesh.RecalculateBounds();
