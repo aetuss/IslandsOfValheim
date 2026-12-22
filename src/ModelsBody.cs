@@ -23,6 +23,8 @@ namespace IslandsOfValheim
         {
             foreach (SkinnedMeshRenderer r in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 if (r != body) { r.enabled = false; r.sharedMesh = null; }
+            // (the game's cloth was sewn to its own meshes: on ours it could only fail, with an error each time one came)
+            foreach (Cloth c in go.GetComponentsInChildren<Cloth>(true)) Object.DestroyImmediate(c);
         }
 
         // the items whose names begin so taken out of every list a creature draws from (the Jotun's random hair, beard
@@ -181,8 +183,8 @@ namespace IslandsOfValheim
                 b.boneIndex0 = i0; b.boneIndex1 = i1; b.boneIndex2 = i2; b.boneIndex3 = i3;
                 w[i] = b;
             }
+            mesh.bindposes = binds; // (before the weights: they may name joints of ours, past the game's own)
             mesh.boneWeights = w;
-            mesh.bindposes = binds;
             return true;
         }
 

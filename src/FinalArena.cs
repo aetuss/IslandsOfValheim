@@ -101,7 +101,7 @@ namespace IslandsOfValheim
             to.y = 0f;
             GameObject go = Instantiate(prefab, at, to.sqrMagnitude > 0.01f ? Quaternion.LookRotation(to) : transform.rotation);
             Character c = go.GetComponent<Character>();
-            if (c != null) c.SetLevel(keeper.Level);
+            if (c != null) BossStars.Arrive(c);
             BaseAI ai = go.GetComponent<BaseAI>();
             if (ai != null && keeper.Prefab != Story.Hafdis) ai.Alert();
             Effect("vfx_spawn_large", at);

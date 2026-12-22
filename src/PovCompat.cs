@@ -27,7 +27,7 @@ namespace IslandsOfValheim
             if (bosses != null || Plugin.Instance == null) return;
             ConfigurationManagerAttributes adminOnly = new ConfigurationManagerAttributes { IsAdminOnly = true };
             bosses = Plugin.Instance.Config.Bind("4 - Other mods", "PathOfValheimanBosses", true,
-                new ConfigDescription("With Path of Valheiman: our story bosses (Ketill, Grímr, Ormr, Hafdís, Hafgufa, Kólga) grow stronger by its difficulty like its own bosses: Ketill as a boss of the Plains, Grímr, Ormr and Hafdís of the Deep North, Hafgufa and Kólga of the Mistlands. Off: they stay as this mod made them. Either way they drop none of its loot, only their piece of the tale. Restart the game after changing it.", null, adminOnly));
+                new ConfigDescription("Only matters with Path of Valheiman installed, and is on by itself then. On: the tale's bosses grow stronger by that mod's difficulty, as its own bosses do: Ketill counts as a boss of the Plains, Grímr, Ormr and Hafdís of the Deep North, Hafgufa and Kólga of the Mistlands. Off: they keep this mod's own health and blows. Either way they drop none of its loot, only their piece of the tale." + Settings.Restart + Settings.Server, null, adminOnly));
         }
 
         [HarmonyPatch(typeof(FejdStartup), "Awake")]
@@ -47,6 +47,59 @@ namespace IslandsOfValheim
             { Story.Ketill, "Plains" }, { Story.Grimr, "DeepNorth" }, { Story.OrmrBoss, "DeepNorth" }, { Story.Hafdis, "DeepNorth" },
             { OrmrBossFight.Shade, "DeepNorth" }, { RanNet.Hafgufa, "Mistlands" }, { Kolga.Prefab, "Mistlands" },
         };
+
+        // It strengthens a creature only once it's an enemy, on a round it makes every five seconds; Hafdís is none till she's
+        // struck, so the first blows met her without it, and a strong player could fell her before its round came. Now she
+        // has it from the first blow on: as it lands, her side is turned a moment and the mod asked to look at her at once.
+        static System.Reflection.MethodInfo ensure;
+        static bool ensureLooked;
+        internal static void Strengthen(Character boss)
+        {
+            if (boss == null || BaseShare(Story.Ketill) == 1f) return; // (without that mod, or left alone by it)
+            if (!ensureLooked)
+            {
+                ensureLooked = true;
+                foreach (PluginInfo info in Chainloader.PluginInfos.Values)
+                {
+                    Type t = info != null && info.Instance != null ? info.Instance.GetType().Assembly.GetType("PassiveTree.EnemyDifficulty") : null;
+                    if (t != null) ensure = t.GetMethod("Ensure", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic, null, new[] { typeof(Character) }, null);
+                }
+            }
+            if (ensure == null) return;
+            try { ensure.Invoke(null, new object[] { boss }); }
+            catch (Exception e) { Plugin.Log.LogWarning("Path of Valheiman couldn't strengthen " + boss.name + ": " + (e.InnerException ?? e).Message); ensure = null; }
+        }
+
+        [HarmonyPatch(typeof(Character), "RPC_Damage")]
+        static class FirstBlowPatch
+        {
+            [HarmonyPriority(Priority.First)]
+            static void Prefix(Character __instance)
+            {
+                if (__instance.m_faction != Character.Faction.Dverger || !__instance.IsBoss() || __instance.GetComponent<BossStars>() == null) return;
+                ZNetView view = __instance.GetComponent<ZNetView>();
+                if (view == null || !view.IsValid() || !view.IsOwner()) return;
+                __instance.m_faction = Character.Faction.Boss;
+                try { Strengthen(__instance); }
+                finally { __instance.m_faction = Character.Faction.Dverger; } // (she turns on whoever struck her as ever: HiddenStand.Awaken)
+            }
+        }
+
+        // Our bosses lost their stars in 2.4.3 (BossStars), and it multiplies one without stars more than one with: their
+        // health before it is brought down by as much, so that with it they come to what the user settled on.
+        static int present = -1; // (-1: not looked yet)
+        internal static float BaseShare(string prefab)
+        {
+            if (present < 0)
+            {
+                present = 0;
+                foreach (PluginInfo info in Chainloader.PluginInfos.Values)
+                    if (info != null && info.Instance != null && info.Instance.GetType().Assembly.GetType("Valheiman.Api.Creatures") != null) present = bosses == null || bosses.Value ? 1 : 0; // (the setting as it was at the start: changed, it waits for the next, as that mod was told once)
+            }
+            if (present == 0) return 1f;
+            int was = BossStars.Were(prefab);
+            return was == 3 ? 0.48f : was == 2 ? 0.6f : 1f;
+        }
 
         // (its own list, EnemyDifficulty.SetStage: not in its Api, so if a later version hasn't it they're the
         // Mountain's again, as before 2.4.3)

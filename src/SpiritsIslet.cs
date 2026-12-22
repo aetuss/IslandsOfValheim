@@ -390,12 +390,15 @@ namespace IslandsOfValheim
             if (!found) { if (context != null) context.AddString("Sævar's harbour isn't placed yet (sail near it first)."); return false; }
 
             float turn0 = (WorldGenerator.instance.GetSeed() & 0xff) * 1.4f;
+            // (first only where nothing the game strews in the sea stands near, a leviathan, rocks; that sea has often been
+            // sailed by now, and they are there: 2.4.3. No such place: then any that suits, as before)
+            foreach (bool free in new[] { true, false })
             foreach (float distance in new[] { 340f, 300f, 380f, 420f, 460f, 520f })
                 for (int k = 0; k < 24; k++)
                 {
                     float a = (turn0 + k * 15f) * Mathf.Deg2Rad;
                     Vector3 p = harbour + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * distance;
-                    if (!Suits(p, others)) continue;
+                    if (!Suits(p, others) || free && StoryClear.Strewn(p, 0f, 130f) > 0) continue;
                     p.y = zones.m_waterLevel;
                     Vector2s zone = ZoneSystem.GetZone(p);
                     HashSet<Vector2s> generated = generatedZones != null ? generatedZones.GetValue(zones) as HashSet<Vector2s> : null;

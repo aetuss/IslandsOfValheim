@@ -871,7 +871,7 @@ namespace IslandsOfValheim
             yield return Aboard(sea, s => ship = s);
             Check("aboard a ship of our own", ship != null && Ship.GetLocalShip() == ship);
             if (ship == null) { Finish(); yield break; }
-            yield return Kolga.Coming(Me, ship);
+            yield return Kolga.Coming(Me, ship.transform);
             Character kolga = null;
             for (float t = 0f; (kolga = Find("IoV_Kolga")) == null && t < 15f; t += 0.5f) yield return Wait(0.5f);
             Check("Kólga comes up", kolga != null);
@@ -926,6 +926,209 @@ namespace IslandsOfValheim
             Check("the whirlpool where she went down", Kolga.PoolAt(out pool));
             Finish();
         }
+        // (development) With ValheimRAFT: aboard one of its boats on the open sea, Kólga calls, comes, and fights as from a ship.
+        internal static IEnumerator RaftRun(string into, System.Action<string> notes)
+        {
+            dir = into;
+            note = notes;
+            passed = failed = 0;
+            report.Clear();
+            for (float t = 0f; Me != null && Me.InIntro() && t < 120f; t += 1f) yield return Wait(1f);
+            if (Me == null) { note("no player"); yield break; }
+            Me.SetGodMode(true);
+            Me.SetHealth(Me.GetMaxHealth());
+            Fly(true);
+            if (EnvMan.instance != null) { Traverse.Create(EnvMan.instance).Field("m_debugTimeOfDay").SetValue(true); Traverse.Create(EnvMan.instance).Field("m_debugTime").SetValue(0.5f); }
+            Vector3 harbour, sea = Vector3.zero;
+            Location(IsletBuilder.HarbourName, out harbour);
+            foreach (Vector3 c in OpenSea(harbour))
+            {
+                yield return Teleport(c + Vector3.up * 6f, 5f);
+                if (ReallyDeep(c)) { sea = c; break; }
+            }
+            Check("open sea found near the harbour", sea != Vector3.zero, sea.ToString("F0"));
+            System.Type names = AccessTools.TypeByName("ValheimVehicles.SharedScripts.PrefabNames");
+            System.Reflection.FieldInfo named = names != null ? AccessTools.Field(names, "WaterVehicleShip") : null;
+            string boat = named != null ? named.GetValue(null) as string : null;
+            GameObject prefab = boat != null ? ZNetScene.instance.GetPrefab(boat) : null;
+            Check("ValheimRAFT's boat there", prefab != null, boat);
+            if (prefab == null) { Finish(); yield break; }
+            Vector3 at = new Vector3(Me.transform.position.x, ZoneSystem.instance.m_waterLevel + 0.5f, Me.transform.position.z) + Vector3.forward * 12f;
+            GameObject go = Object.Instantiate(prefab, at, Quaternion.identity);
+            yield return Wait(10f);
+            Transform ship = null;
+            Rigidbody body = null;
+            ZNetView view = null;
+            for (int tries = 0; tries < 6 && ship == null; tries++)
+            {
+                Transform near = Vessel.Near(Me.transform.position, 60f);
+                Vector3 over = near != null ? near.position : at;
+                RaycastHit hit;
+                if (Physics.Raycast(over + Vector3.up * 40f, Vector3.down, out hit, 80f, LayerMask.GetMask("piece", "vehicle", "piece_nonsolid", "Default", "static_solid"), QueryTriggerInteraction.Ignore)) over = hit.point;
+                note("  aboard: boat " + (near != null ? near.position.ToString("F1") : "not found") + ", its deck " + over.ToString("F1"));
+                Fly(false);
+                Hop(over + Vector3.up * 1f);
+                yield return Wait(4f);
+                ship = Vessel.Local(out body, out view);
+            }
+            Check("aboard ValheimRAFT's boat, and no ship of the game's", ship != null && Ship.GetLocalShip() == null);
+            if (ship == null) { yield return Shot("raft_not_aboard"); Finish(); yield break; }
+            Bounds size = Vessel.Size(ship);
+            note("  the boat: its heading " + ship.forward.ToString("F2") + ", you " + Vector3.Distance(ship.position, Me.transform.position).ToString("F1") + " m from its middle, size " + size.size.ToString("F1") + ", body " + (body != null) + ", view " + (view != null && view.IsValid() && view.IsOwner()));
+            Check("its body and its view", body != null && view != null && view.IsValid());
+            yield return Shot("raft_aboard");
+            // her call
+            Story.Set(ValhallaPeople.DoneKey);
+            ZoneSystem.instance.SetGlobalKey(RanPrice.DayKey + "0");
+            ZNet.instance.SetNetTime(ZNet.instance.GetTimeSeconds() + EnvMan.instance.m_dayLengthSec * 2f);
+            yield return Wait(2f);
+            yield return Push(ship, body, () => RanPrice.Called, 40f);
+            Check("Kólga calls, from ValheimRAFT's boat", RanPrice.Called);
+            yield return Wait(5f);
+            bool seen = false;
+            foreach (SpiritHuman s in Object.FindObjectsByType<SpiritHuman>(FindObjectsSortMode.None)) if (Vector3.Distance(s.transform.position, Me.transform.position) < 40f) { seen = true; note("  her shade " + Vector3.Distance(s.transform.position, Me.transform.position).ToString("F1") + " m from you"); }
+            Check("her shade by the boat", seen);
+            yield return Shot("raft_call");
+            yield return Wait(26f);
+            Close();
+            // she comes
+            Story.Set(RanPrice.ToldKey);
+            Character kolga = null;
+            yield return Push(ship, body, () => (kolga = Find("IoV_Kolga")) != null, 60f);
+            Check("Kólga comes to ValheimRAFT's boat", kolga != null);
+            if (kolga == null) { Finish(); yield break; }
+            int before = Pieces();
+            ZDO her = kolga.GetComponent<ZNetView>().GetZDO();
+            float worst = 1f;
+            for (float t = 0f; t < 45f && kolga != null; t += 1f)
+            {
+                foreach (WearNTear w in Object.FindObjectsByType<WearNTear>(FindObjectsSortMode.None)) if (w != null && Vessel.IsOf(w)) worst = Mathf.Min(worst, w.GetHealthPercentage());
+                if (t == 15f || t == 30f) yield return Shot("raft_fight_" + (int)t);
+                yield return Wait(1f);
+            }
+            int waves = her.GetInt("IoV_KolgaWave", 0), blows = her.GetInt("IoV_KolgaStrike", 0);
+            Check("her waves and her blows on the boat", waves > 0 && blows > 0, waves + " waves, " + blows + " blows, the sea " + (her.GetLong("IoV_KolgaHold", 0L) > 0L ? "held it" : "never held it"));
+            Check("the boat whole", Pieces() >= before && before > 0, Pieces() + " of " + before + " pieces, the worst at " + Mathf.RoundToInt(worst * 100f) + "%");
+            // a blow that would break any piece of it
+            foreach (WearNTear w in Object.FindObjectsByType<WearNTear>(FindObjectsSortMode.None))
+            {
+                if (w == null || !Vessel.IsOf(w) || KolgaFight.Near(w.transform.position, 120f) == null) continue;
+                HitData hit = new HitData();
+                hit.m_damage.m_damage = 100000f;
+                hit.m_point = w.transform.position;
+                w.Damage(hit);
+                yield return Wait(1f);
+                Check("a breaking blow leaves the piece", w != null && w.GetHealthPercentage() > 0.1f, w != null ? w.name + " at " + Mathf.RoundToInt(w.GetHealthPercentage() * 100f) + "%" : "gone");
+                break;
+            }
+            yield return Strike(kolga, 0.55f);
+            yield return Wait(4f);
+            yield return Strike(kolga, 0.35f);
+            for (float t = 0f; !Kolga.Done && t < 25f; t += 1f) yield return Wait(1f);
+            Check("she draws back (her fight done)", Kolga.Done);
+            Finish();
+        }
+
+        // (development) What the game strewed in the sea round the tale's places, and the Brim village looking for a free one.
+        internal static IEnumerator ClearRun(string into, System.Action<string> notes)
+        {
+            dir = into;
+            note = notes;
+            passed = failed = 0;
+            report.Clear();
+            for (float t = 0f; Me != null && Me.InIntro() && t < 120f; t += 1f) yield return Wait(1f);
+            if (Me == null) { note("no player"); yield break; }
+            Me.SetGodMode(true);
+            Fly(true);
+            int all = 0;
+            foreach (string place in new[] { Story.Arena, RanNet.Graveyard, Story.KetillIslet, Story.OrmrIslet, Story.AshIslet, IsletBuilder.HarbourName })
+            {
+                Vector3 at;
+                if (!Location(place, out at)) { note(place + ": not in the world"); continue; }
+                yield return Teleport(new Vector3(at.x, ZoneSystem.instance.m_waterLevel + 12f, at.z), 10f);
+                float reach = 30f;
+                foreach (ZoneSystem.ZoneLocation l in ZoneSystem.instance.m_locations) if (l != null && l.m_prefabName == place) reach = l.m_exteriorRadius;
+                System.Collections.Generic.List<string> names = new System.Collections.Generic.List<string>();
+                int near = StoryClear.Strewn(at, reach, reach + 55f, names), further = StoryClear.Strewn(at, reach + 60f, reach + 130f);
+                all += near;
+                note(place + ": " + near + " things round it (" + string.Join(", ", names.ToArray()) + "), " + further + " further out");
+                if (place == Story.Arena) yield return Shot("clear_arena");
+            }
+            Check("nothing strewn round the tale's places", all == 0, all + "");
+            // the village: leviathans all round the harbour where it would go first
+            Vector3 harbour;
+            Location(IsletBuilder.HarbourName, out harbour);
+            GameObject leviathan = ZNetScene.instance.GetPrefab("Leviathan");
+            for (int k = 0; k < 12; k++)
+            {
+                float a = k * Mathf.PI / 6f;
+                Object.Instantiate(leviathan, harbour + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * 320f, Quaternion.identity);
+            }
+            yield return Wait(3f);
+            SpiritsIslet.Place(null);
+            yield return Wait(3f);
+            Vector3 village;
+            bool there = Location(IsletBuilder.SpiritsName, out village);
+            Check("the Brim village found a place", there, there ? Utils.DistanceXZ(village, harbour).ToString("F0") + " m from the harbour" : "");
+            if (there) { System.Collections.Generic.List<string> by = new System.Collections.Generic.List<string>(); int n = StoryClear.Strewn(village, 0f, 125f, by); Check("no leviathan by it", n == 0, n + ": " + string.Join(", ", by.ToArray())); }
+            Finish();
+        }
+
+        static int Pieces()
+        {
+            int n = 0;
+            foreach (WearNTear w in Object.FindObjectsByType<WearNTear>(FindObjectsSortMode.None)) if (w != null && Vessel.IsOf(w)) n++;
+            return n;
+        }
+
+        static IEnumerator Push(Transform ship, Rigidbody body, System.Func<bool> until, float within)
+        {
+            for (float t = 0f; t < within && !until() && ship != null && body != null; t += Time.fixedDeltaTime)
+            {
+                Vector3 v = body.linearVelocity, f = ship.forward * 4f;
+                body.linearVelocity = new Vector3(f.x, v.y, f.z);
+                yield return new WaitForFixedUpdate();
+            }
+        }
+
+        // (development) With Seasons: its winter's frozen days, out at sea while the tale waits there.
+        internal static IEnumerator FrozenRun(string into, System.Action<string> notes)
+        {
+            dir = into;
+            note = notes;
+            passed = failed = 0;
+            report.Clear();
+            for (float t = 0f; Me != null && Me.InIntro() && t < 120f; t += 1f) yield return Wait(1f);
+            if (Me == null) { note("no player"); yield break; }
+            Me.SetGodMode(true);
+            Fly(true);
+            Vector3 harbour, sea = Vector3.zero;
+            Location(IsletBuilder.HarbourName, out harbour);
+            foreach (Vector3 c in OpenSea(harbour)) { yield return Teleport(c + Vector3.up * 4f, 5f); sea = c; break; }
+            Check("open sea", sea != Vector3.zero);
+            string text = Localization.instance.Localize("$iov_p3_frozen");
+            System.Func<bool> shown = () => MessageHud.instance != null && MessageHud.instance.m_messageCenterText != null && MessageHud.instance.m_messageCenterText.text == text;
+            Check("the sea open now", !SeasonsCompat.Frozen());
+            Story.Set(ValhallaPeople.DoneKey);
+            ZoneSystem.instance.SetGlobalKey(RanPrice.DayKey + "0");
+            // (four seasons of ten days; the sea frozen on the sixth to the ninth of winter)
+            ZNet.instance.SetNetTime(EnvMan.instance.m_dayLengthSec * 37.5);
+            float took = 0f;
+            for (; took < 60f && !SeasonsCompat.Frozen(); took += 1f) yield return Wait(1f);
+            Check("Seasons' sea frozen", SeasonsCompat.Frozen(), "after " + took.ToString("F0") + " s, day " + EnvMan.instance.GetDay());
+            bool told = false;
+            for (float t = 0f; t < 20f && !told; t += 0.2f) { told = shown(); yield return Wait(0.2f); }
+            Check("told of the ice", told, text);
+            yield return Shot("frozen_told");
+            // the tale past it: no word of it
+            SeasonsCompat.nextTell = 0f;
+            if (MessageHud.instance != null) MessageHud.instance.m_messageCenterText.text = "";
+            ZoneSystem.instance.SetGlobalKey(RanPrice.GaveKey);
+            yield return Wait(8f);
+            Check("nothing said once the choice is made", !shown());
+            Finish();
+        }
+
         static void Fly(bool on) { if (Me != null) Traverse.Create(Me).Field("m_debugFly").SetValue(on); }
 
         // Deep open sea near a place: the ocean, deep under it and all round it (as Kólga's call wants).

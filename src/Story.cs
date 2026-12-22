@@ -151,9 +151,9 @@ namespace IslandsOfValheim
 
         internal static readonly Keeper[] Keepers =
         {
-            new Keeper { Prefab = Grimr, Body = "JotunWarrior", Name = "$iov_grimr", Level = 2, Health = 6000f, Down = GrimrDown, Lines = "iov_grimr_" },
-            new Keeper { Prefab = OrmrBoss, Body = "Fenring_Cultist", Name = "$iov_ormr", Level = 3, Health = 14000f / 3f, Down = OrmrDown, Lines = "iov_ormr_" },
-            new Keeper { Prefab = Hafdis, Body = "FallenValkyrie", Name = "$iov_hafdis", Level = 2, Health = 9000f, Down = HafdisDown, Lines = "iov_hafdis_" },
+            new Keeper { Prefab = Grimr, Body = "JotunWarrior", Name = "$iov_grimr", Level = 1, Health = 12000f, Down = GrimrDown, Lines = "iov_grimr_" },
+            new Keeper { Prefab = OrmrBoss, Body = "Fenring_Cultist", Name = "$iov_ormr", Level = 1, Health = 14000f, Down = OrmrDown, Lines = "iov_ormr_" },
+            new Keeper { Prefab = Hafdis, Body = "FallenValkyrie", Name = "$iov_hafdis", Level = 1, Health = 18000f, Down = HafdisDown, Lines = "iov_hafdis_" },
         };
 
         static int calmEffect, wardEffect, heartEffect, tarEffect;
@@ -340,7 +340,7 @@ namespace IslandsOfValheim
                 drops.m_drops.Add(drop);
             }
             PrefabManager.Instance.AddPrefab(new CustomPrefab(go, false));
-            IsletPrefabs.AddSpawner(Ketill, KetillSpawner, 2, 2, 0f, 0f, true, 30f);
+            IsletPrefabs.AddSpawner(Ketill, KetillSpawner, 1, 1, 0f, 0f, true, 30f);
         }
 
         // Ormr's own chest: the fragment he hid from his crew, and what was left of his share.
@@ -1129,6 +1129,7 @@ namespace IslandsOfValheim
             bool struck = hafdis.GetHealth() < hafdis.GetMaxHealth() - 0.5f || (ai != null && ai.IsAggravated());
             if (!struck) return;
             hafdis.m_faction = keeper.Faction;
+            PovCompat.Strengthen(hafdis);
             ZNetView view = hafdis.GetComponent<ZNetView>();
             if (ai != null && view != null && view.IsValid() && view.IsOwner()) ai.SetHuntPlayer(true);
             Plugin.Debug("Hidden islet: Hafdís fights");
@@ -1161,7 +1162,7 @@ namespace IslandsOfValheim
             to.y = 0f;
             GameObject go = Instantiate(prefab, at, to.sqrMagnitude > 0.01f ? Quaternion.LookRotation(to) : transform.rotation);
             Character c = go.GetComponent<Character>();
-            if (c != null) c.SetLevel(keeper.Level);
+            if (c != null) BossStars.Arrive(c);
             // Grímr and Ormr know why you came: they turn on you at once, rather than idling about first.
             BaseAI ai = go.GetComponent<BaseAI>();
             if (ai != null && keeper.Prefab != Story.Hafdis) ai.Alert();
@@ -1358,7 +1359,7 @@ namespace IslandsOfValheim
         static void SendSerpent(Player player)
         {
             if (ZoneSystem.instance == null || ZNetScene.instance == null || WorldGenerator.instance == null) return;
-            if (Ship.GetLocalShip() == null && !player.IsSwimming()) return;
+            if (Vessel.Local() == null && !player.IsSwimming()) return;
             Vector3 at = player.transform.position;
             if (WorldGenerator.instance.GetBiome(at) != Heightmap.Biome.Ocean) return;
             foreach (Character c in Character.GetAllCharacters())

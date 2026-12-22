@@ -39,7 +39,7 @@ namespace IslandsOfValheim
             if (bosses != null || Plugin.Instance == null || !Present()) return;
             ConfigurationManagerAttributes adminOnly = new ConfigurationManagerAttributes { IsAdminOnly = true };
             bosses = Plugin.Instance.Config.Bind("4 - Other mods", "StarLevelSystemBosses", true,
-                new ConfigDescription("With Star Level System: our story bosses (Ketill, Grímr, Ormr, Hafdís, Hafgufa, Kólga) take its stars and boss modifiers like its own bosses. Off: they stay as this mod made them. Either way they keep their own loot, only their piece of the tale, and Valhalla's duellists are always left alone. It applies to bosses that appear after the change.", null, adminOnly));
+                new ConfigDescription("Star Level System is installed, so this is here, and on by itself. On: the tale's bosses (Ketill, Grímr, Ormr, Hafdís, Hafgufa, Kólga) take that mod's boss modifiers, as other bosses do. Off: they stay as this mod made them. Either way they keep their own loot, only their piece of the tale, and Valhalla's duellists are always left alone.\n\nNo restart needed. A boss already standing before you stays as it is: the change counts for those that come after it." + Settings.Server, null, adminOnly));
         }
 
         [HarmonyPatch(typeof(FejdStartup), "Awake")]

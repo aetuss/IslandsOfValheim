@@ -73,7 +73,7 @@ namespace IslandsOfValheim
                 body.m_name = "$iov_hafgufa";
                 body.m_boss = true;
                 body.m_bossEvent = "";
-                body.m_health = 12500f; // (level 2: 25000 in the fight; 6000 till 2.4.2: BossHealth)
+                body.m_health = 25000f; // (6000 in the fight till 2.4.2: BossHealth)
                 body.m_swimSpeed *= 1.3f;
                 // never staggered: arrows from a ship stopped it for 2-3 s each time
                 body.m_staggerDamageFactor = 0f;
@@ -282,7 +282,7 @@ namespace IslandsOfValheim
         {
             static void Prefix(WearNTear __instance, ref float damage)
             {
-                if (damage <= 0f || __instance.GetComponent<Ship>() == null || !GraveyardStand.Near(__instance.transform.position, Area)) return;
+                if (damage <= 0f || !GraveyardStand.Near(__instance.transform.position, Area) || !Vessel.IsOf(__instance)) return;
                 ZNetView view = __instance.GetComponent<ZNetView>();
                 if (view == null || !view.IsValid()) return;
                 float health = view.GetZDO().GetFloat(ZDOVars.s_health, __instance.m_health);
@@ -767,7 +767,7 @@ namespace IslandsOfValheim
                 look.y = 0f;
                 GameObject go = Instantiate(prefab, at, Quaternion.LookRotation(look.sqrMagnitude > 0.01f ? look : Vector3.forward));
                 Character c = go.GetComponent<Character>();
-                if (c != null) c.SetLevel(2);
+                if (c != null) BossStars.Arrive(c);
                 BaseAI ai = go.GetComponent<BaseAI>();
                 if (ai != null) ai.Alert();
                 MonsterAI mind = go.GetComponent<MonsterAI>();
@@ -953,10 +953,10 @@ namespace IslandsOfValheim
         void FixedUpdate()
         {
             if (lastStage < 1 || RanNet.Done) return;
-            Ship ship = Ship.GetLocalShip();
-            if (ship == null || Utils.DistanceXZ(ship.transform.position, Middle) > RanNet.Area) return;
-            ZNetView view = ship.GetComponent<ZNetView>();
-            Rigidbody body = ship.GetComponent<Rigidbody>();
+            Rigidbody body;
+            ZNetView view;
+            Transform ship = Vessel.Local(out body, out view);
+            if (ship == null || Utils.DistanceXZ(ship.position, Middle) > RanNet.Area) return;
             if (view == null || !view.IsValid() || !view.IsOwner() || body == null) return;
             Vector3 v = body.velocity;
             float keep = Mathf.Clamp01(1f - 0.9f * Time.fixedDeltaTime);

@@ -72,7 +72,7 @@ namespace IslandsOfValheim
         {
             if (setting != null || Plugin.Instance == null) return;
             setting = Plugin.Instance.Config.Bind("4 - Other mods", "FarLandsIslets", true,
-                "With FarLands: our islets' ground is shown in its far land too, so their trees don't stand on the open sea from afar. Off: FarLands draws the sea there. Your own setting.");
+                "Only matters with FarLands installed: our islets' ground is shown in its far land too, so their trees don't stand on the open sea from afar. Off: FarLands draws the sea there." + Settings.Now + Settings.Yours);
             on = setting.Value;
             setting.SettingChanged += (s, e) =>
             {
@@ -181,7 +181,6 @@ namespace IslandsOfValheim
         static readonly Dictionary<int, Kind> kinds = new Dictionary<int, Kind>();
         static readonly HashSet<long> known = new HashSet<long>();
         static readonly List<Placed> given = new List<Placed>();
-        static System.Reflection.MethodInfo findObjects;
 
         [HarmonyPatch(typeof(ZoneSystem), "Start")]
         static class StartPatch
@@ -238,14 +237,13 @@ namespace IslandsOfValheim
             if (asked.TryGetValue(sender, out last) && Time.time - last < 60f) return;
             asked[sender] = Time.time;
             List<ZDO> found = new List<ZDO>();
-            HashSet<int> visited = new HashSet<int>();
             List<Told> list = new List<Told>();
             foreach (ZoneSystem.LocationInstance i in ZoneSystem.instance.GetLocationList())
             {
                 if (!i.m_placed || i.m_location == null) continue;
                 int hash = i.m_location.m_prefabName.GetStableHashCode();
                 if (!IsletFar.IsIsletHash(hash)) continue;
-                ZDO proxy = ProxyAt(i.m_position, hash, found, visited);
+                ZDO proxy = ProxyAt(i.m_position, hash, found);
                 if (proxy != null) list.Add(new Told { hash = hash, at = proxy.GetPosition(), turn = proxy.GetRotation() });
             }
             ZPackage pkg = new ZPackage();
@@ -269,7 +267,6 @@ namespace IslandsOfValheim
         static IEnumerator Watch()
         {
             List<ZDO> found = new List<ZDO>();
-            HashSet<int> visited = new HashSet<int>();
             while (ZoneSystem.instance != null)
             {
                 yield return new WaitForSeconds(5f);
@@ -317,7 +314,7 @@ namespace IslandsOfValheim
                     if (Utils.DistanceXZ(i.m_position, me) > 1800f || known.Contains(Spot(i.m_position))) continue;
                     int hash = i.m_location.m_prefabName.GetStableHashCode();
                     if (!IsletFar.IsIsletHash(hash)) continue;
-                    ZDO proxy = ProxyAt(i.m_position, hash, found, visited);
+                    ZDO proxy = ProxyAt(i.m_position, hash, found);
                     if (proxy == null) continue;
                     Placed p = Learn(hash, proxy.GetPosition(), proxy.GetRotation());
                     if (p != null) { added.Add(p); learned++; yield return null; }
@@ -333,13 +330,12 @@ namespace IslandsOfValheim
         static long Spot(Vector3 p) { return Key(Mathf.RoundToInt(p.x), Mathf.RoundToInt(p.z)); }
 
         // The islet's proxy among the world's objects in its sector (its turn is there).
-        static ZDO ProxyAt(Vector3 at, int hash, List<ZDO> found, HashSet<int> visited)
+        internal static int Given { get { return now.all.Length; } } // (development: how many islets its far land has)
+
+        static ZDO ProxyAt(Vector3 at, int hash, List<ZDO> found)
         {
-            if (findObjects == null) findObjects = AccessTools.Method(typeof(ZDOMan), "FindObjects", new[] { typeof(Vector2s), typeof(List<ZDO>), typeof(HashSet<int>) });
-            if (findObjects == null || ZDOMan.instance == null) return null;
             found.Clear();
-            visited.Clear();
-            findObjects.Invoke(ZDOMan.instance, new object[] { ZoneSystem.GetZone(at), found, visited });
+            StoryClear.InZone(ZoneSystem.GetZone(at), found);
             int proxyHash = "LocationProxy".GetStableHashCode();
             foreach (ZDO z in found)
                 if (z.GetPrefab() == proxyHash && z.GetInt(ZDOVars.s_location, 0) == hash && Utils.DistanceXZ(z.GetPosition(), at) < 3f) return z;

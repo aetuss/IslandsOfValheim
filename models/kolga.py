@@ -722,13 +722,14 @@ for f_ in face_polys:
         vs.append(remap[v.index])
     fbm.faces.new(vs)
 bmesh.ops.delete(hb, geom=face_polys, context="FACES_ONLY")
-# (her face one piece of the picture, unwrapped round her head: cut by the unwrapping into bits, pale triangles stood on her
+# (her face one piece of the picture, laid flat as seen from before her, no two places of it on one another: she is
+# modelled by pushing points out, never sideways, so what is before her stays apart; round her head it folded at her lips: cut by the unwrapping into bits, pale triangles stood on her
 # brow and cheeks and her mouth's line came out in specks, seen in the game)
 uv_ = fbm.loops.layers.uv.new("UVMap")
 for f_ in fbm.faces:
     for l_ in f_.loops:
         d_ = l_.vert.co - HC
-        l_[uv_].uv = (math.atan2(d_.x, d_.z + 0.02) * 0.09 + 0.3, math.atan2(d_.y, math.hypot(d_.x, d_.z + 0.02)) * 0.10 + 0.3)
+        l_[uv_].uv = (math.asin(max(-1.0, min(1.0, d_.x / 0.084))) * 0.084 + 0.3, d_.y + 0.3)
 mparts["MaidenHead"] = ("Ice", hb)
 mparts["MaidenFace"] = ("Face", fbm)
 # her eyes: almond, pale, lit, in their sockets
@@ -912,7 +913,7 @@ part("Foam", "Foam", merge(foam), lambda p: body_w(V((p.x, spine_y(p.z), p.z))))
 # the head a third bigger from the jaw's hinge (small, it read as a fish's), her figure with it
 HS = 1.3
 for o in scene().objects:
-    if o.type == "MESH" and o.name in ("Skull", "Jaw", "TeethUp", "TeethLow", "Eyes", "Brows", "Ridges", "Horns", "CheekSpikes", "JawSpikes", "JawIcicles", "Maiden", "Wrap", "MaidenHead", "MaidenFace", "MaidenLids", "MaidenEyes", "Circlet", "Hair"):
+    if o.type == "MESH" and o.name in ("Skull", "Jaw", "TeethUp", "TeethLow", "Eyes", "Brows", "Ridges", "Horns", "CheekSpikes", "JawSpikes", "JawIcicles", "Maiden", "Wrap", "MaidenHead", "MaidenFace", "MaidenLids", "MaidenEyes", "MaidenBrows", "Circlet", "Hair"):  # (one left out stays its small self: her brows lay on her collarbone)
         for v in o.data.vertices:
             v.co = HINGE + (v.co - HINGE) * HS
 # ---- her mane: white locks from the top of her skull on each side of the maiden, back down the neck into the foam;
@@ -1049,7 +1050,6 @@ def onchest(x, y):
     return tuple(h_[0] + V((0.0, 0.0, 0.005))) if h_[0] is not None else tuple(w_)
 FROST = (0.86, 0.89, 0.90)
 marks.append(stroke([onchest(0.05, 0.16), onchest(0.07, 0.12), onchest(0.06, 0.07), onchest(0.08, 0.03)], 0.003 * FS, FROST, part="MaidenIce", depth=0.06, outline=False, min_texels=0.3))
-marks.append(stroke([onface(-0.0165, MY_ + 0.0012), onface(0.0, MY_), onface(0.0165, MY_ + 0.0012)], 0.0018 * FS, (0.42, 0.46, 0.54), part="MaidenFace", depth=0.04, outline=False, min_texels=0.3))
 paint(out, "kolga", 1024, up=(0.0, 1.0, 0.0), marks=marks, grain=0.8, density=0.15, grains={"Foam": 0.45, "MaidenIce": 0.6, "MaidenFace": 0.3}, grain_cap=(0.3, 0.12), densities={"MaidenFace": 6.0, "MaidenLids": 3.0, "MaidenHead": 1.6, "Maiden": 1.6, "Wrap": 1.4, "Hair": 1.4, "Eyes": 2.0})
 if preview:
     shots("kolga_tex_", VIEWS, colour="TEXTURE")
