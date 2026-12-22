@@ -104,7 +104,7 @@ namespace IslandsOfValheim
             string[] lines;
             try
             {
-                lines = File.ReadAllLines(Flag);
+                lines = File.ReadAllLines(Flag); StoryClear.Blind = lines.Length > 2 && lines[2].Trim() == "farlands old";
                 string used = Flag + ".used";
                 if (File.Exists(used)) File.Delete(used);
                 File.Move(Flag, used);
@@ -188,11 +188,26 @@ namespace IslandsOfValheim
             if (only == "story1") { yield return StoryRun.Part1(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "story2") { yield return StoryRun.Part2(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "story3") { yield return StoryRun.Part3(dir, Note); Note("done"); Quit(); yield break; }
+            if (only == "names") { yield return NameWidths(Note); Note("done"); Quit(); yield break; }
+            if (only == "clearsea" || only == "clearsea off") { StoryClear.Off = only.EndsWith("off"); yield return StoryRun.ClearRun(dir, Note); Note("done"); Quit(); yield break; }
+            if (only == "farlands" || only == "farlands old")
+            {
+                yield return new WaitForSeconds(75f);
+                int near = 0;
+                foreach (ZoneSystem.LocationInstance i in ZoneSystem.instance.GetLocationList())
+                    if (i.m_placed && i.m_location != null && IsletFar.IsIsletHash(i.m_location.m_prefabName.GetStableHashCode()) && Utils.DistanceXZ(i.m_position, Player.m_localPlayer.transform.position) < 1800f) near++;
+                Note("islets built in earlier sessions within reach: " + near + ", in FarLands' far land: " + IsletFarLands.Given);
+                Note("done"); Quit(); yield break;
+            }
+            if (only == "raftsea") { yield return StoryRun.RaftRun(dir, Note); Note("done"); Quit(); yield break; }
+            if (only == "frozen") { yield return StoryRun.FrozenRun(dir, Note); Note("done"); Quit(); yield break; }
+            if (only == "kolgafight") { yield return StoryRun.KolgaRun(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "altar") { yield return StoryRun.AltarRun(dir, Note); Note("done"); Quit(); yield break; }
-            if (only.StartsWith("boss")) { yield return BossTour.Run(dir, Note, only); Note("done"); Quit(); yield break; }
+            if (only.StartsWith("boss")) { foreach (string one in only.Split('+')) yield return BossTour.Run(dir, Note, one.Trim()); Note("done"); Quit(); yield break; } // (several, one after another: "boss A B quick + boss C D quick")
             if (only.StartsWith("models")) { yield return ModelTour.Run(dir, Note, only);Note("done"); Quit(); yield break; }
             if (only == "islets") { yield return IsletFarTour.Run(dir, Note); Note("done"); Quit(); yield break; }
             if (only.StartsWith("stutter")) { yield return StutterTour.Run(dir, Note, only); Note("done"); Quit(); yield break; }
+            if (only == "storyhealth") { yield return BossHealthTour.Run(Note); Note("done"); Quit(); yield break; }
             if (only == "music") { yield return MusicTour.Run(Note); Note("done"); Quit(); yield break; }
             if (only == "navprobe") { yield return StoryRun.NavProbe(dir, Note); Note("done"); Quit(); yield break; }
             Player player = Player.m_localPlayer;
@@ -683,7 +698,46 @@ namespace IslandsOfValheim
             Note(lines.Count + " pieces written");
         }
 
-        static void Quit()
+        // How wide the names under the status icons come to in the game's own label, and the room there is (the names, one a
+        // line, in config\IoV_names.txt).
+        static IEnumerator NameWidths(System.Action<string> note)
+        {
+            yield return new WaitForSeconds(5f);
+            RectTransform made = Object.Instantiate(Hud.instance.m_statusEffectTemplate, Hud.instance.m_statusEffectListRoot);
+            made.gameObject.SetActive(true);
+            Transform label = made.Find("Name");
+            TMPro.TMP_Text text = label != null ? label.GetComponent<TMPro.TMP_Text>() : null;
+            if (text == null) { note("no label"); yield break; }
+            yield return null;
+            Vector4 edge = text.margin; // (a label may write past its own edges)
+            float room = text.rectTransform.rect.width - edge.x - edge.z;
+            note("margins " + edge + ", height " + text.rectTransform.rect.height);
+            note("the label: " + room.ToString("F0") + " wide, letters " + text.fontSize + (text.enableAutoSizing ? " (or down to " + text.fontSizeMin + ")" : "") + ", wraps " + text.textWrappingMode + ", too long: " + text.overflowMode);
+            foreach (string line in System.IO.File.ReadAllLines(System.IO.Path.Combine(BepInEx.Paths.ConfigPath, "IoV_names.txt")))
+            {
+                if (line.Trim() == "") continue;
+                float wide = text.GetPreferredValues(line.Trim(), 10000f, 100f).x;
+                note((wide > room ? "CUT  " : "fits ") + wide.ToString("F0") + "  " + line.Trim());
+            }
+            // and as they look there, all of them, in rows over the middle of the screen
+            made.gameObject.SetActive(false);
+            string[] all = System.IO.File.ReadAllLines(System.IO.Path.Combine(BepInEx.Paths.ConfigPath, "IoV_names.txt"));
+            for (int k = 0; k < all.Length; k++)
+            {
+                RectTransform one = Object.Instantiate(Hud.instance.m_statusEffectTemplate, Hud.instance.m_rootObject.transform);
+                one.gameObject.SetActive(true);
+                one.anchorMin = one.anchorMax = new Vector2(0.5f, 0.5f);
+                one.anchoredPosition = new Vector2((k % 8 - 3.5f) * 170f, 330f - k / 8 * 85f);
+                one.Find("Name").GetComponent<TMPro.TMP_Text>().text = all[k].Trim();
+                Transform time = one.Find("TimeText");
+                if (time != null) time.gameObject.SetActive(false);
+            }
+            yield return new WaitForSeconds(1f);
+            ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(BepInEx.Paths.ConfigPath, "IoV_names.png"));
+            yield return new WaitForSeconds(2f);
+            Object.Destroy(made.gameObject);
+        }
+        internal static void Quit()
         {
             if (notes != null) { notes.Flush(); notes.Close(); notes = null; }
             Application.Quit();

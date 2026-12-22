@@ -45,33 +45,34 @@ namespace IslandsOfValheim
 
             IsletTier.BindConfig(Config);
             GroundStyle = Config.Bind("1 - World generation", "GroundStyle", GroundTerrain,
-                new ConfigDescription("How the islet ground looks: Terrain (like the game's own land: grass, sand, cliff rock) or Rock (bare stone). Needs a restart.",
+                new ConfigDescription("How the islet ground looks: Terrain (like the game's own land: grass, sand, cliff rock) or Rock (bare stone)." + Settings.Restart + Settings.Yours,
                     new AcceptableValueList<string>(GroundTerrain, GroundRock)));
             SeaTraderIslets = Config.Bind("1 - World generation", "SeaTraderIslets", 6,
-                new ConfigDescription("How many possible spots the game picks for the sea trader's harbour islet, in the Swamp and Plains waters. Like Haldor, only the first one somebody comes near is built; the others vanish. 0: no sea trader. Only used when locations are generated (new world or genloc).",
+                new ConfigDescription("How many possible spots the game picks for the sea trader's harbour islet, in the Swamp and Plains waters. Like Haldor, only the first one somebody comes near is built; the others vanish. 0: no sea trader." + Settings.NewPlaces + Settings.Restart,
                     new AcceptableValueRange<int>(0, 30)));
             LargeIslets = Config.Bind("1 - World generation", "LargeIsletsPerKind", 3,
-                new ConfigDescription("How many large islets of each kind the game tries to place, in the same ring as that kind's small islets. 0 places no new ones (those already in a world stay). Only used when locations are generated (a new world, genloc, or the existing-world pass). Needs a restart.",
+                new ConfigDescription("How many large islets of each kind the game tries to place, in the same ring as that kind's small islets. 0 places no new ones (those already in a world stay)." + Settings.NewPlaces + Settings.Restart,
                     new AcceptableValueRange<int>(0, 10)));
             PlaceInExistingWorlds = Config.Bind("1 - World generation", "PlaceInExistingWorlds", true,
                 "Once per world, the server (or the host) adds the islets an existing world is missing (one made before the mod, or before a kind of islet came out): " +
                 "where nobody has sailed yet, they appear when somebody gets there; if there's no room left there, a few are built in sailed ocean, away from anything players built. " +
-                "Sævar's harbour and the islets of his tale are added too. The console command iov_placeislets (devcommands) runs it again.");
+                "Sævar's harbour and the islets of his tale are added too. The console command iov_placeislets (devcommands) runs it again.\n\nLooked at each time a world is loaded, about ten seconds in.");
             DebugLog = Config.Bind("2 - Debug", "DebugLog", false,
-                "Writes how the islands were built and where they are to the BepInEx log. Useful when reporting a problem.");
+                "Writes how the islands were built and where they are to the BepInEx log. Useful when reporting a problem." + Settings.Now + Settings.Yours);
             // (2.2.1, the Fable review of 2026-11-28: the gameplay's own knobs. The server's values are everyone's:
             // Jötunn sends them to whoever joins, and only an admin may change them in game.)
             ConfigurationManagerAttributes adminOnly = new ConfigurationManagerAttributes { IsAdminOnly = true };
             RestlessSeaMode = Config.Bind("3 - Gameplay", "RestlessSea", RestlessFull,
-                new ConfigDescription("While you carry a fragment of Sævar's tale the sea turns against you. Full: a storm over you and serpents that come looking. StormOnly: the storm, no serpents. Off: neither.",
+                new ConfigDescription("While you carry a fragment of Sævar's tale the sea turns against you. Full: a storm over you and serpents that come looking. StormOnly: the storm, no serpents. Off: neither." + Settings.Now + Settings.Server,
                     new AcceptableValueList<string>(RestlessFull, RestlessStormOnly, RestlessOff), adminOnly));
             SerpentMinutes = Config.Bind("3 - Gameplay", "RestlessSeaSerpentMinutes", 2f,
-                new ConfigDescription("With RestlessSea on Full: how often, in minutes, the sea may send a serpent after you while you sail (each time, one in two).",
+                new ConfigDescription("With RestlessSea on Full: how often, in minutes, the sea may send a serpent after you while you sail (each time, one in two)." + Settings.Now + Settings.Server,
                     new AcceptableValueRange<float>(1f, 30f), adminOnly));
             LootMultiplier = Config.Bind("3 - Gameplay", "ChestLootMultiplier", 1f,
-                new ConfigDescription("How much the islets' chests give: the stacks of every chest, small, hidden and large, times this. Only chests on islets nobody has come near yet (a chest's treasure is put in when its islet is first reached).",
+                new ConfigDescription("How much the islets' chests give: the stacks of every chest, small, hidden and large, times this. Only chests on islets nobody has come near yet (a chest's treasure is put in when its islet is first reached)." + Settings.Now + Settings.Server,
                     new AcceptableValueRange<float>(0.25f, 4f), adminOnly));
             LootMultiplier.SettingChanged += (s, e) => IsletPrefabs.ApplyLootMultiplier();
+            BossHealth.Bind(Config, adminOnly);
 
 #if IOV_DEV
             Log.LogInfo("Memory: managed at IoV's start " + (System.GC.GetTotalMemory(true) / 1048576) + " MB");

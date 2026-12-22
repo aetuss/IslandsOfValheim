@@ -143,12 +143,16 @@ def norm4(sums):
         best.append((0, 0.0))
     return best
 
-def write_skin(out, name, rig, objects, weights_of, part_of=None):
+def write_skin(out, name, rig, objects, weights_of, part_of=None, extra=()):
     # <name>_skin.txt: its bones by name on the first line; "p Part", then each triangle's corners
     # "v x y z  b0 w0 b1 w1 b2 w2 b3 w3  u v  nx ny nz" in the body mesh's space (weights_of(ob, vertex index) gives
     # the four (bone index, weight) of a corner). A part an object's material each (part_of(material): its name), or
     # the object's name.
-    lines = ["# skin of " + name + ": the body's bones " + " ".join(rig.bones)]
+    # extra: joints of its own the creature hasn't, (name, the bone it hangs on, its place); weighed by their indices
+    # after the creature's; "b Name Parent x y z" lines, in the body mesh's space (src/ModelsBody.cs makes them)
+    lines = ["# skin of " + name + ": the body's bones " + " ".join(list(rig.bones) + [e[0] for e in extra])]
+    for n, up, at in extra:
+        lines.append("b %s %s %.7g %.7g %.7g" % ((n, up) + tuple(rig.to_mesh @ at)))
     count = 0
     for ob in objects:
         me = ob.data

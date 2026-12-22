@@ -10,8 +10,11 @@ param(
     [string]$Previews = (Join-Path $env:TEMP "iov-model-previews"),
     # (only these scripts made again, the rest kept as the last run made them in the Unity project: a full run makes
     # every model, some 10 minutes before a tour could start, 2026-12-13)
-    [string[]]$Only = @()
+    [string[]]$Only = @(),
+    # (how many Blenders at a time: two models take little longer than one)
+    [int]$AtOnce = 2
 )
+$Only = @($Only | ForEach-Object { $_ -split "," } | Where-Object { $_ })
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 $assets = Join-Path $Project "Assets\IoV"
@@ -19,13 +22,22 @@ $editor = Join-Path $Project "Assets\Editor"
 New-Item -ItemType Directory -Force $assets, $editor, $Previews | Out-Null
 Copy-Item (Join-Path $root "unity\IoVBuild.cs"), (Join-Path $root "unity\IoVRender.cs") $editor -Force
 
-foreach ($script in Get-ChildItem $root -Filter *.py | Where-Object { -not $_.Name.StartsWith("_") })
+$todo = @(Get-ChildItem $root -Filter *.py | Where-Object { -not $_.Name.StartsWith("_") } | Where-Object { -not ($Only.Count -gt 0 -and $Only -notcontains $_.BaseName -and (Test-Path (Join-Path $assets "$($_.BaseName).fbx"))) })
+$making = @()
+foreach ($script in $todo)
 {
     $name = $script.BaseName
-    if ($Only.Count -gt 0 -and $Only -notcontains $name -and (Test-Path (Join-Path $assets "$name.fbx"))) { continue }
     # (the last run's files out of the way first: a script that fails must not leave its old model standing in)
-    Remove-Item (Join-Path $Previews "$name.fbx"), (Join-Path $Previews "${name}_looks.txt"), (Join-Path $Previews "${name}_skin.txt"), (Join-Path $Previews "${name}_tex.png"), (Join-Path $Previews "${name}_glow.png"), (Join-Path $Previews "${name}_metal.png"), (Join-Path $Previews "${name}_iconshape.fbx") -ErrorAction SilentlyContinue
-    & $Blender --background --factory-startup --python $script.FullName -- $Previews | Out-Null
+    Remove-Item (Join-Path $Previews "$name.fbx"), (Join-Path $Previews "${name}_looks.txt"), (Join-Path $Previews "${name}_skin.txt"), (Join-Path $Previews "${name}_tex.png"), (Join-Path $Previews "${name}_*_tex.png"), (Join-Path $Previews "${name}_glow.png"), (Join-Path $Previews "${name}_metal.png"), (Join-Path $Previews "${name}_iconshape.fbx") -ErrorAction SilentlyContinue
+    while (@($making | Where-Object { -not $_.HasExited }).Count -ge $AtOnce) { Start-Sleep -Milliseconds 300 }
+    $p = Start-Process $Blender -ArgumentList "--background --factory-startup --python `"$($script.FullName)`" -- `"$Previews`"" -RedirectStandardOutput (Join-Path $Previews "${name}_blender.log") -PassThru -WindowStyle Hidden
+    $null = $p.Handle
+    $making += $p
+}
+$making | ForEach-Object { $_.WaitForExit() }
+foreach ($script in $todo)
+{
+    $name = $script.BaseName
     if (-not (Test-Path (Join-Path $Previews "$name.fbx"))) { throw "Blender made no $name.fbx" }
     Copy-Item (Join-Path $Previews "$name.fbx") $assets -Force
     if (-not (Test-Path (Join-Path $Previews "${name}_looks.txt"))) { throw "Blender wrote no ${name}_looks.txt" }

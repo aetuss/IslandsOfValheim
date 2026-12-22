@@ -45,7 +45,7 @@ namespace IslandsOfValheim
             {
                 if (setting == null && Plugin.Instance != null)
                     setting = Plugin.Instance.Config.Bind("5 - Display", "IsletsFromAfar", true,
-                        new BepInEx.Configuration.ConfigDescription("Our islets' ground loads from as far as their trees do, so from afar they don't stand on the open sea. Off: an islet's ground comes only close up, as before 2.4.0 (a little lighter on a slow computer). The server's setting.",
+                        new BepInEx.Configuration.ConfigDescription("Our islets' ground loads from as far as their trees do, so from afar they don't stand on the open sea. Off: an islet's ground comes only close up, as before 2.4.0 (a little lighter on a slow computer).\n\nNo restart needed: it counts for each islet the next time it loads." + Settings.Server,
                             null, new ConfigurationManagerAttributes { IsAdminOnly = true }));
                 return setting == null || setting.Value;
             }

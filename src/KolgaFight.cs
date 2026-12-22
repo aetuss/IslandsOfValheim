@@ -21,9 +21,9 @@ namespace IslandsOfValheim
         internal const string ColdWave = "IoV_SE_ColdWave";
         internal const string DoneKey = "iovp3kolgadone";   // (the world's: she has drawn back)
         const string PoolPrefix = "iovp3pool";               // + x<x>z<z>: where the whirlpool turns
-        // (the user's numbers: 7500 health, above Hafgufa's 6000 (3000 at two stars); a level-1 creature's health
+        // (above Hafgufa's 25000; 7500 till 2.4.2, too little: BossHealth. A level-1 creature's health
         // is its own, a starred one's twice that)
-        internal const float Health = 7500f;
+        internal const float Health = 30000f;
 
         internal static bool Done { get { return Story.Key(DoneKey); } }
 
@@ -102,6 +102,7 @@ namespace IslandsOfValheim
             }
             catch (System.Exception e) { Plugin.Log.LogWarning("Kólga's colours: " + e); }
             go.AddComponent<KolgaFight>();
+            go.AddComponent<KolgaMaiden>(); // (the maiden on her skull, moving; off by itself if her body isn't ours)
             PrefabManager.Instance.AddPrefab(new CustomPrefab(go, false));
 
             SE_Stats cold = SeafarerGear.Effect(ColdWave, "iov_se_coldwave", false);
@@ -223,7 +224,7 @@ namespace IslandsOfValheim
 
         // On each client, now and then (RanPrice.Update): once Hermóðr has sent you, she comes to you on the open
         // sea, unless she's about already or has drawn back.
-        internal static void Watch(Player player, Ship ship, bool openSea)
+        internal static void Watch(Player player, Transform ship, bool openSea)
         {
             if (!openSea || Done || Time.time < nextCome || ZNetScene.instance == null) return;
             if (!Story.Key(RanPrice.ToldKey) && !devNow) return;
@@ -243,7 +244,7 @@ namespace IslandsOfValheim
         const string ClaimRpc = "IoV_KolgaClaim", GrantRpc = "IoV_KolgaGrant";
         static float claimedUntil; // (the server's: she's been given to someone this long)
         static Player askingFor;
-        static Ship askingShip;
+        static Transform askingShip;
         static float askedAt;
 
         static bool Claim()
@@ -253,7 +254,7 @@ namespace IslandsOfValheim
             return true;
         }
 
-        static void Start(Player player, Ship ship)
+        static void Start(Player player, Transform ship)
         {
             if (Plugin.Instance != null) Plugin.Instance.StartCoroutine(Coming(player, ship));
         }
@@ -289,7 +290,7 @@ namespace IslandsOfValheim
 
         // The sea churning ahead of the ship a while first, then she comes up out of the deep there (2.1.26 had her
         // just there, the user said, near and at once).
-        internal static IEnumerator Coming(Player player, Ship ship)
+        internal static IEnumerator Coming(Player player, Transform ship)
         {
             if (ZoneSystem.instance == null) yield break;
             float water = ZoneSystem.instance.m_waterLevel;
@@ -321,7 +322,7 @@ namespace IslandsOfValheim
             for (int i = 0; i < 3; i++) BossKit.Effect("vfx_WaterImpact_VikingShip", new Vector3(at.x, water, at.z) + ahead * (i * 5f - 5f));
             GameObject go = Object.Instantiate(prefab, at, Quaternion.LookRotation(-ahead));
             Character c = go.GetComponent<Character>();
-            if (c != null) c.SetLevel(1);
+            if (c != null) BossStars.Arrive(c);
             BaseAI ai = go.GetComponent<BaseAI>();
             if (ai != null) ai.Alert();
             MonsterAI mind = go.GetComponent<MonsterAI>();
@@ -337,7 +338,7 @@ namespace IslandsOfValheim
         {
             static void Prefix(WearNTear __instance, ref float damage)
             {
-                if (damage <= 0f || __instance.GetComponent<Ship>() == null || KolgaFight.Near(__instance.transform.position, 120f) == null) return;
+                if (damage <= 0f || KolgaFight.Near(__instance.transform.position, 120f) == null || !Vessel.IsOf(__instance)) return;
                 ZNetView view = __instance.GetComponent<ZNetView>();
                 if (view == null || !view.IsValid()) return;
                 float health = view.GetZDO().GetFloat(ZDOVars.s_health, __instance.m_health);
@@ -512,9 +513,11 @@ namespace IslandsOfValheim
             {
                 seenWave = wave;
                 Vector3 at = zdo.GetVec3(WaveAtKey, transform.position);
+                KolgaMaiden maiden = GetComponent<KolgaMaiden>();
+                if (maiden != null && !Going) maiden.Wave();
                 // over the ship as it is now, on whoever of you is aboard (slowed near to a standstill, a scratch)
-                Ship over = NearestShip(at, 30f);
-                if (!Going) HurtMe(over != null ? over.transform.position : at, OnShip, WaveShare, 0f, Kolga.ColdWave.GetStableHashCode());
+                Transform over = Vessel.Near(at, 30f);
+                if (!Going) HurtMe(over != null ? over.position : at, OnShip, WaveShare, 0f, Kolga.ColdWave.GetStableHashCode());
                 float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : at.y;
                 for (int i = 0; i < 4; i++)
                 {
@@ -543,9 +546,11 @@ namespace IslandsOfValheim
         // The spot frosts over (on the ship: it moves with it), a cold hiss; her head rears; it comes down.
         IEnumerator Strike(Vector3 at)
         {
-            Ship ship = NearestShip(at, 15f);
-            Vector3 local = ship != null ? ship.transform.InverseTransformPoint(at) : at;
-            System.Func<Vector3> spot = () => ship != null ? ship.transform.TransformPoint(local) : at;
+            Transform ship = Vessel.Near(at, 15f);
+            Vector3 local = ship != null ? ship.InverseTransformPoint(at) : at;
+            System.Func<Vector3> spot = () => ship != null ? ship.TransformPoint(local) : at;
+            KolgaMaiden maiden = GetComponent<KolgaMaiden>();
+            if (maiden != null) maiden.Strike(StrikeWarn);
             BossKit.Effect("vfx_prespawn", spot());
             BossKit.Effect("fx_frostcloud", spot());
             BossKit.Effect("sfx_dverger_ice_aoe_start", spot());
@@ -574,8 +579,8 @@ namespace IslandsOfValheim
             // (lighter than the call's, the user asked: three times, eight places)
             for (float t = 0f; t < HoldFor; t += 2.2f)
             {
-                Ship ship = NearestShip(around, 30f);
-                Vector3 c = ship != null ? ship.transform.position : around;
+                Transform ship = Vessel.Near(around, 30f);
+                Vector3 c = ship != null ? ship.position : around;
                 float r = 12f, turn = t * 20f;
                 for (int i = 0; i < 8; i++)
                 {
@@ -592,36 +597,14 @@ namespace IslandsOfValheim
             if (nview == null || !nview.IsValid() || ZNet.instance == null) return;
             long hold = nview.GetZDO().GetLong(HoldKey, 0L);
             if (hold <= 0L || ZNet.instance.GetTime().Ticks > hold) return;
-            Ship ship = Ship.GetLocalShip();
-            if (ship == null || Vector3.Distance(ship.transform.position, nview.GetZDO().GetVec3(HoldAtKey, transform.position)) > 40f) return;
-            ZNetView view = ship.GetComponent<ZNetView>();
-            Rigidbody body = ship.GetComponent<Rigidbody>();
+            Rigidbody body;
+            ZNetView view;
+            Transform ship = Vessel.Local(out body, out view);
+            if (ship == null || Vector3.Distance(ship.position, nview.GetZDO().GetVec3(HoldAtKey, transform.position)) > 40f) return;
             if (view == null || !view.IsValid() || !view.IsOwner() || body == null) return;
             float keep = Mathf.Clamp01(1f - 5f * Time.fixedDeltaTime);
             Vector3 v = body.velocity;
             body.velocity = new Vector3(v.x * keep, v.y, v.z * keep);
-        }
-
-        static readonly List<Ship> ships = new List<Ship>();
-        static float shipsAt = -10f;
-
-        static Ship NearestShip(Vector3 p, float range)
-        {
-            if (Time.time - shipsAt > 2f)
-            {
-                shipsAt = Time.time;
-                ships.Clear();
-                ships.AddRange(Object.FindObjectsByType<Ship>(FindObjectsSortMode.None));
-            }
-            Ship best = null;
-            float closest = range;
-            foreach (Ship s in ships)
-            {
-                if (s == null) continue;
-                float d = Vector3.Distance(s.transform.position, p);
-                if (d < closest) { closest = d; best = s; }
-            }
-            return best;
         }
 
         // ---- the client that runs her ----
@@ -633,29 +616,29 @@ namespace IslandsOfValheim
             if (Going || stage >= 2) { if (!sinking) DrawBack(); return; }
             Character target = Target(80f);
             if (target == null) return;
-            Ship ship = NearestShip(target.transform.position, 12f);
+            Transform ship = Vessel.Near(target.transform.position, 12f);
             if (ship == null) return; // (her sea-strengths are for a ship)
             ZDO zdo = nview.GetZDO();
             if (Time.time >= nextWave)
             {
                 nextWave = Time.time + WaveEvery;
-                zdo.Set(WaveAtKey, ship.transform.position);
+                zdo.Set(WaveAtKey, ship.position);
                 zdo.Set(WaveKey, zdo.GetInt(WaveKey, 0) + 1); // (each on board takes it on their own client: Everywhere)
                 Plugin.Debug("Kólga: a cold wave over the ship");
             }
             if (Time.time >= nextRing && ZNet.instance != null)
             {
                 nextRing = Time.time + RingEvery;
-                zdo.Set(HoldAtKey, ship.transform.position);
+                zdo.Set(HoldAtKey, ship.position);
                 zdo.Set(HoldKey, ZNet.instance.GetTime().Ticks + System.TimeSpan.FromSeconds(HoldFor).Ticks);
                 Plugin.Debug("Kólga: the sea holds the ship");
             }
-            if (Time.time >= nextStrike && Vector3.Distance(transform.position, ship.transform.position) < StrikeFrom)
+            if (Time.time >= nextStrike && Vector3.Distance(transform.position, ship.position) < StrikeFrom)
             {
                 nextStrike = Time.time + (stage >= 1 ? StrikeEveryFierce : StrikeEvery);
                 // (at the one she's after, if on board; else anyone on board)
                 Player aim = target as Player;
-                if (aim == null || Vector3.Distance(aim.transform.position, ship.transform.position) > OnShip) aim = Player.GetClosestPlayer(ship.transform.position, OnShip);
+                if (aim == null || Vector3.Distance(aim.transform.position, ship.position) > OnShip) aim = Player.GetClosestPlayer(ship.position, OnShip);
                 if (aim != null)
                 {
                     zdo.Set(StrikeAtKey, aim.transform.position);
@@ -976,14 +959,14 @@ namespace IslandsOfValheim
         void FixedUpdate()
         {
             if (still) return;
-            Ship ship = Ship.GetLocalShip();
+            Rigidbody body;
+            ZNetView view;
+            Transform ship = Vessel.Local(out body, out view);
             if (ship == null) return;
-            Vector3 off = ship.transform.position - transform.position;
+            Vector3 off = ship.position - transform.position;
             off.y = 0f;
             float d = off.magnitude;
             if (d > PullReach || d < 0.5f) return;
-            ZNetView view = ship.GetComponent<ZNetView>();
-            Rigidbody body = ship.GetComponent<Rigidbody>();
             if (view == null || !view.IsValid() || !view.IsOwner() || body == null) return;
             float k = 1f - d / PullReach;
             Vector3 inward = -off / d;

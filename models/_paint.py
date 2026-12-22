@@ -137,6 +137,11 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, densit
         if o.data.uv_layers.active:
             us = [d.uv for d in o.data.uv_layers.active.data]
             print("IoV unwrap:", o.name, "u %.2f..%.2f v %.2f..%.2f" % (min(u.x for u in us), max(u.x for u in us), min(u.y for u in us), max(u.y for u in us)), "layers", len(o.data.uv_layers))
+    # (a face cut off by itself and smaller than a pixel gets none, and showed as a black speck on Grímr's cheek: it takes
+    # its neighbour's colour, a point in the middle of that one's piece of the picture)
+    specks = sum(_specks(o, size) for o in meshes if o.data.uv_layers.active)
+    if specks:
+        print("IoV specks: %d faces smaller than a pixel take their neighbours' colour" % specks)
     # the picture's empty ground the model's own mean colour, not black (far off the game draws the picture made
     # small, and black between the pieces ran into their colours)
     looks = [m.get("iov_look") for o in meshes for m in o.data.materials if m is not None and m.get("iov_look")]
@@ -180,6 +185,60 @@ def paint(out, name, size=128, up=(0.0, 0.0, 1.0), marks=None, grain=1.0, densit
         _look(os.environ["IOV_LOOK"], name, mats, image, glow, meshes, span)
 
 # ---- the metal map: each part's "iov_metal" baked (bare metal white, rust and the rest black), all four channels ----
+def _specks(o, size):
+    # the pieces of the picture (faces whose corners meet in it) that no pixel's middle lies in
+    me, uvs = o.data, o.data.uv_layers.active.data
+    at = [{me.loops[li].vertex_index: uvs[li].uv.copy() for li in p.loop_indices} for p in me.polygons]
+    def covers(p):
+        c = [uvs[li].uv * size for li in p.loop_indices]
+        lo_x, hi_x, lo_y, hi_y = min(q.x for q in c), max(q.x for q in c), min(q.y for q in c), max(q.y for q in c)
+        if (hi_x - lo_x) * (hi_y - lo_y) > 40.0:
+            return True
+        for ix in range(int(math.floor(lo_x)), int(hi_x) + 1):
+            for iy in range(int(math.floor(lo_y)), int(hi_y) + 1):
+                x_, y_ = ix + 0.5, iy + 0.5
+                side = [(b.x - a.x) * (y_ - a.y) - (b.y - a.y) * (x_ - a.x) for a, b in zip(c, c[1:] + c[:1])]
+                if all(s >= 0 for s in side) or all(s <= 0 for s in side):
+                    return True
+        return False
+    by_edge = {}
+    for p in me.polygons:
+        for k in p.edge_keys:
+            by_edge.setdefault(k, []).append(p.index)
+    root = list(range(len(me.polygons)))
+    def find(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+    for k, fs in by_edge.items():
+        for q in fs[1:]:
+            if all((at[q][v] - at[fs[0]][v]).length * size < 0.05 for v in k):
+                root[find(q)] = find(fs[0])
+    seen = set(find(p.index) for p in me.polygons if covers(p))
+    bare = [p.index for p in me.polygons if find(p.index) not in seen]
+    colour_at, left = {}, bare
+    while left:
+        later = []
+        for i in left:
+            p = me.polygons[i]
+            for q in (q for k in p.edge_keys for q in by_edge[k] if q != i and me.polygons[q].material_index == p.material_index):
+                if q in colour_at:
+                    colour_at[i] = colour_at[q]
+                elif find(q) in seen:
+                    c = list(at[q].values())
+                    colour_at[i] = sum(c[1:], c[0]) / len(c)
+                if i in colour_at:
+                    break
+            else:
+                later.append(i)
+        if len(later) == len(left):
+            break
+        left = later
+    for i, c in colour_at.items():
+        for li in me.polygons[i].loop_indices:
+            uvs[li].uv = c
+    return len(colour_at)
 def _metal_map(out, name, sc, mats, size):
     import numpy as np
     baked = bpy.data.images.new("iov_metal_bake", size, size, alpha=False, float_buffer=True)

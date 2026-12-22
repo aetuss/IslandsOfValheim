@@ -54,8 +54,11 @@ namespace IslandsOfValheim
             ZoneSystem zones = ZoneSystem.instance;
             EnvMan env = EnvMan.instance;
             if (player == null || zones == null || env == null || ZNet.instance == null || calling || player.IsDead()) return;
-            Ship ship = Ship.GetLocalShip();
-            bool openSea = OpenSea(ship);
+            Rigidbody afloat;
+            ZNetView itsView;
+            Transform ship = Vessel.Local(out afloat, out itsView); // (ValheimRAFT's boats too)
+            bool openSea = OpenSea(ship, afloat);
+            SeasonsCompat.Tell(player);
             // step 3: Kólga, once Hermóðr has sent you; and where she went down, the whirlpool (and its page)
             Kolga.Watch(player, ship, openSea && !calling);
             Pool(player);
@@ -64,7 +67,7 @@ namespace IslandsOfValheim
             if (!devNow && env.GetDay() <= HomeDay(zones, env)) return;
             if (!openSea) return;
             devNow = false;
-            StartCoroutine(Call(player, ship));
+            StartCoroutine(Call(player, ship, afloat, itsView));
         }
 
         // ---- step 3's end: the whirlpool ----
@@ -146,13 +149,20 @@ namespace IslandsOfValheim
             return today;
         }
 
+        // The tale's next step is out at sea, for this player: her call, her coming, or the way down where she went.
+        internal static bool WaitsAtSea(Player player)
+        {
+            if (player == null || ZoneSystem.instance == null || EnvMan.instance == null || Chosen) return false;
+            if (Story.Key(ToldKey)) return true;
+            return Story.Key(ValhallaPeople.DoneKey) && !player.HaveSeenTutorial(CallSeenKey) && EnvMan.instance.GetDay() > HomeDay(ZoneSystem.instance, EnvMan.instance);
+        }
+
         // Under way on the open sea: deep water all about, the ship moving.
-        static bool OpenSea(Ship ship)
+        static bool OpenSea(Transform ship, Rigidbody body)
         {
             if (ship == null || WorldGenerator.instance == null) return false;
-            Rigidbody body = ship.GetComponent<Rigidbody>();
             if (body == null || new Vector2(body.velocity.x, body.velocity.z).magnitude < 2f) return false;
-            Vector3 p = ship.transform.position;
+            Vector3 p = ship.position;
             float water = ZoneSystem.instance.m_waterLevel;
             if (WorldGenerator.instance.GetBiome(p) != Heightmap.Biome.Ocean) return false;
             for (int i = 0; i < 8; i++)
@@ -195,7 +205,8 @@ namespace IslandsOfValheim
         const float FoamEvery = 1.4f, FoamPoints = 10;
         static readonly string[] KolgaCall = { "$iov_p3_kolga1", "$iov_p3_kolga2", "$iov_p3_kolga3" };
 
-        Ship heldShip;
+        Rigidbody heldShip;
+        ZNetView heldView;
         float holdUntil;
 
         internal static SpiritHuman.Look KolgaLook()
@@ -207,13 +218,13 @@ namespace IslandsOfValheim
             return new SpiritHuman.Look { Model = 1, Hair = "Hair28", Chest = "ArmorDress1" };
         }
 
-        IEnumerator Call(Player player, Ship ship)
+        IEnumerator Call(Player player, Transform ship, Rigidbody afloat, ZNetView itsView)
         {
             calling = true;
             Story.Set(CalledKey);
             Plugin.Log.LogInfo("Rán's price: Kólga calls at sea (the Brim ship is held from now)");
             float water = ZoneSystem.instance.m_waterLevel;
-            Bounds b = ValhallaGifts.ShipBounds(ship);
+            Bounds b = Vessel.Size(ship);
             // off her bow on the right, a little ahead: where the one at the helm looks
             Vector3 local = new Vector3(b.extents.x + 4.5f, 0f, b.center.z + b.extents.z + 2.5f);
             Vector3 at = ship.transform.TransformPoint(local);
@@ -224,7 +235,8 @@ namespace IslandsOfValheim
             if (her != null) her.Fade(0f); // (and up out of the sea she comes into sight slowly: 2.1.12's popped in)
             BossKit.Effect("vfx_WaterImpact_Karve", new Vector3(at.x, water, at.z));
             // the sea round the ship holds it (its owner's client does: FixedUpdate)
-            heldShip = ship;
+            heldShip = afloat;
+            heldView = itsView;
             holdUntil = Time.time + Rise + Hold;
             float ring = Mathf.Max(b.extents.z, b.extents.x) + 3f, nextFoam = 0.4f;
             int said = 0, steps = 0;
@@ -294,6 +306,7 @@ namespace IslandsOfValheim
             }
             if (her != null) Destroy(her.gameObject);
             heldShip = null;
+            heldView = null;
             if (player != null && player == Player.m_localPlayer)
             {
                 player.SetSeenTutorial(CallSeenKey);
@@ -631,8 +644,8 @@ namespace IslandsOfValheim
         void FixedUpdate()
         {
             if (heldShip == null || Time.time > holdUntil) return;
-            ZNetView view = heldShip.GetComponent<ZNetView>();
-            Rigidbody body = heldShip.GetComponent<Rigidbody>();
+            ZNetView view = heldView;
+            Rigidbody body = heldShip;
             if (view == null || !view.IsValid() || !view.IsOwner() || body == null) return;
             float keep = Mathf.Clamp01(1f - 5f * Time.fixedDeltaTime);
             Vector3 v = body.velocity;
@@ -722,7 +735,7 @@ namespace IslandsOfValheim
                     Kolga.ClearPool();
                     if (player != null) RemoveSeen(player, KolgaBase + World);
                     Kolga.devNow = true;
-                    if (player != null && Ship.GetLocalShip() != null && Plugin.Instance != null) { Kolga.devNow = false; Plugin.Instance.StartCoroutine(Kolga.Coming(player, Ship.GetLocalShip())); context.AddString("Kólga comes, ahead of your ship."); }
+                    if (player != null && Vessel.Local() != null && Plugin.Instance != null) { Kolga.devNow = false; Plugin.Instance.StartCoroutine(Kolga.Coming(player, Vessel.Local())); context.AddString("Kólga comes, ahead of your ship."); }
                     else context.AddString("Kólga comes the next moment you're under way on the open sea.");
                     return;
                 case "pool":

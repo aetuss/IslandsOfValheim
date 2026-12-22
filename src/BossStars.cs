@@ -1,0 +1,98 @@
+using System.Collections.Generic;
+using HarmonyLib;
+using UnityEngine;
+
+namespace IslandsOfValheim
+{
+    // The tale's bosses have no stars (2.4.3), as none of the game's own has: their health is their health. Till 2.4.2 all
+    // but Kólga came with one or two, which only stood in for health and harder blows; a mod that makes a star worth
+    // something else (Star Level System: a third more health, not twice) made them weaker or stronger than they were
+    // meant. What their stars gave their blows they keep (GetLevelDamageFactor), so the fights hit as they did.
+    // One saved in a world by an older version still has its stars: it lays them down as it's next loaded, as hurt as it was.
+    class BossStars : MonoBehaviour
+    {
+        // the level each came at till 2.4.2
+        static readonly Dictionary<string, int> were = new Dictionary<string, int>
+        {
+            { Story.Ketill, 2 }, { Story.Grimr, 2 }, { Story.OrmrBoss, 3 }, { Story.Hafdis, 2 }, { RanNet.Hafgufa, 2 }, { Kolga.Prefab, 1 },
+        };
+        const string LaidKey = "IoV_NoStars";
+
+        internal static int Were(string prefab)
+        {
+            int level;
+            return were.TryGetValue(prefab, out level) ? level : 1;
+        }
+
+        // One just brought into the world by us.
+        internal static void Arrive(Character boss)
+        {
+            boss.SetLevel(1);
+            ZNetView view = boss.GetComponent<ZNetView>();
+            if (view != null && view.IsValid()) view.GetZDO().Set(LaidKey, true);
+        }
+
+        ZNetView view;
+        Character body;
+        bool saved;
+
+        void Awake()
+        {
+            view = GetComponent<ZNetView>();
+            body = GetComponent<Character>();
+            saved = ZNetView.m_useInitZDO; // (true while the game brings back something saved or another client's)
+            if (!saved && view != null && view.IsValid() && view.IsOwner()) view.GetZDO().Set(LaidKey, true);
+        }
+
+        // The look their stars gave them (the game dresses a starred creature: Ketill and Grímr stood a tenth taller) stays.
+        static readonly System.Reflection.MethodInfo dress = AccessTools.Method(typeof(LevelEffects), "SetupLevelVisualization");
+        void Start()
+        {
+            int was = Were(Utils.GetPrefabName(gameObject));
+            if (dress == null || body == null || was < 2 || body.GetLevel() > 1) return; // (with stars of another mod's the game has dressed it already)
+            foreach (LevelEffects of in GetComponentsInChildren<LevelEffects>(true)) dress.Invoke(of, new object[] { was });
+        }
+
+        void Update()
+        {
+            if (!saved || view == null || body == null || !view.IsValid()) { enabled = false; return; }
+            ZDO zdo = view.GetZDO();
+            if (zdo.GetBool(LaidKey, false)) { enabled = false; return; }
+            if (!view.IsOwner()) return; // (whoever runs it does it)
+            int was = Were(Utils.GetPrefabName(gameObject)), level = body.GetLevel();
+            if (was > 1 && level >= was && !body.IsDead())
+            {
+                float left = body.GetHealthPercentage();
+                body.SetLevel(level - was + 1);
+                body.SetHealth(body.GetMaxHealth() * left);
+                Plugin.Log.LogInfo(name + ": saved by an older version with its stars; now without, " + Mathf.RoundToInt(left * 100f) + "% of " + body.GetMaxHealth().ToString("F0") + " health left");
+            }
+            zdo.Set(LaidKey, true);
+            enabled = false;
+        }
+
+        // StoryBossDamage: every blow of theirs, on whomever it lands (dealt on the client that runs the boss).
+        [HarmonyPatch(typeof(Character), "Damage")]
+        static class HarderPatch
+        {
+            static void Prefix(HitData hit)
+            {
+                float times = BossHealth.Harder;
+                if (hit == null || Mathf.Approximately(times, 1f)) return;
+                Character from = hit.GetAttacker();
+                if (from != null && from.IsBoss() && from.GetComponent<BossStars>() != null) hit.m_damage.Modify(times);
+            }
+        }
+
+        // Its blows as hard as its stars made them (the game: half as much again a star).
+        [HarmonyPatch(typeof(Attack), "GetLevelDamageFactor")]
+        static class BlowPatch
+        {
+            static void Postfix(Humanoid ___m_character, ref float __result)
+            {
+                if (___m_character == null || !___m_character.IsBoss() || ___m_character.GetComponent<BossStars>() == null) return;
+                __result += 0.5f * (Were(Utils.GetPrefabName(___m_character.gameObject)) - 1);
+            }
+        }
+    }
+}

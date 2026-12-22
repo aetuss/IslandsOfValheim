@@ -269,8 +269,7 @@ namespace IslandsOfValheim
                 tier.Count = config.Bind("1 - World generation", tier.Name + "Islets", tier.DefaultCount,
                     new ConfigDescription("How many " + tier.Name + "-level islets the game tries to place, " +
                         (int)tier.MinDistance + "-" + (int)tier.MaxDistance + " m from the world centre (in a vanilla-sized world; " +
-                        "Expand World Size moves the rings with its world radius)." + tier.Note + " 0 turns them off. " +
-                        "Only used when a world's locations are generated (a new world, or the genloc command). Needs a restart.",
+                        "Expand World Size moves the rings with its world radius)." + tier.Note + " 0 turns them off." + Settings.NewPlaces + Settings.Restart,
                         new AcceptableValueRange<int>(0, 200)));
         }
 

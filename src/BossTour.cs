@@ -20,7 +20,7 @@ namespace IslandsOfValheim
     static class BossTour
     {
         static System.Action<string> note;
-        static string into;
+        static string into, pre = "";
         static Camera cam;
 
         internal static IEnumerator Run(string dir, System.Action<string> notes, string only)
@@ -29,7 +29,9 @@ namespace IslandsOfValheim
             note = notes;
             string[] words = only.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
             string ours = words.Length > 1 ? words[1] : Story.Ketill, theirs = words.Length > 2 ? words[2] : "Draugr_Elite";
-            bool sea = words.Length > 3 && words[3] == "sea"; // (a sea beast: in deep water, the cameras as far off as it is big)
+            bool sea = System.Array.IndexOf(words, "sea") > 2; // (a sea beast: in deep water, the cameras as far off as it is big)
+            bool quick = System.Array.IndexOf(words, "quick") > 2; // (only standing, close, by day and night: a look at a face takes a minute, not five)
+            pre = quick ? ours.Replace("IoV_", "") + "_" : "";
             float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : 30f;
             Player player = Player.m_localPlayer;
             if (player == null || ZNetScene.instance == null || player.IsDead()) { note("no player (or he is dead)"); yield break; }
@@ -104,6 +106,7 @@ namespace IslandsOfValheim
             List<string> seen = new List<string>();
             foreach (AnimationClip clip in a.runtimeAnimatorController.animationClips)
             {
+                if (quick) break;
                 if (clip == null || seen.Contains(clip.name) || clip.name.StartsWith("Bow")) continue; // (the bow's: an archer's, not his)
                 seen.Add(clip.name);
                 float[] at = clip.isLooping ? new[] { 0f, 0.5f } : new[] { 0.3f, 0.5f, 0.7f };
@@ -164,7 +167,8 @@ namespace IslandsOfValheim
                     yield return Shoot("close_" + when + "_left", c + (left * 5.5f + f * 0.8f + Vector3.up * 0.4f) * k, c, Zoom(tall * 1.15f, 5.6f * k));
                     if (hand != null) yield return Shoot("close_" + when + "_sword", hand.position + (f * 3.2f - left * 1.6f + Vector3.up * 0.6f) * k, hand.position + f * 0.4f, Zoom(2.2f * k, 3.6f * k));
                 }
-                foreach (float d in sea ? new[] { 15f, 40f, 120f } : new[] { 3f, 10f, 30f })
+                yield return Faces(boss, when, k, sea);
+                foreach (float d in quick ? new[] { sea ? 40f : 10f } : sea ? new[] { 15f, 40f, 120f } : new[] { 3f, 10f, 30f })
                     foreach (int back in new[] { 0, 1 })
                     {
                         Vector3 eye;
@@ -174,6 +178,7 @@ namespace IslandsOfValheim
             }
             Day(0.5f);
             yield return Wait(2f);
+            if (quick) { Undo(player, stood, turned, keys, made, ownFov); yield return Wait(1f); yield break; }
 
             // 3) ours killed: how it falls and lies
             Character body = boss.GetComponent<Character>();
@@ -220,6 +225,66 @@ namespace IslandsOfValheim
             yield return Wait(1f);
             Undo(player, stood, turned, keys, made, ownFov);
             yield return Wait(3f);
+        }
+
+        // Its face close, from before and from either side a little; for Kólga also her maiden: whole, her face, and her arm
+        // through a blow (2026-12-22, the faces and beards made again)
+        static IEnumerator Faces(GameObject boss, string when, float k, bool sea)
+        {
+            Transform maiden = KetillBoss.Bone(boss.transform, "IoV_Chest"), hers = KetillBoss.Bone(boss.transform, "IoV_Head");
+            Vector3 f = Facing(boss, Vector3.forward), left = -Vector3.Cross(Vector3.up, f);
+            if (maiden != null && hers != null)
+            {
+                foreach (float a in new[] { 0f, 40f, -40f, 90f, 180f })
+                {
+                    Vector3 way = Quaternion.Euler(0f, a, 0f) * f, c = maiden.position + Vector3.up * 0.3f;
+                    yield return Shoot("maiden_" + when + "_" + (int)a, c + way * 9f + Vector3.up * 0.6f, c, Zoom(4.6f, 9f));
+                }
+                yield return Shoot("maiden_" + when + "_face", hers.position + f * 4f + Vector3.up * 0.4f, hers.position + Vector3.up * 0.35f, Zoom(1.5f, 4f));
+                yield return Shoot("maiden_" + when + "_face_left", hers.position + (f * 3f + left * 2.6f) + Vector3.up * 0.4f, hers.position + Vector3.up * 0.35f, Zoom(1.5f, 4f));
+                KolgaMaiden m = boss.GetComponent<KolgaMaiden>();
+                if (m != null && when == "day")
+                {
+                    m.Strike(3.2f);
+                    for (int i = 0; i < 5; i++) yield return Shoot("maiden_blow_" + i, maiden.position + Quaternion.Euler(0f, -40f, 0f) * f * 10f + Vector3.up, maiden.position, Zoom(6.5f, 10f));
+                }
+                yield break;
+            }
+            Transform head = KetillBoss.Bone(boss.transform, "Head") ?? KetillBoss.Bone(boss.transform, "head");
+            if (head == null || sea) yield break;
+            // (the middle of its own Face part as it stands: the head's bone is at the neck, and stooped it is elsewhere)
+            Vector3 at;
+            if (!PartAt(boss, "_Face", out at)) at = head.position;
+            Vector3 looks = at - head.position;
+            looks.y = 0f;
+            looks = looks.sqrMagnitude > 0.0004f ? looks.normalized : f;
+            foreach (float a in new[] { 0f, 35f, -35f, 80f })
+            {
+                Vector3 way = Quaternion.Euler(0f, a, 0f) * looks;
+                yield return Shoot("face_" + when + "_" + (int)a, at + way * 2.6f * k - Vector3.up * 0.15f * k, at - Vector3.up * 0.08f * k, Zoom(0.95f * k, 2.6f * k));
+            }
+        }
+
+        static bool PartAt(GameObject go, string named, out Vector3 at)
+        {
+            at = Vector3.zero;
+            foreach (SkinnedMeshRenderer r in go.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                if (r.sharedMesh == null || !r.sharedMesh.name.StartsWith("IoV_skin")) continue;
+                Mesh baked = new Mesh();
+                r.BakeMesh(baked, true);
+                Vector3[] v = baked.vertices;
+                Material[] mats = r.sharedMaterials;
+                int n = 0;
+                for (int s = 0; s < baked.subMeshCount && s < mats.Length; s++)
+                    if (mats[s] != null && mats[s].name.Contains(named))
+                        foreach (int i in baked.GetIndices(s)) { at += v[i]; n++; }
+                Object.Destroy(baked);
+                if (n == 0) continue;
+                at = r.transform.localToWorldMatrix.MultiplyPoint3x4(at / n);
+                return true;
+            }
+            return false;
         }
 
         static void Undo(Player player, Vector3 stood, Quaternion turned, List<string> keys, List<GameObject> made, float fov)
@@ -446,7 +511,7 @@ namespace IslandsOfValheim
             cam.fieldOfView = fov;
             cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from));
             yield return Wait(0.35f);
-            ScreenCapture.CaptureScreenshot(Path.Combine(into, name + ".png"));
+            ScreenCapture.CaptureScreenshot(Path.Combine(into, pre + name + ".png"));
             yield return Wait(0.35f);
         }
 

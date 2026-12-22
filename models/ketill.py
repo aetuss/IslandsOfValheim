@@ -183,25 +183,29 @@ for v in body.vertices:
 
 # the face: hard planes (models/_face.py; Fable's sixth review: a teal mask): a drowned captain's, a heavy brow over
 # deep sockets, a broken nose, cheekbones over sunk cheeks
-from _face import shape_face, split_faces, beard, beard_marks, lock
+from _face import shape_face, split_faces, lock, brows, lids, full_beard, moustache
 _bm = bmesh.new()
 _bm.from_mesh(body)
 for _cuts in (1, 1):
     bmesh.ops.subdivide_edges(_bm, edges=[e for e in _bm.edges if all(v.co.y > 2.1 and v.co.z < 0.02 and abs(v.co.x) < 0.12 for v in e.verts)], cuts=_cuts, use_grid_fill=True, smooth=0.0)
     bmesh.ops.triangulate(_bm, faces=[f_ for f_ in _bm.faces if len(f_.verts) > 3])
+bmesh.ops.subdivide_edges(_bm, edges=[e for e in _bm.edges if all(2.185 < v.co.y < 2.315 and v.co.z < -0.04 and abs(v.co.x) < 0.045 for v in e.verts)], cuts=1, use_grid_fill=True, smooth=0.0)  # (the nose finer: on two rows of points it was a box)
+bmesh.ops.triangulate(_bm, faces=[f_ for f_ in _bm.faces if len(f_.verts) > 3])
 _bm.to_mesh(body)
 _bm.free()
 FACE_H = 0.27
 EYE_Y = 2.289
 EYE_C = V((0.0, EYE_Y, min(v.co.z for v in body.vertices if abs(v.co.x) < 0.02 and abs(v.co.y - EYE_Y) < 0.025)))
 shape_face([v.co for v in body.vertices if v.co.y > 2.0], EYE_C, FACE_H, (0, 0, -1), (0, 1, 0),
-           dict(brow=0.055, socket=0.05, nose=0.11, nose_w=0.075, cheek=0.028, hollow=0.035, chin=0.02, mouth=0.014, nose_len=0.27))
+           dict(brow=0.06, socket=0.06, nose=0.115, nose_w=0.075, cheek=0.034, hollow=0.04, chin=0.02, mouth=0.014, nose_len=0.27,
+                eye_u=0.157, frown=0.10, taper=0.7, wing=0.026, fold=0.016, lip=0.012, bag=0.014))
 body.update()
 # his materials (Fable's boss method: saturation at most 0.4, values 0.15-0.75, one accent hue: the amber shard's
 # alone; the family's sea-grey, iron, rope and leather; the Brim knot band). A part a material each, in the skin.
 MAT = {
     "Skin": material("IoV_KetillSkin", (0.50, 0.52, 0.42), 0.85),           # grey-green, drowned
-    "Beard": material("IoV_KetillBeardFur", (0.36, 0.33, 0.27), 1.0),
+    "Beard": material("IoV_KetillBeardFur", (0.29, 0.275, 0.235), 1.0),  # (the concept's, near black; its lighter locks a part of their own)
+    "BeardLight": material("IoV_KetillBeardLightFur", (0.44, 0.415, 0.35), 1.0),
     "Tunic": material("IoV_KetillTunicWool", (0.24, 0.33, 0.30), 0.95),     # the sea-green tunic
     "Trousers": material("IoV_KetillTrousersWool", (0.31, 0.32, 0.29), 0.95),
     "Boots": material("IoV_KetillBootsLeather", (0.36, 0.29, 0.22), 0.85),
@@ -493,31 +497,37 @@ def tree_of(objs):
 worn = tree_of([ob, mantle, hood])  # (him as dressed: what goes over the mantle sits on it)
 
 # ---- the eyes: dead-pale, both dimly lit, deep under the brow ----
-eyes = []
+EYE_X = 0.0425
+def surf_z(x, y):
+    hit = tree.ray_cast(V((x, y, -1.5)), V((0, 0, 1)), 2.0)
+    return hit[0].z if hit[0] is not None else -0.14
+eyes, eyelids = [], []
 for s in (-1, 1):
-    hit = tree.ray_cast(V((s * 0.045, EYE_Y, -1.5)), V((0, 0, 1)), 2.0)
+    hit = tree.ray_cast(V((s * EYE_X, EYE_Y, -1.5)), V((0, 0, 1)), 2.0)
     zf = hit[0].z if hit[0] is not None else -0.14
     e = bmesh.new()
     bmesh.ops.create_icosphere(e, subdivisions=1, radius=0.016)
     bmesh.ops.scale(e, vec=(1.0, 0.65, 0.55), verts=e.verts)
-    bmesh.ops.translate(e, vec=(s * 0.045, EYE_Y, zf + 0.003), verts=e.verts)
+    bmesh.ops.translate(e, vec=(s * EYE_X, EYE_Y, zf + 0.002), verts=e.verts)
     eyes.append(e)
+    # (heavy lids, their outer corners up: a hard stare; without them his eyes were two white dots)
+    eyelids.append(lids(V((s * EYE_X, EYE_Y, zf + 0.002)), (0.0165, 0.0115, 0.0098), s * 0.22, -1, upper=0.18, lower=-0.5, grow=1.2))
 EYE_Z = zf
 part("Eyes", "Eyes", merge(eyes), lambda p: {idx["Head"]: 1.0})
+part("Lids", "Face", merge(eyelids), lambda p: {idx["Head"]: 1.0})
 
-# ---- the beard: nine overlapping locks from his jaw, the top an inverted U round his mouth, a moustache of two
-# drooping locks, two locks of kelp in it (models/_face.py; one smooth shell read as a black block, Fable) ----
-locks_, beard_paths = beard(V((0.0, 0.0, 0.0)), around, lambda y, a: outer(y, a, 0.0), n=9, angle=1.0, mouth_y=2.185, side_y=2.26,
-                            mouth_half=0.3, length=0.2, rnd=rnd, depth=0.55, curl_in=0.3, lie=0.012)
-for s in (-1, 1):
-    pts = [around(2.215, s * 0.05, outer(2.215, s * 0.05) + 0.008), around(2.2, s * 0.25, outer(2.2, s * 0.25) + 0.01),
-           around(2.165, s * 0.42, outer(2.165, s * 0.42) + 0.012), around(2.125, s * 0.47, outer(2.125, s * 0.47) + 0.014)]
-    locks_.append(lock(pts, [0.011, 0.015, 0.011, 0.006], lambda p: V((p.x, 0.0, p.z)), depth=0.6))
-    beard_paths.append(pts)
-kelp = [locks_.pop(6)]  # (one lock of kelp, off the middle: two at his sides framed the beard in green)
-part("Beard", "Beard", merge(locks_), lambda p: {idx["Head"]: 1.0})
+# ---- the beard: three layers of tapering locks lying on his jaw, falling to a ragged point on his chest, a moustache
+# over his mouth, his brows of the same hair, one lock of kelp in it (models/_face.py; made again 2026-12-22, the user:
+# nine planks from ear to ear, cut off level, were a barrel) ----
+b_dark, b_light = full_beard(lambda y, a: around(y, a, outer(y, a, 0.0)), clear, -1, angle=0.98, mouth_y=2.170, side_y=2.245, mouth_half=0.3,
+                             chin_y=2.142, length=0.20, rnd=rnd, width=0.0150, tight=0.46, forward=0.022)
+kelp = [b_dark.pop(9)]
+b_dark += moustache(lambda y, a: around(y, a, outer(y, a, 0.0)), clear, 2.204, (0.04, 0.40), 0.055, 0.0085, rnd)
+b_dark += brows(surf_z, -1, EYE_X, EYE_Y, 0.027, 0.0125, 0.014, 0.0080, rnd)
+part("Beard", "Beard", merge(b_dark), lambda p: {idx["Head"]: 1.0})
+part("BeardLight", "BeardLight", merge(b_light), lambda p: {idx["Head"]: 1.0})
 part("Kelp", "Kelp", merge(kelp), lambda p: {idx["Head"]: 1.0})
-beard_front = beard_paths[4]
+
 # ---- the shoulder plate: one, the left (+x), rusted and barnacled, no spikes: a curved shell over the deltoid, a
 # second lame under it ----
 sh = J["LeftArm"]
@@ -831,7 +841,7 @@ o_ = bpy.data.objects.get("Face")
 if o_ is not None:
     for p_ in o_.data.polygons:
         p_.use_smooth = False
-for nm_ in ("Beard", "Kelp"):
+for nm_ in ("Beard", "BeardLight", "Kelp", "Lids"):
     o_ = bpy.data.objects.get(nm_)
     if o_ is not None:
         for p_ in o_.data.polygons:
@@ -841,16 +851,14 @@ def fz(x, y):
     return hit[0].z if hit[0] is not None else -0.14
 marks = []
 marks.append(patch((0.0, EYE_Y + 0.03, fz(0.0, EYE_Y + 0.03)), 0.03, (0.58, 0.60, 0.50), 0.55, part="Face"))  # (the brow's plane lit)
-marks.append(stroke([(0.0, EYE_Y - 0.005, fz(0.0, EYE_Y - 0.005)), (0.003, EYE_Y - 0.06, fz(0.003, EYE_Y - 0.06))], 0.011, (0.60, 0.62, 0.52), part="Face", depth=0.1, outline=False))
 marks.append(patch((0.0, EYE_Y - 0.085, fz(0.0, EYE_Y - 0.085)), 0.015, (0.24, 0.26, 0.21), 0.8, part="Face"))
 for s in (1, -1):
     side_name = "Left" if s > 0 else "Right"
     # the eyes: deep sockets, a small pale glow in them (half the first: big white squares, Fable's fifth review); a
     # dark brow line over each, a shadow by the nose
     # (the face at its own density, models/_face.py: a dark socket band, a lid line, cheekbones lit over sunk cheeks)
-    marks.append(patch((s * 0.045, EYE_Y, fz(s * 0.045, EYE_Y)), 0.026, (0.20, 0.22, 0.19), 0.85, part="Face"))
-    marks.append(stroke([(s * 0.025, EYE_Y + 0.013, fz(s * 0.025, EYE_Y + 0.013)), (s * 0.065, EYE_Y + 0.011, fz(s * 0.065, EYE_Y + 0.011))], 0.006, (0.12, 0.13, 0.11), part="Face", depth=0.1, outline=False))
-    marks.append(patch((s * 0.07, EYE_Y - 0.035, fz(s * 0.07, EYE_Y - 0.035)), 0.018, (0.58, 0.60, 0.50), 0.55, part="Face"))
+    marks.append(patch((s * EYE_X, EYE_Y, fz(s * EYE_X, EYE_Y)), 0.030, (0.27, 0.28, 0.24), 0.6, part="Face"))  # (softer: his lids and brows are shapes now)
+    marks.append(patch((s * 0.07, EYE_Y - 0.035, fz(s * 0.07, EYE_Y - 0.035)), 0.030, (0.54, 0.56, 0.46), 0.30, part="Face"))
     marks.append(patch((s * 0.06, EYE_Y - 0.085, fz(s * 0.06, EYE_Y - 0.085)), 0.022, (0.32, 0.34, 0.28), 0.65, part="Face"))
     # dark creases at the joints, light on the top planes (the shoulders')
     marks.append(patch(tuple(J[side_name + "ForeArm"]), 0.07, (0.16, 0.20, 0.18), 0.5, part="Tunic"))
@@ -867,7 +875,8 @@ for s in (1, -1):
         c = a.lerp(b, t)
         marks.append(stroke([tuple(c + (u * math.cos(math.tau * i / 16) + w * math.sin(math.tau * i / 16)) * 0.12) for i in range(17)], 0.03, (0.18, 0.14, 0.11), part="Bracers", depth=0.08))
 # the beard's locks: a light ridge down each, dark gaps between (no black mouth stroke: let his lower lip show)
-marks += beard_marks(beard_paths, stroke, "Beard", (0.42, 0.39, 0.32), (0.28, 0.26, 0.21), None, 0.008)  # (softer again: in the game it was a grille, Fable's seventh review)# the boots: two rope wraps at the ankle, a crease, the turned-down cuff's leather darker (not stripes up the shin)
+# (the beard unpainted: strokes on it were a grille in the game; its locks are its picture now)
+# the boots: two rope wraps at the ankle, a crease, the turned-down cuff's leather darker (not stripes up the shin)
 for lo in (0.12,):
     marks.append(band((0, 1, 0), lo, lo + 0.03, (0.46, 0.40, 0.29), part="Boots"))  # (one rope, dull: two pale ones were a trainer's stripes)
 marks.append(band((0, 1, 0), -0.1, 0.045, (0.17, 0.13, 0.10), part="Boots"))  # (the sole)
@@ -909,7 +918,7 @@ marks.append(band((0, 1, 0), belt_lo + 0.012, belt_lo + 0.024, (0.40, 0.33, 0.25
 marks.append(band((0, 1, 0), belt_hi - 0.024, belt_hi - 0.012, (0.40, 0.33, 0.25), part="Belt"))
 # the tabs' hems
 marks.append(band((0, 1, 0), 0.76, 0.84, (0.14, 0.20, 0.17), 0.8, part="Tabs"))
-paint(out, "ketill", 256, up=(0.0, 1.0, 0.0), marks=marks, grain=0.8, density=86.0 / 300.0, grains={"Mantle": 0.35}, grain_cap=(0.06, 0.025), densities={"Face": 2.5})  # (to 512: the game's import scales any other size to a power of two, blurring its texels)
+paint(out, "ketill", 256, up=(0.0, 1.0, 0.0), marks=marks, grain=0.8, density=81.0 / 300.0, grains={"Mantle": 0.35, "Beard": 0.2, "Face": 0.5}, grain_cap=(0.06, 0.025), densities={"Face": 2.5, "Lids": 2.0})  # (to 512: the game's import scales any other size to a power of two, blurring its texels)
 if preview:
     shots("ketill_tex_", VIEWS, colour="TEXTURE")
     shots("ketill_texclose_", (("0front", (0.0, 2.0, -5.0)), ("1three", (-3.0, 2.3, -3.5)), ("2back", (2.0, 2.1, 4.0))), colour="TEXTURE", scale=1.1, target=(0.0, 1.9, 0.0))
