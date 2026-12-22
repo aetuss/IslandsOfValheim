@@ -207,6 +207,7 @@ namespace IslandsOfValheim
             if (only.StartsWith("models")) { yield return ModelTour.Run(dir, Note, only);Note("done"); Quit(); yield break; }
             if (only == "islets") { yield return IsletFarTour.Run(dir, Note); Note("done"); Quit(); yield break; }
             if (only.StartsWith("stutter")) { yield return StutterTour.Run(dir, Note, only); Note("done"); Quit(); yield break; }
+            if (only == "storyblows") { yield return BossHealthTour.Blows(Note); Note("done"); Quit(); yield break; }
             if (only == "storyhealth") { yield return BossHealthTour.Run(Note); Note("done"); Quit(); yield break; }
             if (only == "music") { yield return MusicTour.Run(Note); Note("done"); Quit(); yield break; }
             if (only == "navprobe") { yield return StoryRun.NavProbe(dir, Note); Note("done"); Quit(); yield break; }
