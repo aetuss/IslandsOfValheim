@@ -65,6 +65,9 @@ namespace IslandsOfValheim
 
         // How many of the things the game strews stand between two distances from a place (whoever runs the world knows all
         // of them, loaded or not).
+        // (AnyLand, development: also what other lands' waters are strewn with, their m_biome not the ocean: the tale's
+        // places can stand by them, and the count that knew only the ocean's found none, with the rule or without it)
+        internal static bool AnyLand;
         internal static int Strewn(Vector3 p, float from, float to, List<string> names = null)
         {
             if (ZDOMan.instance == null || ZoneSystem.instance == null) return 0;
@@ -72,7 +75,7 @@ namespace IslandsOfValheim
             {
                 strewn = new HashSet<int>();
                 foreach (ZoneSystem.ZoneVegetation v in ZoneSystem.instance.m_vegetation)
-                    if (v != null && v.m_prefab != null && (v.m_biome & Heightmap.Biome.Ocean) != 0) strewn.Add(v.m_prefab.name.GetStableHashCode());
+                    if (v != null && v.m_prefab != null && ((v.m_biome & Heightmap.Biome.Ocean) != 0 || AnyLand && v.m_minAltitude < 0f)) strewn.Add(v.m_prefab.name.GetStableHashCode());
                 strewn.Add("Leviathan".GetStableHashCode());
             }
             List<ZDO> there = new List<ZDO>();
