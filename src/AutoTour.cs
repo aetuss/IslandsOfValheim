@@ -161,6 +161,8 @@ namespace IslandsOfValheim
                 menu.Method("OnWorldNew").GetValue();
                 yield return Wait(2f);
                 Traverse.Create(menu.Field("m_newWorldName").GetValue()).Property("text").SetValue(world);
+                // (worlds named iovseed...: all of one seed, to compare one thing with and without in the same sea)
+                if (world.StartsWith("iovseed")) Traverse.Create(menu.Field("m_newWorldSeed").GetValue()).Property("text").SetValue("iovclear1");
                 menu.Method("OnNewWorldDone", new object[] { true }).GetValue();
                 yield return Wait(3f);
             }
@@ -189,7 +191,7 @@ namespace IslandsOfValheim
             if (only == "story2") { yield return StoryRun.Part2(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "story3") { yield return StoryRun.Part3(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "names") { yield return NameWidths(Note); Note("done"); Quit(); yield break; }
-            if (only == "clearsea" || only == "clearsea off") { StoryClear.Off = only.EndsWith("off"); yield return StoryRun.ClearRun(dir, Note); Note("done"); Quit(); yield break; }
+            if (only == "clearsea" || only == "clearsea off") { StoryClear.AnyLand = true; StoryClear.Off = only.EndsWith("off"); yield return StoryRun.ClearRun(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "farlands" || only == "farlands old")
             {
                 yield return new WaitForSeconds(75f);
