@@ -1063,7 +1063,10 @@ namespace IslandsOfValheim
             report.Clear();
             for (float t = 0f; Me != null && Me.InIntro() && t < 120f; t += 1f) yield return Wait(1f);
             Me.SetGodMode(true);
-            yield return Wait(5f);
+            Fly(true);
+            yield return ToValhalla();
+            note("in Valhalla " + ValhallaSky.Here + ", known pages " + Me.GetKnownTexts().Count);
+            yield return TalkTo(Speaker(ValhallaSpeaker.Saevar));
             foreach (string map in new[] { RanNet.Map, SpiritsIslet.Map, Story.Map2 })
             {
                 System.Func<string> state = () =>
@@ -1712,7 +1715,7 @@ namespace IslandsOfValheim
             Me.UseItem(Me.GetInventory(), item, false);
             yield return Wait(3f);
             Check("reading " + map + " marks the map", Pins() > pins, pins + " -> " + Pins() + " pins");
-            Check(map + " used up once read", !Story.Has(Me, map) && Story.MapRead(Me, map));
+            Check(map + " used up once read", !Story.Has(Me, map) && Story.MapRead(Me, map), "in the bag " + Story.Has(Me, map) + ", read " + Story.MapRead(Me, map) + ", things " + Me.GetInventory().NrOfItems() + ", character " + Me.GetPlayerName() + ", pages known " + Me.GetKnownTexts().Count);
             Close();
         }
 
