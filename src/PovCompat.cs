@@ -168,6 +168,22 @@ namespace IslandsOfValheim
             try
             {
                 System.Reflection.MethodInfo leave = creatures.GetMethod("LeaveAlone", new[] { typeof(string), typeof(string) });
+                // (a server's Off comes to a player after this, with its other settings: then left alone from there on, and
+                // their own health back. Its On can't undo what a player's own Off has told the mod: F1 says it wants a restart.
+                // Fable's review)
+                if (bosses != null && leave != null)
+                    bosses.SettingChanged += (s, e) =>
+                    {
+                        if (bosses.Value || BaseShare(Story.Ketill) == 1f) return;
+                        try
+                        {
+                            foreach (string prefab in Bosses) leave.Invoke(null, new object[] { prefab, Owner });
+                            present = 0;
+                            BossHealth.Apply();
+                            Plugin.Log.LogInfo("Path of Valheiman: our bosses left alone from now on (PathOfValheimanBosses is off)");
+                        }
+                        catch (Exception x) { Plugin.Log.LogWarning("Path of Valheiman couldn't be told to leave our bosses alone: " + (x.InnerException ?? x).Message); }
+                    };
                 System.Reflection.MethodInfo setLoot = loot != null && rules != null ? loot.GetMethod("SetCreatureLoot", new[] { typeof(string), rules }) : null;
                 int left = 0, looted = 0;
                 List<string> all = new List<string>(Bosses);

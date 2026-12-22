@@ -408,7 +408,10 @@ namespace IslandsOfValheim
         static Vector3 Flat(Vector3 stood, Vector3 fwd)
         {
             float water = ZoneSystem.instance != null ? ZoneSystem.instance.m_waterLevel : 30f;
-            foreach (float d in new[] { 9f, 13f, 17f, 6f })
+            // (and nothing standing there: by the start's stones and among trees they filled the pictures, 2026-12-22)
+            int solid = LayerMask.GetMask("static_solid", "Default", "piece", "Default_small");
+            foreach (float open in new[] { 9f, 6f, 0f })
+            foreach (float d in open > 0f ? new[] { 13f, 20f, 28f, 36f, 45f, 55f } : new[] { 9f, 13f, 17f, 6f })
                 for (int k = 0; k < 12; k++)
                 {
                     Vector3 c = stood + Quaternion.Euler(0f, k * 30f, 0f) * fwd * d;
@@ -420,7 +423,8 @@ namespace IslandsOfValheim
                         lo = Mathf.Min(lo, y);
                         hi = Mathf.Max(hi, y);
                     }
-                    if (lo > water + 0.5f && hi - lo < 0.5f) { c.y = Ground(c, stood.y); note("the stage: " + d + " m off at " + k * 30 + " degrees, its ground within " + (hi - lo).ToString("F2") + " m"); return c; }
+                    if (open > 0f && Physics.CheckSphere(new Vector3(c.x, hi + open + 0.8f, c.z), open, solid, QueryTriggerInteraction.Ignore)) continue;
+                    if (lo > water + 0.5f && hi - lo < (open > 0f ? 0.8f : 0.5f)) { c.y = Ground(c, stood.y); note("the stage: " + d + " m off at " + k * 30 + " degrees, its ground within " + (hi - lo).ToString("F2") + " m"); return c; }
                 }
             note("no level ground found: the stage ahead");
             Vector3 s = stood + fwd * 9f;

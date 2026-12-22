@@ -752,7 +752,7 @@ def brow_z(x, y):
     h_ = head_bvh.ray_cast(V((x, y, HC.z + 0.3)), V((0.0, 0.0, -1.0)), 1.0)
     return h_[0].z if h_[0] is not None else HC.z + RZ
 MAT["Brows"] = material("IoV_KolgaMaidenBrows", (0.50, 0.55, 0.62), 0.8, 0.0)  # (shapes: painted, they were two blue pencil lines)
-mparts["MaidenBrows"] = ("Brows", merge(brows(brow_z, 1, EYE_X + 0.001, EYE_Y, 0.0200, 0.0150, 0.0065, 0.0036, random.Random(11), n=2)))
+mparts["MaidenBrows"] = ("Brows", merge(brows(brow_z, 1, EYE_X + 0.001, EYE_Y, 0.0200, 0.0150, 0.0065, 0.0040, random.Random(11), n=0)))
 # her hair: a cap over the back and top of her head, the hairline above her brow, over her ears; locks combed back
 # over her crown and down her back, and locks from round the back of her head, each in waves, clear of her
 # shoulders, their ends lifted back and out to her left as if the wind took them (the first hung straight: planks)

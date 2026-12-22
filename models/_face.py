@@ -175,7 +175,7 @@ def brows(surf, front, eye_x, eye_y, half, lift, slope, thick, rnd, n=3):
             return V((x, y, surf(x, y) + front * off))
         out.append(lock([at(-0.04, -thick * 0.2), at(0.12, thick * 0.12), at(0.36, thick * 0.18), at(0.62, thick * 0.14), at(0.84, thick * 0.05), at(1.08, 0.0)],
                         [thick * 0.45, thick * 0.95, thick, thick * 0.8, thick * 0.5, thick * 0.06], lambda p: V((0.0, 0.0, front)), depth=0.8, sides=6))
-        for k in range(n):
+        for k in range(n):  # (n 0: one clean lock; where tufts lie in one another their shade is baked black)
             t = 0.02 + 0.62 * k / max(1.0, n - 1.0)
             ln = 0.34 * rnd.uniform(0.9, 1.2)
             out.append(lock([at(t, thick * 0.1), at(t + ln * 0.5, thick * 0.62, thick * 0.2), at(t + ln, thick * 0.35, thick * rnd.uniform(0.35, 0.8))],

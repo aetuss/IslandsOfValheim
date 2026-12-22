@@ -426,7 +426,7 @@ b_dark, b_light = full_beard(lambda y, a: around(y, a, outer(y, a)), clear, 1, a
                              chin_y=2.140, length=0.29, rnd=rnd, width=0.0118, tight=0.42, forward=0.020,
                              layers=((21, 0.80, 1.0, 0.002, 1.40), (22, 0.45, 0.80, 0.005, 1.25), (23, 0.0, 0.52, 0.007, 1.05)))
 b_dark += moustache(lambda y, a: around(y, a, outer(y, a)), clear, 2.2035, (0.03, 0.62), 0.062, 0.0098, rnd, strands=5)
-b_light += brows(surf_z, 1, EYE_X, EYE_Y, 0.027, 0.0165, 0.006, 0.0085, rnd)
+b_light += brows(surf_z, 1, EYE_X, EYE_Y, 0.027, 0.0170, 0.006, 0.0088, rnd, n=0)
 part("Beard", "Beard", merge(b_dark), lambda p: only("Head"))
 part("BeardLight", "BeardLight", merge(b_light), lambda p: only("Head"))# ---- the chain and the shard: the third fragment, a dark crystal, dimly violet, on his chest ----
 chest_y = 1.47  # (below the beard's end and under the rope: at 1.56 the rope crossed it, the user saw it badly)
@@ -464,15 +464,15 @@ GLOW_AT = shard_at
 dressed = tree_of_bones(TORSO | {"LeftShoulder", "RightShoulder", "LeftArm", "RightArm"})
 tufts = []
 tuft_at = []
-for row, (y, ln) in enumerate(((2.0, 0.16), (1.94, 0.13), (1.88, 0.10))):
+for row, (y, ln) in enumerate(((1.975, 0.15), (1.93, 0.13), (1.88, 0.10))):  # (lying out over his shoulders: standing up, they came out through his hood as he bent his head)
     count = 15 - 3 * row
     for k in range(count):
         a = 0.35 + (math.pi + 0.75 - 0.35) * (k + 0.5 * (row % 2)) / count  # (from his right front, round behind, to behind his left ear)
         if row > 0 and a > math.pi + 0.3:
             continue  # (the lower rows only over his right shoulder and back)
-        base = around(y, a, min(outer(y, a, -0.05, t=dressed, miss=0.14), 0.4) - 0.01, -0.05)
+        base = around(y, a, min(outer(y, a, -0.05, t=dressed, miss=0.14), 0.4) + (0.045 if row == 0 else 0.0) - 0.01, -0.05)
         out_ = V((math.sin(a), 0.0, math.cos(a)))
-        d = (out_ * 0.85 + V((0, 0.25 + 0.2 * rnd.random(), 0)) + V((rnd.uniform(-0.2, 0.2), 0, rnd.uniform(-0.2, 0.2)))).normalized()
+        d = (out_ * 0.85 + V((0, (-0.12 if row == 0 else 0.12) + 0.14 * rnd.random(), 0)) + V((rnd.uniform(-0.2, 0.2), 0, rnd.uniform(-0.2, 0.2)))).normalized()
         L = ln * rnd.uniform(0.6, 0.9)  # (short and broad, wet fur: long and thin they were spikes)
         tb = bmesh.new()
         side_ = out_.cross(V((0, 1, 0))).normalized()
@@ -772,7 +772,7 @@ for s in (-1, 1):
     marks.append(patch((s * 0.058, EYE_Y - 0.064, fz(s * 0.058, EYE_Y - 0.064)), 0.022, (0.36, 0.33, 0.32), 0.45, part=F))
 marks.append(patch((0.0, EYE_Y + 0.032, fz(0.0, EYE_Y + 0.032)), 0.045, (0.55, 0.52, 0.49), 0.35, part=F))
 marks.append(patch((0.0, EYE_Y - 0.080, fz(0.0, EYE_Y - 0.080)), 0.011, (0.30, 0.27, 0.26), 0.45, part=F))
-marks.append(stroke([(-0.024, EYE_Y - 0.1005, fz(-0.024, EYE_Y - 0.1005)), (0.0, EYE_Y - 0.0985, fz(0.0, EYE_Y - 0.0985)), (0.024, EYE_Y - 0.1005, fz(0.024, EYE_Y - 0.1005))], 0.0035, (0.25, 0.22, 0.21), part=F, depth=0.03, outline=False, min_texels=0.8))
+# (the line of his mouth from its shape alone: painted, it was a black slot)
 # the beard's locks: a light ridge down each, dark between
 # light on the top planes (his shoulders, the hood's crown), so the dark masses part in shade
 for s in (-1, 1):

@@ -39,7 +39,7 @@ namespace IslandsOfValheim
             static void Postfix() { Apply(); }
         }
 
-        static void Apply()
+        internal static void Apply()
         {
             if (times == null) return;
             foreach (string name in Bosses)

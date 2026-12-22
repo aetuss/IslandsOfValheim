@@ -26,7 +26,8 @@ namespace IslandsOfValheim
             foreach (Story.Keeper k in Story.Keepers) yield return One(k.Prefab, k.Level);
             yield return One(RanNet.Hafgufa, 1);
             yield return One(Kolga.Prefab, 1);
-            yield return Older();
+            yield return Older(false);
+            yield return Older(true);
             // what the game's own of the same places come to beside them (their blows must not be of another world)
             foreach (string p in new[] { "Draugr_Elite", "JotunWarrior", "Fenring_Cultist", "FallenValkyrie", "BonemawSerpent", "SeekerBrute", "Bonemass", "SeekerQueen", "Fader" }) yield return One(p, 1);
             BepInEx.Configuration.ConfigEntry<float> times;
@@ -84,7 +85,7 @@ namespace IslandsOfValheim
         }
 
         // One saved by 2.4.2: Grímr at one star, half his health gone, brought back by the game out of the world.
-        static IEnumerator Older()
+        static IEnumerator Older(bool whole)
         {
             Player player = Player.m_localPlayer;
             GameObject go = Object.Instantiate(ZNetScene.instance.GetPrefab(Story.Grimr), player.transform.position + player.transform.forward * 15f + Vector3.up, Quaternion.identity);
@@ -96,6 +97,7 @@ namespace IslandsOfValheim
             zdo.Set("IoV_NoStars", false);
             yield return new WaitForSeconds(1f); // (whatever another mod does to it as it's set up, done)
             c.SetHealth(c.GetMaxHealth() * 0.4f);
+            if (whole) { zdo.Set(ZDOVars.s_maxHealth, 3000f); zdo.Set(ZDOVars.s_health, 3000f); } // (as 2.4.2 wrote it, healed again)
             note("an older version's Grímr put away: level " + zdo.GetInt(ZDOVars.s_level, 1) + ", " + zdo.GetFloat(ZDOVars.s_health, -1f).ToString("F0") + " of " + zdo.GetFloat(ZDOVars.s_maxHealth, -1f).ToString("F0"));
             HarmonyLib.Traverse.Create(ZNetScene.instance).Field("m_instances").GetValue<System.Collections.Generic.Dictionary<ZDO, ZNetView>>().Remove(zdo);
             go.GetComponent<ZNetView>().ResetZDO();
@@ -108,7 +110,7 @@ namespace IslandsOfValheim
                 if (back == null) continue;
                 yield return new WaitForSeconds(3f);
                 c = back.GetComponent<Character>();
-                note("an older version's Grímr, a star and two fifths of his health, brought back: level " + c.GetLevel() + ", " + c.GetHealth().ToString("F0") + " of " + c.GetMaxHealth().ToString("F0"));
+                note("an older version's Grímr, a star and " + (whole ? "healed whole" : "two fifths of his health") + ", brought back: level " + c.GetLevel() + ", " + c.GetHealth().ToString("F0") + " of " + c.GetMaxHealth().ToString("F0"));
                 back.ClaimOwnership();
                 ZNetScene.instance.Destroy(back.gameObject);
                 yield break;
