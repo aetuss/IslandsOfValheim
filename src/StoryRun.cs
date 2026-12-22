@@ -339,6 +339,8 @@ namespace IslandsOfValheim
                 Check("the beast rises", beast != null);
                 yield return Shot("27_the_net");
                 foreach (RanKnot k in knots)
+                {
+                    if (k != null) { Hop(k.transform.position + Vector3.up * 4f); yield return Wait(2.5f); } // (beside each: too far off, nobody runs it and the blows went nowhere)
                     for (int h = 0; h < 8 && k != null; h++)
                     {
                         Destructible d = k.GetComponent<Destructible>();
@@ -350,6 +352,7 @@ namespace IslandsOfValheim
                         d.Damage(hit);
                         yield return Wait(0.4f);
                     }
+                }
                 yield return Wait(1.5f);
                 Check("the knots broken", Object.FindObjectsOfType<RanKnot>().Length == 0);
                 beast = Find("IoV_Hafgufa");
@@ -1149,6 +1152,14 @@ namespace IslandsOfValheim
                         Vector3 q = p + new Vector3(Mathf.Cos(b), 0f, Mathf.Sin(b)) * 90f;
                         deep = WorldGenerator.instance.GetHeight(q.x, q.z) < water - 14f;
                     }
+                    // (and on ahead, the way the ship's pushed: by the Plains' very edge the game itself took it for the Plains, and
+                    // Kólga, who calls at sea only, never called: 2026-12-22)
+                    for (int k = 0; k <= 12 && deep; k++)
+                        for (int j = -1; j <= 1 && deep; j++)
+                        {
+                            Vector3 q = p + new Vector3(j * 70f, 0f, k * 20f);
+                            deep = WorldGenerator.instance.GetBiome(q) == Heightmap.Biome.Ocean && WorldGenerator.instance.GetHeight(q.x, q.z) < water - 12f;
+                        }
                     if (!deep) continue;
                     bool clear = true;
                     foreach (ZoneSystem.LocationInstance l in ZoneSystem.instance.GetLocationList())
