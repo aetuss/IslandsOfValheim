@@ -116,6 +116,55 @@ namespace IslandsOfValheim
             }
         }
 
+        // ("ring": what Valhalla's duellists come to at each step of the world, by the game's bosses beaten; and a blow of 50
+        // of each kind's, as DuelDamage and Path of Valheiman make it: only those of a duel, not the hall's or the ally's.)
+        internal static IEnumerator Ring(System.Action<string> toNote)
+        {
+            note = toNote;
+            Player player = Player.m_localPlayer;
+            if (player == null) { note("no player"); yield break; }
+            player.SetGodMode(true);
+            yield return new WaitForSeconds(4f);
+            string[] keys = { "defeated_eikthyr", "defeated_gdking", "defeated_bonemass", "defeated_dragon", "defeated_goblinking", "defeated_queen", "defeated_fader" };
+            BepInEx.Configuration.ConfigEntry<float> health, harder;
+            Plugin.Instance.Config.TryGetEntry("3 - Gameplay", "DuelHealth", out health);
+            Plugin.Instance.Config.TryGetEntry("3 - Gameplay", "DuelDamage", out harder);
+            for (int tier = 0; tier <= 7; tier++)
+            {
+                if (tier > 0) ZoneSystem.instance.SetGlobalKey(keys[tier - 1]);
+                yield return new WaitForSeconds(0.5f);
+                float h = ValhallaDuel.HealthAt(ValhallaDuel.Tier());
+                note("step " + ValhallaDuel.Tier() + ": first " + h.ToString("F0") + ", second " + (h * 0.7f).ToString("F0") + " each, Starkaðr " + (h * 2.5f).ToString("F0") + ", Hafdís " + (h * 3f).ToString("F0") +
+                    "; Path of Valheiman: health x" + PovCompat.Ring(tier, true).ToString("F3") + ", blows x" + PovCompat.Ring(tier, false).ToString("F3"));
+            }
+            health.Value = 2f;
+            note("DuelHealth at 2: the first " + ValhallaDuel.HealthAt(7).ToString("F0"));
+            health.Value = 1f;
+            foreach (float times in new[] { 1f, 2f, 0.5f, 1f })
+            {
+                harder.Value = times;
+                string line = "DuelDamage " + times + ": 50 becomes";
+                foreach (string who in new[] { EinherjarFighter.PrefabName, EinherjarFighter.ChampionPrefab, EinherjarFighter.HafdisPrefab, EinherjarFighter.AllyPrefab, EinherjarFighter.BattlePrefab, "Troll" })
+                {
+                    GameObject go = Object.Instantiate(ZNetScene.instance.GetPrefab(who), player.transform.position + player.transform.forward * 12f + Vector3.up, Quaternion.identity);
+                    BaseAI ai = go.GetComponent<BaseAI>();
+                    if (ai != null) ai.enabled = false;
+                    yield return null;
+                    HitData hit = new HitData();
+                    hit.m_damage.m_damage = 50f;
+                    hit.m_point = player.GetCenterPoint();
+                    hit.SetAttacker(go.GetComponent<Character>());
+                    player.Damage(hit);
+                    line += " " + who.Replace("IoV_", "") + " " + hit.m_damage.m_damage.ToString("F1");
+                    ZNetScene.instance.Destroy(go);
+                    yield return new WaitForSeconds(0.2f);
+                }
+                note(line);
+            }
+            harder.Value = 1f;
+            player.SetGodMode(false);
+        }
+
         // One saved by 2.4.2: Grímr at one star, half his health gone, brought back by the game out of the world.
         static IEnumerator Older(bool whole)
         {

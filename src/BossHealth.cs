@@ -16,7 +16,9 @@ namespace IslandsOfValheim
     // sets an unhurt creature's health up again (Character.Awake).
     static class BossHealth
     {
-        static ConfigEntry<float> times, harder;
+        static ConfigEntry<float> times, harder, duelTimes, duelHarder;
+        internal static float DuelTimes { get { return duelTimes != null ? duelTimes.Value : 1f; } }
+        internal static float DuelHarder { get { return duelHarder != null ? duelHarder.Value : 1f; } }
         internal static float Harder { get { return harder != null ? harder.Value : 1f; } }
         static readonly Dictionary<string, float> own = new Dictionary<string, float>(); // as registered, before the setting
 
@@ -30,6 +32,13 @@ namespace IslandsOfValheim
             times.SettingChanged += (s, e) => Apply();
             harder = config.Bind("3 - Gameplay", "StoryBossDamage", 1f,
                 new ConfigDescription("How hard the tale's bosses (Ketill, Grímr, Ormr, Hafdís, Hafgufa, Kólga) hit, times this: 2 is twice as hard, 0.5 half. What other mods add to a boss's blows goes on top of it.\n\nTakes effect at once, also in a fight under way." + Settings.Server,
+                    new AcceptableValueRange<float>(0.1f, 10f), adminOnly));
+            // (Valhalla's ring as the tale's bosses, the user's, 2026-12-22)
+            duelTimes = config.Bind("3 - Gameplay", "DuelHealth", 1f,
+                new ConfigDescription("The health of those you duel in Valhalla's ring (the einherjar, Starkaðr, Hafdís), times this: 2 is twice as much, 0.5 half. They grow with the strongest of the game's bosses beaten in the world; this goes on top of it.\n\nNo restart needed: it counts from the next bout on." + Settings.Server,
+                    new AcceptableValueRange<float>(0.25f, 20f), adminOnly));
+            duelHarder = config.Bind("3 - Gameplay", "DuelDamage", 1f,
+                new ConfigDescription("How hard those you duel in Valhalla's ring (the einherjar, Starkaðr, Hafdís) hit, times this: 2 is twice as hard, 0.5 half." + Settings.Now + Settings.Server,
                     new AcceptableValueRange<float>(0.1f, 10f), adminOnly));
         }
 

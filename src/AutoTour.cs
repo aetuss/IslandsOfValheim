@@ -191,7 +191,7 @@ namespace IslandsOfValheim
             if (only == "story2") { yield return StoryRun.Part2(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "story3") { yield return StoryRun.Part3(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "names") { yield return NameWidths(Note); Note("done"); Quit(); yield break; }
-            if (only == "clearsea" || only == "clearsea off") { StoryClear.AnyLand = true; StoryClear.Off = only.EndsWith("off"); yield return StoryRun.ClearRun(dir, Note); Note("done"); Quit(); yield break; }
+            if (only == "clearsea" || only == "clearsea off") { StoryClear.Off = only.EndsWith("off"); yield return StoryRun.ClearRun(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "farlands" || only == "farlands old")
             {
                 yield return new WaitForSeconds(75f);
@@ -211,6 +211,8 @@ namespace IslandsOfValheim
             if (only.StartsWith("stutter")) { yield return StutterTour.Run(dir, Note, only); Note("done"); Quit(); yield break; }
             if (only == "trim" || only == "trim back") { yield return TrimTour.Run(dir, Note, only == "trim back"); Note("done"); Quit(); yield break; }
             if (only == "farlook" || only == "farlook off") { IsletTrim.Off = only.EndsWith("off"); yield return IsletFarTour.Quick(dir, Note); Note("done"); Quit(); yield break; }
+            if (only == "landfights") { yield return BossEndTour.Run(dir, Note); Note("done"); Quit(); yield break; }
+            if (only == "ring") { yield return BossHealthTour.Ring(Note); Note("done"); Quit(); yield break; }
             if (only == "templates") { Note("parts written: " + TemplatePrint.Write(System.IO.Path.Combine(dir, "templates.txt"))); Note("done"); Quit(); yield break; }
             if (only == "storyblows") { yield return BossHealthTour.Blows(Note); Note("done"); Quit(); yield break; }
             if (only == "storyhealth") { yield return BossHealthTour.Run(Note); Note("done"); Quit(); yield break; }

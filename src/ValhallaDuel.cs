@@ -1267,7 +1267,19 @@ namespace IslandsOfValheim
             new[] { "Battleaxe" }, new[] { "Battleaxe" }, new[] { "Battleaxe" }, new[] { "Battleaxe" }, new[] { "BattleaxeCrystal", "Battleaxe" },
             new[] { "BattleaxeCrystal", "Battleaxe" }, new[] { "THSwordKrom", "BattleaxeCrystal" }, new[] { "THSwordSlayer", "THSwordKrom", "BattleaxeCrystal" },
         };
-        internal static readonly float[] Health = { 120f, 180f, 260f, 400f, 600f, 850f, 1200f, 1700f };
+        internal static readonly float[] Health = { 120f, 180f, 260f, 400f, 600f, 850f, 1200f, 1700f }; // (Starkaðr's at your side: ChampionOath)
+        // The ring's own (2.4.3, the user's: raised as the tale's bosses were; Starkaðr had 4250 at the last, Hafdís 3740
+        // where in the tale she has 18000). The first alone this much, the two of the second bout 0.7 of it each, Starkaðr 2.5
+        // times, Hafdís 3 (she yields with a fifth of it left).
+        static readonly float[] RingHealth = { 300f, 450f, 650f, 1000f, 1500f, 2100f, 3000f, 4000f };
+
+        internal static float HealthAt(int tier)
+        {
+            return RingHealth[Mathf.Clamp(tier, 0, RingHealth.Length - 1)] * BossHealth.DuelTimes * PovCompat.Ring(tier, true);
+        }
+
+        // How much harder their blows are than their weapons'.
+        internal static float Harder() { return BossHealth.DuelHarder * PovCompat.Ring(Tier(), false); }
         // Hafdís's: spears, and round shields (the sea serpent's scales once the world has them)
         static readonly string[][] Spears =
         {
@@ -1298,7 +1310,7 @@ namespace IslandsOfValheim
                 Vector3 at = centre + away * In;
                 Later(at, () =>
                 {
-                    Character her = Fighter(EinherjarFighter.HafdisPrefab, at, player, tier, Health[tier] * 2.2f, 1, Pick(Spears, tier), Pick(RoundShields, tier), "Hair20", "", "CapeFeather",
+                    Character her = Fighter(EinherjarFighter.HafdisPrefab, at, player, tier, HealthAt(tier) * 3f, 1, Pick(Spears, tier), Pick(RoundShields, tier), "Hair20", "", "CapeFeather",
                         new[] { "", "ArmorCarapaceChest", "ArmorCarapaceLegs" });
                     EinherjarFighter f = her != null ? her.GetComponent<EinherjarFighter>() : null;
                     if (f != null) { f.hafdis = true; f.echoPierce = 25f + 12f * tier; f.waiting = waitingForYou; }
@@ -1312,7 +1324,7 @@ namespace IslandsOfValheim
                 Vector3 at = centre + away * In;
                 Later(at, () =>
                 {
-                    Character one = Fighter(PrefabName(false), at, player, tier, Health[tier], 0, Pick(Swords, tier), Pick(Shields, tier), "Hair5", "Beard3", Capes[tier]);
+                    Character one = Fighter(PrefabName(false), at, player, tier, HealthAt(tier), 0, Pick(Swords, tier), Pick(Shields, tier), "Hair5", "Beard3", Capes[tier]);
                     EinherjarFighter f = one != null ? one.GetComponent<EinherjarFighter>() : null;
                     if (f != null) f.QuickerSoon(1f, 1.2f); // (alone against you: not so long between his blows)
                 });
@@ -1321,15 +1333,15 @@ namespace IslandsOfValheim
             {
                 Vector3 side = Vector3.Cross(Vector3.up, away);
                 Vector3 one = centre + away * In + side * 2.2f, other = centre + away * In - side * 2.2f;
-                Later(one, () => Fighter(PrefabName(false), one, player, tier, Health[tier] * 0.7f, 0, Pick(Axes, tier), Pick(Shields, tier), "Hair9", "Beard7", Capes[tier]));
-                Later(other, () => Fighter(PrefabName(false), other, player, tier, Health[tier] * 0.7f, 1, Pick(Polearms, tier), "", "Hair14", "", Capes[tier]));
+                Later(one, () => Fighter(PrefabName(false), one, player, tier, HealthAt(tier) * 0.7f, 0, Pick(Axes, tier), Pick(Shields, tier), "Hair9", "Beard7", Capes[tier]));
+                Later(other, () => Fighter(PrefabName(false), other, player, tier, HealthAt(tier) * 0.7f, 1, Pick(Polearms, tier), "", "Hair14", "", Capes[tier]));
             }
             else
             {
                 Vector3 at = centre + away * In;
                 Later(at, () =>
                 {
-                    Character champion = Fighter(PrefabName(true), at, player, Mathf.Max(tier, 6), Health[tier] * 2.5f, 0, Pick(Great, tier), "", "Hair8", "Beard10", "CapeWolf");
+                    Character champion = Fighter(PrefabName(true), at, player, Mathf.Max(tier, 6), HealthAt(tier) * 2.5f, 0, Pick(Great, tier), "", "Hair8", "Beard10", "CapeWolf");
                     EinherjarFighter f = champion != null ? champion.GetComponent<EinherjarFighter>() : null;
                     if (f != null) f.slamDamage = 25f + 18f * tier;
                 });
