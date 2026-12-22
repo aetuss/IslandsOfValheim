@@ -216,6 +216,7 @@ namespace IslandsOfValheim
             if (only == "brimship") { yield return BrimShipTour.Run(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "usercheck") { yield return StoryRun.UserCheck(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "story2b") { yield return StoryRun.Part2(dir, Note, true); Note("done"); Quit(); yield break; }
+            if (only == "maps") { yield return StoryRun.MapsRun(dir, Note); Note("done"); Quit(); yield break; }
             if (only == "templates") { Note("parts written: " + TemplatePrint.Write(System.IO.Path.Combine(dir, "templates.txt"))); Note("done"); Quit(); yield break; }
             if (only == "storyblows") { yield return BossHealthTour.Blows(Note); Note("done"); Quit(); yield break; }
             if (only == "storyhealth") { yield return BossHealthTour.Run(Note); Note("done"); Quit(); yield break; }

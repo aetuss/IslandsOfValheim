@@ -1054,6 +1054,39 @@ namespace IslandsOfValheim
             Finish();
         }
 
+        // (development, "maps") Each of the tale's later maps given and read: what's in the bag and on the map before and after.
+        internal static IEnumerator MapsRun(string into, System.Action<string> notes)
+        {
+            dir = into;
+            note = notes;
+            passed = failed = 0;
+            report.Clear();
+            for (float t = 0f; Me != null && Me.InIntro() && t < 120f; t += 1f) yield return Wait(1f);
+            Me.SetGodMode(true);
+            yield return Wait(5f);
+            foreach (string map in new[] { RanNet.Map, SpiritsIslet.Map, Story.Map2 })
+            {
+                System.Func<string> state = () =>
+                {
+                    int n = 0;
+                    foreach (ItemDrop.ItemData i in Me.GetInventory().GetAllItems()) if (i.m_dropPrefab != null && i.m_dropPrefab.name == map) n += i.m_stack;
+                    return n + " in the bag, read " + Story.MapRead(Me, map) + ", " + Pins() + " pins, " + Me.GetInventory().NrOfItems() + " things, " + Me.GetInventory().GetEmptySlots() + " free";
+                };
+                note(map + " at first: " + state());
+                Story.Give(Me, map);
+                yield return Wait(1f);
+                note("   given: " + state());
+                ItemDrop.ItemData item = Story.Item(Me, map);
+                if (item == null) { note("   none to read"); continue; }
+                Me.UseItem(Me.GetInventory(), item, false);
+                for (int i = 0; i < 6; i++) { yield return Wait(i < 2 ? 0.25f : 1f); note("   read, a moment on: " + state()); }
+                Check(map + " used up once read", !Story.Has(Me, map) && Story.MapRead(Me, map));
+                Close();
+                yield return Wait(4f);
+            }
+            Finish();
+        }
+
         // (development, "usercheck") The very commands the owner is given to look at 2.4.3 with, typed into the console as they'd
         // be, in the world whose tale is played out: each must do what they're told it does.
         internal static IEnumerator UserCheck(string into, System.Action<string> notes)
