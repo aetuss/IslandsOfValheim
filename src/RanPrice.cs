@@ -917,7 +917,7 @@ namespace IslandsOfValheim
         // either. So it's only ever on its round, the round measured on the ground as it is there.)
         void Sails()
         {
-            if (!routed && !noRoute)
+            if (!routed && !noRoute && !measuring)
             {
                 if (!RanPrice.Gave) return;
                 // (a few seconds first, for the ground round it to load: just come into the village, the zones
@@ -937,16 +937,18 @@ namespace IslandsOfValheim
                 return;
             }
             // (measured again while some of the ground round it wasn't there to measure: further off than its zones)
-            // (a few times only: each is thousands of looks at the ground)
-            if (guessed > 0 && reRoutes < 3 && Time.time >= reRoute) { reRoutes++; reRoute = Time.time + 20f; Route(); if (!routed) return; }
+            // (a few times only: each is thousands of looks at the sea)
+            if (guessed > 0 && reRoutes < 3 && Time.time >= reRoute) { reRoutes++; reRoute = Time.time + 20f; Route(); }
             double now = ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time;
             if (devPhase >= 0f) now = devPhase + Time.time - devSince;
-            float a = start + (float)(now * Speed / round % (Mathf.PI * 2.0));
-            Vector3 r = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-            Vector3 at = centre + r * round;
+            Look(now);
+            if (held) lag += Speed * Time.deltaTime; // (something in its way: it lies to, and goes on from there)
+            Vector3 way;
+            Vector3 at = On(now * Speed - lag, out way);
             at.y = pier.y + 0.12f * Mathf.Sin(Time.time * 0.9f); // (a little rise and fall under way)
-            Vector3 heading = new Vector3(-r.z, 0f, r.x);
-            Quaternion want = Quaternion.LookRotation(heading) * Quaternion.Inverse(Quaternion.LookRotation(bow));
+            Quaternion want = Quaternion.LookRotation(way) * Quaternion.Inverse(Quaternion.LookRotation(bow));
+            // (onto a round measured anew: across to it, not in a leap)
+            if (!firstSail && crossing) { at = Vector3.MoveTowards(transform.position, at, Speed * 1.6f * Time.deltaTime); crossing = (On(now * Speed - lag, out way) - at).sqrMagnitude > 1f && Time.time < crossUntil; }
             transform.SetPositionAndRotation(at, firstSail ? want : Quaternion.RotateTowards(transform.rotation, want, TurnSpeed * Time.deltaTime));
             firstSail = false;
             Unmoored(true);
@@ -955,16 +957,29 @@ namespace IslandsOfValheim
         }
 
         internal float Round { get { return routed ? round : -1f; } }
-        bool routed, noRoute, firstSail = true;
+        bool routed, noRoute, firstSail = true, measuring, held, crossing;
         Vector3 pier, centre, bow;
         Quaternion pierTurn;
-        float from, round, start, reRoute, wantedSince = -1f, nextRaftTry;
+        float from, round, start, reRoute, wantedSince = -1f, nextRaftTry, nextLook, crossUntil, nextAnew;
+        double lag; // (metres behind the clock's: while it lay to)
         int guessed, reRoutes, raftTries;
+
+        // ---- its round (2.4.3, the user's: through nothing) ----
+        // Till 2.4.2 the nearest circle in water deep enough; a rock, a floe, a pier a player had built or a boat lying there
+        // it went straight through. Now the sea round the islet is looked at in small pieces, for depth and for anything
+        // standing in it, and the round is the shortest way about it through clear ones, bending out or in where it must.
+        // What wasn't loaded yet, or came after, is seen ahead of it as it goes: it lies to, and its round is measured anew.
+        const int Parts = 120;        // of the way round
+        const float Out = 3f;         // between two distances looked at
+        const int Outs = 46;
+        float[] radii;                // its round: how far out at each part
+        float[] ends;                 // how long the way is up to the end of each part
 
         void Route()
         {
             Location home = GetComponentInParent<Location>();
             if (home == null || WorldGenerator.instance == null || ZoneSystem.instance == null) { noRoute = true; return; }
+            if (measuring) return;
             if (!routed && !firstMeasure)
             {
                 firstMeasure = true;
@@ -980,37 +995,216 @@ namespace IslandsOfValheim
             if (!measured) { measured = true; b = Measure(); }
             // its bow: the way it goes (a ship's forward), along its length
             bow = b.size.z >= b.size.x ? Vector3.forward : Vector3.right;
+            noRoute = true; // (till it's found)
+            measuring = true;
+            StartCoroutine(Measured());
+        }
+
+        System.Collections.IEnumerator Measured()
+        {
             float water = ZoneSystem.instance.m_waterLevel, beam = Mathf.Min(b.extents.x, b.extents.z) + 2.5f;
-            int unknown = 0;
-            // (round, over its whole width, every few metres, on the ground as it really is there)
-            for (float r = from + 15f; r <= from + 110f; r += 5f)
+            bool[] shut = new bool[Parts * Outs];
+            int[] unknown = new int[Parts * Outs];
+            int looked = 0;
+            for (int i = 0; i < Parts; i++)
             {
-                int steps = Mathf.CeilToInt(2f * Mathf.PI * r / 4f);
-                bool clear = true;
-                int missed = 0;
-                for (int i = 0; i < steps && clear; i++)
+                float a = i * Mathf.PI * 2f / Parts;
+                Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)), along = new Vector3(-dir.z, 0f, dir.x);
+                for (int k = 0; k < Outs; k++)
                 {
-                    float a = i * Mathf.PI * 2f / steps;
-                    Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    float r = from + 15f + k * Out;
+                    Vector3 p = centre + dir * r;
+                    int missed = 0;
+                    bool clear = true;
                     foreach (float w in new[] { -beam, 0f, beam })
-                        if (clear) clear = Deep(centre + dir * (r + w), water - 3.5f, ref missed);
+                        if (clear) clear = Deep(p + dir * w, water - 3.5f, ref missed);
+                    if (clear) clear = !Standing(p, along, new Vector3(beam, 0f, Mathf.PI * r / Parts + 2f));
+                    shut[i * Outs + k] = !clear;
+                    unknown[i * Outs + k] = missed;
+                    if (++looked % 160 == 0) { yield return null; if (this == null) yield break; }
                 }
-                if (!clear) { unknown = Mathf.Max(unknown, missed); continue; }
-                bool same = routed && Mathf.Approximately(round, r);
-                round = r;
-                guessed = missed;
-                routed = true;
-                noRoute = false;
-                if (reRoutes == 0) reRoute = Time.time + 20f;
-                if (same) return;
-                if (rafts.Count > 0) { foreach (GameObject raft in rafts) if (raft != null) Destroy(raft); rafts.Clear(); raftSpots = null; } // (their places by its round)
-                Plugin.Log.LogInfo("Rán's price: the Brim ship sails round its islet " + r.ToString("F0") + " m out, once every " + (2f * Mathf.PI * r / Speed / 60f).ToString("F1") + " min" +
-                    (missed > 0 ? " (" + missed + " points of its round not yet loaded: measured again later)" : ""));
-                return;
             }
-            if (routed) return; // (keeps the round it has)
-            noRoute = true;
-            Plugin.Log.LogWarning("Rán's price: no deep water round the Brim islet for its ship; it stays at its pier");
+            float[] found = Best(shut);
+            measuring = false;
+            if (found == null)
+            {
+                if (routed) { noRoute = false; yield break; } // (keeps the round it has)
+                Plugin.Log.LogWarning("Rán's price: no clear way round the Brim islet for its ship; it stays at its pier");
+                yield break;
+            }
+            noRoute = false;
+            int notSeen = 0;
+            float sum = 0f, least = float.MaxValue, most = 0f, length = 0f;
+            float[] far = new float[Parts];
+            for (int i = 0; i < Parts; i++)
+            {
+                notSeen += unknown[i * Outs + Mathf.Clamp(Mathf.RoundToInt((found[i] - from - 15f) / Out), 0, Outs - 1)];
+                sum += found[i];
+                least = Mathf.Min(least, found[i]);
+                most = Mathf.Max(most, found[i]);
+                length += (Point(found, i + 1) - Point(found, i)).magnitude;
+                far[i] = length;
+            }
+            bool same = routed && radii != null;
+            for (int i = 0; same && i < Parts; i++) same = Mathf.Abs(radii[i] - found[i]) < 0.5f;
+            guessed = notSeen;
+            if (reRoutes == 0) reRoute = Time.time + 20f;
+            if (same) yield break;
+            // (on from where it is: the part of the new round nearest to it)
+            if (routed)
+            {
+                double now = ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time;
+                if (devPhase >= 0f) now = devPhase + Time.time - devSince;
+                float best = float.MaxValue, at = 0f;
+                for (int i = 0; i < Parts; i++)
+                {
+                    float d = (Point(found, i) - transform.position).sqrMagnitude;
+                    if (d < best) { best = d; at = i == 0 ? 0f : far[i - 1]; }
+                }
+                lag = now * Speed - at;
+                crossing = true;
+                crossUntil = Time.time + 20f;
+            }
+            radii = found;
+            ends = far;
+            round = least;
+            routed = true;
+            if (rafts.Count > 0) { foreach (GameObject raft in rafts) if (raft != null) Destroy(raft); rafts.Clear(); raftSpots = null; } // (their places by its round)
+            Plugin.Log.LogInfo("Rán's price: the Brim ship sails round its islet " + least.ToString("F0") + (most - least > 1f ? "-" + most.ToString("F0") : "") + " m out, once every " + (length / Speed / 60f).ToString("F1") + " min" +
+                (notSeen > 0 ? " (" + notSeen + " points of its round not yet loaded: measured again later)" : ""));
+        }
+
+        // The nearest way round through what isn't shut, never more than one step out or in from one part to the next: worked
+        // out over three rounds, the middle one taken, so its end meets its beginning. Null if there's none.
+        static float[] BestSteps(bool[] shut, out int blocked)
+        {
+            int all = Parts * 3;
+            float[] cost = new float[Outs], next = new float[Outs];
+            int[] came = new int[all * Outs];
+            for (int k = 0; k < Outs; k++) cost[k] = k * 0.06f + (shut[k] ? 10000f : 0f);
+            for (int i = 1; i < all; i++)
+            {
+                for (int k = 0; k < Outs; k++)
+                {
+                    float best = cost[k];
+                    int by = k;
+                    if (k > 0 && cost[k - 1] + 1.5f < best) { best = cost[k - 1] + 1.5f; by = k - 1; }
+                    if (k < Outs - 1 && cost[k + 1] + 1.5f < best) { best = cost[k + 1] + 1.5f; by = k + 1; }
+                    came[i * Outs + k] = by;
+                    next[k] = best + k * 0.06f + (shut[(i % Parts) * Outs + k] ? 10000f : 0f);
+                }
+                float[] swap = cost; cost = next; next = swap;
+            }
+            int at = 0;
+            for (int k = 1; k < Outs; k++) if (cost[k] < cost[at]) at = k;
+            float[] steps = new float[Parts];
+            blocked = 0;
+            for (int i = all - 1; i >= Parts; i--)
+            {
+                if (i < Parts * 2) { steps[i - Parts] = at; if (shut[(i - Parts) * Outs + at]) blocked++; }
+                at = came[i * Outs + at];
+            }
+            return steps;
+        }
+
+        float[] Best(bool[] shut)
+        {
+            int blocked;
+            float[] steps = BestSteps(shut, out blocked);
+            if (blocked > 0 || Mathf.Abs(steps[0] - steps[Parts - 1]) > 1f) return null;
+            // (its corners rounded off, where that keeps it in clear water)
+            float[] soft = (float[])steps.Clone();
+            for (int pass = 0; pass < 4; pass++)
+            {
+                float[] was = (float[])soft.Clone();
+                for (int i = 0; i < Parts; i++)
+                {
+                    float mean = (was[(i + Parts - 1) % Parts] + was[i] * 2f + was[(i + 1) % Parts]) * 0.25f;
+                    if (!shut[i * Outs + Mathf.FloorToInt(mean)] && !shut[i * Outs + Mathf.Min(Outs - 1, Mathf.CeilToInt(mean))]) soft[i] = mean;
+                }
+            }
+            for (int i = 0; i < Parts; i++) soft[i] = from + 15f + soft[i] * Out;
+            return soft;
+        }
+
+        Vector3 Point(float[] of, int part)
+        {
+            part = (part % Parts + Parts) % Parts;
+            float a = part * Mathf.PI * 2f / Parts;
+            return new Vector3(centre.x + Mathf.Cos(a) * of[part], 0f, centre.z + Mathf.Sin(a) * of[part]);
+        }
+
+        // Where it is so many metres along its round, and which way it looks there.
+        internal Vector3 On(double metres, out Vector3 way)
+        {
+            float whole = ends[Parts - 1], s = (float)(metres % whole);
+            if (s < 0f) s += whole;
+            int i = System.Array.BinarySearch(ends, s);
+            if (i < 0) i = ~i;
+            i = Mathf.Min(i, Parts - 1);
+            float before = i == 0 ? 0f : ends[i - 1], part = Mathf.Clamp01((s - before) / Mathf.Max(0.01f, ends[i] - before));
+            Vector3 p0 = Point(radii, i), p1 = Point(radii, i + 1);
+            Vector3 into = (p1 - Point(radii, i - 1)).normalized, outOf = (Point(radii, i + 2) - p0).normalized;
+            way = Vector3.Slerp(into, outOf, part);
+            return Vector3.Lerp(p0, p1, part);
+        }
+        internal bool Held { get { return held; } }
+        internal bool Measuring { get { return measuring; } }
+        internal Vector3 Hull { get { return b.extents; } }
+        internal Vector3 Ahead(float metres, out Vector3 way) { double now = ZNet.instance != null ? ZNet.instance.GetTimeSeconds() : Time.time; return On(now * Speed - lag + metres, out way); }
+        internal float Whole { get { return routed ? ends[Parts - 1] : 0f; } }
+
+        // Ahead of it, once a second: something standing there that wasn't seen when its round was measured (it lies to, and
+        // the round is measured anew), or a boat (it waits for it to go).
+        void Look(double now)
+        {
+            if (Time.time < nextLook) return;
+            nextLook = Time.time + 1f;
+            float half = Mathf.Max(b.extents.x, b.extents.z), beam = Mathf.Min(b.extents.x, b.extents.z) + 1f;
+            bool stands = false, boat = false;
+            for (float d = half + 3f; d <= half + 24f; d += 7f)
+            {
+                Vector3 way, p = On(now * Speed - lag + d, out way);
+                if (Standing(p, way, new Vector3(beam, 0f, 3.5f))) stands = true;
+                if (Physics.CheckBox(new Vector3(p.x, Water + 1f, p.z), new Vector3(beam + 1f, 2.5f, 3.5f), Quaternion.LookRotation(way), LayerMask.GetMask("vehicle"), QueryTriggerInteraction.Ignore) && Boat(p, way, beam)) boat = true;
+            }
+            bool was = held;
+            held = stands || boat;
+            if (held && !was) Plugin.Debug("Brim ship: lies to, " + (stands ? "something stands in its way" : "a boat in its way"));
+            if (stands && !measuring && Time.time >= nextAnew) { nextAnew = Time.time + 30f; Route(); }
+        }
+
+        static readonly Collider[] near = new Collider[64];
+
+        bool Boat(Vector3 p, Vector3 way, float beam)
+        {
+            int n = Physics.OverlapBoxNonAlloc(new Vector3(p.x, Water + 1f, p.z), new Vector3(beam + 1f, 2.5f, 3.5f), near, Quaternion.LookRotation(way), LayerMask.GetMask("vehicle"), QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++) if (near[i] != null && !Own(near[i].transform)) return true;
+            return false;
+        }
+
+        bool Own(Transform t)
+        {
+            if (t.IsChildOf(transform)) return true;
+            foreach (GameObject raft in rafts) if (raft != null && t.IsChildOf(raft.transform)) return true;
+            return false;
+        }
+
+        // Whether anything stands in the sea here, from under its keel to over its rail: a rock, a floe, a leviathan, an islet, a
+        // thing built. (Not what floats loose, nor who swims.) size: across, unused, along.
+        static int solid;
+        bool Standing(Vector3 p, Vector3 along, Vector3 size)
+        {
+            if (solid == 0) solid = LayerMask.GetMask("Default", "static_solid", "piece", "piece_nonsolid", "terrain");
+            int n = Physics.OverlapBoxNonAlloc(new Vector3(p.x, Water + 1.5f, p.z), new Vector3(size.x, 4.5f, size.z), near, Quaternion.LookRotation(along), solid, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                Collider c = near[i];
+                if (c == null || Own(c.transform)) continue;
+                if (c.GetComponentInParent<Character>() != null || c.GetComponentInParent<ItemDrop>() != null || c.GetComponentInParent<Floating>() != null) continue;
+                return true;
+            }
+            return false;
         }
 
         bool firstMeasure;
@@ -1199,6 +1393,7 @@ namespace IslandsOfValheim
                     bool clear = true;
                     foreach (Vector3 off in new[] { Vector3.zero, dir * 4f, -dir * 4f, side * 4f, -side * 4f })
                         if (clear) clear = Deep(p + off, water - 1.5f, ref missed);
+                    if (clear) clear = !Standing(p + dir * 3f, dir, new Vector3(4.5f, 0f, 7f)); // (2.4.3: nor a rock or a pier there)
                     if (clear) { at = Mathf.Min(r + 6f, round - 14f); break; } // (a little further out than just afloat)
                 }
                 spots[i] = centre + dir * at;
