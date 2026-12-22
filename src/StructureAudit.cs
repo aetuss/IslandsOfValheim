@@ -70,7 +70,8 @@ namespace IslandsOfValheim
             // its own structure (a wide floor is never joined to what stands on it), whichever is higher. Lowest
             // first, so a floor is set down before what stands on it. (Not on the plateau, where the structure
             // stands as designed and the lowest point near a wide one is out on the slope: the Fable reviews.)
-            List<Cluster> again = Clusters(group);
+            // (looked at anew only if something moved: else it's the same as before, and it's most of the work, 2.4.3)
+            List<Cluster> again = moved + dropped + emptied > 0 ? Clusters(group) : clusters;
             again.Sort((a, b) => a.box.min.y.CompareTo(b.box.min.y));
             foreach (Cluster c in again)
             {
@@ -350,10 +351,11 @@ namespace IslandsOfValheim
             {
                 if (f.sharedMesh == null) continue;
                 Bounds mb = f.sharedMesh.bounds;
+                Matrix4x4 to = space.worldToLocalMatrix * f.transform.localToWorldMatrix; // (once, not for each corner)
                 for (int i = 0; i < 8; i++)
                 {
                     Vector3 corner = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
-                    Vector3 p = space.InverseTransformPoint(f.transform.TransformPoint(corner));
+                    Vector3 p = to.MultiplyPoint3x4(corner);
                     if (!any) { result = new Bounds(p, Vector3.zero); any = true; }
                     else result.Encapsulate(p);
                 }
