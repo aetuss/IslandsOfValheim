@@ -495,8 +495,10 @@ HC = V((0.0, 2.27, -0.035))
 # flat lid, Fable's sixth review and the user)
 HOOD = ((2.0, 0.75), (2.05, 0.7), (2.1, 0.66), (2.15, 0.62), (2.22, 0.6), (2.29, 0.58), (2.35, 0.5), (2.41, 0.0), (2.46, 0.0), (2.49, 0.0), (2.505, 0.0))
 rims = []
+hood_r = []  # (each row's radii: the lining is kept inside them)
 for k, (y, op) in enumerate(HOOD):
     row = []
+    radii = []
     for i in range(HN + 1):
         a = op + (math.tau - 2 * op) * i / HN
         e = max(0.0, 1.0 - ((y - HC.y) / 0.245) ** 2) ** 0.5
@@ -515,10 +517,24 @@ for k, (y, op) in enumerate(HOOD):
         if y < 2.1:
             r = max(r, outer(y, a, -0.05, t=torso_tree, miss=0.1) + 0.05 + 0.3 * (2.1 - y))
         row.append(around(y, a, r, HC.z))
+        radii.append(r)
         if op > 0 and edge == 0:
             in_a = a + (0.5 if i == 0 else -0.5)
-            rims.append((k, i, around(y, a + (0.03 if i == 0 else -0.03), r - 0.004, HC.z), around(y, in_a, outer(y, in_a, HC.z, t=head_tree, miss=0.0) + 0.003, HC.z) if y < 2.40 else None))
+            rims.append((k, i, around(y, a + (0.03 if i == 0 else -0.03), r - 0.010, HC.z), (y, in_a, outer(y, in_a, HC.z, t=head_tree, miss=0.0) + 0.003) if y < 2.40 else None))
     hood_rows.append(row)
+    hood_r.append(radii)
+# (the lining's back edge stays under the cloth, 15 mm thick: where his ear stood out it came through as black triangles,
+# seen in the game 2026-12-22)
+def under_hood(k, back_):
+    if back_ is None:
+        return None
+    y, a, r = back_
+    op = HOOD[k][1]
+    f = (a - op) / (math.tau - 2 * op) * HN if a >= op else (a + math.tau - op) / (math.tau - 2 * op) * HN
+    i = max(0, min(HN - 1, int(f)))
+    around_it = [hood_r[kk][ii] for kk in (max(0, k - 1), k, min(len(HOOD) - 1, k + 1)) for ii in (i, i + 1)]
+    return around(y, a, min(r, min(around_it) - 0.020), HC.z)
+rims = [(k, i, p, under_hood(k, b_)) for (k, i, p, b_) in rims]
 bm = grid(hood_rows, closed=False)
 tip = bm.verts.new((0.0, 2.512, HC.z))
 bm.verts.ensure_lookup_table()
