@@ -13,7 +13,7 @@
 import os, sys, math, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _iov import *
-from _creature import Rig, norm4, write_skin
+from _creature import Rig, norm4, write_skin, outwards
 import bpy, bmesh
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
@@ -369,6 +369,8 @@ def part(name, mat, bm, weigh, thick=None):
     if thick:
         thicken(bm, thick)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if thick:
+        print("IoV", name, "islands turned outwards:", outwards(bm))
     o = link(name, bm, MAT[mat])
     part_w[name] = [norm4(weigh(v.co.copy())) for v in o.data.vertices]
     return o
@@ -543,7 +545,8 @@ for a_, b_ in zip(last, last[1:]):
     bm.faces.new((a_, b_, tip))
 def hood_w(p):
     k = smooth01((p.y - 1.99) / 0.06)  # (on his head from his jaw up: three quarters on his back at the cheeks, it stayed as his head nodded walking and his face went into the rim, the user saw)
-    return mix(lean(body_w(p), "Spine2", 0.5), only("Head"), k)
+    # (its foot his chest's and neck's, never his arms': as they moved, it was drawn out in spikes, 2026-12-22)
+    return mix({idx["Spine2"]: 0.7, idx["Neck"]: 0.3}, only("Head"), k)
 part("Hood", "Hood", bm, hood_w, thick=0.015)
 # the point: a full soft end of cloth, out of the back of the crown and drooping (made of the crown's own rows it was a thin
 # hollow fin standing off his head, seen in the game 2026-12-22)
@@ -563,16 +566,18 @@ part("HoodPoint", "Hood", ptb, lambda p: only("Head"))
 # the lining: from the rim back to his head, near black, so nothing behind the rim is ever open
 lin = bmesh.new()
 for side_i in (0, HN):
-    col = [p for (k, i, p, back_) in rims if i == side_i]
+    # (from the hood's second row up, and all of it his head's: its inner edge took his shoulder's and arm's weights where
+    # those were nearest, and in his blows it was drawn out across his face, the user, 2026-12-22)
+    col = [p for (k, i, p, back_) in rims if i == side_i and k > 0]
     inner = []
-    for p, back_ in [(p, b_) for (k, i, p, b_) in rims if i == side_i]:  # (to his head well behind the rim: to the nearest of it, his temples were behind the lining and his brow stood over his face like a mushroom)
+    for p, back_ in [(p, b_) for (k, i, p, b_) in rims if i == side_i and k > 0]:  # (to his head well behind the rim: to the nearest of it, his temples were behind the lining and his brow stood over his face like a mushroom)
         near, nrm, _i, _d = head_tree.find_nearest(p)
         inner.append(back_ if back_ is not None and 2.12 < p.y else near + nrm * 0.003 if near is not None else p)
     for k in range(len(col) - 1):
         vs = [lin.verts.new(col[k]), lin.verts.new(col[k + 1]), lin.verts.new(inner[k + 1]), lin.verts.new(inner[k])]
         lin.faces.new(vs)
 bmesh.ops.recalc_face_normals(lin, faces=lin.faces)
-part("Lining", "Lining", lin, hood_w, thick=0.004)
+part("Lining", "Lining", lin, lambda p: only("Head"), thick=0.004)
 
 # ---- the rope: an old ship's rope over his right shoulder and across him to his left hip, three turns ----
 ropes = []
