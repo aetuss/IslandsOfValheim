@@ -312,6 +312,7 @@ namespace IslandsOfValheim
         // plateau's edge onto the slope.
         static void LogSpan(GameObject group, string source)
         {
+            if (!Plugin.DebugLog.Value && !locationName.StartsWith("IoVTest_Small_")) return; // (only for the log)
             Bounds b = LocalBounds(group);
             float reach = 0f;
             for (int i = 0; i < 4; i++)
